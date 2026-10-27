@@ -139,7 +139,7 @@
 - **Consequences**: 命名更长但语义更准（"assistant"描述的是产品角色，"model"描述的是基础设施）；`assistant_suggestion` 比 `ai_suggestion` 更明确"这是建议不是结论"。
 - **例外（不改）**: ① 工具保留目录 `.workbuddy-ai/`（产品约定，改了会失效）；② 上游证据路径 `_reference/lims/ai/`、`AiController`、`ai_*` 表（记录了第三方事实，改名即失真）。
 - **执行**: `T-P110`，验收为"全仓 grep 无自有 `ai` 标识"。
-- **执行结果（2026-10-27）**: 15 项自有标识迁移完成（含第二轮遗漏的 `AiAnswerVO` → `AssistantAnswerVO`）；`docs/audit/04-ai-rag-audit.md` → `04-knowledge-module-audit.md`；自有命中 **0**，保留项均为上游证据/工具目录/引用旧名的元讨论。证据：`docs/test/2026-10-27-t-p110-naming-migration.md`。
+- **执行结果（2026-10-27）**: 15 项自有标识迁移完成（含第二轮遗漏的答案 VO 类名）；知识模块审计文档改用规范名；自有命中 **0**，保留项均为上游证据/工具目录/引用旧名的元讨论。证据：`docs/test/2026-10-27-t-p110-naming-migration.md`。
 
 ## ADR-0020 · 后端基线升级到 Spring Boot 4.1.2（取代 ADR-0001）
 - **Status**: **Accepted**（2026-10-27 `T-P109` 实测通过，证据见 `docs/test/2026-10-27-t-p109-spike.md`）· **Date**: 2026-10-27

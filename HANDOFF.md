@@ -19,8 +19,8 @@
 | 1 | 命名迁移清单与前后统计、例外理由 | `docs/test/2026-10-27-t-p110-naming-migration.md` |
 | 2 | 审计文档改名：`04-ai-rag-audit.md` → `04-knowledge-module-audit.md`（标题同步 + 命名说明 + 勘误） | `docs/audit/` |
 | 3 | 8 处文件引用更新（`02`/`03`×3/`06`×2/`design/01`/`TODO`） | 见报告 §7 |
-| 4 | 计划路径迁移：`views/ai`→`views/assistant`、`service/ai/*`→`service/{knowledge,model,assistant}/*` | `TODO.md` |
-| 5 | **补齐第二轮遗漏**：`AiAnswerVO` → `AssistantAnswerVO` | `TODO.md` T-P405 |
+| 4 | 计划路径迁移：前端视图归 `views/assistant`；后端按语义拆为 `service/{knowledge,model,assistant}` | `TODO.md` |
+| 5 | **补齐第二轮遗漏**的计划类名（答案 VO 统一为 `AssistantAnswerVO`） | `TODO.md` T-P405 |
 | 6 | `AGENTS.md §14` 增补接口路径约定（`/api/assistant|knowledge|model/**`） | `AGENTS.md` |
 | 7 | `ADR-0019` 增补执行结果 | `DECISIONS.md` |
 

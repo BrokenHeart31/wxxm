@@ -95,6 +95,7 @@ git grep -hE '<pattern>' 12bb25a -- '*.md' | wc -l
 | `docs/design/02-domain-model.md` v2 修订表 | `ai_suggestion` → `assistant_suggestion` | 变更记录，删除会丢失"改了什么" |
 | `docs/design/04-knowledge-assistant-plan.md` v2 说明 | 同上 | 同上 |
 | `docs/audit/06-round-1-report.md` C7 | 旧文件名 `04-ai-rag-audit.md` | 历史勘误记录，改掉会让勘误自相矛盾 |
+| `docs/journal/2026-10-27-qi-round4-t-p110.md`、`HANDOFF.md §1`、`DECISIONS.md ADR-0019` | 变更记录中的旧名 | changelog 必须写"改了什么"；删掉就无法审计 |
 | 审计正文中的「AI 会话」「AI 消息」等 | 业务描述 | 属自然语言概念（C），非标识 |
 
 ### D 类：外部契约
@@ -106,25 +107,31 @@ git grep -hE '<pattern>' 12bb25a -- '*.md' | wc -l
 | 模式 | 修改前（行） | 修改后（行） | 变化说明 |
 |---|---:|---:|---|
 | `ai_*` | 13 | 13 | 全部为上游证据或变更记录；**自有 0** |
-| `AiXxx` | 52 | 51 | `AiAnswerVO` 迁移（-1）；其余为上游类名与例外说明 |
+| `AiXxx` | 52 | 55 | 任务中的 `AiAnswerVO` 已迁移（-1）；但本轮新增的 journal 变更记录引用旧类名（+4），故总数上升 |
 | `.ai.` | 16 | 16 | 全部为上游包路径 |
 | `*/ai/` 路径 | 22 | 17 | `TODO` 6 行迁移（-6）；审计文档加命名说明（+1） |
-| 独立词 `AI` | 54 | 50 | 自有标签迁移（AGENTS/INDEX/TODO/REVIEW/技能共 6 处）；新增命名说明引用（+1）；其余为计数行内多处 |
+| 独立词 `AI` | 54 | 52 | 自有标签迁移 6 处；命名说明与变更日志新增引用 4 处 |
 
 > **口径**：以上"修改后"数字**排除本报告自身**（报告含新旧对照表，计入会自我污染）。统计命令统一为：
 > `grep -rhE '<pattern>' --include='*.md' --exclude-dir=_reference --exclude-dir=.git --exclude-dir=.workbuddy --exclude='2026-10-27-t-p110-naming-migration.md' . | wc -l`
+>
+> **重要观察**：迁移后**总数不一定下降**——因为 changelog（journal/HANDOFF/DECISIONS）必须写出旧名才能说明"改了什么"。所以验收标准是**"自有活跃标识为 0"**，不是"grep 总数为 0"。任何声称"全仓零命中"的报告，要么删了历史，要么屏蔽了目录。
 
 **自有标识清零的可复现证据**：
 
 ```bash
-# 自有路径：排除审计文档与"上游/原路径"标注后应为空
+# 自有路径：排除审计文档、"上游/原路径"标注、本地记忆与本报告自身后应为空
 grep -rnE '(views|service|components)/ai/' --include='*.md' . \
+  --exclude-dir=_reference --exclude-dir=.git --exclude-dir=.workbuddy \
+  --exclude='2026-10-27-t-p110-naming-migration.md' \
   | grep -v 'docs/audit' | grep -vE '上游|原路径|_reference'
 # → 空
 
-# 自有类名：排除 AiController（上游）与例外说明后应为空
+# 自有类名：排除 docs/（上游证据）、AiController（上游）与例外说明后应为空
 grep -rnE '\bAi[A-Z][A-Za-z]*' --include='*.md' . \
-  | grep -v 'docs/' | grep -vE 'AiController|例外|不改'
+  --exclude-dir=_reference --exclude-dir=.git --exclude-dir=.workbuddy \
+  --exclude='2026-10-27-t-p110-naming-migration.md' \
+  | grep -v '^./docs/' | grep -vE 'AiController|例外|不改'
 # → 空
 
 # 文件名：除工具目录外无 ai 命名文件
