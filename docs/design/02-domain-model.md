@@ -1,175 +1,232 @@
-# 02 · 目标产品业务模型草案（售后维修与质保追溯）
+# 02 · 目标产品业务模型（v2 · 经第二轮评审修订）
 
-- **版本**：2026-10-27 · 第一轮 P0（`T-P008`）
-- **性质**：**草案**，供 `T-P101` 细化为正式领域架构。所有状态码/字段名为**建议值**，未定稿。
-- **原则**：机制照搬上游（枚举 + 白名单 + 统一校验 + 流水 + 终态限制），**状态值域全部重设**（`ADR-0003`）。
+- **版本**：v1 2026-10-27 第一轮 → **v2 2026-10-27 第二轮评审修订**
+- **修订依据**：`docs/review/01-architecture-review-r2.md`
+- **性质**：草案，供 `T-P101` 细化为正式领域架构；状态码/字段名为建议值
+- **命名约束**：自有标识不使用 `ai`；模型辅助产物统一用 `assistant_*`
+
+## v2 修订摘要（改了什么、为什么）
+
+| # | v1 问题 | v2 修正 | 依据 |
+|---|---|---|---|
+| 1 | 取消（S80）被写进正向流转表 | 移入**异常结案表 `EXCEPTION`** | 取消不是"往前走"，权限/审计语义不同 |
+| 2 | NFF 快通道 S30→S60 **无对应边**（自相矛盾） | 新增 `EXCEPTION` 表并显式定义该边 | 评审 §2.2 |
+| 3 | 已交付后的返修/退款无处安放 | 新增 `after_sales_case`（独立小状态机），不复活工单 | 评审 §2.3 |
+| 4 | 报价单字段，无版本 | `quote` + `quote_version`（DRAFT/SENT/CONFIRMED/VOID） | 评审 §2.4 |
+| 5 | 配件只有"消耗"概念 | `part`/`part_stock`/`part_stock_txn`/`part_usage` 四表 | 评审 §2.5 |
+| 6 | 诊断可被覆盖 | `diagnosis_revision` + 触发退回 S30 重新确认 | 评审 §2.6 |
+| 7 | 缺退款/特批/重开/终态回退权限 | 新增 4 个独立权限码 + 阈值/双人确认 | 评审 §2.7 |
+| 8 | 报告"保留机制" | 上游无报告实体 → 新建 `report`/`report_version` 快照 | 评审 §1.4 |
+| 9 | `ai_suggestion` 等命名 | 改 `assistant_suggestion` 等 | 用户命名要求 |
 
 ---
 
-## 1. 业务闭环（一句话）
+## 1. 业务闭环
 
-> 客户报修 → **接机受理** → 诊断（故障定位）→ **保修判定 + 报价** → 客户确认 → 维修（含配件）→ 质检 → 交付 → **质保期内的追溯与二次报修**。
-
-与上游的对应关系：`样品` → `维修工单`；`检测单项` → `诊断项 / 维修项 / 质检项`；`判定引擎` → `保修资格引擎`；`报告` → `维修报告 + 质保凭证`。
+> 客户报修 → 接机受理 → 诊断 → **保修判定 + 报价（双确认项）** → 派单维修（配件台账）→ 质检 → 交付 → 质保追溯；已交付后的问题走**售后事件**，不复活工单。
 
 ## 2. 角色与权限矩阵
 
-| 角色（建议码） | 核心职责 | 关键权限（`resource:action`） |
+| 角色 | 职责 | 关键权限 |
 |---|---|---|
-| 客服 `CS` | 受理报修、录入客户与设备、跟进客户确认 | `order:create` `order:read` `customer:*` `device:read` `quote:send` |
-| 维修技师 `TECH` | 诊断、维修执行、配件领用、提交质检 | `order:read` `diagnosis:write` `repair:write` `part:consume` `qc:submit` |
-| 质检员 `QC` | 质检执行、退回、判定 | `qc:inspect` `qc:return` `order:read` |
-| 仓管 `WH` | 配件入库/出库/盘点 | `part:stock` `part:read` `part:issue` |
-| 网点主管 `LEAD` | 报价审批、取消审批、异常工单、看板 | `quote:approve` `order:cancel` `order:reassign` `stat:view` |
+| 客服 `CS` | 受理、跟进确认、交付 | `order:create` `order:read` `customer:*` `device:read` `quote:send` `order:deliver` |
+| 技师 `TECH` | 诊断、维修、领料、提交质检 | `diagnosis:write` `repair:write` `part:consume` `qc:submit` `diagnosis:revise` |
+| 质检 `QC` | 质检、退回 | `qc:inspect` `qc:return` |
+| 仓管 `WH` | 入库/出库/盘点/退料 | `part:stock` `part:issue` `part:return` |
+| 网点主管 `LEAD` | 审批、异常、看板 | `quote:approve` `order:cancel` `order:exception_close` `order:reassign` `stat:view` |
+| 财务 `FIN` | 退款、费用调整 | **`finance:refund`**（阈值 + 二次确认） |
 | 售后管理员 `ADMIN` | 用户/角色/知识库/规则参数 | `sys:*` `kb:*` `rule:config` |
-| 客户 `CUSTOMER`（小程序） | 提交报修、查进度、看质保 | `order:create:self` `order:read:self` `warranty:read:self` |
+| 客户 `CUSTOMER` | 报修、查进度/质保 | `order:create:self` `order:read:self` `warranty:read:self` |
 
-**硬规则**：
-1. 权限判定只在后端（`@PreAuthorize` + Service 层 scope）；前端 `v-permission` 只做显隐。
-2. **数据范围**按"网点 → 服务商 → 技师"三级，Service 层注入 scope，DTO 中**不得有**可伪造的同名字段（抄法见上游 `QueryServiceImpl.resolveTesterScope()`，见 `ADR-0011`）。
-3. 客户角色只能读**自己**的工单（`self` 后缀权限 + 归属校验双保险）。
+**高危动作必须独立权限码**（不得靠"角色默认拥有"）：
 
-## 3. 状态机（8 态 · 三张白名单 + 终态限制）
+| 动作 | 权限码 | 附加约束 |
+|---|---|---|
+| 退款/费用调整 | `finance:refund` | 金额阈值 + 二次确认 + 独立审计流水 |
+| 人工特批（超保免费/免单） | `order:waiver` | 必填依据 + 主管审批 |
+| 重开已取消工单 | `order:reopen` | 仅 S80 且 24h 内；超时走新单 |
+| 已交付回退 | `order:rollback:delivered` | 敏感边 + 双人确认 |
 
-### 3.1 状态定义
+## 3. 状态机（8 态 · **四张边表** + 终态限制）
 
-| code | 枚举 | 名称 | 进入条件 | 谁推进 |
-|---:|---|---|---|---|
-| 10 | `S10_RECEIVED` | 已受理 | 客服建单并录入设备 | 客服 |
-| 20 | `S20_DIAGNOSING` | 诊断中 | 技师接单 | 技师 |
-| 30 | `S30_PENDING_APPROVAL` | 待确认（报价/保修结论） | 诊断完成并给出结论与报价 | 技师提交 → 客服跟进 |
-| 40 | `S40_REPAIRING` | 维修中 | 客户确认（或在免确认额度内自动通过） | 技师 |
-| 50 | `S50_QC_PENDING` | 待质检 | 维修完成 | 技师 |
-| 60 | `S60_READY` | 待交付 | 质检通过 | 质检员 |
-| 70 | `S70_DELIVERED` | 已交付 | 客户签收 | 客服 |
-| 80 | `S80_CANCELLED` | 已取消 | 客户拒修/无法维修/重复单 | 客服（超权限需主管） |
+### 3.1 状态
 
-> **不设"等配件""等客户回复"为状态**：它们是**工单上的阻塞标记**（`blocked_reason` + `blocked_since`），不是流程阶段。上游把"时间等待"塞进状态机的做法会让状态数爆炸且回退语义混乱——这是本草案与上游的一处**有意偏离**。
+| code | 枚举 | 名称 | 进入条件 |
+|---:|---|---|---|
+| 10 | `S10_RECEIVED` | 已受理 | 客服建单并录入设备 |
+| 20 | `S20_DIAGNOSING` | 诊断中 | 技师接单 |
+| 30 | `S30_PENDING_APPROVAL` | 待确认（保修结论 + 报价） | 诊断完成，两个确认项均已提交 |
+| 40 | `S40_REPAIRING` | 维修中 | 确认项均通过（或规则允许自动通过） |
+| 50 | `S50_QC_PENDING` | 待质检 | 维修完成 |
+| 60 | `S60_READY` | 待交付 | 质检通过，或 NFF 免修直交 |
+| 70 | `S70_DELIVERED` | 已交付（终态） | 客户签收 |
+| 80 | `S80_CANCELLED` | 已取消（终态） | 拒修/不可修/重复单 |
 
-### 3.2 正向流转 `VALID`（唯一合法前进路径）
+> "等配件""等客户回复"仍是**阻塞标记**（`blocked_reason` + `blocked_since`），不是状态。
 
-```
-S10 → S20 → S30 → S40 → S50 → S60 → S70(终态)
-                    ↑      │
-                    └──────┘  （不走 VALID，见 RETURN）
-S10/S20/S30/S40/S50/S60 → S80(终态，取消)
-```
+### 3.2 正向流转 `VALID`（只含"业务向前走"）
 
-| 边 | 触发动作 | 权限 |
+| 边 | 触发 | 权限 |
 |---|---|---|
 | S10→S20 | 技师接单 | `diagnosis:write` |
-| S20→S30 | 提交诊断结论 + 保修判定 + 报价 | `diagnosis:write` |
-| S30→S40 | 客户确认 / 自动通过 | `quote:confirm`（客户侧或客服代确认） |
+| S20→S30 | 提交诊断 + 保修判定 + 报价 | `diagnosis:write` |
+| S30→S40 | **两个确认项均通过**（见 §4.2） | `quote:confirm` |
 | S40→S50 | 维修完成提交质检 | `qc:submit` |
 | S50→S60 | 质检通过 | `qc:inspect` |
 | S60→S70 | 交付签收 | `order:deliver` |
-| *→S80 | 取消（须原因 + 二次确认） | `order:cancel` |
 
 ### 3.3 退回 `RETURN`（上一环节否定，保留数据）
 
-| 边 | 语义 | 必填 | 事件类型 |
+| 边 | 语义 | 必填 |
+|---|---|---|
+| S50→S40 | 质检退回 | 不合格项 + 原因 |
+| S30→S20 | 需补充诊断（客户/主管质疑） | 补充说明 |
+
+### 3.4 异常结案 `EXCEPTION`（v2 新增，**不得并入 VALID**）
+
+| 边 | 语义 | 前置条件 | 权限 |
 |---|---|---|---|
-| S50→S40 | **质检退回**（维修不合格/未达标准） | 退回原因 + 不合格项 | 2 |
-| S30→S20 | **报价被质疑需补充诊断**（客户/主管要求） | 补充说明 | 2 |
+| S30→S60 | **NFF 免修直交** | `diagnosis.result=NFF` + `qc_required=false` + 主管审批 | `order:exception_close` |
+| S30→S80 | 客户拒修 / 不可维修 | 取消原因 + 费用结算（检测费）确认 | `order:cancel` |
+| S10/S20→S80 | 重复单 / 客户撤单 | 原因 + 二次确认 | `order:cancel` |
 
-> 与上游一致：`RETURN` 与 `VALID` **不得合并**。否则 `assertTransition(S50,S40)` 变全局合法，任何新代码都可能误用。
+> 为什么单独一张表：这三条边的**前置条件、权限、审计语义**与"修好了往前走"完全不同。并入 `VALID` 会让任何新代码都能从 S30 跳到 S60/S80。
 
-### 3.4 回退 `ROLLBACK`（操作失误纠错，逐级一步）
+### 3.5 回退 `ROLLBACK`（操作失误纠错，逐级一步）
 
 | 边 | 分组 | 二次确认 |
 |---|---|---|
-| S20→S10 | 常规 | 否 |
-| S30→S20 | 常规 | 否 |
-| S40→S30 | 常规 | 是（已产生配件消耗时必须） |
-| S50→S40 | 常规 | 否 |
-| S60→S50 | 常规 | 否 |
-| S70→S60 | **敏感**（已交付回退＝误交付） | 是 + 主管权限 |
+| S20→S10、S30→S20、S50→S40、S60→S50 | 常规 | 否 |
+| S40→S30 | 常规 | 是（已产生配件消耗） |
+| S70→S60 | **敏感** | 是 + 双人确认（`order:rollback:delivered`） |
 
-**终态限制**：`S70`/`S80` **无正向出边**；`S80` 无任何回退出边（重新报修＝新建工单并 `related_order_id` 关联原单，而不是复活旧单）。
-**跨级回退**：不新增直连边，由 `RollbackEdgePolicy.chain()` 沿 `ROLLBACK` 逐级推导（抄 `S3/S4`）。
+**终态限制**：`S70`/`S80` 无正向出边；`S80` 无回退出边（重开走 `order:reopen` 独立流程）。
 
-### 3.5 非法边示例（必须被测试固化，≥10 条）
+### 3.6 非法边（测试必须固化，≥10 条）
 
-`S10→S40`（跳步）、`S10→S70`（越级）、`S20→S10`（用正向接口回退）、`S60→S50`（用正向接口退回）、`S50→S60`（未经质检直接通过）、`S70→S40`（终态复活）、`S80→S10`（取消后复活）、`S30→S50`（未维修直接质检）、`S40→S70`（未质检直接交付）、`S70→S80`（已交付再取消）。
+`S10→S40`、`S10→S70`、`S20→S10`（走正向接口）、`S30→S50`、`S40→S70`、`S50→S70`、`S60→S40`、`S70→S40`、`S80→S10`、`S70→S80`、`S30→S60`（不满足 NFF 前置）、`S50→S40`（走正向接口）。
 
-## 4. 核心实体（8 张主表草案）
+## 4. 确认项与报价（v2 新增）
 
-| 实体 | 关键字段 | 关系 | 复用来源 |
-|---|---|---|---|
-| `customer` | 姓名/手机（脱敏出网）/类型（个人/企业） | 1:N `repair_order` | 上游 `customer`（结构） |
-| `device` | 品牌/型号/序列号(唯一)/购买日期/购买渠道/外观照片 | 1:N `repair_order` | 新设计（上游"样品"无设备档案概念） |
-| `repair_order` | `order_no`(唯一)/状态/故障描述/`warranty_decision`/`blocked_reason`/`related_order_id`/时间戳组 | N:1 `device`、`customer` | 上游 `sample_info`（状态机载体范式） |
-| `diagnosis` | 故障现象/复现结果/故障码/结论(NFF·可修·不可修)/诊断人 | 1:N `repair_order` | 上游 `sample_result`（原始值+派生结论分层） |
-| `warranty_decision` | 判定结果(在保/超保/待判定)/命中规则码/依据/人工裁决人/原值 | 1:1 `repair_order` | 上游 `JudgeEngine` + `judge_basis` |
-| `quote` + `quote_item` | 工时费/配件费/折扣/总额/确认状态 | 1:N `repair_order` | 新设计（上游无金额域） |
-| `qc_check` + `qc_item` | 检查项/标准/实测/结论(合格/不合格/待判定) | 1:N `repair_order` | 上游 `sample_item/result` |
-| `order_status_log` | `event_type`/from/to/操作人/时间/原因/批次 | N:1 `repair_order` | 上游 `sample_status_log`（**单表**） |
+### 4.1 为什么拆确认项而不是加状态
 
-> 派生表：`part_usage`（配件消耗，与 `repair_order` 绑定）、`attachment`（照片/单据）、`warranty_cert`（质保凭证，含起止日）、`report_snapshot`（报告版本快照，见 `S8`）。
+保修结论与报价是**两个独立决策**，组合有 4 种（在保免单/在保收费/超保收费/超保但客户拒付）。若用状态表达会变成 12+ 态；用**并列确认项**只需 2 个字段 + 1 条"两者都终结才前进"的规则。
+
+### 4.2 确认项
+
+| 字段 | 取值 | 谁推进 |
+|---|---|---|
+| `warranty_status` | `PENDING / IN_WARRANTY / OUT_OF_WARRANTY / WAIVED` | 规则引擎给出，人工可裁决（留痕） |
+| `quote_status` | `NOT_REQUIRED / DRAFT / SENT / CONFIRMED / REJECTED` | 客服发送，客户/客服确认 |
+
+**前进条件**：`warranty_status != PENDING` **且** `quote_status ∈ {CONFIRMED, NOT_REQUIRED}`。任一为 `REJECTED` → 只能走 `EXCEPTION`（S80）或新报价版本。
+
+### 4.3 报价版本
+
+```
+quote(id, order_id, current_version_id)
+quote_version(id, quote_id, version_no, status, amount_net, tax_rate, amount_gross,
+              discount_pct, approval_by, approved_at, supersedes_version_id, snapshot_json)
+quote_item(version_id, part_id, name_snapshot, unit_price_snapshot, qty, amount)
+```
+
+规则：
+- `CONFIRMED` 后**不可修改**，只能新建版本；
+- 名称/单价**冗余快照**，不 join 现价；
+- 折扣超阈值 → `approval_by` 必填；
+- 金额一律 `DECIMAL(12,2)`，Java 侧 `BigDecimal`。
 
 ## 5. 规则边界：谁来决定
 
-| 判定对象 | 由谁决定 | 载体 | 是否可测试 |
+| 判定对象 | 由谁决定 | 载体 | 可测 |
 |---|---|---|---|
-| 保修是否成立 | **确定性规则** | `WarrantyEngine`（纯函数 + 闭集矩阵 + `BigDecimal`/日期比较） | ✅ 必须单测穷举 |
-| 报价金额 | **确定性计算**（工时单价 × 工时 + 配件价 × 数量 − 折扣） | `QuoteCalculator` | ✅ |
-| 质检是否合格 | **确定性规则**（检查项闭集） + 人工裁决留痕 | `QcEngine` + `qc_item.manual_conclusion` | ✅ |
-| 故障原因猜测 | **AI 辅助**（检索案例/手册） | `ai_suggestion`（**独立表/字段**） | ⚠️ 不参与判定 |
-| 责任归属/赔付 | **人工决策** | 审批流 + 理由 | ❌ 不进规则引擎 |
-| 是否加急/优先级 | 人工（可给 AI 建议） | 工单字段 | — |
+| 保修是否成立 | **确定性规则** | `WarrantyEngine`（纯函数 + 闭集 + 日期/金额比较） | ✅ 必须 |
+| 报价金额 | **确定性计算** | `QuoteCalculator`（工时×单价 + 配件×数量 − 折扣 + 税） | ✅ |
+| 质检是否合格 | **确定性规则** + 人工裁决留痕 | `QcEngine` + `qc_item.manual_conclusion` | ✅ |
+| 库存扣减 | **确定性事务**（预留/消耗/退回） | `part_stock_txn` | ✅ |
+| 故障原因建议 | **模型辅助** | `assistant_suggestion`（`source=MODEL, confirmed=false`） | ⚠️ 不参与判定 |
+| 责任归属/赔付 | **人工决策** | 审批 + 理由 | ❌ 不进规则引擎 |
 
-**硬约束**（`AGENTS.md §7.3`）：AI 产出必须落 `ai_suggestion` 类字段并标 `source=AI, confirmed=false`；**不得**写入 `warranty_decision.result`、`quote.total`、`qc_item.conclusion`。
+**硬约束**：模型产出只落 `assistant_suggestion`；**不得**写 `warranty_decision.result`、`quote_version.amount_*`、`qc_item.conclusion`、`part_stock.qty`、任何状态字段。
 
-### 5.1 保修判定矩阵（草案，供 `T-P106` 细化）
+### 5.1 保修判定矩阵（草案）
 
 | 条件 | 结果 | 依据码 |
 |---|---|---|
 | 无购买凭证 且 无出厂日期 | **待判定** | `W_PENDING_NO_PROOF` |
-| 购买日期 + 质保月数 < 今日 | 超保 | `W_OUT_EXPIRED` |
-| 故障属人为损坏（进水/摔伤/私拆，有证据） | 超保（有偿） | `W_OUT_MANUAL` |
-| 非授权渠道购买 且 品牌不支持联保 | 超保（有偿） | `W_OUT_CHANNEL` |
+| 购买日 + 质保月数 < 今日 | 超保 | `W_OUT_EXPIRED` |
+| 人为损坏（进水/摔伤/私拆，有证据） | 超保（有偿） | `W_OUT_MANUAL` |
+| 非授权渠道且品牌不支持联保 | 超保（有偿） | `W_OUT_CHANNEL` |
 | 在保 + 非人为 + 属保修范围 | 在保 | `W_IN` |
-| 在保 + 故障类型不在范围（如耗材） | 超保 | `W_OUT_SCOPE` |
-| 任一输入缺失/落在闭集外 | **待判定 + WARN** | `W_PENDING_*` |
+| 在保 + 故障类型不在范围（耗材等） | 超保 | `W_OUT_SCOPE` |
+| 输入缺失/闭集外 | **待判定 + WARN** | `W_PENDING_*` |
 
-> 与上游 `JudgeEngine` 同构：**闭集之外一律 fail-loud，禁止静默判"在保"**（默认放行会让公司直接损失）。
+> 关键：**"人为损坏"不是布尔输入**，而是需要证据（照片/检测报告）与人工裁决的结构化记录。规则只能给"疑似"，最终由人定，且必须留痕。
 
-## 6. 异常分支（必须设计，不能等出问题再补）
+## 6. 核心实体
 
-| 异常 | 业务处理 | 状态/字段 | 测试要求 |
+| 实体 | 关键字段 | 说明 |
+|---|---|---|
+| `customer` | 姓名/手机（出网脱敏）/类型 | — |
+| `device` | 品牌/型号/序列号（唯一）/购买日/渠道 | 一机一档 |
+| `repair_order` | `order_no`/状态/故障描述/`blocked_reason`/`related_order_id` | 状态机载体 |
+| `diagnosis` | 结论(NFF/可修/不可修)/故障码 | 当前有效版本 |
+| **`diagnosis_revision`** | 版本/原因/操作人/差异 | v2 新增；修改后触发退回 S30 |
+| `warranty_decision` | 结果/命中规则码/依据/裁决人/原值 | 原值/派生值分层 |
+| `quote` + `quote_version` + `quote_item` | 见 §4.3 | v2 新增版本化 |
+| **`part` / `part_stock` / `part_stock_txn` / `part_usage`** | 主数据/余额/流水/工单绑定 | v2 新增台账 |
+| `qc_check` + `qc_item` | 检查项/标准/实测/结论 | — |
+| `order_status_log` | `event_type`/from/to/操作人/时间/原因/批次 | **单表**，只追加 |
+| **`after_sales_case`** | 类型(返修/退款/投诉)/关联原单/小状态机 | v2 新增；不复活工单 |
+| **`report` + `report_version`** | 版本/快照 JSON/生成人/冻结时间 | v2 新增；交付/打印以快照为准 |
+| `warranty_cert` | 起止日/范围/凭证号 | 质保追溯 |
+| `attachment` | 归属(工单/诊断/质检)/类型/大小/哈希 | 照片与单据 |
+
+## 7. 异常分支（必须设计）
+
+| 异常 | 处理 | 状态/字段 | 测试 |
 |---|---|---|---|
-| 无法复现故障（NFF） | 诊断结论=NFF；免收费交付或建议观察期 | `diagnosis.result=NFF`，S30→S60 快通道（需规则允许） | NFF 不得被判"维修成功" |
-| 超出保修 | 转报价；客户确认后维修 | `warranty_decision=OUT_*` | 超保必须有报价才能进 S40 |
-| 等待客户确认 | 保持 S30；超时提醒；超 N 天自动关闭需主管确认 | `blocked_reason=WAIT_CUSTOMER` | 不得自动推进状态 |
-| 缺少配件 | 保持 S40；`blocked_reason=WAIT_PART`；预计到货日 | 同左 | 阻塞不改变状态机合法性 |
-| 维修失败 | S40→S30 重新报价，或 S80 取消（主管审批） | `cancel_reason=UNREPAIRABLE` | 取消必须留原因与审批人 |
-| 质检退回 | S50→S40（RETURN），记录不合格项 | `qc_item.conclusion=FAIL` | 退回后原质检记录不可被覆盖 |
-| 重复报修 | 新建工单并关联原单；命中质保则免判定 | `related_order_id` | 关联链可追溯 |
-| 客户拒修 | S30→S80，收检测费（若规则规定） | `cancel_reason=REFUSED` | 费用项与报价一致 |
+| 设备信息不完整 | 阻断建单（序列号/型号必填）；可存草稿 | `draft=true` | 草稿不可进入 S20 |
+| 设备重复登记 | 序列号唯一 + 命中时提示"已有档案，是否新建工单" | `device.sn` 唯一键 | 重复建单必须走确认 |
+| 无法复现（NFF） | `EXCEPTION` S30→S60，免检交付 | `diagnosis.result=NFF` | 不满足前置必须 400 |
+| 超保 | 转报价；未确认不得进 S40 | `warranty_status=OUT_*` | 无 CONFIRMED 报价进 S40 必须 400 |
+| 客户久不确认 | 保持 S30；超时提醒；超 N 天需主管确认关闭 | `blocked_reason=WAIT_CUSTOMER` | 不得自动推进 |
+| 配件缺货 | 保持 S40 阻塞；预留失败要回滚报价确认 | `blocked_reason=WAIT_PART` | 预留失败不得留半成品 |
+| 错件/换件失败 | `part_stock_txn` 退料 + 重新领料 | `txn_type=RETURN` | 库存不为负 |
+| 质检退回 | S50→S40（RETURN），记录不合格项 | `qc_item.conclusion=FAIL` | 原质检记录不可覆盖 |
+| 维修失败 | S40→S30 重报价，或 S30→S80（主管审批） | `cancel_reason=UNREPAIRABLE` | 取消留原因+审批 |
+| 重复报修 | 新工单 + `related_order_id` | — | 关联链可追溯 |
+| 诊断修订 | 新建 `diagnosis_revision` → 退回 S30 | `revision_no++` | 修订后原报价自动失效 |
+| 已交付退款 | `after_sales_case(type=REFUND)` + `finance:refund` | 不改工单状态 | 双人确认 + 金额阈值 |
+| 已交付返修 | `after_sales_case(type=REPAIR)` → 生成新工单并关联 | 原单不变 | 关联可追溯 |
 
-## 7. 流程总览
+## 8. 流程总览
 
 ```mermaid
 flowchart LR
     A[客户报修] --> B[S10 已受理]
     B --> C[S20 诊断中]
-    C --> D[S30 待确认]
-    D -->|客户确认| E[S40 维修中]
-    D -->|拒修/无法维修| H[S80 已取消]
+    C --> D[S30 待确认<br/>保修结论 + 报价]
+    D -->|两者通过| E[S40 维修中<br/>配件台账]
+    D -->|NFF| G[S60 待交付]
+    D -->|拒修/不可修| H[S80 已取消]
     E -->|提交质检| F[S50 待质检]
-    F -->|质检退回| E
-    F -->|通过| G[S60 待交付]
+    F -->|退回| E
+    F -->|通过| G
     G -->|签收| I[S70 已交付]
-    I --> J[质保凭证 + 质保期]
-    J -->|质保内二次报修| A
+    I --> J[质保凭证]
+    J -->|质保内再次故障| K[售后事件]
+    K -->|返修| A
+    K -->|退款| L[财务流程]
 ```
 
-## 8. 待 `T-P101` 定稿的问题（不得在本轮拍脑袋）
+## 9. 待 `T-P101` 定稿（不得拍脑袋）
 
 | # | 问题 | 影响 |
 |---|---|---|
-| Q1 | 质保月数是"按品牌型号配置"还是"按合同"？ | 决定 `warranty_policy` 表结构 |
-| Q2 | 免确认额度（如 < 50 元自动通过）是否启用？ | 决定 S30 是否可跳过 |
-| Q3 | 一台设备多次报修是否共享"整机质保"还是"部件质保"？ | 决定 `warranty_cert` 粒度 |
-| Q4 | 网点/服务商是否跨网点可见工单？ | 决定数据权限模型 |
-| Q5 | 报告是否需要对外 PDF 与电子签章？ | 决定报告快照与签名方案 |
+| Q1 | 质保按月数配置还是按合同？部件质保是否独立？ | `warranty_policy` / `warranty_cert` 粒度 |
+| Q2 | 免确认额度（如 <50 元自动通过）是否启用？ | S30 是否可跳过 |
+| Q3 | 网点是否跨网点可见工单？ | 数据权限模型 |
+| Q4 | 检测费在"拒修"时如何计价？ | `EXCEPTION` 的前置与报价关系 |
+| Q5 | 报告是对外 PDF 还是内部打印？ | `report_version` 存 HTML 还是 PDF |
+| Q6 | 配件是否按序列号管理（同型号不同批次）？ | `part_usage` 粒度 |

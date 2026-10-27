@@ -1,7 +1,7 @@
-# wxxm · AI 驱动的数码设备售后维修与质保追溯平台
+# wxxm · 数码设备售后维修与质保追溯平台
 
 > 本科毕业设计项目。目标不是"又一个维修工单系统"，而是在复用成熟工程机制（状态机 / 规则判定 / 权限 / 审计 / 测试）的基础上，
-> 把业务领域迁移到**数码设备售后维修、故障诊断、保修判定、维修协同、质检交付、质保追溯**，并叠加可落地的 AI 与现代化前端。
+> 把业务领域迁移到**数码设备售后维修、故障诊断、保修判定、维修协同、质检交付、质保追溯**，并叠加可落地的知识助手与现代化前端。
 
 - **当前阶段**：**P0 完成，P1 未启动**（业务代码 0 行）
 - **上一轮交接**：`HANDOFF.md`（先读这个）
@@ -57,7 +57,7 @@ npx vue-tsc --noEmit && npx vite build
 | 哪些能复用、哪些必须重写 | `docs/design/01-reuse-matrix.md` |
 | 新业务的状态机/角色/实体/规则 | `docs/design/02-domain-model.md` |
 | 先做什么、后做什么、怎么验收 | `docs/design/03-roadmap.md` |
-| AI/RAG/双模型怎么做 | `docs/design/04-ai-rag-plan.md` |
+| 知识助手 / RAG / 双模型怎么做 | `docs/design/04-knowledge-assistant-plan.md` |
 | UI 设计系统与 3D 边界 | `docs/design/05-ui-3d-plan.md` |
 | 小程序怎么接 | `docs/design/06-miniprogram-plan.md` |
 | 踩过的坑与可复用方法 | `docs/knowledge/`、`.agents/skills/` |

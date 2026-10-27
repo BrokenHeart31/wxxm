@@ -150,7 +150,7 @@ git -C _reference/lims status --porcelain | wc -l                       # 0
 | U4 | 知识素材版权（P4 前置） | RAG 能否启动 | 用户确认 |
 | U5 | 亮色主题 / 品牌 VI / 3D 模型来源 | UI 与 3D 方案 | 用户确认 |
 | U6 | 质保月数口径、免确认额度、跨网点可见性 | 领域建模 | `T-P101` 定稿 |
-| U7 | 向量存储选型 | P4 | 需先测知识块规模（`04-ai-rag-plan.md §3`） |
+| U7 | 向量存储选型 | P4 | 需先测知识块规模（`04-knowledge-assistant-plan.md §3`） |
 
 ## 8. 第一轮验收标准逐条自检
 

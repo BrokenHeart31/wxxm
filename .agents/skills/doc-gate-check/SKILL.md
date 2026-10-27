@@ -69,7 +69,7 @@ git log --oneline -1        # 记下提交号，写进 STATUS/HANDOFF
 
 ## 反例（真实踩过）
 
-- `AGENTS.md` 引用了 `STATUS.md`/`docs/design/04-ai-rag-plan.md` 等 10+ 个文件，**全都不存在**——下一个人会以为体系已就绪，实际无从读起。
+- `AGENTS.md` 引用了 `STATUS.md`/`docs/design/04-knowledge-assistant-plan.md` 等 10+ 个文件，**全都不存在**——下一个人会以为体系已就绪，实际无从读起。
 - `02-frontend-audit.md` 指向 `03-ai-rag-audit.md`，真实文件是 `04-...`——链接错误比缺失更隐蔽。
 - `STATUS.md` 顶部写"261 项通过"、底部写"113 项通过"——两个数字都来自不同时间的快照。
 

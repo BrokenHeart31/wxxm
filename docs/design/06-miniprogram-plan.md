@@ -39,8 +39,11 @@ flowchart LR
 
 | 角色 | 登录方式 | 绑定关系 |
 |---|---|---|
-| 客户 | 微信 `wx.login` → `code2session` 拿 `openid` → 首次需手机号验证（`getPhoneNumber`）→ 绑定 `customer` | `customer.wx_openid` 唯一键 |
+| 客户 | 微信 `wx.login` → `code2session` 拿 **`openid`** → 首次由用户**手动填写手机号**（可选短信验证）→ 绑定 `customer` | `customer.wx_openid` 唯一键 |
 | 技师 | 账号密码登录（与 Web 同一套 `sys_user`），进入后仅显示"我的任务" | 复用 RBAC，权限码不变 |
+
+> ⚠️ **v2 修正（`ADR-0030`）**：**不能依赖 `getPhoneNumber`**。微信官方文档明确：手机号快速验证组件**仅对"非个人主体"且已认证**的小程序开放，0.03 元/次、1000 次体验额度；`getPhoneNumber` 的 code 与 `wx.login` 的 code **不能混用**。
+> 本科毕设通常只能注册**个人主体** → 该能力不可用。因此：**登录只取 `openid`，手机号手填**（或直接用账号密码体系）。
 
 **硬约束**：
 1. `openid` **不得**作为业务主键，只作绑定凭证；`unionid` 仅在有多应用时使用。

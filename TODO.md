@@ -20,12 +20,15 @@
 | T-P007 | 复用与迁移矩阵 | T-P002~P005 | `docs/design/01-reuse-matrix.md` | ≥ 20 个模块，每项含原路径/评级/理由/风险/验证 | ✅完成 |
 | T-P008 | 目标业务模型草案 | T-P002,T-P007 | `docs/design/02-domain-model.md` | 角色矩阵/8 态状态机/实体/规则边界/异常分支 | ✅完成 |
 | T-P009 | 分阶段路线图 | T-P007,T-P008 | `docs/design/03-roadmap.md` | P0~P8 各含目标/依赖/验收/风险/回退 | ✅完成 |
-| T-P010 | AI / RAG / 双模型方案 | T-P005 | `docs/design/04-ai-rag-plan.md` | 分层架构/选型候选/评测口径/风险清单 | ✅完成 |
+| T-P010 | 知识助手 / RAG / 双模型方案 | T-P005 | `docs/design/04-knowledge-assistant-plan.md` | 分层架构/选型候选/评测口径/风险清单 | ✅完成 |
 | T-P011 | 现代 UI 与 Three.js 方案 | T-P003 | `docs/design/05-ui-3d-plan.md` | 设计令牌/关键页面/3D 场景与预算/迁移代价 | ✅完成 |
 | T-P012 | 小程序接入规划 | T-P003,T-P010 | `docs/design/06-miniprogram-plan.md` | 端到端架构/登录/权限/页面范围/前置条件 | ✅完成 |
 | T-P013 | 记忆体系落地 | T-P006 | `STATUS.md` `TODO.md` `HANDOFF.md` `DECISIONS.md` `.workbuddy-ai/memory/INDEX.md` `docs/journal/` `docs/knowledge/` `.agents/skills/` | 每个职责唯一权威；规模不超预算；链接可解析 | ✅完成(2026-10-27 `bash scripts/preflight.sh`) |
 | T-P014 | README 与分支提交 | T-P013 | `README.md`、分支 `docs/p0-archaeology` | README 含快速开始；提交不含 `_reference/`；**不 push** | ✅完成(2026-10-27 本地提交) |
 | T-P015 | 第一轮完成报告 | T-P001~P014 | `docs/audit/06-round-1-report.md` | 交叉核对 §3 解释所有文档冲突；含下一轮入口 | ✅完成 |
+| T-P017 | 第二轮独立架构评审 | T-P015 | `docs/review/01-architecture-review-r2.md` | 13 条判决；每条含代码/官方文档证据；给出替代方案与回退 | ✅完成(2026-10-27) |
+| T-P018 | 按评审修订方案 | T-P017 | `docs/design/02`、`03`、`04`、`05`、`06` | 业务模型 v2（四边表/售后事件/报价版本/配件台账）；A/B/C 分层；UI/3D/小程序修正 | ✅完成(2026-10-27) |
+| T-P019 | 命名迁移：自有标识去 `ai` | 用户指示 | `AGENTS.md §14`、`docs/design/04-knowledge-assistant-plan.md`、全量引用 | 产品名去"AI 驱动"；9 处引用更新；例外清单明确 | ✅完成(2026-10-27) |
 | T-P016 | **环境与运行基线就绪**：JDK 17+ 可用 / MySQL 8 可用 / 库 `wxxm` 已建 / 端口 8081·5174 已定 | 用户操作 | 本机环境（非仓库文件） | `mvn -o test` 可跑；`information_schema.SCHEMATA` 有 `wxxm`（utf8mb4）；8081/5174 空闲 | ✅完成(2026-10-27 JDK21 编译+261 单测通过；`wxxm` 库已建；`ADR-0017/0018`) |
 
 ---
@@ -34,14 +37,16 @@
 
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
-| T-P101 | **领域模型与状态机设计**（下一轮第一件事） | T-P016,T-P008 | `docs/design/07-domain-arch.md`、`docs/api/api-spec.md` | 实体关系图 + 8 态枚举与四张白名单（正向/退回/回退/终态限制）+ 非法边清单 + 每态可写字段矩阵 | ⬜待办 |
+| T-P101 | **领域模型与状态机设计（v2：四张边表 + 售后事件）** | T-P109,T-P110 | `docs/design/07-domain-arch.md`、`docs/api/api-spec.md` | 8 态 + VALID/RETURN/ROLLBACK/EXCEPTION 四张白名单 + 每态可写字段矩阵 + 非法边 ≥12 条（含 NFF 前置不满足） | ⬜待办 |
 | T-P102 | 数据库 DDL 与单一迁移链 | T-P101 | `db/migrations/V1__init.sql`、`db/seed/*.sql` | 全部表含审计四字段与 `deleted_at`；迁移幂等可重跑；`information_schema` 自检通过 | ⬜待办 |
 | T-P103 | API 契约首批（认证/报修/工单） | T-P101 | `docs/api/api-spec.md` | 每个端点含权限码/错误码/分页口径；前后端同一份 | ⬜待办 |
 | T-P104 | 后端工程骨架 | T-P016,T-P103 | `backend/pom.xml`、`common/R.java`、`handler/GlobalExceptionHandler.java`、`config/SecurityConfig.java` | 启动成功；`/api/auth/login` 可用；401/403 返回真状态码；骨架单测 ≥ 3 | ⬜待办 |
 | T-P105 | 前端工程骨架（端口 5174） | T-P103 | `frontend/vite.config.ts`、`styles/tokens.css`、`utils/request.ts`、`router/` | `vue-tsc` 0 错；主包 gzip ≤ 500KB；401 单飞续期有单测 | ⬜待办 |
 | T-P106 | 确定性规则引擎（保修资格） | T-P101 | `service/rule/WarrantyEngine.java` + 测试 | 纯函数；闭集矩阵；三态区分；边界值用 `BigDecimal`；单测覆盖全分支 | ⬜待办 |
 | T-P107 | RBAC + 网点数据权限 | T-P104 | `security/`、`service/DataScope*.java` | 越权访问返回 403 而非空列表；有越权回归测试 | ⬜待办 |
-| T-P108 | 链路集成测试基线 | T-P104,T-P102 | `backend/src/test/java/**`、`docs/test/` | 至少 1 条 Testcontainers/真库端到端；`mvn test` 全绿并记录数字 | ⬜待办 |
+| T-P108 | 链路集成测试基线 | T-P104,T-P102 | `backend/src/test/java/**`、`docs/test/` | 至少 1 条真库端到端（`-Pit` + `wxxm_test`）；`mvn test` 全绿并记录数字 | ⬜待办 |
+| T-P109 | **技术栈 spike：Boot 4.1 + MP 3.5.17** | 无 | 仓库外临时工程（不入库） | 启动/分页/`@PreAuthorize`/事务 4 项通过；否则回退 Boot 3.5.16 并回写 `ADR-0020` | ⬜待办 |
+| T-P110 | **命名迁移：去除自有 `ai` 标识** | 无 | 全仓文档与后续代码 | `grep -ri` 无项目自有 `ai_*`/`Ai*`/`ai.` 标识（工具目录与上游路径除外） | ⬜待办 |
 
 ## P2 · 核心业务闭环
 
@@ -55,6 +60,11 @@
 | T-P206 | 交付与质保追溯 | T-P205 | `service/delivery/`、质保时间线 | 交付生成质保凭证；质保期内二次报修可关联原单 | ⬜待办 |
 | T-P207 | 可重复演示数据 | T-P102 | `db/seed/` | 一条命令重建；覆盖 8 态各至少 1 单；幂等 | ⬜待办 |
 | T-P208 | 运营看板 | T-P206 | `views/dashboard/`、`api/stat` | 指标口径写进文档且与 SQL 一致；空/错/无权限三态 | ⬜待办 |
+| T-P209 | **报价版本化与授权阈值** | T-P203 | `entity/Quote*`、`service/quote/` | CONFIRMED 后不可改；改价生成新版本；折扣超阈值需审批并留痕 | ⬜待办 |
+| T-P210 | **配件台账（预留/消耗/退回）** | T-P204 | `entity/Part*`、`service/part/` | 三段流水只追加；库存不为负；错件走退料单 | ⬜待办 |
+| T-P211 | **售后事件 after_sales_case** | T-P206 | `entity/AfterSalesCase` | 返修/退款/投诉不改原单状态；退款需 `finance:refund` + 双人确认 | ⬜待办 |
+| T-P212 | **报告版本快照与重打** | T-P205 | `entity/Report*`、`service/report/` | 生成后改原数据，报告内容不变；重打取快照 | ⬜待办 |
+| T-P213 | **诊断修订与自动退回** | T-P202 | `entity/DiagnosisRevision` | 修订留原因；触发 S30 重确认；原报价自动失效 | ⬜待办 |
 
 ## P3 · 现代 UI 设计系统
 
@@ -80,7 +90,7 @@
 |---|---|---|---|---|---|
 | T-P501 | 模型接入层抽象 | T-P403 | `service/ai/client/` | 同一接口多实现；切换只改配置 | ⬜待办 |
 | T-P502 | 路由、超时、降级与重试 | T-P501 | `service/ai/router/` | 离线/超时/无命中各有确定行为；无静默失败 | ⬜待办 |
-| T-P503 | 调用日志与成本统计 | T-P501 | `ai_call_log` 表 | 每次调用可追溯到模型/耗时/字符数 | ⬜待办 |
+| T-P503 | 调用日志与成本统计 | T-P501 | `model_call_log` 表 | 每次调用可追溯到模型/耗时/字符数 | ⬜待办 |
 | T-P504 | AI 业务辅助与人工确认 | T-P502,T-P203 | `service/ai/assist/` | AI 产出不落判定字段；确认动作留痕 | ⬜待办 |
 
 ## P6 · Three.js 3D（有明确场景才做）

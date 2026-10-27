@@ -7,7 +7,7 @@
 ---
 
 ## ADR-0001 · 后端技术栈：Spring Boot 3.3.2 + Java 17 + MyBatis-Plus 3.5.7
-- **Status**: Proposed（待用户确认）· **Date**: 2026-10-27
+- **Status**: **Superseded by ADR-0020**（2026-10-27 第二轮评审；ADR-0020 为 Proposed，spike 失败则本条恢复）· **Date**: 2026-10-27
 - **Context**: 上游 LIMS 已在 303 个 Java 文件、261 项单测上验证该组合；本机只有 JDK 8/11。
 - **Decision**: 沿用 Spring Boot 3.x + Java 17 + Maven + MyBatis-Plus；JWT 用 jjwt 0.12.x；Excel 用 EasyExcel；不引入 AOP（操作日志用 `HandlerInterceptor`）。
 - **Consequences**: 依赖成熟、可直接对照上游代码；**代价是必须先装 JDK 17**（`T-P016`），且上游 `spring-boot-starter-aop` 离线仓缺口的设计规避需保留或重新评估。
@@ -62,7 +62,7 @@
 - **排除**: 单一巨型 STATUS（已被证明会自相矛盾）、纯向量检索做记忆（概率性，不可审计）。
 
 ## ADR-0009 · 前端不并存 Tailwind/shadcn-vue 与 Element Plus
-- **Status**: Accepted · **Date**: 2026-10-27
+- **Status**: **Superseded by ADR-0028**（2026-10-27 第二轮评审：改为分阶段混合）· **Date**: 2026-10-27
 - **Context**: 上游 EP 覆盖 568 行 + `types: ["element-plus/global"]` + 全量注册；shadcn-vue 依赖 Tailwind 与自有 CSS 变量，二者 reset 会打架。
 - **Decision**: **抄设计系统，不抄组件实现**：复用语义令牌、5 层实色阶梯、动效预算、三态表面规范；组件层新建自有 `components/ui/`，逐步替换；不引入 Tailwind 与 EP 并存的双轨。
 - **Consequences**: 视觉一致性可控、包体可控；迁移期存在两套按钮/表格。
@@ -81,9 +81,9 @@
 - **Consequences**: 每个查询需显式传 scope（易漏，靠测试兜）；无框架黑盒。
 - **排除**: 照搬上游"只有 R100 与非 R100"两级（售后场景必然多网点）。
 
-## ADR-0012 · AI 定位：现状是"词法 RAG 雏形"，目标是双路召回
+## ADR-0012 · 知识助手定位：现状是"词法 RAG 雏形"，目标是双路召回
 - **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游 AI 用 MySQL `FULLTEXT ... WITH PARSER ngram`，全仓无 embedding/向量/相似度（`docs/audit/04 §5.4`）。
+- **Context**: 上游知识模块用 MySQL `FULLTEXT ... WITH PARSER ngram`，全仓无 embedding/向量/相似度（`docs/audit/04 §5.4`）。
 - **Decision**: 对外表述禁止写"语义检索/向量检索/RAG 已实现"；架构上 P4 采用 **BM25/ngram 词法 + 向量语义双路召回 + 融合 + rerank**，并**先建评测集**（≥50 条标注）再改检索。
 - **Consequences**: 表述诚实、改进可量化；建设周期变长。
 - **排除**: 直接上向量库不做评测（无法判断变好还是变坏）、只保留 ngram（同义词/跨块聚合能力缺失）。
@@ -96,7 +96,7 @@
 - **推翻条件**: 用户提供真实姓名/邮箱。
 
 ## ADR-0014 · 3D 只在"有明确业务收益"的场景引入
-- **Status**: Accepted · **Date**: 2026-10-27
+- **Status**: **Superseded by ADR-0029**（2026-10-27 第二轮评审：资产不存在，默认不做）· **Date**: 2026-10-27
 - **Decision**: 仅"设备外观展示 / 部件定位 / 拆解示意"三类场景评估 3D；必须路由级分包、有静态图降级、有性能预算（首屏不受影响）。
 - **Consequences**: 避免炫技拖垮首屏；答辩有真实亮点而非装饰。
 - **排除**: 列表页/表单页嵌 3D、全站 Three.js 背景。
@@ -128,3 +128,87 @@
 - **Consequences**: 与在跑的 LIMS 并存，互不干扰；文档/脚本/前端代理三处必须同为 8081，改端口时三处同改。
 - **排除**: 停掉 8080 的 LIMS（会破坏用户正在使用的环境）、8082+（无必要，且越远越容易与临时服务撞）。
 - **验证**：`Get-NetTCPConnection -LocalPort 8081 -State Listen` 应为空（2026-10-27 实测空闲）。
+
+---
+
+# 第二轮评审新增（2026-10-27）
+
+## ADR-0019 · 命名规范：项目自有标识禁用 `ai`
+- **Status**: Accepted（用户 2026-10-27 指示）· **Date**: 2026-10-27
+- **Decision**: 产品名去掉"AI 驱动"，统一为"数码设备售后维修与质保追溯平台（wxxm）"；**表名/字段/类名/接口路径/文档名/模块名一律不用 `ai` 作为标识**，统一改用 `assistant`（会话与建议）、`model`（调用与配置）、`knowledge`（知识库）。
+- **Consequences**: 命名更长但语义更准（"assistant"描述的是产品角色，"model"描述的是基础设施）；`assistant_suggestion` 比 `ai_suggestion` 更明确"这是建议不是结论"。
+- **例外（不改）**: ① 工具保留目录 `.workbuddy-ai/`（产品约定，改了会失效）；② 上游证据路径 `_reference/lims/ai/`、`AiController`、`ai_*` 表（记录了第三方事实，改名即失真）。
+- **执行**: `T-P110`，验收为"全仓 grep 无自有 `ai` 标识"。
+
+## ADR-0020 · 后端基线升级到 Spring Boot 4.1.x（取代 ADR-0001）
+- **Status**: **Proposed**（待 `T-P109` spike 验证）· **Date**: 2026-10-27
+- **Context**: 官方支持矩阵显示 3.3.x 的 OSS 支持于 **2025-06 结束**，3.5.x 于 **2026-06 结束**；当前受支持分支为 4.1.x（至 2027-07）。新项目从零开始不应选 EOL 分支。
+- **Decision**: 采用 Spring Boot **4.1.x** + JDK 21 + MyBatis-Plus **3.5.17**（`mybatis-plus-spring-boot4-starter`，自 3.5.13 提供、3.5.15+ 稳定）+ `mybatis-plus-jsqlparser`（分页自 3.5.9 拆出）。
+- **Consequences**: 安全支持覆盖答辩期；代价是第三方库（EasyExcel 等）兼容性需逐个验证。
+- **排除**: 3.3.2（EOL 16 个月）、3.5.16（亦已 EOL，仅作 fallback）。
+- **回退条件**: spike 半天内任一项不过（启动/分页/`@PreAuthorize`/事务）→ 切 3.5.16 + `spring-boot3-starter`，并回写本条为 Rejected。
+- **参考**: `spring.io/projects/spring-boot`、`baomidou.com/getting-started/install/`。
+
+## ADR-0021 · 状态机四张边表 + 售后事件外置（细化 ADR-0003）
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: v1 把"取消"塞进 `VALID`，且 NFF 快通道 `S30→S60` 在白名单里没有边——方案自相矛盾（评审 §2.2）。
+- **Decision**: 边表拆为 **VALID / RETURN / ROLLBACK / EXCEPTION** 四张；`EXCEPTION` 只含"异常结案"（NFF 直交、拒修取消、撤单）；`S70/S80` 无正向出边，`S80` 无回退出边；已交付后的问题走 `after_sales_case`，**不复活工单**。
+- **Consequences**: 异常路径有独立权限与审计；代价是多一张表与一组测试。
+- **排除**: 取消并入 VALID（任何新代码都能跳步）、为 NFF 增设状态（状态数膨胀）。
+
+## ADR-0022 · 报价版本化 + 快照 + 授权阈值
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: 单一 `total` 无法支撑"客户确认后被改价"的追溯（评审 §2.4）。
+- **Decision**: `quote` + `quote_version`（DRAFT/SENT/CONFIRMED/VOID）+ `quote_item`；`CONFIRMED` 不可改，只能新版本；单价/名称冗余快照；折扣超阈值必须 `approval_by`；金额 `DECIMAL(12,2)` / `BigDecimal`。
+- **Consequences**: 纠纷可追溯；代价是确认后改价需要新版本 + 重新确认。
+- **排除**: 直接改行 + 只留 `updated_by`（无法回答"客户当时同意的是哪个价"）。
+
+## ADR-0023 · 配件台账：预留-消耗-退回三态流水
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Decision**: `part` / `part_stock`（余额）/ `part_stock_txn`（只追加：IN/RESERVE/CONSUME/RETURN/SCRAP）/ `part_usage`（工单绑定，含批次或序列号）；预留发生在报价确认，消耗在维修完成，退回在换件失败/错件。
+- **Consequences**: 库存可信、可审计；代价是并发控制（乐观锁 + 余额非负约束）。
+- **排除**: 只记"消耗数量"（无法对账、无法退料）、由模型决定扣减（红线）。
+
+## ADR-0024 · 诊断修订而非覆盖
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Decision**: `diagnosis` 保留当前有效版本；任何修改生成 `diagnosis_revision`（原因 + 操作人 + 差异），并**自动退回 S30 重新确认**（走 `RETURN`，不进 `ROLLBACK`），原报价版本自动失效。
+- **Consequences**: 报价依据可追溯；代价是修订会打断流程（业务上合理）。
+
+## ADR-0025 · 测试策略：单测离线 + 集成连本地 `wxxm_test`
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: 本机无 Docker（`which docker` 失败），Testcontainers 不可执行；上游 261 项全是纯单测，零集成。
+- **Decision**: 默认 `mvn -o test` 只跑纯单测（不碰 DB，保持离线）；集成测试走 `-Pit` profile，连本地 MySQL 的独立库 `wxxm_test`，`@Transactional` 回滚；无 DB 时**跳过并打印原因**，标 `⏸ 未执行`。
+- **Consequences**: 本地开发不被 DB 阻塞；代价是"默认门禁不覆盖 SQL/事务"，必须显式跑 `-Pit`。
+
+## ADR-0026 · 向量检索三档递进（补充 ADR-0012）
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: 本机 MySQL 8.0.44 **实测不支持 `VECTOR`**（`ERROR 1064`）；直接上独立向量库属过度建设。
+- **Decision**: R0 纯词法 → R1 应用层向量（`BLOB` + 暴力余弦，2~10 万块）→ R2 独立向量库（>10 万块或 P95>800ms）。**Embedding 与生成模型解耦**，换 embedding = 全量重建索引。
+- **Consequences**: 起步零新增组件；代价是 R1 的检索是 O(n)，需缓存与限流。
+
+## ADR-0027 · 报告必须落版本快照
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: 上游**没有报告实体**：后端只装配 `ReportVO`，输出是前端打印页（`ReportPage1/2.vue` + `report-print.css`），改数据即改历史报告（评审 §1.4）。
+- **Decision**: 新建 `report` + `report_version`（快照 JSON 或渲染后 HTML）；生成即冻结，重打以快照为准；作废/更正产生新版本并关联。
+- **Consequences**: "已出具报告内容不变"可被测试证明；代价是存储增长（可按年归档）。
+
+## ADR-0028 · UI 分阶段：A 档只用 Element Plus + 令牌（取代 ADR-0009）
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: shadcn-vue 已完整支持 Tailwind v4（`@theme`/OKLCH/`@tailwindcss/vite`，无需 `tailwind.config.js`）；与 EP 的真实冲突点是 Tailwind **preflight 全局 reset**。
+- **Decision**: A 档（核心毕设）**不引入 Tailwind/shadcn-vue**，只用 EP + 自有令牌；C 档新外壳用 Tailwind v4（只引 theme+utilities，不引 preflight）+ shadcn-vue 基础组件，EP 仅保留大表格/日期/树；**同一页面不得同时出现两套 Dialog**。
+- **Consequences**: 核心期零样式风险；代价是 C 档要做逐页迁移与视觉回归。
+- **排除**: 一开始就双轨（核心期引入不必要风险）、永久锁死 EP（放弃视觉目标）。
+
+## ADR-0029 · 3D 默认不做，改 SVG 热点图（取代 ADR-0014）
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: 无任何授权 3D 模型/部件坐标/拆解数据；厂商模型有版权（评审 §5）。
+- **Decision**: 默认用**交互式 SVG 热点图**（部件关联故障/知识条目，可键盘、可打印、<20KB）；仅当同时满足"授权模型 + A 档验收 + 首屏预算有余"才评估 Three.js。
+- **Consequences**: 业务目的达成、零资产风险；代价是没有"炫技"效果（答辩时用"为什么不做"来体现判断力）。
+- **回退**: SVG 图不准确 → 退化为纯文字部件列表。
+
+## ADR-0030 · 小程序身份方案：openid 或账号体系，不依赖手机号组件（补充 ADR-0015）
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: 微信手机号快速验证组件**仅对非个人主体且已认证**的小程序开放，0.03 元/次、1000 次体验额度（官方文档）。学生通常只有个人主体 → 该方案不可行。
+- **Decision**: 小程序登录只用 `wx.login` 取 `openid` 作身份；手机号由用户**手动填写**（可后续加短信验证），或直接用账号密码（与 Web 同源）；`/api/mini/**` 独立命名空间 + 独立限流 + 客户可见字段白名单。
+- **Consequences**: 个人主体可开发；代价是身份校验弱于手机号直取，需在交付环节补充核验。
+- **排除**: 依赖 `getPhoneNumber`（主体不符）、让前端传 `customerId`（越权）。

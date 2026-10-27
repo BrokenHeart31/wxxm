@@ -22,7 +22,7 @@
 | `.agents/skills/` | 目录是否存在 | 不存在（上一轮未创建） | 本轮补 2 个 |
 | `docs/knowledge/` | 目录是否存在 | 不存在 | 本轮补 3 篇 |
 | `docs/journal/` | 目录是否存在 | **不存在**——上一轮完全没写日记 | 采纳"三件套"作为硬门禁 |
-| 官方文档/开源 | MySQL 8 是否有原生 VECTOR 类型；Spring Boot 3.3 的 Java 基线 | MySQL 8.4 才有实验性 VECTOR；Boot 3.3 基线 Java 17 | 写入 `04-ai-rag-plan.md §3`，不预设选型 |
+| 官方文档/开源 | MySQL 8 是否有原生 VECTOR 类型；Spring Boot 3.3 的 Java 基线 | MySQL 8.4 才有实验性 VECTOR；Boot 3.3 基线 Java 17 | 写入 `04-knowledge-assistant-plan.md §3`，不预设选型 |
 
 ## 3. 实际做法
 
