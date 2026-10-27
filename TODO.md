@@ -39,14 +39,16 @@
 |---|---|---|---|---|---|
 | T-P101 | **领域模型与状态机设计（v2：四张边表 + 售后事件）** | T-P109,T-P110 | `docs/design/07-domain-arch.md`、`docs/api/api-spec.md` | 8 态 + 四张白名单 + 每态可写字段矩阵 + 非法边 ≥12 + 不变量 + 数据字典 + API 契约 + 5 张映射表 | ✅完成(2026-10-27 07=600 行/api=378 行；非法场景 14 条；核心10+支持7+基础6) |
 | T-P102 | **数据库 DDL 与单一迁移链** | T-P101 | `db/migrations/V1..V8`、`db/seed/R__seed_reference.sql`、`db/pom.xml`、`db/scripts/*`、`db/verify/*`、`db/README.md` | 唯一迁移链；`wxxm_test` 首跑 9 条成功；二跑 `No migration necessary` 且指纹不变；61 条矩阵 55✅/3❌/3❌仅服务层 | ✅完成(2026-10-27 24表/7触发器/6生成列/65CHECK；`docs/test/2026-10-27-t-p102-mysql-verification.md`) |
-| T-P103 | API 契约首批（认证/报修/工单） | T-P102 | `docs/api/api-spec.md` | 每个端点含权限码/错误码/分页口径；`Idempotency-Key` 与 `idempotency_record(scope,idem_key)` 的服务层语义落地 | ⬜待办 |
-| T-P104 | 后端工程骨架 | T-P016,T-P103 | `backend/pom.xml`、`common/R.java`、`handler/GlobalExceptionHandler.java`、`config/SecurityConfig.java` | 启动成功；`/api/auth/login` 可用；401/403 返回真状态码；骨架单测 ≥ 3 | ⬜待办 |
+| T-P103 | **API 契约首批（认证/报修/工单）** | T-P102 | `docs/api/api-spec.md`、`docs/api/endpoints-{order,quote-part,qc-report}.md`、`docs/api/api-acceptance-matrix.md` | 每端点 14 项要素齐全（路径/职责/权限/请求字段/校验/状态前置/表与变更/事务/幂等并发/响应/错误码/审计/测试名/字段映射）；动作码唯一入口；幂等与并发协议可实施；报价/库存/报告/售后边界完整；HTTP 与业务码分层统一 | ✅完成(2026-10-27 `api-spec` 584 行 + 三册 357/319/253；37 端点=首批 36+后置 1；13 action/17 边；35 权限码；16 幂等 scope；QA 独立审计 `docs/test/2026-10-27-t-p103-contract-audit.md`、矩阵 `docs/api/api-acceptance-matrix.md`；冻结 sha1 见 `docs/api/README.md`) |
+| T-P104 | 后端工程骨架 | T-P016,T-P103,**T-P111** | `backend/pom.xml`、`common/R.java`、`handler/GlobalExceptionHandler.java`、`config/SecurityConfig.java` | 启动成功；`/api/auth/login` 可用（口令置备见 `T-P112`）；401/403 返回真状态码；`409`/`422` 与 `data.reason` 按 `ADR-0044` 落地；骨架单测 ≥ 3；**V9 未落地前不得宣称权限可用** | ⬜待办 |
 | T-P105 | 前端工程骨架（端口 5174） | T-P103 | `frontend/vite.config.ts`、`styles/tokens.css`、`utils/request.ts`、`router/` | `vue-tsc` 0 错；主包 gzip ≤ 500KB；401 单飞续期有单测 | ⬜待办 |
 | T-P106 | 确定性规则引擎（保修资格） | T-P101 | `service/rule/WarrantyEngine.java` + 测试 | 纯函数；闭集矩阵；三态区分；边界值用 `BigDecimal`；单测覆盖全分支 | ⬜待办 |
 | T-P107 | RBAC + 网点数据权限 | T-P104 | `security/`、`service/DataScope*.java` | 越权访问返回 403 而非空列表；有越权回归测试 | ⬜待办 |
 | T-P108 | 链路集成测试基线 | T-P104,T-P102 | `backend/src/test/java/**`、`docs/test/` | 至少 1 条真库端到端（`-Pit` + `wxxm_test`）；`mvn test` 全绿并记录数字 | ⬜待办 |
 | T-P109 | **技术栈 spike：Boot 4.1.2 + JDK 21(编译 17) + MP 3.5.18** | 无 | 仓库外 `D:\wxxm-spike\p109`（不入库） | 启动/分页/`@PreAuthorize`/事务 4 项 + 5 类关键依赖运行验证 | ✅完成(2026-10-27 13/13 通过，`docs/test/2026-10-27-t-p109-spike.md`) |
 | T-P110 | **命名迁移：去除自有 `ai` 标识** | 无 | 全仓文档与后续代码 | `grep` 无项目自有 `ai_*`/`Ai*`/`ai.` 标识（工具目录与上游路径除外） | ✅完成(2026-10-27 15 项迁移，自有 0 遗留；`docs/test/2026-10-27-t-p110-naming-migration.md`) |
+| T-P111 | **V9 迁移：RBAC 权限点补齐 + 附件暂存可空化** | T-P103 | `db/migrations/V9__rbac_and_attachment.sql`、`db/seed/R__seed_reference.sql` | ① `sys_menu` 补齐契约 34 个权限码（含目录行），`sys_role_menu` 与 `api-spec §4.2` 逐格一致；② 纠正种子两处错配（`TECH` 缺 `diagnosis:write`、`FIN` 误授 `quote:confirm`）；③ `attachment.biz_id` 改为可空或保留 `0` 哨兵并在 `09` 写明；④ 迁移首跑 `should_be_*` 全过、二跑 `No migration necessary`；⑤ 用 `wxxm_test` 验证（**独占窗口，操作前广播**） | ⬜待办 |
+| T-P112 | **开发期口令置备与登录可达性** | T-P104 | `backend/`（仅开发 profile）、`.gitignore` | ① 种子 `password_hash='CHANGE_ME'` **不得**被改成可用密文入库；② 提供环境变量/一次性脚本两种置备方式，文档写清；③ `POST /api/auth/login` 对占位口令返回 `401` 且不泄露差异；④ 单测覆盖"占位口令不可登录" | ⬜待办 |
 
 ## P2 · 核心业务闭环
 

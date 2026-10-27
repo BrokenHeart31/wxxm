@@ -115,9 +115,9 @@ flowchart TD
 | ID | action | from → to | 语义 | 权限 | 业务校验 | 审批 | 审计/版本 | 失败码 |
 |---|---|---|---|---|---|---|---|---|
 | V1 | `START_DIAGNOSIS` | 10→20 | 技师接单 | `diagnosis:write` | 设备序列号非空；非重复单 | 否 | 流水；订单 `version+1` | `4101` |
-| V2 | `SUBMIT_DIAGNOSIS` | 20→30 | 提交诊断与保修结论 | `diagnosis:write` | 存在诊断版本；`warranty_status≠PENDING`；报价或 `NOT_REQUIRED` 已就绪 | 否 | 流水；诊断版本已落库 | `4103` |
+| V2 | `SUBMIT_DIAGNOSIS` | 20→30 | 提交诊断与保修结论 | `diagnosis:write` | 存在诊断版本且 `order_id` 匹配；`warranty_status≠PENDING`。**不要求报价已就绪**（报价在 `S30` 才可创建，若在此要求会形成 `20↔30` 死锁；`T-P103` 修正原文） | 否 | 流水；诊断版本已落库 | `4103` |
 | V3 | `CONFIRM_QUOTE` | 30→40 | 客户确认后开工 | `quote:confirm` | 报价 `SENT`；`snapshot_hash` 一致；`warranty_status∈{IN,OUT,WAIVED}` | 超阈值时需已审批 | 流水；报价→`CONFIRMED` | `4105` |
-| V4 | `COMPLETE_REPAIR` | 40→50 | 维修完成 | `repair:write` | 质检项已生成；无未结算预留 | 否 | 流水 | `4103` |
+| V4 | `COMPLETE_REPAIR` | 40→50 | 维修完成 | `repair:write` | 质检**清单**由服务端常量 `CHECK_CODES` 保证（**不要求 `qc_check` 行已落库**，否则与「`POST /qc` 仅在 S50 允许」互锁）；无未结算预留 | 否 | 流水 | `4103` |
 | V5 | `PASS_QC` | 50→60 | 质检通过 | `qc:inspect` | 本轮所有必检项有结论且无 `FAIL` | 否 | 流水；质检→`PASSED` | `4103` |
 | V6 | `DELIVER` | 60→70 | 交付签收 | `order:deliver` | 费用已结清；签收信息完整 | 否 | 流水；生成质保凭证字段 | `4103` |
 
@@ -200,7 +200,7 @@ flowchart TD
 
 - **①** 仅允许更正设备序列号/型号（需 `device:write` + 留修订记录）；客户信息不可在 S20 改。
 - **②** 仅"非实质性更正"（typo/描述补充），不改变 `fault_type/result/suggested_action/parts_plan`；实质性变更须先 `B3` 回退到 S30。
-- **③** 仅**预留**（随报价确认），不得消耗/退回。
+- **③** 仅**预留**，且只由 `POST /orders/{id}/parts/reservations` 显式触发（`part:issue`）；`CONFIRM_QUOTE` **不自动预留**（`T-P103` 定：CS 的确认动作不得隐含 WH 的库存权限），不得消耗/退回。
 - **④** 仅**退回未使用配件**（质检退回后清点），不得新增消耗。
 - **⑤** 仅生成**草稿**（`DRAFT`），不可签发。
 - **⑥** 仅允许**新版本**（`version_no+1`），已签发版本不可改。
@@ -265,7 +265,7 @@ flowchart TD
 | 不变量 | 规则 |
 |---|---|
 | Q-I1 | 同一订单同一时刻最多 1 个 `DRAFT`/`SENT` 版本（**DB 级**：生成列 `active_flag` + `UNIQUE(order_id, active_flag)`，见 `09 §3.14`）⟦T-P102⟧ |
-| Q-I2 | `CONFIRMED` 后任何字段不可改；改价 → 新版本，旧版 `SUPERSEDED`（**DB 级触发器**兜底）⟦T-P102⟧ |
+| Q-I2 | `CONFIRMED` 后任何字段不可改。改价只有两条路径：`SENT` 被新版本取代 → `SUPERSEDED(6)`；`CONFIRMED` **不可直接取代**，须先 `B3`(40→30) 置 `VOID(5)`+`void_reason=4` 再建新版本并重新确认（`T-P103` 定；**DB 级触发器**兜底）⟦T-P102⟧ |
 | Q-I3 | 确认必须带 `versionId` + `snapshot_hash`；不一致 → `4105` |
 | Q-I4 | 折扣 `discount_pct > 10%` **或** `discount_amount > 500.00` → 需 `quote:approve` 审批记录，否则 `4107` |
 | Q-I5 | 客户拒绝 → `REJECTED`；可新建版本重报；订单仍留 S30 |

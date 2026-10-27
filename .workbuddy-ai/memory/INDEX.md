@@ -10,7 +10,7 @@
 | # | 读什么 | 为什么 |
 |---|---|---|
 | 1 | `STATUS.md` §1~§3 | 现在什么状态？测试基线？有哪些阻塞？ |
-| 2 | `HANDOFF.md` §6 | 上一轮停在哪？下一轮第一件事？（当前是 `T-P109` spike） |
+| 2 | `HANDOFF.md` §6 | 上一轮停在哪？下一轮第一件事？（当前是 `T-P111` → `T-P104` → `T-P112`） |
 | 3 | `docs/review/01-architecture-review-r2.md` 的 §0 判决表 | 哪些方案被推翻了？为什么？ |
 | 3 | `DECISIONS.md`（只看 `Status: Accepted`） | 有哪些不能违反的约束？ |
 | 4 | `TODO.md`（只找本轮任务 ID） | 依赖满足吗？改哪些文件？验收标准？ |
@@ -34,7 +34,11 @@
 | `docs/design/01~07` | 复用矩阵/业务模型/路线图/知识助手/UI/小程序/**领域架构（状态机/表/不变量）** | **2026-10-27** | 单篇 ≤ 600 行 |
 | **`docs/design/08-db-consistency-review.md`** | **数据库实施前一致性审查与终裁（C1~C9 + 次要项 + ADR 正文）** | **2026-10-27** | ≤ 700 行 |
 | **`docs/design/09-db-schema.md`** | **数据字典唯一权威（24 表列级定义 + 枚举 + 不变量映射 + 迁移清单 + 失败 runbook）** | **2026-10-27** | **≤ 1400 行**（列级参考手册，长度随表数线性增长；**超 1400 必须按 核心/支持/基础设施 三册拆分**） |
-| `docs/api/api-spec.md` | 接口契约（唯一权威，27 端点 + 错误码） | **2026-10-27** | 单篇 ≤ 600 行 |
+| `docs/api/api-spec.md` | **契约主干**：通用约定/认证/错误分层（`ADR-0044`）/权限注册表 35 码/幂等并发协议/动作码指针/端点总览 37/首批顺序 | **2026-10-27** | 单篇 ≤ 600 行 |
+| `docs/api/endpoints-order.md` | 报修单/诊断/保修/`actions` 动作码总表（13 码 17 边）/审批（11 端点） | **2026-10-27** | ≤ 600 行 |
+| `docs/api/endpoints-quote-part.md` | 报价/配件（预/耗/退/**释放**）/主数据查询（12 端点） | **2026-10-27** | ≤ 600 行 |
+| `docs/api/endpoints-qc-report.md` | 质检/报告/售后/附件（9 端点） | **2026-10-27** | ≤ 600 行 |
+| **`docs/api/api-acceptance-matrix.md`** | **逐端点验收矩阵（196 条，QA 维护）** | **2026-10-27** | ≤ 600 行 |
 | `docs/governance/*` | 启动/收尾清单、日记与交接模板 | 2026-10-26 | — |
 | `docs/journal/` | 每轮过程、踩坑、可复用结论 | **2026-10-27** | 单篇 ≤ 200 行 |
 | `docs/test/` | 测试与验证证据（含 T-P109 spike 报告） | **2026-10-27** | 单篇 ≤ 400 行 |
@@ -51,7 +55,8 @@
 | 写规则判定（保修/质检） | `design/02-domain-model.md` §5 → `AGENTS.md §7.2` | `.../service/judge/JudgeEngine.java` | 纯函数、`BigDecimal.compareTo`、闭集外 fail-loud |
 | 建表 / 改表 | **`design/09-db-schema.md`（24 表列级字典，唯一权威）** → `design/08-db-consistency-review.md`（为什么这么定）→ `AGENTS.md §9` → `ADR-0006/0007/0017/0033/0035/0037~0043` | `db/migrations/V*.sql` | 单一迁移链（Flyway 12.4.0）；`deleted_at` + `active_flag`；**禁止 `IF NOT EXISTS`**；每迁移末尾 `should_be_N` 自检；**库 `wxxm_test` 验证、`wxxm` 是应用库、`lims` 只读** |
 | 起后端 / 连数据库 | `AGENTS.md §6` → `ADR-0020`（技术栈）→ `docs/knowledge/2026-10-27-build-env.md §6/§7` | `D:\wxxm-spike\p109`（仓库外参考） | 端口 **8081**；库 **`wxxm`**；`JAVA_HOME` 指 JDK21；**先 `unset SERVER__PORT`** |
-| 做认证 / 权限 | `AGENTS.md §6.2` → `ADR-0011` | `.../config/SecurityConfig.java`、`.../security/` | 401/403 必须真状态码；数据权限要自建 |
+| 写第一批后端接口 | **`docs/api/api-spec.md §8/§9`（批次与完成条件）→ 对应端点册（14 项要素）→ `api-acceptance-matrix.md`（按 ID 落测试）** | — | 先做 `T-P111`（`V9` 权限点），否则除 `admin` 全员 403；动作只走 `action` 码，禁 `targetStatus` |
+| 做认证 / 权限 | `AGENTS.md §6.2` → `ADR-0011` → **`api-spec §2/§4`（JWT 无状态、35 权限码、`CUSTOMER` 是主体类型）** | `.../config/SecurityConfig.java`、`.../security/` | 401/403 必须真状态码；**无状态 JWT 无法即时吊销**（`R11`） |
 | 做前端路由/菜单 | `design/05-ui-3d-plan.md` §3 → `ADR-0009` | `frontend/src/router/*` | 显式注册表；catch-all 最后；404→403 |
 | 接知识助手 / 做 RAG | `design/04-knowledge-assistant-plan.md` → `ADR-0012`/`ADR-0026` | 上游 `_reference/lims/backend/.../service/ai/*`、`.../mapper/GbClauseMapper.xml` | 现状是词法召回；先建评测集；原生 VECTOR 不可用 |
 | 做小程序 | `design/06-miniprogram-plan.md` → `ADR-0015` | — | P7 前不动手 |

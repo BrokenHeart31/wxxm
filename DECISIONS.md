@@ -30,10 +30,7 @@
 - **排除**: 规则配置化热更新（结论不可回归、责任不可追溯）、大模型裁决（违反 `AGENTS.md §7.3`）。
 
 ## ADR-0005 · 不新建 `overview.md`，"交付总览"由 STATUS + journal 承担
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游 `overview.md` 与 `STATUS.md`、journal 三者职责重叠，是 376KB 治理文件的成因之一。
-- **Consequences**: 文件更少、入口更唯一；历史交付叙事靠 journal 按日期检索。
-- **排除**: 保留 overview 作为"答辩材料"（改由 `docs/thesis/` 承担，见 `T-P803`）。
+- **ADR-0005 → superseded（已归档）**：规则已由 `AGENTS.md §3.1` + `ADR-0008` 承载。原文：`docs/archive/decisions/superseded-0005-0013-0015-0027.md`
 
 ## ADR-0006 · 单一 DDL 真相：只保留迁移链
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -80,19 +77,13 @@
 - **排除**: 直接上向量库不做评测（无法判断变好还是变坏）、只保留 ngram（同义词/跨块聚合能力缺失）。
 
 ## ADR-0013 · 本轮 Git 身份为临时本地设定
-- **Status**: Accepted（待用户覆盖）· **Date**: 2026-10-27
-- **Context**: 仓库无 `user.name/user.email`，不配置则无法提交；本轮不得修改用户全局配置。
-- **Decision**: 仅在本仓库 `git config --local` 设为 `BrokenHeart31` / `BrokenHeart31@users.noreply.github.com`。
-- **Consequences**: 提交作者可能不符用户预期；用户确认后一条命令即可覆盖。
-- **推翻条件**: 用户提供真实姓名/邮箱。
+- **ADR-0013 → superseded（已归档）**：一次性环境处置，非长期约束。原文：`docs/archive/decisions/superseded-0005-0013-0015-0027.md`
 
 ## ADR-0014 · 3D 只在"有明确业务收益"的场景引入
 - **ADR-0014 → superseded by ADR-0029**（原文归档：`docs/archive/decisions/superseded-0001-0009-0014.md`）
 
 ## ADR-0015 · 小程序只做规划，本轮不实现
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Decision**: P7 前不创建 `miniprogram/` 目录；先保证 Web 核心闭环可测。
-- **排除**: 提前复制后台页面到小程序（违反"核心未稳不铺端"）。
+- **ADR-0015 → superseded（已归档）**：约束已由 `ADR-0030` 与 `docs/design/06-miniprogram-plan.md` 承载。原文：`docs/archive/decisions/superseded-0005-0013-0015-0027.md`
 
 ## ADR-0016 · 上游凭据与敏感配置一律不复制
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -178,10 +169,7 @@
 - **Consequences**: 起步零新增组件；代价是 R1 的检索是 O(n)，需缓存与限流。
 
 ## ADR-0027 · 报告必须落版本快照
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游**没有报告实体**：后端只装配 `ReportVO`，输出是前端打印页（`ReportPage1/2.vue` + `report-print.css`），改数据即改历史报告（评审 §1.4）。
-- **Decision**: 新建 `report` + `report_version`（快照 JSON 或渲染后 HTML）；生成即冻结，重打以快照为准；作废/更正产生新版本并关联。
-- **Consequences**: "已出具报告内容不变"可被测试证明；代价是存储增长（可按年归档）。
+- **ADR-0027 → superseded by ADR-0032 + ADR-0036**（`T-P103` 发现：原文写"新建 `report` + `report_version`"，但迁移链从未建 `report` 父表 —— `grep -c "^CREATE TABLE report " db/migrations/*.sql` 每个文件均为 `0`，与 `ADR-0032` 冲突且此前无任何文档记录该偏差）。"生成即冻结 / 重打取快照 / 更正出新版本"三条语义由 `ADR-0036` 完整继承。原文：`docs/archive/decisions/superseded-0005-0013-0015-0027.md`
 
 ## ADR-0028 · UI 分阶段：A 档只用 Element Plus + 令牌（取代 ADR-0009）
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -298,3 +286,12 @@
 - **Decision**: 选定 **Flyway 12.4.0**（= `spring-boot-dependencies-4.1.2` 托管版本，Apache-2.0），迁移目录 `db/migrations/`，由 `db/` 下的 `flyway-maven-plugin` 驱动；**显式 `<encoding>UTF-8</encoding>` + JDBC `characterEncoding=utf8`**（GBK 平台会读坏中文 COMMENT，已实测）。**禁止**再建 `schema.sql`、手写初始化脚本或第二套迁移链。
 - **Consequences**: 迁移历史可追踪、可识别校验和不匹配；P1 后端直接复用同一目录与同一版本。代价：改结构必须新增版本文件，已执行文件视为不可变历史。
 - **排除**: Flyway 13.x（与 Boot 4.1.2 托管版本分叉）；手写 `schema_version`（无校验和、无法识别漂移）；Liquibase（新 DSL，无额外收益）。
+
+# 第五轮：API 契约层（2026-10-27 `T-P103`，契约见 `docs/api/api-spec.md`）
+
+## ADR-0044 · HTTP 状态分层、幂等冲突语义与权限码注册表
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: `AGENTS.md §6.2` 只规定"安全层返回真 401/403、业务异常可 HTTP 200 + body.code"，未覆盖并发冲突与幂等冲突；`api-spec v1` 把所有失败都塞进 200，导致"版本过期可重试"与"请求构造错误不可重试"在客户端无法区分。权限码散落在 `api-spec`、`07`、`db/seed` 三处且互不相同（种子 13 个 vs 契约 34 个），无唯一权威。
+- **Decision**: ① **两层分工**：HTTP 状态表达"协议/身份/并发"结果，`code` 表达业务语义。业务规则拒绝（终态、非法边、前置不满足、库存不足、退款超限）一律 **HTTP 200 + `code≠0`**；`409` 仅用于并发冲突（`4106` 版本不匹配、`4202` 幂等处理中），`422` 仅用于"幂等键已用于不同请求体"，`400/401/403/404/500` 语义不变。② **不新增业务码**：幂等两种冲突统一 `4202`，靠 `data.reason`（`IDEMPOTENCY_IN_PROGRESS` / `IDEMPOTENCY_KEY_REUSED`）机器可判别；前者配 `Retry-After: 1`。`request_hash` 统一按 `09 §1.7` 规范化后取 `SHA-256(method\npath\nbody)`。③ **权限码唯一权威**为 `docs/api/api-spec.md §4` 注册表；`db/seed` 的 13 个码是演示骨架、与契约不一致，**必须在 `T-P104` 用 `V9` 补齐 `sys_menu`/`sys_role_menu`**；`CUSTOMER` 是主体类型（小程序令牌 scope），**不是** RBAC 角色。
+- **Consequences**: 前端拦截器按 `HTTP + code + data.reason` 三分支（成功 / 提示 / 退避重试 / 报缺陷），禁止"HTTP 200 即成功"；错误码保持稳定，不因语义细分膨胀。代价是 `V9` 成为后端权限落地的前置阻塞项。
+- **排除**: 全量语义化 4xx（业务拒绝与请求错误混为一谈，且违反 `AGENTS.md §6.2` 已 Accepted 的约定）；新增 `4203`（与 `ADR-0040`/`08 §3` 的"复用 4202、不新增凑数码"冲突）；把 `CUSTOMER` 塞进 `sys_role`（客户不是内部岗位，会把 RBAC 与主体类型混为一谈）。

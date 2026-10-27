@@ -148,7 +148,7 @@ repair_order ──1:N──> quote_version ──1:N──> quote_item
 | 决策点 | 结论 |
 |---|---|
 | 唯一键 | `UNIQUE uk_idem_scope_key(scope, idem_key)` |
-| `scope` 取值 | `order:create` / `order:action` / `order:diagnosis` / `quote:create` / `quote:send` / `quote:reject` / `qc:submit` / `report:generate` / `report:issue` / `case:create` / `case:action` / `part:reserve` / `part:consume` / `part:return` / `warranty:decision` |
+| `scope` 取值 | `order:create` / `order:action` / `order:diagnosis` / `quote:create` / `quote:send` / `quote:reject` / `qc:submit` / `report:generate` / `report:issue` / `case:create` / `case:action` / `part:reserve` / `part:consume` / `part:return` / **`part:release`**（`T-P103` 增补：`POST /api/orders/{id}/parts/releases`，释放未结预留）/ `warranty:decision` |
 | `request_hash` | `CHAR(64)` = `SHA-256( method + "\n" + path + "\n" + canonical_json(body) )`，规范化口径同 `09 §1.7` |
 | 同键同 hash | 若 `status=SUCCEEDED` → **原样回放** `response_code` + `response_body`（HTTP 200）；若 `status=PROCESSING` → `4202`「处理中，请稍后重试」 |
 | 同键不同 hash | `4202`，`msg="幂等键已用于不同请求"`（**复用现有 4202，不新增码**，遵守 `api-spec §2.2` L71 的"不新增只为凑数的码"） |
