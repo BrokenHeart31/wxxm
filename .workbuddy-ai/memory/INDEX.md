@@ -34,6 +34,7 @@
 | `docs/design/01~06` | 复用矩阵/业务模型/路线图/AI/UI/小程序 | **2026-10-27** | 单篇 ≤ 600 行 |
 | `docs/governance/*` | 启动/收尾清单、日记与交接模板 | 2026-10-26 | — |
 | `docs/journal/` | 每轮过程、踩坑、可复用结论 | **2026-10-27** | 单篇 ≤ 200 行 |
+| `docs/test/` | 测试与验证证据（含 T-P109 spike 报告） | **2026-10-27** | 单篇 ≤ 400 行 |
 | `docs/knowledge/` | 已验证的选型/口径/模板 | **2026-10-27** | 单篇 ≤ 300 行 |
 | `.agents/skills/` | 可复用操作技能 | **2026-10-27** | 单篇 ≤ 300 行 |
 | `docs/archive/` | 冻结历史（归档后才存在） | — | — |
@@ -46,7 +47,7 @@
 | 设计/修改状态机 | `design/02-domain-model.md` §3 → `AGENTS.md §7.1` | `_reference/lims/.../SampleStatusTransition.java` | 三张白名单**不得合并**；状态值域必须重设 |
 | 写规则判定（保修/质检） | `design/02-domain-model.md` §5 → `AGENTS.md §7.2` | `.../service/judge/JudgeEngine.java` | 纯函数、`BigDecimal.compareTo`、闭集外 fail-loud |
 | 建表 / 改表 | `AGENTS.md §9` → `DECISIONS.md ADR-0006/0007/0017` | `db/migrations/V*.sql` | 单一迁移链；`deleted_at`；幂等 + 自检；**库 `wxxm`@3306 utf8mb4_0900_ai_ci** |
-| 起后端 / 连数据库 | `AGENTS.md §6` → `ADR-0018`/`ADR-0017` → `docs/knowledge/2026-10-27-build-env.md` | — | 端口 **8081**；库 **`wxxm`**；`JAVA_HOME` 必须指 JDK21 |
+| 起后端 / 连数据库 | `AGENTS.md §6` → `ADR-0020`（技术栈）→ `docs/knowledge/2026-10-27-build-env.md §6/§7` | `D:\wxxm-spike\p109`（仓库外参考） | 端口 **8081**；库 **`wxxm`**；`JAVA_HOME` 指 JDK21；**先 `unset SERVER__PORT`** |
 | 做认证 / 权限 | `AGENTS.md §6.2` → `ADR-0011` | `.../config/SecurityConfig.java`、`.../security/` | 401/403 必须真状态码；数据权限要自建 |
 | 做前端路由/菜单 | `design/05-ui-3d-plan.md` §3 → `ADR-0009` | `frontend/src/router/*` | 显式注册表；catch-all 最后；404→403 |
 | 接知识助手 / 做 RAG | `design/04-knowledge-assistant-plan.md` → `ADR-0012`/`ADR-0026` | `.../service/ai/*`、`.../mapper/GbClauseMapper.xml` | 现状是词法召回；先建评测集；原生 VECTOR 不可用 |

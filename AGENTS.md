@@ -27,7 +27,7 @@
 
 | 层 | 选型 | 状态 |
 |---|---|---|
-| 后端 | Spring Boot 3.x + Java 17 + Maven + MyBatis-Plus | 建议（`ADR-0001`，Proposed） |
+| 后端 | **Spring Boot 4.1.2** + Java 17 + Maven + **MyBatis-Plus 3.5.18**（`spring-boot4-starter` + `jsqlparser`） | **已定**（`ADR-0020` Accepted，`T-P109` 实测 13/13） |
 | 数据库 | MySQL 8（InnoDB / utf8mb4） | 建议（同上） |
 | 前端 | Vue 3 + TypeScript + Vite + Pinia + Vue Router 4 | 建议（`ADR-0002`，Proposed） |
 | 组件与样式 | Element Plus（存量复用）+ Tailwind + 自有设计令牌；shadcn-vue 按需评估 | 待评估（见 `docs/design/05-ui-3d-plan.md`） |

@@ -45,7 +45,7 @@
 | T-P106 | 确定性规则引擎（保修资格） | T-P101 | `service/rule/WarrantyEngine.java` + 测试 | 纯函数；闭集矩阵；三态区分；边界值用 `BigDecimal`；单测覆盖全分支 | ⬜待办 |
 | T-P107 | RBAC + 网点数据权限 | T-P104 | `security/`、`service/DataScope*.java` | 越权访问返回 403 而非空列表；有越权回归测试 | ⬜待办 |
 | T-P108 | 链路集成测试基线 | T-P104,T-P102 | `backend/src/test/java/**`、`docs/test/` | 至少 1 条真库端到端（`-Pit` + `wxxm_test`）；`mvn test` 全绿并记录数字 | ⬜待办 |
-| T-P109 | **技术栈 spike：Boot 4.1 + MP 3.5.17** | 无 | 仓库外临时工程（不入库） | 启动/分页/`@PreAuthorize`/事务 4 项通过；否则回退 Boot 3.5.16 并回写 `ADR-0020` | ⬜待办 |
+| T-P109 | **技术栈 spike：Boot 4.1.2 + JDK 21(编译 17) + MP 3.5.18** | 无 | 仓库外 `D:\wxxm-spike\p109`（不入库） | 启动/分页/`@PreAuthorize`/事务 4 项 + 5 类关键依赖运行验证 | ✅完成(2026-10-27 13/13 通过，`docs/test/2026-10-27-t-p109-spike.md`) |
 | T-P110 | **命名迁移：去除自有 `ai` 标识** | 无 | 全仓文档与后续代码 | `grep -ri` 无项目自有 `ai_*`/`Ai*`/`ai.` 标识（工具目录与上游路径除外） | ⬜待办 |
 
 ## P2 · 核心业务闭环
