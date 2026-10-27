@@ -1,0 +1,244 @@
+# db/ —— 唯一 DDL 迁移链、参考数据种子与真库验收
+
+> **一句话定位**：本目录是 wxxm 平台**唯一**的结构真相（Flyway 12.4.0 + `db/migrations/`），
+> 以及「结构/约束/不可变/事务并发」四层可复现验收的家。依据 `docs/design/09-db-schema.md`、
+> `ADR-0006`、`ADR-0043`、`AGENTS.md §9`。
+
+```
+db/
+├── pom.xml                      # 独立 Maven 工程，只配 flyway-maven-plugin:12.4.0（无口令）
+├── migrations/                  # Vn__*.sql —— 8 个版本迁移，24 表 + 7 触发器（不可重跑）
+├── seed/R__seed_reference.sql   # R__ 可重复迁移 —— 只造参考数据，不造业务单据
+├── scripts/
+│   ├── bootstrap-test-db.sh     # 只在 wxxm_test 不存在时建库
+│   ├── migrate.sh               # 库名硬断言 + info → migrate → info（脱敏输出）
+│   └── reset-test-db.sh         # 白名单内对象逆序清理，恢复到 0 对象
+└── verify/
+    ├── 01-structure.sql             # 结构（表/生成列/索引/CHECK/触发器/种子行数）
+    ├── 02-constraints.sql           # CHECK/UNIQUE 双向（应成功 + 应失败）
+    ├── 03-immutability.sql          # 触发器不可变双向
+    ├── 04-transaction-and-concurrency.sh  # 真事务 + 真并发（4 组）
+    └── run-verify.sh                # 串起上面四个，汇总 PASS/FAIL
+```
+
+---
+
+## 1. 前置条件
+
+| 项 | 要求 | 说明 |
+|---|---|---|
+| MySQL | **8.0.44** @ `127.0.0.1:3306` | `CHECK` 约束在 8.0.16+ 才强制生效 |
+| mysql 客户端 | `D:\lims-tools\mysql-8.0.44-winx64\bin\mysql.exe` | **不在 PATH**。脚本用绝对路径，可用 `MYSQL_BIN=` 覆盖 |
+| JDK | **21**（`JAVA_HOME=/d/lims-tools/jdk-21.0.12.1+1`） | PATH 上默认是 JDK 8，`migrate.sh` 会强校验版本 |
+| Maven | 3.8.8（`mvn` 已在 PATH） | `flyway-maven-plugin:12.4.0` 与 `mysql-connector-j:9.7.0` 已在 `~/.m2` |
+| 口令 | **环境变量 `DB_PASSWORD`** | **禁止写入仓库任何文件**。所有脚本在缺失时直接 `exit`，不猜、不兜底 |
+| 目标库 | **`wxxm_test`**（唯一允许写入的库） | `wxxm`（应用库）与 `lims`（上游只读，28 表 319 行）**绝对不许碰** |
+
+```bash
+export JAVA_HOME=/d/lims-tools/jdk-21.0.12.1+1
+export DB_PASSWORD='<本机口令>'      # 只在本会话存在，不落盘
+```
+
+---
+
+## 2. 首次建库 → 迁移 → 校验（可直接复制的三条命令）
+
+在**仓库根目录**执行：
+
+```bash
+# ① 建库（仅当 wxxm_test 不存在时；已存在会打印 WARN 并 exit 0，绝不重建）
+bash db/scripts/bootstrap-test-db.sh
+
+# ② 迁移（含种子：8 个 Vn + 1 个 R__）。首次应是：Successfully applied 9 migrations
+bash db/scripts/migrate.sh
+
+# ③ 校验（结构 + 约束 + 不可变 + 事务并发）
+bash db/verify/run-verify.sh
+```
+
+> `db/pom.xml` 里的 `locations` 写的是 `filesystem:db/migrations`（相对仓库根），
+> 而 Flyway 的 `filesystem:` 默认相对 `${project.basedir}`（即 `db/`）。
+> 因此 pom 里显式设了 `<workingDirectory>${project.basedir}/..</workingDirectory>` 把基准上移一层。
+> **不设这一步时 Flyway 会去找 `D:\wxxm\db\db\migrations` 并报 `not found`（已实测）。**
+> 直接手工调用等价命令：`mvn -f db/pom.xml flyway:migrate`（任意 cwd 均可，基准已被钉死）。
+
+### ③ 通过长什么样
+
+```
+[PASS] 01 结构检查：151 项 PASS
+[PASS] 02 约束：成功侧 16 条全通过，失败侧 22+8 条全部按预期报错
+[PASS] 03 不可变：成功侧 6 条全通过，失败侧 10 条全部被触发器拒绝
+[PASS] 04 事务与并发：5 组全 PASS
+[RESULT] PASS —— 全部检查通过，退出码 0
+```
+
+---
+
+## 3. 「连跑两次」的验收方法（这是本项目对「幂等」的唯一口径）
+
+**幂等 = 整条迁移链连跑两次的终态一致**，**不是**要求每个 `CREATE TABLE` 都能重跑（`09 §6.1`）。
+Flyway 记录已应用版本，已应用的 `Vn` **永远不会再执行**。
+
+```bash
+bash db/scripts/migrate.sh     # 第一次
+bash db/scripts/migrate.sh     # 第二次
+```
+
+第二次必须逐字出现：
+
+```
+[INFO] Schema `wxxm_test` is up to date. No migration necessary.
+```
+
+看到 `Migrating schema ... to version "N"` 或 `Migrating schema ... with repeatable migration` 出现在**第二次**输出里，就说明链被破坏（版本文件被改名/改内容且未 `repair`）。
+
+> **注意 `R__` 的例外**：种子是 *Repeatable migration*，**checksum 一变就会真的重跑**。
+> 重跑靠 `INSERT … ON DUPLICATE KEY UPDATE` / `INSERT IGNORE` 保证行数不变（见 §4）。
+
+---
+
+## 4. `R__seed_reference.sql` 的定位与生产排除
+
+| 项 | 内容 |
+|---|---|
+| 位置 | `db/seed/`（**只放 `R__*.sql`**） |
+| 造什么 | `branch`(id=1 硬约定) / `sys_role` 7 / `sys_user` 5 / `sys_menu` 13 / 两张映射表 / `part` 3 / `part_stock` 3（`qty_on_hand=10`） |
+| 不造什么 | **任何业务单据**：客户、设备、工单、诊断、报价、质检、报告、售后、流水一律不种（`AGENTS §13`） |
+| 凭据 | `password_hash='CHANGE_ME'`，**不是合法 BCrypt，登录必然失败**；**任何情况下不得写入可用的 BCrypt 密文** |
+| 可重跑 | 全部 `INSERT … ON DUPLICATE KEY UPDATE` / `INSERT IGNORE`；文件末尾自带行数断言（重跑后行数必须不变） |
+| **生产排除** | 生产环境的 `locations` **只写** `filesystem:db/migrations`，**去掉** `filesystem:db/seed`（`09 §6.4`）——否则演示账号与示意配件价会被带上生产 |
+
+演示数据（答辩用）应放 `scripts/seed-demo-*.sql` **手动执行**，文件头标注「演示用，非迁移链」，**不得进入 `db/migrations` 或 `db/seed`**。
+
+---
+
+## 5. 失败处理 runbook（`09 §6.5`，顺序不可换）
+
+MySQL 的 **DDL 不是事务性的**：迁移中途失败时，失败前已执行的 `CREATE TABLE` **不回滚**；
+`flyway_schema_history` 会留一行 `success=0`；再次 `migrate` 会被
+`FlywayValidateException: Detected failed migration to version N` 挡住；
+`flyway repair` **只删那一行历史，不清半成品 DDL**。
+
+```
+① 手工清掉半成品对象（DROP TRIGGER / DROP TABLE，按失败日志定位）
+② mvn -f db/pom.xml flyway:repair      # 只清 success=0 那行
+③ bash db/scripts/migrate.sh           # 重新执行
+```
+
+- 清理前先 `SHOW CREATE TABLE` 比对：半成品若与目标定义**一致**，可保留并跳过 ①，但仍需 ②。
+- **禁止**用 `IF NOT EXISTS` 让半成品对象被静默跳过 —— 那会得到「迁移成功但结构不对」的库。
+- 测试库纠结时最快的路：`bash db/scripts/reset-test-db.sh` 回到 0 对象后重跑 ①→③。
+
+---
+
+## 6. 禁止事项（写在最前面，违反必打回）
+
+| # | 禁止 | 为什么 |
+|---:|---|---|
+| 1 | `flyway clean` | `cleanDisabled=true` 已禁用，且 `ADR-0006` 只认「一条迁移链」。要用 `reset-test-db.sh` |
+| 2 | `DROP DATABASE` | 任何脚本都没有、也不允许有。`reset-test-db.sh` 只删白名单对象 |
+| 3 | `CREATE TABLE IF NOT EXISTS` | 会静默跳过真正的结构漂移（`docs/audit/03` D-1 事故的翻版） |
+| 4 | 一个迁移文件里出现**第二对** `DELIMITER` | Flyway 12.4.0 报 `Delimiter changed inside statement`（已实测）。多个触发器必须放进**同一对** `DELIMITER $$` / `DELIMITER ;` |
+| 5 | `PREPARE` 动态建对象 / 查 `information_schema` 再决定建不建 | 与 `DELIMITER` 解析打架；且让「重复执行必须报错」的漂移信号失效 |
+| 6 | 口令写进任何文件（含 `pom.xml`、脚本、`.log`） | 只走 `DB_PASSWORD` 环境变量；所有脚本打印时恒显示 `***` |
+| 7 | 连接或写入 `wxxm` / `lims` | `migrate.sh` / `reset-test-db.sh` / `04-*.sh` 都硬断言库名 `== wxxm_test`，不等即 `exit 1` |
+| 8 | 建 `db/init/`、`schema.sql`、第二套迁移工具 | `ADR-0006` / `ADR-0043`：唯一 DDL 真相是 `db/migrations/` |
+| 9 | 物理外键 | `ADR-0017` 已裁决不加；关联完整性靠服务层 + 迁移末尾 orphan 自检 |
+| 10 | `TINYINT(1)` / MySQL `ENUM` / 字符串状态 | Connector-J 9.7.0 的 `tinyInt1isBit` 默认 `true` 会映射成 `Boolean`；枚举一律 `TINYINT` + `CHECK` |
+| 11 | `updated_at` 加 `ON UPDATE CURRENT_TIMESTAMP(3)` | `ADR-0042 ⑥`：只写 `DEFAULT CURRENT_TIMESTAMP(3)`，由应用赋值 |
+
+---
+
+## 7. 迁移文件命名规则与纪律
+
+| 规则 | 内容 |
+|---|---|
+| 版本文件名 | `V<n>__<snake_case_描述>.sql`（**两个下划线**）。当前：`V1__infra_branch_rbac` → `V8__idempotency` |
+| 种子文件名 | `R__<描述>.sql`（**无版本号**）。当前：`R__seed_reference` |
+| **已执行文件不可改** | 已进过任何环境 `flyway_schema_history` 的 `Vn` **视为不可变历史**：改一个空格都会导致 checksum 不匹配（`validateOnMigrate=true`）。**改结构只能新增版本** |
+| 每个 `Vn` 的骨架 | ① 文件头注释（依据 `09 §x.y`）→ ② **开头断言前序对象存在**（`information_schema.TABLES` 计数，不足则 fail-loud）→ ③ DDL 主体（`CHECK` 全部写在 `CREATE TABLE` 内）→ ④ **末尾自检** `<度量> AS should_be_N` + fail-loud 断言 |
+| 数表必须排除 `flyway_schema_history` | 否则 24 张表会数成 25，`V8` 必挂（`09 §8` 第 28 行） |
+| 触发器放置 | 同一文件内：先建全部表 → 再进**唯一一对** `DELIMITER` 建全部触发器（`V4` 3 个、`V6` 3 个、`V7` 1 个） |
+
+### 本仓库的 fail-loud 实现定式：**临时表 + CHECK**（重要，别改错）
+
+MySQL 8.0 **不允许在存储程序之外写 `IF … THEN … END IF`**（实测 `ERROR 1064`），
+`BEGIN NOT ATOMIC` 在本机同样不支持；而一个迁移文件里只能有一对 `DELIMITER`（且被触发器占满）。
+所以「条件式失败」不能直写，本仓的断言定式是：**把条件变成一行数据，让约束去抛错**。
+
+```sql
+SET @v3_tables := (SELECT COUNT(*) FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME NOT IN ('flyway_schema_history'));
+CREATE TEMPORARY TABLE t_assert_v3_tables_should_be_12 (ok TINYINT NOT NULL,
+  CONSTRAINT ck_assert_v3_tables_should_be_12 CHECK (ok = 1));
+INSERT INTO t_assert_v3_tables_should_be_12 (ok) VALUES (@v3_tables = 12);
+DROP TEMPORARY TABLE t_assert_v3_tables_should_be_12;
+```
+
+- 条件成立 → 静默通过；
+- 条件不成立 → **`ERROR 3819 (HY000): Check constraint 'ck_assert_v3_tables_should_be_12' is violated.`**
+  → Flyway 立刻把该迁移标为失败（`flyway_schema_history.success=0`）→ **这就是真 fail-loud**。
+- 为什么用 `TEMPORARY`：会话级对象，连接释放即消失，**不进 `information_schema.TABLES`**，
+  所以既不污染「24 张表」的计数，也不需要清理。
+
+本仓当前采用 **临时表 + `CHECK`**（`ERROR 3819`）作为断言定式。选择它的理由是**报错直接点名约束名**（`ck_assert_*`），排查快。
+
+曾评估并真实实现过另一种**同样有效**的写法：**标量子查询 + `UNION ALL`**（条件不成立时返回多行 → `ERROR 1242 Subquery returns more than 1 row`）。两种都能让 Flyway 把迁移标记失败。
+
+> ⚠️ **不要**因为"看起来只是多返回两行、语句照样成功"就判定 `UNION ALL` 写法无效 —— 外层是**标量子查询**，多行即报错。**这是主理人本轮的真实误判**（凭外观判断、未实测），由工程师用实测反驳。记录在此，避免后人重犯同一个错误。
+> 教训：判断一段 SQL 会不会失败，**跑一次**，不要看长相。
+
+本仓另有一条**判据口径**纪律（写触发器时必守）：
+**排除唯一允许态，不要列举禁止态**。`OLD.status <> 1` / `OLD.status NOT IN (1,2,3)`
+比 `OLD.status IN (3,5,6)` 安全 —— 枚举式判据本轮漏过两次（漏 `SENT(2)`、漏 `2→1`），
+而且将来新增状态时不会静默失效。
+
+---
+
+## 8. 验收脚本怎么跑、怎么看
+
+| 脚本 | 怎么跑 | 怎么看 |
+|---|---|---|
+| `01-structure.sql` | `MYSQL_PWD=... mysql ... -B -N wxxm_test < db/verify/01-structure.sql` | 每行 4 列 `check_name / expected / actual / result`；`result` 只允许 `PASS`/`FAIL` |
+| `02-constraints.sql` | 同上，**必须加 `--force`**（否则第一个预期错误就中断） | 输出里每个 `ERROR 3819`/`ERROR 1062` 对应一条「应失败」用例；每个 `OKnn` 对应一条「应成功」用例；文件末 `-- EXPECT:` 行是计数契约 |
+| `03-immutability.sql` | 同上，**必须加 `--force`** | 同上，错误码只应有 `ERROR 1644`；脚本**整体跑在一个事务里、末尾 `ROLLBACK`**，`90_rollback_left_nothing` 行确认夹具 0 行残留 |
+| `04-transaction-and-concurrency.sh` | `bash db/verify/04-transaction-and-concurrency.sh` | 打印 `[PASS]/[FAIL]` 与关键数字（affected rows、行数、version） |
+| `run-verify.sh` | `bash db/verify/run-verify.sh` | 汇总 `PASS/FAIL`；任一 FAIL → 退出码 1。日志落在 `db/scripts/.verify-0{1,2,3,4}.log` |
+
+> **耗时参考**：整套 `run-verify.sh` 约 **40 秒**（本机实测）。几乎全部耗在 04 —— Windows 的 `mysql.exe` 单次启动约 1.5s，而 04 需要开约 20 个连接。**看到 40 秒没结束不代表卡死**，不要中途 Ctrl-C。
+
+**为什么要 `--force`**：mysql 客户端遇错即中断，而 02/03 的主体就是「故意让它报错」。
+`--force` 让脚本继续跑完，再用「错误码计数 vs 契约计数」比对 —— 少一条错误 = 约束没生效 = FAIL。
+**只测失败侧会写出永远通过的空测试**，所以 02/03 每类约束都同时覆盖成功侧（`OKnn` 标记）。
+
+---
+
+## 9. 已知偏差与边界（实现时实测发现，**不是**待办清单）
+
+| # | 位置 | 现象 | 我的处理 |
+|---:|---|---|---|
+| 1 | `09 §1.2/§1.4/§5` vs `ADR-0042 ⑥` | `09` 写 `updated_at` 带 `ON UPDATE CURRENT_TIMESTAMP(3)`，`ADR-0042 ⑥` 写「**不用** `ON UPDATE`，应用赋值为主」 | **按 `ADR-0042 ⑥` 实现**（只写 `DEFAULT CURRENT_TIMESTAMP(3)`）。`09 §8` 第 23 行自己也标了「`ADR-0042 ⑥` 需一句修订」，说明这是已知不一致。**后果**：谁都不写 `updated_at` 时它不会自动前进，服务层必须显式赋值 |
+| 2 | `09 §3.14/§3.20` 伪代码 vs 其「已实测语义」表 | 实测表承诺了 `ILLEGAL: issued -> draft not allowed`，但伪代码只做内容比对，**且内容比对漏了 `SENT(2)`**（客户已看到的价格可原地改） | **已按 team-lead 本轮裁决补齐**：内容冻结改为 `OLD.status <> 1`，并新增 `NEW.status = 1 AND OLD.status <> 1` 的回退守卫；`V7` 也同步改为 `OLD.status NOT IN (1,2,3)`。原伪代码的枚举判据本轮漏过两次（漏 `SENT`、漏 `2→1`），故**全仓不再有「列举禁止态」的触发器判据** |
+| 3 | 任务书「生成列 5 个」；`09 §6.3` 写「V1 有 2 个」 | 生成列实为 **6 个**，按文件 `V1`=1（`sys_user`）+ `V2`=3（`customer`/`device`/`part`）+ `V4`=1（`quote_version`）+ `V7`=1（`after_sales_case`）= 6。`V1` 里**只有 `sys_user` 有 `deleted_at`**（`sys_role`/`sys_menu`/`branch` 无软删），所以 `V1` 只有 1 个 `active_flag`；`09 §6.3` 的「V1 有 2 个」是笔误（架构侧已修） | `V1` 的自检断言写死 `should_be_1_generated_column`，`01-structure.sql` 按 **6** 个验收 |
+| 4 | 任务书「`ck_pu_*` 3 条」 | `09 §3.17` 只定义 **2 条**（`ck_pu_nonneg`、`ck_pu_balance`） | 按 `09` 实现 **2 条**（文档是唯一权威）。`V5` 的 CHECK 合计 8 条 |
+| 5 | `09 §3.15` 的 `quote_item` 触发器 | 伪代码是 `IF v_st <> 1`；父 `quote_version` 行**不存在**时 `v_st` 为 `NULL`，`NULL <> 1` → `NULL` → **不触发**。这是 MySQL 三值逻辑的必然结果，**不是 bug** | 按伪代码原样实现。**明确记录：孤儿 `quote_item`（父行缺失）的可变性触发器兜不住**，只能靠「服务层 `exists` 校验（4103）+ 迁移末尾 orphan 自检」。`V4` 注释与本表都写死这一点，**不暗示触发器能兜住** |
+| 6 | `09 §6.4` 的 `locations` | Flyway 的 `filesystem:` 默认相对 `${project.basedir}`（= `db/`），直接跑会去找 `db/db/migrations`（已实测 not found） | pom 加 `<workingDirectory>${project.basedir}/..</workingDirectory>` 把基准钉死为仓库根，**因此与 cwd 无关**：实测从仓库根、从 `/tmp`、从 `db/` 三种 cwd 调用 `mvn -f … flyway:info` 均 BUILD SUCCESS。**若有人删掉这一行**，则必须在**仓库根**（不是 `db/`）执行，否则路径解析成 `db/db/migrations` |
+| 7 | `09 §2` 未含 `flyway_schema_history` | 迁移自检与 `01-structure.sql` 数表都排除它，但它确实是库里的一张表 | 所有计数 SQL 统一 `TABLE_NAME NOT IN ('flyway_schema_history')`；`reset-test-db.sh` 会显式删它 |
+| 8 | 审计时间列 `COMMENT` | 原注释写「（DDL 拥有）」，与 `ADR-0042 ⑥` 冲突（时间戳并非由数据库统一生成） | 全部改为「（**应用赋值，默认值兜底**）」：`created_at`/`updated_at` 由 `MetaObjectHandler` 赋值，DDL 的 `DEFAULT CURRENT_TIMESTAMP(3)` 只作手工 SQL 兜底 |
+
+---
+
+## 10. 对象清单（`V8` 终检口径：**24 表 / 7 触发器**）
+
+| 版本 | 表 | 触发器 | CHECK 数 |
+|---|---|---:|---:|
+| `V1__infra_branch_rbac` | branch, sys_user, sys_role, sys_menu, sys_user_role, sys_role_menu | 0 | 6 |
+| `V2__master_data` | customer, device, part, part_stock | 0 | 6 |
+| `V3__order_core` | repair_order, order_status_log | 0 | 9 |
+| `V4__diagnosis_quote` | diagnosis_revision, quote_version, quote_item | 3（`trg_quote_version_bu`, `trg_quote_item_bu`, `trg_quote_item_bd`） | 17 |
+| `V5__inventory` | part_stock_txn, part_usage | 0 | 8 |
+| `V6__qc_report` | qc_check, qc_item, report_version | 3（`trg_qc_check_bu`, `trg_report_version_bu`, `trg_report_version_bd`） | 8 |
+| `V7__after_sales` | attachment, approval_record, after_sales_case | 1（`trg_after_sales_case_bu`） | 9 |
+| `V8__idempotency` | idempotency_record | 0 | 2 |
+| **合计** | **24** | **7** | **65** |

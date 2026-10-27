@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  wxxm 数据库迁移链（T-P102 第二阶段）
+  ============================================================================
+  唯一 DDL 真相：db/migrations/（Vn__*.sql，不可重跑）+ db/seed/（R__*.sql，可重跑）
+  依据：docs/design/09-db-schema.md §6、ADR-0006、ADR-0043、AGENTS.md §9
+
+  ⚠️ 口令绝不出现在本文件：<password> 只引用环境变量 DB_PASSWORD（${env.DB_PASSWORD}）。
+     所有连接参数均为 Maven 属性占位，可由 -D 覆盖。
+
+  调用方式（必须在仓库根目录执行，因为 locations 是 filesystem:db/... 相对路径）：
+     export JAVA_HOME=/d/lims-tools/jdk-21.0.12.1+1
+     export DB_PASSWORD=<本机口令>
+     mvn -f db/pom.xml flyway:info
+     mvn -f db/pom.xml flyway:migrate
+
+  生产环境必须去掉 filesystem:db/seed（见 09 §6.4），本 pom 面向开发/测试。
+  ❌ 禁止 flyway:clean（cleanDisabled=true，且违反 ADR-0006）
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.wxxm</groupId>
+  <artifactId>wxxm-db</artifactId>
+  <version>0.1.0</version>
+  <packaging>pom</packaging>
+  <name>wxxm-db</name>
+  <description>数码设备售后维修与质保追溯平台 - 数据库迁移链（Flyway 12.4.0）</description>
+
+  <properties>
+    <!-- 编码：GBK 平台若不显式声明，中文 COMMENT 会被读坏（ADR-0043，已实测） -->
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+
+    <flyway.version>12.4.0</flyway.version>
+    <mysql.connector.version>9.7.0</mysql.connector.version>
+
+    <!-- 连接参数（无口令）：全部可被 -Ddb.xxx 覆盖 -->
+    <db.host>127.0.0.1</db.host>
+    <db.port>3306</db.port>
+    <db.name>wxxm_test</db.name>
+    <db.user>root</db.user>
+  </properties>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-maven-plugin</artifactId>
+        <version>${flyway.version}</version>
+        <configuration>
+          <!--
+            Flyway 的 filesystem: 位置默认相对 ${project.basedir}（= db/），
+            而本工程要求 locations 写成 filesystem:db/migrations（相对仓库根）。
+            因此显式把 workingDirectory 上移一层到仓库根，二者才能对齐。
+            （实测：不设此项时 Flyway 会去找 D:\wxxm\db\db\migrations 并报 not found）
+          -->
+          <workingDirectory>${project.basedir}/..</workingDirectory>
+          <!-- characterEncoding=utf8 + connectionCollation 两项缺一不可（ADR-0043） -->
+          <url>jdbc:mysql://${db.host}:${db.port}/${db.name}?useSSL=false&amp;allowPublicKeyRetrieval=true&amp;serverTimezone=Asia/Shanghai&amp;characterEncoding=utf8&amp;connectionCollation=utf8mb4_0900_ai_ci</url>
+          <user>${db.user}</user>
+          <!-- 口令来源：环境变量。仓库内无任何口令常量。 -->
+          <password>${env.DB_PASSWORD}</password>
+          <locations>
+            <location>filesystem:db/migrations</location>
+            <location>filesystem:db/seed</location>
+          </locations>
+          <encoding>UTF-8</encoding>
+          <!-- 新库从 V1 开始，不 baseline；迁前校验；禁止 clean -->
+          <baselineOnMigrate>false</baselineOnMigrate>
+          <validateOnMigrate>true</validateOnMigrate>
+          <cleanDisabled>true</cleanDisabled>
+          <failOnMissingLocations>true</failOnMissingLocations>
+          <createSchemas>false</createSchemas>
+        </configuration>
+        <dependencies>
+          <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+            <version>${flyway.version}</version>
+          </dependency>
+          <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+            <version>${flyway.version}</version>
+          </dependency>
+          <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <version>${mysql.connector.version}</version>
+          </dependency>
+        </dependencies>
+      </plugin>
+    </plugins>
+  </build>
+</project>

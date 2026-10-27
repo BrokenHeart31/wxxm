@@ -38,8 +38,8 @@
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
 | T-P101 | **领域模型与状态机设计（v2：四张边表 + 售后事件）** | T-P109,T-P110 | `docs/design/07-domain-arch.md`、`docs/api/api-spec.md` | 8 态 + 四张白名单 + 每态可写字段矩阵 + 非法边 ≥12 + 不变量 + 数据字典 + API 契约 + 5 张映射表 | ✅完成(2026-10-27 07=600 行/api=378 行；非法场景 14 条；核心10+支持7+基础6) |
-| T-P102 | 数据库 DDL 与单一迁移链 | T-P101 | `db/migrations/V1__init.sql`、`db/seed/*.sql` | 全部表含审计四字段与 `deleted_at`；迁移幂等可重跑；`information_schema` 自检通过 | ⬜待办 |
-| T-P103 | API 契约首批（认证/报修/工单） | T-P101 | `docs/api/api-spec.md` | 每个端点含权限码/错误码/分页口径；前后端同一份 | ⬜待办 |
+| T-P102 | **数据库 DDL 与单一迁移链** | T-P101 | `db/migrations/V1..V8`、`db/seed/R__seed_reference.sql`、`db/pom.xml`、`db/scripts/*`、`db/verify/*`、`db/README.md` | 唯一迁移链；`wxxm_test` 首跑 9 条成功；二跑 `No migration necessary` 且指纹不变；61 条矩阵 55✅/3❌/3❌仅服务层 | ✅完成(2026-10-27 24表/7触发器/6生成列/65CHECK；`docs/test/2026-10-27-t-p102-mysql-verification.md`) |
+| T-P103 | API 契约首批（认证/报修/工单） | T-P102 | `docs/api/api-spec.md` | 每个端点含权限码/错误码/分页口径；`Idempotency-Key` 与 `idempotency_record(scope,idem_key)` 的服务层语义落地 | ⬜待办 |
 | T-P104 | 后端工程骨架 | T-P016,T-P103 | `backend/pom.xml`、`common/R.java`、`handler/GlobalExceptionHandler.java`、`config/SecurityConfig.java` | 启动成功；`/api/auth/login` 可用；401/403 返回真状态码；骨架单测 ≥ 3 | ⬜待办 |
 | T-P105 | 前端工程骨架（端口 5174） | T-P103 | `frontend/vite.config.ts`、`styles/tokens.css`、`utils/request.ts`、`router/` | `vue-tsc` 0 错；主包 gzip ≤ 500KB；401 单飞续期有单测 | ⬜待办 |
 | T-P106 | 确定性规则引擎（保修资格） | T-P101 | `service/rule/WarrantyEngine.java` + 测试 | 纯函数；闭集矩阵；三态区分；边界值用 `BigDecimal`；单测覆盖全分支 | ⬜待办 |

@@ -33,6 +33,12 @@ frontend/pnpm-debug.log*
 frontend/.env.local
 frontend/.env.*.local
 
+# ============ 数据库迁移工程（db/）============
+# Maven 产物与脚本运行日志：均为本机临时产物，禁止入库
+db/target/
+db/scripts/.last-run.log*
+db/scripts/.verify-*.log
+
 # ============ 本机数据与临时产物 ============
 _logs/
 .shots/

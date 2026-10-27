@@ -1,7 +1,7 @@
 # STATUS.md · 当前可验证状态
 
 > **只写"现在有效"的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-10-27 10:05 (GMT+8) · 更新者：主理人 齐活林（第二轮评审收尾）
+> 最后更新：2026-10-27 15:2x (GMT+8) · 更新者：主理人 齐活林（T-P102 收尾）
 > 规模预算 ≤ 150 行。
 
 ---
@@ -10,64 +10,58 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | **P1 进行中：`T-P101` 领域建模完成 → `T-P102` 数据库迁移待启动**（业务代码 0 行） |
-| 技术栈 | **Spring Boot 4.1.2 + Java 17 + MyBatis-Plus 3.5.18**（`ADR-0020` Accepted） |
-| 下一轮首个任务 | **`T-P102` 单一迁移链 DDL（23 张表 + `wxxm_test`）** |
-| 项目命名 | **数码设备售后维修与质保追溯平台**；自有标识无 `ai`（`T-P110` 已收口） |
-| 领域模型 | 8 态 + `VALID/RETURN/ROLLBACK/EXCEPTION` 四张边表；核心 10 / 支持 7 / 基础设施 6（`07-domain-arch.md`） |
+| 当前阶段 | **P1 进行中：`T-P102` 数据库迁移链完成 → `T-P103` 契约细化待启动** |
+| 技术栈 | Spring Boot 4.1.2 + Java 17 + MyBatis-Plus 3.5.18（`ADR-0020`）；**Flyway 12.4.0**（`ADR-0043`） |
+| 下一轮首个任务 | **`T-P103` API 契约首批（认证/报修/工单）** |
+| 数据库基线 | **24 表 / 7 触发器 / 6 生成列 / 65 `CHECK` / 24 唯一键 / 61 二级索引**，由唯一迁移链 `db/migrations/V1..V8 + R__` 创建 |
+| 领域模型 | 8 态 + `VALID/RETURN/ROLLBACK/EXCEPTION` 四张边表（**合法业务边 11 条**，`B6` 已删）；**24 表 = 核心 10 / 支持 7 / 基础设施 7** |
+| 本轮设计修订 | `ADR-0037`~`ADR-0043`；审查记录 `docs/design/08-db-consistency-review.md` |
 
 ## 2. 环境矩阵【已核实·2026-10-27】
 
 | 工具 | 实测 | 判定 |
 |---|---|---|
-| Git / Node / npm | 2.55.0 / v22.22.2 / 10.9.7 | ✅ |
-| Maven | 3.8.8 | ✅ |
-| JDK（构建） | **Temurin 21 @ `D:\lims-tools\jdk-21.0.12.1+1`**（不在 PATH） | ✅ |
-| JDK（PATH 默认） | jdk-8 | ⚠️ 见 R1 |
-| MySQL | **8.0.44**，`0.0.0.0:3306`；库 `wxxm`（utf8mb4_0900_ai_ci）已建 | ✅ |
-| **MySQL `VECTOR` 类型** | **不支持**：`CREATE TABLE ... v VECTOR(3)` → `ERROR 1064` | ❌ 向量需应用层/独立库（`ADR-0026`） |
-| **Docker** | **未安装**（`which docker` 失败） | ❌ Testcontainers 不可用（`ADR-0025`） |
-| Ollama | 在线，**零模型**；`/api/embed` 可用（官方文档已核实） | ⚠️ 需 `ollama pull` |
-| 端口 | 8080 被 LIMS 实例占；8081/5174 空闲 | ✅ 按 `ADR-0018`/`ADR-0010` |
-| GitHub | `git ls-remote` → HTTP 504 | ❌ 不可 push |
+| Git / Maven / JDK21 | 2.55.0 / 3.8.8 / Temurin 21 @ `D:\lims-tools\jdk-21.0.12.1+1` | ✅ |
+| MySQL | **8.0.44** @ `127.0.0.1:3306`；`CHECK` 强制生效（`ERROR 3819`） | ✅ |
+| **Flyway** | **12.4.0**（= Boot 4.1.2 托管版本，Apache-2.0），`flyway-core`+`flyway-mysql`+`mysql-connector-j 9.7.0` | ✅ |
+| **GitHub** | **可达**（T-P101 时曾 504），`origin=github.com/BrokenHeart31/wxxm.git` | ✅ 已推送 |
+| Docker / MySQL `VECTOR` | 未安装 / 不支持 | ❌（`ADR-0025`/`0026`） |
 
 ### 2.1 本地运行基线（改则三处同改）
 
 | 项 | 值 |
 |---|---|
-| 数据库 | `wxxm` @ `127.0.0.1:3306`，utf8mb4 / utf8mb4_0900_ai_ci |
-| 后端 | `:8081`，context-path `/api` |
-| 前端 | `:5174`，代理 `/api → 127.0.0.1:8081` |
-| 测试库 | `wxxm_test`（**待建**，`T-P102`）；集成测试连它，不连 `wxxm` |
-| 凭据 | 只在本机初始化脚本与 gitignored 的 `application-dev.yml` |
+| 应用库 | `wxxm` @ `127.0.0.1:3306`（**0 表**，T-P104 后端骨架初始化时才迁移） |
+| **测试库** | **`wxxm_test`**（**0 表 0 触发器**，本轮已复位；由 `db/scripts/bootstrap-test-db.sh` 创建） |
+| 迁移命令 | `cd db && bash scripts/migrate.sh`（需 `export DB_PASSWORD=...`、JDK 21） |
+| 后端 / 前端 | `:8081` / `:5174`（`ADR-0018`/`0010`） |
+| 凭据 | 只在环境变量 `DB_PASSWORD`；仓库内 `grep` 零命中 |
 
 ## 3. 测试基线（三种状态如实记录）
 
 | 门禁 | 命令 | 结果 | 证据 |
 |---|---|---|---|
-| 参考项目·后端单测 | `JAVA_HOME=jdk-21 mvn -o test` | ✅ **261/261**（0 失败 0 错误，23.5s） | 第一轮 09:28 |
-| 参考项目·后端编译 | `mvn -o -DskipTests compile` | ✅ BUILD SUCCESS（303 文件） | 第一轮 09:27 |
-| 参考项目·前端 | `vue-tsc --noEmit` / `vite build` / `npm run lint` | ✅ 全通过（主包 gzip 413.13 kB） | 第一轮 09:21~09:41 |
-| **T-P109 spike·构建** | `mvn -B -DskipTests compile`（Boot 4.1.2 / `release 17`） | ✅ BUILD SUCCESS（8 源文件，字节码 major 61） | 2026-10-27 10:11 |
-| **T-P109 spike·自动化测试** | `mvn -B test`（MySQL 隔离库 `wxxm_spike`） | ✅ **13/13**（0 失败 0 错误） | 2026-10-27 10:19；`docs/test/2026-10-27-t-p109-spike.md` |
-| **T-P109 spike·手工启动** | `mvn spring-boot:run` + `curl /probe/health` | ✅ Tomcat 11.0.27 @18082，启动 2.15s，HTTP 200 | 2026-10-27 10:17（`run-manual.log`） |
-| **T-P110 文档门禁** | 预算/凭据/任务号/链接 四类检查 | ✅ 全过（无代码可编译，**不伪称测试通过**） | 2026-10-27 10:50；`docs/test/2026-10-27-t-p110-naming-migration.md §9` |
-| **T-P101 设计校验** | 四张边表 18 条边 / 非法场景 14 条 / 表数 10+7+6 / 两份文档 600+378 行 | ✅ 结构自检通过（**无代码，编译与单测 N/A**） | 2026-10-27 11:05 |
-| 本仓库（wxxm） | — | N/A（无业务代码） | — |
-| 本仓库集成测试 | — | ⏸ **未执行**（无 Docker；`wxxm_test` 未建） | — |
-| 知识检索质量 | — | ⏸ **未测**（零知识文档、零模型；评测集未建） | — |
+| **T-P102·首次迁移** | `bash db/scripts/migrate.sh`（空库） | ✅ `Successfully applied 9 migrations`（8 个 Vn + 1 个 R__），2.1s | `docs/test/2026-10-27-t-p102-mysql-verification.md §4` |
+| **T-P102·二次迁移** | 同上再跑 | ✅ `Schema … is up to date. No migration necessary.`，**前后结构指纹 diff 为空** | 同上 §4 |
+| **T-P102·61 条验收矩阵** | QA 独立执行 | ✅ **55 ✅ / 3 ❌ / 3 `❌ 仅服务层`**（61 条全填实，`⏸=0`） | 同上 `§1`/`§2` |
+| **T-P102·`migrate.sh` 退出码** | 篡改迁移文件 → `migrate.sh; echo $?` | ✅ 正常 `0` / 失败 `1`（真 fail-loud） | 主理人实测，2026-10-27 15:1x |
+| **T-P102·主理人独立抽验** | `_logs/lead-acceptance.sh`（独立实现，非复用 `db/verify/*`） | ⚠️ A 组 5 项全对（24/7/6/65/零字符集例外），两路径交叉一致；脚本自身 B~E 组有缺陷，结果不采信 | 本轮 §10 |
+| 本仓库（wxxm） | — | N/A（仍无业务代码） | — |
+| 集成测试 `-Pit` | — | ⏸ 未执行（属 `T-P108`） | — |
 
-## 4. 第二轮评审的核心结论
+**三条 ❌ 的裁决**：① `migrate.sh` 退出码吞错——**已修复并实证**（正常 0 / 失败 1）；② ③ `lims` 指纹口径与主理人不同——**非缺陷**（QA `before≡after` 即隔离性证明，主理人精确口径已给 QA，可复算）。
 
-| # | 结论 | 影响 |
+## 4. 本轮对 T-P101 的关键修订（均已落 `07`/`09`/`api-spec`）
+
+| # | 修订 | 结果 |
 |---|---|---|
-| 1 | **Spring Boot 3.3.x 已 EOL（2025-06）**，当前受支持为 4.1.x | ✅ 已升 **4.1.2** 并实测通过（`T-P109`，13/13） |
-| 2 | 第一轮"直接复用 14 项"**高估**，真实机制资产只有 4 个 | 复用叙事改为"基础设施复用为主" |
-| 3 | 上游**没有报告实体**（只有前端打印页） | 必须新建 `report`/`report_version`（`ADR-0027`） |
-| 4 | v1 状态机 **NFF 路径无对应边**（自相矛盾） | 新增 `EXCEPTION` 边表（`ADR-0021`） |
-| 5 | 报价/配件/诊断修订/售后事件 4 块缺口 | 新增 `T-P209`~`T-P213` |
-| 6 | 个人主体小程序**不能用手机号组件** | 改 openid/账号体系（`ADR-0030`） |
-| 7 | 无 3D 资产，Three.js 做不出来 | 改 SVG 热点图（`ADR-0029`） |
+| 1 | 删 `B6` 与 `order:rollback:delivered`，`S70` 绝对终态 | 合法业务边 12→**11** |
+| 2 | 不建 `quote` 父表（收窄 `ADR-0022`） | 报价两态合看，`ADR-0039` |
+| 3 | 新增 `idempotency_record` | 表数 23→**24**（`ADR-0040`） |
+| 4 | `repair_order` 补 9 列、`report_version` 补 4 列 | 与 `api-spec` 契约字段对齐 |
+| 5 | 配件流水七值闭集（`ADR-0041`） | `RELEASE` 有了专有枚举 |
+| 6 | 金额两级 `12,2`/`14,2`、折扣先于计税 | 防止 100 行汇总溢出 |
+| 7 | 不可变触发器判据改"**非草稿即冻结** `OLD.status <> 1`" | 堵住 `SENT` 原地改价与 `2→1` 回退两个后门 |
 
 ## 5. 进行中（文件所有权声明）
 
@@ -79,29 +73,23 @@
 
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
-| R1 | `JAVA_HOME` 默认 jdk-8 | 误判"不可编译" | 显式指定 JDK 21（`docs/knowledge/2026-10-27-build-env.md`） |
-| R2 | Boot 4.1 生态：**已实测通过**（13/13），残留 3 项 | P1 需带已知限制开发 | 见 R12~R14；`ADR-0020` 已 Accepted |
-| R3 | 无 Docker | 集成测试无法容器化 | 用本地 `wxxm_test` + `-Pit`（`ADR-0025`） |
-| R4 | MySQL 无 `VECTOR` | 向量检索只能应用层 | R0→R1→R2 三档（`ADR-0026`） |
-| R5 | Ollama 零模型 | B 档无法演示 | 需 `ollama pull`（用户确认磁盘/带宽） |
-| R6 | GitHub 504 | 不能 push | 网络恢复后由用户推送 |
-| R7 | Git 身份为临时设定 | 作者不符预期 | 用户确认后覆盖（`ADR-0013`） |
-| R8 | 小程序个人主体限制 | 手机号方案不可行 | `ADR-0030`；C 档再实现 |
-| R9 | 无 3D 授权资产 | 3D 场景做不了 | SVG 替代（`ADR-0029`） |
-| R10 | 报告格式未定（PDF/HTML） | 快照存什么 | `T-P101` Q5 定稿 |
-| R11 | 质保口径/免确认额度未定 | 规则引擎边界 | `T-P101` Q1/Q2 定稿 |
-| R12 | `jjwt-jackson` 带入 Jackson **2.21.7**，Boot 4 用 Jackson **3.1.7** | 误共用 `ObjectMapper` 可能序列化异常 | 业务 JSON 只用 Boot 注入的 Jackson 3；JWT 内部不干预 |
-| R13 | MySQL 驱动由 8.3.0 升为 **9.7.0** | 时区/批量/类型行为差异 | P1 用真实 DDL + 分页 + 事务集成测试复验 |
-| R14 | **Lombok 未在 spike 验证** | 若沿用可能编译失败 | P1 先做单类验证；不行改 record/手写访问器 |
+| R1 | `JAVA_HOME` 默认 jdk-8 | 误判"不可编译" | 显式指 JDK 21（`docs/knowledge/2026-10-27-build-env.md`） |
+| R2 | **`wxxm_test` 无归属约定** | 两个 Agent 并发操作互相作废证据（本轮发生 2 次） | 已立规：**同一时刻只有一个 Agent 持有该库**，操作前广播、复位必回查对象数 |
+| R3 | **`R__` 种子只在纯净库可重跑** | 有业务数据后重跑即 `3819` | 生产不加载 `db/seed`（`09 §6.4`）；已记 `db/README.md` |
+| R4 | **`migrate.sh` 退出码缺陷已修**，但 `bootstrap/reset` 未做同等失败注入测试 | CI 依赖退出码 | 下一轮补 |
+| R5 | 无外键：**DB 不拒绝非法关联** | "非法外键被拒绝"只能在服务层验证 | 已在 `09 §1.8` 正面声明 + 迁移 orphan 自检兜底（用户裁决 `08 §13 N1`） |
+| R6 | `09` 已 1397/1400 行 | 再加内容会破预算 | 闸门：超 1400 按 核心/支持/基础设施 三册拆分 |
+| R7 | Boot 4.1 生态三项（Jackson 并存 / 驱动 9.7.0 / Lombok 未验） | P1 需带已知限制开发 | `T-P104` 处理 |
+| R8 | Ollama 零模型 / 知识检索未测 | B 档演示 | `T-P404` 建评测集 |
+| R9 | 本轮 4 次"自述状态与实测不符" | 文档可信度 | 已立规：**引用任何条数必须 `grep -c` 自数并贴输出**（QA `§2.3 E6`） |
 
 ## 7. 交付物索引
 
 | 类别 | 文件 |
 |---|---|
-| 审计 | `docs/audit/00`~`05`、`06-round-1-report.md` |
-| **评审** | `docs/review/01-architecture-review-r2.md`（第二轮主交付） |
-| 设计 | `docs/design/01`~`06`；**`07-domain-arch.md`（本轮：状态机/不变量/数据模型）** |
-| 契约 | **`docs/api/api-spec.md`（本轮：27 端点 + 错误码 + 验收矩阵）** |
-| 治理 | `AGENTS.md`（§14 命名）、`STATUS.md`、`TODO.md`、`HANDOFF.md`、`DECISIONS.md`（ADR-0019~0036）、`.workbuddy-ai/memory/INDEX.md` |
-| 经验 | `docs/journal/`（round1~round5）、`docs/knowledge/*`、`.agents/skills/*` |
-| 验证 | `docs/test/2026-10-27-t-p109-spike.md`、`docs/test/2026-10-27-t-p110-naming-migration.md` |
+| **DDL/迁移** | `db/migrations/V1..V8`、`db/seed/R__seed_reference.sql`、`db/pom.xml`、`db/scripts/{bootstrap-test-db,migrate,reset-test-db}.sh`、`db/verify/*`、`db/README.md` |
+| 设计 | `docs/design/07`（修订）、**`08-db-consistency-review.md`（新）**、**`09-db-schema.md`（新，列级唯一权威）**、`02`（加取代横幅） |
+| 契约 | `docs/api/api-spec.md`（378→410 行） |
+| 测试 | **`docs/test/2026-10-27-t-p102-test-plan.md`（359 行，61 用例）**、**`…-mysql-verification.md`（369 行，全填实）** |
+| 治理 | `AGENTS.md`（§4/§6.3/§9 修订）、`DECISIONS.md`（ADR-0037~0043 + 0007/0022/0023/0024/0033/0035/0036 修订）、`docs/archive/decisions/` |
+| 经验 | `docs/journal/2026-10-27-qi-round6-t-p102.md`、**`docs/knowledge/2026-10-27-db-invariant-guards.md`（新）** |
