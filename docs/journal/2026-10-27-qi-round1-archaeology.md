@@ -58,7 +58,7 @@ cd frontend && npx vue-tsc --noEmit && npx vite build                  # 0 错�
 - **排除了"给工期估计"**：单人 + 领域未定稿 + 环境刚修好，任何日期都不可信；只给顺序与门禁。
 - **被实测推翻的判断（本轮最有价值）**：
   1. 上一轮结论"后端不可编译、261 项不可验证"——**错**。机器上有 JDK 21（不在 PATH），实际编译通过、261/261 全过。
-  2. 上一轮"3306 无监听、无 MySQL"——**错**。MySQL 8.0.44 在跑，只是绑定在 IPv6 `[::]:3306`，用 IPv4 查不到。
+  2. 上一轮"3306 无监听、无 MySQL"——**错**。MySQL 8.0.44 在跑（`0.0.0.0:3306`），可用 `127.0.0.1` 连接。
   3. 我自己的"28 张表"复核一开始得出 27——**口径错**，不是事实错（见 §5-4）。
 - **够用即可、没有过度设计**：知识检索不预设向量库；3D 只列 3 个场景；小程序只做 5 页。
 
@@ -68,7 +68,7 @@ cd frontend && npx vue-tsc --noEmit && npx vite build                  # 0 错�
 |---|---|---|---|---|
 | 1 | `mvn compile` 报"非法字符 `\u3001`""需要')'"等一堆语法错误 | `JAVA_HOME` = jdk-8，无法识别 `--release 17`；GBK 平台编码又把中文注释读坏，**真因被噪声掩盖** | 换 JDK 11 得到干净报错"不支持发行版本 17"→ 再换 JDK 21 编译成功 | 构建前先 `java -version`；报"语法错误"先怀疑 JDK 版本与编码，不要改代码 |
 | 2 | 以为机器上没有 JDK 17+ | 只查了 PATH 与 `C:\Program Files\Java` | 从 8080 进程命令行反查到 `D:\lims-tools\jdk-21...` | **"PATH 里没有"≠"机器上没有"**；用 `Get-CimInstance Win32_Process` 反查运行中服务的 JDK |
-| 3 | `preflight.sh` 报"3306 空闲" | 脚本用 IPv4 正则匹配 `netstat`，而 MySQL 绑在 `[::]:3306` | 用 `Get-Process mysqld` + `Get-NetTCPConnection` 复查 | 端口检查必须同时看 IPv4/IPv6；以"进程是否存在"为准 |
+| 3 | `preflight.sh` 报"3306 空闲"，据此曾判定"无 MySQL"；09:47 复跑又显示"已被监听" | **未定位**（`mysqld` 进程全程存在且可连；两次脚本输出自相矛盾）。最初"绑在 IPv6 所以 IPv4 查不到"的解释**已被推翻**——实为 `0.0.0.0:3306` | 以"进程存在 + 实际连接成功"双条件判定数据库可用，不再单凭端口脚本；已更正 `knowledge`、`STATUS`、`06 报告` | 端口检查只作线索；关键能力必须有第二种独立证据（进程/连接/查询） |
 | 4 | 表数量：`grep "CREATE TABLE \`"` = 27，`grep -c "CREATE TABLE"` = 30，文档说 28 | ① 2 处 `CREATE TABLE` 出现在注释里（噪声）；② `sys_operation_log` 用 `CREATE TABLE IF NOT EXISTS` 且无反引号，被第一版正则漏掉 | 用"去掉注释 + 提取表名"双重校验，确认 28 | **数字类结论必须写清命令与口径**；两个口径不一致时先解释差异再下结论 |
 | 5 | `mvn -o test` 报 `maven-surefire-plugin:3.2.5` 离线不可用 | 本地仓从未跑过 test，只跑过 compile | 联网跑一次 `mvn test` 补齐插件后，离线复跑成功 | 离线仓可用性要**按 goal** 验证，不能"compile 过了就以为 test 也能过" |
 | 6 | 上一轮 `AGENTS.md` 引用了 10+ 个不存在的文件 | "文档先行、落地缺失"：先写了完整规范，未创建被引用文件；且未写 journal/STATUS | 本轮逐个补齐，并在 INDEX 标注新鲜度 | 收尾门禁加"**引用的路径必须存在**"（已在 `END-CHECKLIST` 思路中，本轮用 `preflight` 的规模检查近似覆盖） |
@@ -132,3 +132,18 @@ cd frontend && npx vue-tsc --noEmit && npx vite build                  # 0 错�
 | 22 | 推送策略 | ✅（未推） | GitHub 504，仅本地提交；**未推 main/develop** |
 
 **收尾判定**：1/3/5/10/11 全 ✅ → **本轮完成**（`T-P016` 环境项部分完成，已登记为阻塞）。
+
+## 10. 追加（同日 09:45，用户指定运行基线）
+
+- **用户决策**：数据库名 `wxxm`；后端端口 `8081`；远程仍为 `BrokenHeart31/wxxm.git`。
+- **已执行**：
+  ```bash
+  CREATE DATABASE IF NOT EXISTS `wxxm` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+  # → information_schema 确认：wxxm / utf8mb4 / utf8mb4_0900_ai_ci；MySQL 8.0.44
+  ```
+- **凭据处理**：本机 root 口令来自 `D:\lims-tools\setup-mysql.bat`（本机开发实例）。
+  **只用于本地操作，未写入任何仓库文件**；应用侧配置留到 `application-dev.yml`（已 gitignore）。
+- **端口**：`Get-NetTCPConnection` 实测 8081 与 5174 均空闲 → 写入 `ADR-0018`/`ADR-0010`。
+- **同步改动**：`DECISIONS.md`（新增 `ADR-0017`/`ADR-0018`）、`STATUS.md §2.1`（新增"本地运行基线"表）、`HANDOFF.md §4/§7`、`TODO.md`（`T-P016` 转 ✅）、`README.md`、`docs/knowledge/2026-10-27-build-env.md`、`INDEX.md`、`scripts/preflight.sh`（端口检查补 8081）。
+- **判断**：库名/端口属"改则三处同改"的全局口径，**必须进 ADR**，否则文档、脚本、前端代理会各写一套。
+- **踩坑预防**：编辑 `STATUS.md` 时一次替换把相邻两行表格粘在一起（Markdown 允许但会丢一行），已读回文件修正——**批量改表格后必须回读**。

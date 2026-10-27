@@ -111,3 +111,20 @@
 - **Context**: 上游 `AGENTS.md`/`STATUS.md`/种子脚本含明文口令规则与 BCrypt 密文（`docs/audit/05` D7）。
 - **Decision**: 本仓库治理文档、种子、示例配置**零凭据**；只写"去哪里取"；JWT secret 走环境变量。
 - **Consequences**: 首次启动需用户自行设置；换来可公开的仓库。
+
+## ADR-0017 · 本地数据库：库名 `wxxm`，utf8mb4 / utf8mb4_0900_ai_ci
+- **Status**: Accepted（用户 2026-10-27 指定库名）· **Date**: 2026-10-27
+- **Context**: 本机 MySQL 8.0.44 已在跑（`0.0.0.0:3306`，PID 3060），已有 `lims` 库（utf8mb4_unicode_ci）。新项目需独立库，不得复用 `lims`。
+- **Decision**: 新建 `wxxm` 库，`DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci`（MySQL 8 默认排序规则）；不建物理外键；表用 InnoDB。
+- **Consequences**: 与 `lims` 完全隔离，可随时 `DROP DATABASE wxxm` 重建而不影响参考项目；`0900_ai_ci` 与 `unicode_ci` 在极少数重音排序上有差异，跨库比对时需注意。
+- **排除**: 复用 `lims` 库（污染参考基线、迁移脚本混跑）、`utf8mb4_general_ci`（排序不精确）、`utf8mb3`（emoji/生僻字丢失）。
+- **凭据**：root 口令只存在于本机初始化脚本（`D:\lims-tools\setup-mysql.bat`）与后续 gitignored 的 `application-dev.yml`，**不写入任何治理文档**。
+- **后续建议**：P1 建库后创建专用账号（最小权限，仅 `wxxm.*`），不长期用 root；该动作需用户授权。
+
+## ADR-0018 · 后端端口 8081
+- **Status**: Accepted（用户 2026-10-27 指定）· **Date**: 2026-10-27
+- **Context**: 8080 被一个正在运行的 LIMS 实例占用（`com.lims.LimsApplication`，PID 25996），且不得 kill 他人进程。
+- **Decision**: 新后端固定 `server.port: 8081`，`server.servlet.context-path: /api`（与前端代理约定一致）；前端 dev server 代理 `/api → http://127.0.0.1:8081`。
+- **Consequences**: 与在跑的 LIMS 并存，互不干扰；文档/脚本/前端代理三处必须同为 8081，改端口时三处同改。
+- **排除**: 停掉 8080 的 LIMS（会破坏用户正在使用的环境）、8082+（无必要，且越远越容易与临时服务撞）。
+- **验证**：`Get-NetTCPConnection -LocalPort 8081 -State Listen` 应为空（2026-10-27 实测空闲）。

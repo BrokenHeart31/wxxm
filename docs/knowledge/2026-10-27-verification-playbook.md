@@ -16,7 +16,7 @@
 | 假结论 | 为什么错 | 正确做法 |
 |---|---|---|
 | "机器没装 JDK 17" | 只查了 PATH 与默认目录 | 查运行中进程的 `CommandLine`；查 `D:\*tools*`、IDE 内置 JBR |
-| "MySQL 没装" | 只查了 IPv4 端口 | `Get-Process mysqld`；查 `[::]` 监听 |
+| "MySQL 没装" | 只看了端口脚本的输出（本轮该脚本先后给出互相矛盾的结论） | `Get-Process mysqld` + 实际连接 `mysql -h 127.0.0.1 -e "SELECT 1"` |
 | "后端不可编译" | 用了默认 JDK 8 | 换 JDK 11 隔离版本问题，再换 17/21 复跑 |
 | "测试全过" | 只看了历史文档 | 实跑 `mvn test`，抄 `Tests run: N, Failures: F, Errors: E` |
 | "前端没问题" | 只跑了 dev server | `vue-tsc --noEmit` + `vite build` 双门禁 |

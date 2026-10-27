@@ -59,8 +59,8 @@
 ## 4. 未解决问题与风险（按优先级）
 
 1. **`JAVA_HOME` 默认是 jdk-8** → 直接用 `mvn` 会失败并报"语法错误"假象。构建前必须显式指定 JDK 21（`docs/knowledge/2026-10-27-build-env.md`）。
-2. **MySQL 凭据未知** → 库在跑（8.0.44，3306），但无法建库。**禁止猜密码/试错登录**，等用户提供。
-3. **8080 已被运行中的 LIMS 实例占用** → 新后端默认 **8081**；**不得擅自 kill**。
+2. **数据库 `wxxm` 已建好**（utf8mb4_0900_ai_ci），但**应用连接配置尚未创建** → P1 起服务前必须补 `backend/src/main/resources/application-dev.yml`（已 gitignore），凭据只写那里。
+3. **后端固定 8081、前端固定 5174**（`ADR-0018`/`ADR-0010`）→ 文档、脚本、前端代理三处必须一致；**不得擅自 kill 8080 上的 LIMS 实例**。
 4. **GitHub 504** → 本轮无法 push；网络恢复后由用户 `git push -u origin docs/p0-archaeology`。
 5. **Git 身份为本轮临时设定**（`BrokenHeart31 / BrokenHeart31@users.noreply.github.com`），需用户确认或覆盖。
 6. **Ollama 零模型** → AI 链路无法端到端验证；P4 前必须 `ollama pull`。
@@ -97,3 +97,4 @@
 5. **单一 DDL 真相**：只保留迁移链，禁止 `init` 与 `migrations` 双轨（上游 D-1 的根因）。
 6. **前端不引入 Tailwind + shadcn 与 Element Plus 并存**（结论见 `05-ui-3d-plan.md §2.3`），除非新 ADR 推翻。
 7. **规模预算**：`STATUS` 150 / `TODO` 250 / `HANDOFF` 150 / `DECISIONS` 300 / `INDEX` 120 行，超限先归档。
+8. **运行基线（唯一口径）**：库 `wxxm` @3306（utf8mb4_0900_ai_ci）· 后端 `:8081` + context-path `/api` · 前端 `:5174` 代理 `/api → 127.0.0.1:8081`。改任何一项必须三处同改并补 ADR。

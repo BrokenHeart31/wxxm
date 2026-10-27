@@ -26,7 +26,7 @@
 | T-P013 | 记忆体系落地 | T-P006 | `STATUS.md` `TODO.md` `HANDOFF.md` `DECISIONS.md` `.workbuddy-ai/memory/INDEX.md` `docs/journal/` `docs/knowledge/` `.agents/skills/` | 每个职责唯一权威；规模不超预算；链接可解析 | ✅完成(2026-10-27 `bash scripts/preflight.sh`) |
 | T-P014 | README 与分支提交 | T-P013 | `README.md`、分支 `docs/p0-archaeology` | README 含快速开始；提交不含 `_reference/`；**不 push** | ✅完成(2026-10-27 本地提交) |
 | T-P015 | 第一轮完成报告 | T-P001~P014 | `docs/audit/06-round-1-report.md` | 交叉核对 §3 解释所有文档冲突；含下一轮入口 | ✅完成 |
-| T-P016 | **环境前置：JDK 17 + MySQL 8 + Git 身份确认** | 用户操作 | 本机环境（非仓库文件） | `java -version`=17；`mysql --version`=8.x；`git config user.name` 为用户本人 | ⏸阻塞(需安装软件，Agent 不得擅自安装) |
+| T-P016 | **环境与运行基线就绪**：JDK 17+ 可用 / MySQL 8 可用 / 库 `wxxm` 已建 / 端口 8081·5174 已定 | 用户操作 | 本机环境（非仓库文件） | `mvn -o test` 可跑；`information_schema.SCHEMATA` 有 `wxxm`（utf8mb4）；8081/5174 空闲 | ✅完成(2026-10-27 JDK21 编译+261 单测通过；`wxxm` 库已建；`ADR-0017/0018`) |
 
 ---
 

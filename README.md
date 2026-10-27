@@ -23,6 +23,17 @@ bash scripts/preflight.sh
 
 **动手前必须完成** `docs/governance/START-CHECKLIST.md` 第 1~5 项；收尾必须过 `docs/governance/END-CHECKLIST.md`。
 
+## 本地运行基线（唯一口径）
+
+| 项 | 值 |
+|---|---|
+| 数据库 | **`wxxm`** @ `127.0.0.1:3306`，`utf8mb4` / `utf8mb4_0900_ai_ci` |
+| 后端 | **`:8081`**，`server.servlet.context-path=/api` |
+| 前端 | **`:5174`**，dev 代理 `/api → http://127.0.0.1:8081` |
+| 凭据 | 只在 `backend/src/main/resources/application-dev.yml`（已 gitignore）与本机初始化脚本，**不进仓库** |
+
+> 8080 上跑着另一个 LIMS 实例、5173 被别的项目占用，所以端口错开。**不要 kill 他人进程。**
+
 ## 构建与测试（命令已在参考项目上验证，本项目尚无代码）
 
 ```bash
@@ -35,7 +46,7 @@ cd _reference/lims/frontend
 npx vue-tsc --noEmit && npx vite build
 ```
 
-环境陷阱（JDK 不在 PATH、MySQL 绑 IPv6、8080 被占）见 `docs/knowledge/2026-10-27-build-env.md`。
+环境陷阱（JDK 不在 PATH、MySQL 不在 PATH、8080 被占）见 `docs/knowledge/2026-10-27-build-env.md`。
 
 ## 文档地图
 

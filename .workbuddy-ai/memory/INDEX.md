@@ -43,7 +43,8 @@
 |---|---|---|---|
 | 设计/修改状态机 | `design/02-domain-model.md` §3 → `AGENTS.md §7.1` | `_reference/lims/.../SampleStatusTransition.java` | 三张白名单**不得合并**；状态值域必须重设 |
 | 写规则判定（保修/质检） | `design/02-domain-model.md` §5 → `AGENTS.md §7.2` | `.../service/judge/JudgeEngine.java` | 纯函数、`BigDecimal.compareTo`、闭集外 fail-loud |
-| 建表 / 改表 | `AGENTS.md §9` → `DECISIONS.md ADR-0006/0007` | `db/migrations/V*.sql` | 单一迁移链；`deleted_at`；幂等 + 自检 |
+| 建表 / 改表 | `AGENTS.md §9` → `DECISIONS.md ADR-0006/0007/0017` | `db/migrations/V*.sql` | 单一迁移链；`deleted_at`；幂等 + 自检；**库 `wxxm`@3306 utf8mb4_0900_ai_ci** |
+| 起后端 / 连数据库 | `AGENTS.md §6` → `ADR-0018`/`ADR-0017` → `docs/knowledge/2026-10-27-build-env.md` | — | 端口 **8081**；库 **`wxxm`**；`JAVA_HOME` 必须指 JDK21 |
 | 做认证 / 权限 | `AGENTS.md §6.2` → `ADR-0011` | `.../config/SecurityConfig.java`、`.../security/` | 401/403 必须真状态码；数据权限要自建 |
 | 做前端路由/菜单 | `design/05-ui-3d-plan.md` §3 → `ADR-0009` | `frontend/src/router/*` | 显式注册表；catch-all 最后；404→403 |
 | 接 AI / 做 RAG | `design/04-ai-rag-plan.md` → `ADR-0012` | `.../service/ai/*`、`.../mapper/GbClauseMapper.xml` | 现状是词法召回；先建评测集 |

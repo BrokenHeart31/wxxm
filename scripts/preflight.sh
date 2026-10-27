@@ -71,7 +71,8 @@ fi
 hdr "6. 服务与端口"
 # 只统计本机 LISTENING 套接字，避免把到远端的 ESTABLISHED 连接误判为端口占用
 port_line(){ netstat -ano 2>/dev/null | grep -E ":$1[[:space:]]" | grep -i "LISTENING" | head -2; }
-for p in 8080 3306 5173 5174 11434; do
+# 8081 = 本项目后端（ADR-0018）；8080 常被他人实例占用，仅作对照
+for p in 8080 8081 3306 5173 5174 11434; do
   L=$(port_line "$p")
   if [ -n "$L" ]; then warn "端口 $p 已被本机监听"; echo "$L" | sed 's/^/         /'; else ok "端口 $p 空闲"; fi
 done

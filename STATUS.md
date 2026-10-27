@@ -24,14 +24,25 @@
 | Maven | 3.8+ | 3.8.8 | ✅ |
 | **JDK（构建用）** | 17+ | **Temurin 21.0.12.1 @ `D:\lims-tools\jdk-21.0.12.1+1`**（**不在 PATH**） | ✅ **可用**（`release 17` 编译成功） |
 | JDK（PATH 默认） | — | jdk-8 @ `D:\Program Files\Java` | ⚠️ 会误判为"不可编译"，见 R1 |
-| **MySQL** | 8.x | **8.0.44 正在运行**（`D:\lims-tools\mysql-8.0.44-winx64`，监听 `[::]:3306`） | ✅ 可用（**凭据未知，禁止猜/试**） |
+| **MySQL** | 8.x | **8.0.44 在跑**（`D:\lims-tools\mysql-8.0.44-winx64`，`0.0.0.0:3306`，PID 3060）；**库 `wxxm` 已建**（utf8mb4 / utf8mb4_0900_ai_ci）；`127.0.0.1` 与 `localhost` 均实连成功 | ✅ 可用 |
+| 端口 8080 | — | 被已运行的 LIMS 实例占用（`com.lims.LimsApplication`，PID 25996） | ⚠️ 新后端用 **8081**（`ADR-0018`） |
+| 端口 8081 | 新后端 | 实测空闲 | ✅ 使用 |
+| 端口 5174 | 新前端 | 实测空闲 | ✅ 使用 |
 | Python | 3.10+ | 3.13.x | ✅ |
 | Ollama | 可选 | 11434 在线，`/api/tags` = `{"models":[]}` | ⚠️ **零模型** |
 | GitHub | 推送 | `git ls-remote` → HTTP 504 | ❌ 不可推送 |
 | Maven 中央/阿里云 | 拉依赖 | 本次成功拉取 `maven-surefire-plugin:3.2.5` | ✅ 可用 |
-| 端口 8080 | — | **被已运行的 LIMS 实例占用**（`com.lims.LimsApplication`，PID 25996） | ⚠️ 新后端须用 **8081** 或经用户同意停机 |
 | 端口 5173 | — | 被他人 Vite 项目占用 | ⚠️ 新前端固定 **5174** |
 | Git 身份 | commit 前提 | 已设 local：`BrokenHeart31` / `BrokenHeart31@users.noreply.github.com` | ⚠️ 待用户确认 |
+
+### 2.1 本地运行基线（唯一口径，改则三处同改）
+
+| 项 | 值 | 依据 |
+|---|---|---|
+| 数据库 | **`wxxm`** @ `127.0.0.1:3306`，utf8mb4 / utf8mb4_0900_ai_ci | `ADR-0017`（用户指定库名） |
+| 后端 | **`:8081`**，`server.servlet.context-path=/api` | `ADR-0018`（用户指定端口） |
+| 前端 | **`:5174`**，dev 代理 `/api → http://127.0.0.1:8081` | `ADR-0010` |
+| 凭据 | 仅存于本机初始化脚本与 `backend/src/main/resources/application-dev.yml`（gitignored）；**治理文档零凭据** | `AGENTS.md §12` |
 
 ## 3. 测试基线（三种状态如实记录）
 
@@ -68,10 +79,10 @@
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
 | R1 | `JAVA_HOME` 默认指向 jdk-8，`mvn` 会失败 | 新人误判"项目跑不起来" | 构建前显式 `JAVA_HOME=D:\lims-tools\jdk-21.0.12.1+1`；已写入 `docs/knowledge/` |
-| R2 | MySQL 凭据未知 | 建库/集成测试无法开始 | 由用户提供；**禁止猜密码或试错登录** |
+| R2 | MySQL 应用连接配置尚未创建 | 后端 P1 起服务前必须补 `application-dev.yml`（gitignored） | 按 `ADR-0017` 建配置；**凭据不写文档** |
 | R3 | GitHub 504 | 本轮只能本地提交 | 网络恢复后用户执行 push，勿死循环重试 |
 | R4 | Git 身份为临时设定 | 提交作者可能不符预期 | 用户确认后 `git config --local` 覆盖 |
-| R5 | 8080 被运行中的 LIMS 占用 | 新后端起不来 | 默认 8081；**不得擅自 kill 他人进程** |
+| R5 | 8080 被运行中的 LIMS 占用 | 已通过 `ADR-0018`（后端 8081）规避 | **保持 8081**；**不得擅自 kill 他人进程** |
 | R6 | 5173 被他人项目占用 | 前端撞车 | 固定 5174 |
 | R7 | Ollama 零模型 | AI 链路无法端到端 | 需 `ollama pull`，用户确认磁盘/带宽 |
 | R8 | 上游 D-1（`void_status` 双轨 DDL） | 仅影响参考项目 | 新项目单一迁移链（`ADR-0006`） |
