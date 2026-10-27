@@ -10,11 +10,11 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | **P0 + 第二轮评审 + `T-P109` 技术栈 + `T-P110` 命名迁移 全部完成 → P1 未启动**（业务代码 0 行） |
+| 当前阶段 | **P1 进行中：`T-P101` 领域建模完成 → `T-P102` 数据库迁移待启动**（业务代码 0 行） |
 | 技术栈 | **Spring Boot 4.1.2 + Java 17 + MyBatis-Plus 3.5.18**（`ADR-0020` Accepted） |
-| 下一轮首个任务 | **`T-P101` 领域模型与状态机设计（v2：四张边表）** |
+| 下一轮首个任务 | **`T-P102` 单一迁移链 DDL（23 张表 + `wxxm_test`）** |
 | 项目命名 | **数码设备售后维修与质保追溯平台**；自有标识无 `ai`（`T-P110` 已收口） |
-| 代码复用率 | 分维度区间估计，见 `docs/review/01-architecture-review-r2.md §1.3`；不给单一百分比 |
+| 领域模型 | 8 态 + `VALID/RETURN/ROLLBACK/EXCEPTION` 四张边表；核心 10 / 支持 7 / 基础设施 6（`07-domain-arch.md`） |
 
 ## 2. 环境矩阵【已核实·2026-10-27】
 
@@ -52,6 +52,7 @@
 | **T-P109 spike·自动化测试** | `mvn -B test`（MySQL 隔离库 `wxxm_spike`） | ✅ **13/13**（0 失败 0 错误） | 2026-10-27 10:19；`docs/test/2026-10-27-t-p109-spike.md` |
 | **T-P109 spike·手工启动** | `mvn spring-boot:run` + `curl /probe/health` | ✅ Tomcat 11.0.27 @18082，启动 2.15s，HTTP 200 | 2026-10-27 10:17（`run-manual.log`） |
 | **T-P110 文档门禁** | 预算/凭据/任务号/链接 四类检查 | ✅ 全过（无代码可编译，**不伪称测试通过**） | 2026-10-27 10:50；`docs/test/2026-10-27-t-p110-naming-migration.md §9` |
+| **T-P101 设计校验** | 四张边表 18 条边 / 非法场景 14 条 / 表数 10+7+6 / 两份文档 600+378 行 | ✅ 结构自检通过（**无代码，编译与单测 N/A**） | 2026-10-27 11:05 |
 | 本仓库（wxxm） | — | N/A（无业务代码） | — |
 | 本仓库集成测试 | — | ⏸ **未执行**（无 Docker；`wxxm_test` 未建） | — |
 | 知识检索质量 | — | ⏸ **未测**（零知识文档、零模型；评测集未建） | — |
@@ -98,8 +99,9 @@
 | 类别 | 文件 |
 |---|---|
 | 审计 | `docs/audit/00`~`05`、`06-round-1-report.md` |
-| **评审** | `docs/review/01-architecture-review-r2.md`（本轮主交付） |
-| 设计 | `docs/design/01-reuse-matrix.md`、`02-domain-model.md`（v2）、`03-roadmap.md`（A/B/C）、`04-knowledge-assistant-plan.md`、`05-ui-3d-plan.md`（v2）、`06-miniprogram-plan.md`（v2） |
-| 治理 | `AGENTS.md`（§14 命名规范）、`STATUS.md`、`TODO.md`、`HANDOFF.md`、`DECISIONS.md`（ADR-0019~0030）、`.workbuddy-ai/memory/INDEX.md` |
-| 经验 | `docs/journal/2026-10-27-qi-round1-archaeology.md`、`2026-10-27-qi-round2-review.md`、`2026-10-27-qi-round3-t-p109.md`、`docs/knowledge/*`、`.agents/skills/*` |
-| 验证 | `docs/test/2026-10-27-t-p109-spike.md`（spike 工程 `D:\wxxm-spike\p109`，仓库外）、`docs/test/2026-10-27-t-p110-naming-migration.md`（命名迁移清单与例外） |
+| **评审** | `docs/review/01-architecture-review-r2.md`（第二轮主交付） |
+| 设计 | `docs/design/01`~`06`；**`07-domain-arch.md`（本轮：状态机/不变量/数据模型）** |
+| 契约 | **`docs/api/api-spec.md`（本轮：27 端点 + 错误码 + 验收矩阵）** |
+| 治理 | `AGENTS.md`（§14 命名）、`STATUS.md`、`TODO.md`、`HANDOFF.md`、`DECISIONS.md`（ADR-0019~0036）、`.workbuddy-ai/memory/INDEX.md` |
+| 经验 | `docs/journal/`（round1~round5）、`docs/knowledge/*`、`.agents/skills/*` |
+| 验证 | `docs/test/2026-10-27-t-p109-spike.md`、`docs/test/2026-10-27-t-p110-naming-migration.md` |

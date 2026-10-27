@@ -215,3 +215,48 @@
 - **Decision**: 小程序登录只用 `wx.login` 取 `openid` 作身份；手机号由用户**手动填写**（可后续加短信验证），或直接用账号密码（与 Web 同源）；`/api/mini/**` 独立命名空间 + 独立限流 + 客户可见字段白名单。
 - **Consequences**: 个人主体可开发；代价是身份校验弱于手机号直取，需在交付环节补充核验。
 - **排除**: 依赖 `getPhoneNumber`（主体不符）、让前端传 `customerId`（越权）。
+
+---
+
+# 第三轮：领域建模新增（2026-10-27 `T-P101`）
+
+## ADR-0031 · 状态机以"动作码"为唯一入口
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: `(S50→S40)` 同时是「质检退回」与「回退」、`(S30→S20)` 同时是「补充诊断」与「回退」；只按起终点无法区分意图，按 `targetStatus` 路由会产生歧义。
+- **Decision**: 客户端提交 `action`（如 `QC_RETURN`/`ROLLBACK_STEP`），每个 action **唯一映射** `(edgeSet, from, to)`；禁止传 `targetStatus`；终态判定先于权限判定；请求带 `expectedVersion`。
+- **Consequences**: 歧义从"数据里"消失，可用枚举唯一性测试固化；新增动作必须同时登记 action、边表、权限、错误码。
+- **排除**: 按目标状态路由（歧义不可测）、四表合并（语义丢失）。
+
+## ADR-0032 · 诊断/报价/报告采用"版本表 + 订单当前指针"
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: 三者都要求历史可追溯；若再建 `diagnosis`/`quote`/`report` 父表，只是 1:1 冗余。
+- **Decision**: 只保留版本表（`diagnosis_revision`/`quote_version`/`report_version`），订单持有 `current_*_id`；历史版本只插入不更新。
+- **Consequences**: 少 3 张表、单一"当前"来源；代价是查当前需二次查询或 join。
+- **排除**: 父表 + 版本表（冗余）、单行覆盖（丢历史）。
+
+## ADR-0033 · 表计数口径：核心 10 / 支持 7 / 基础设施 6
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: 路线图写"8 张核心表"，但版本化（3 组）与售后事件使其不可行；强行合并会破坏不变量。
+- **Decision**: 按职责分三类计数，总计 23；核心 10 张为最小合理集；新增表必须归类并说明必要性。
+- **Consequences**: `T-P102` 迁移脚本与评审按此口径；不为凑数字删版本表。
+- **排除**: 压回 8 张（牺牲追溯）、无限扩表（无必要性论证）。
+
+## ADR-0034 · NFF 属异常结案：六条前置 + 主管审批
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: v1 写了 `S30→S60` 快通道，但白名单没有该边（文档自相矛盾）。
+- **Decision**: 在 `EXCEPTION` 表定义 `E1 NFF_CLOSE`；前置：状态 30 / `result=NFF` / 证据≥1 / `qc_required=false` / 无已耗件 / 报价未确认；需 `order:exception_close` 审批；否则 4104/4105/4107。
+- **Consequences**: 正反例可测；NFF 不收费、不质检、不生成维修记录；重复报修以 `related_order_id` 关联并展示 NFF 历史。
+- **排除**: 并入 VALID（任何代码可跳）、无证据 NFF（滥用）。
+
+## ADR-0035 · 金额、并发与幂等基线
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Decision**: 金额 `DECIMAL(12,2)` + `BigDecimal`，行级 `HALF_UP` 后汇总；订单用 `expectedVersion` 乐观锁；库存用单条条件 UPDATE + CHECK 非负；`requestId` 作幂等键（`order_status_log(order_id,request_id)` 唯一）；**不引入**分布式锁、Redis、消息队列。
+- **Consequences**: 单库内强一致、可解释；跨库/多实例扩展需另立 ADR。
+- **排除**: float/double（精度）、`SELECT FOR UPDATE` 全表锁（无必要）、Redis 锁（新增组件）。
+
+## ADR-0036 · 报告快照不可变（JSON + SHA-256）
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: 上游没有报告实体（前端打印页），改数据即改历史报告。
+- **Decision**: `report_version` 只插入；存 `snapshot_json` + `content_hash`（SHA-256 规范化 JSON）；`ISSUED` 后不可改；更正出新版本；渲染引擎 PDF/HTML 待定（U4）。
+- **Consequences**: "报告不随数据变"可被测试证明；存储按年归档。
+- **排除**: 实时聚合打印（历史漂移）、只存 HTML 不留结构（无法审计）。

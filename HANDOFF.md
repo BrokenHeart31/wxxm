@@ -1,14 +1,14 @@
 # HANDOFF.md · 最近一次交接
 
 > **只保留最近一次交接**。历史交接移入 `docs/archive/handoff/`。
-> 规模预算 ≤ 150 行。上一轮次：**T-P110 命名迁移（2026-10-27）**。
+> 规模预算 ≤ 150 行。上一轮次：**T-P101 领域建模（2026-10-27）**。
 
 ---
 
 ## 0. 三十秒版
 
-`T-P110` 完成：自有 `ai` 标识 **0 遗留**，15 项迁移，审计文档改名，引用全部更新；剩余命中都是上游证据/工具目录/引用旧名的元讨论，逐条有理由。
-**下一轮唯一任务：`T-P101` 领域模型与状态机设计（v2 四张边表）。** 不要再纠结命名或技术栈。
+`T-P101` 完成：**8 态 + 四张边表（18 条边）+ 10 组字段写权限矩阵 + 14 条非法场景 + 5 类不变量 + 23 张表清单 + 27 个 API 端点 + 5 张验收映射表**。
+下一轮唯一任务：**`T-P102` 按 `07-domain-arch.md` 生成单一迁移链**。不要再改状态机；如发现必须改，先立 ADR。
 
 ---
 
@@ -16,13 +16,12 @@
 
 | # | 产出 | 位置 |
 |---|---|---|
-| 1 | 命名迁移清单与前后统计、例外理由 | `docs/test/2026-10-27-t-p110-naming-migration.md` |
-| 2 | 审计文档改名：`04-ai-rag-audit.md` → `04-knowledge-module-audit.md`（标题同步 + 命名说明 + 勘误） | `docs/audit/` |
-| 3 | 8 处文件引用更新（`02`/`03`×3/`06`×2/`design/01`/`TODO`） | 见报告 §7 |
-| 4 | 计划路径迁移：前端视图归 `views/assistant`；后端按语义拆为 `service/{knowledge,model,assistant}` | `TODO.md` |
-| 5 | **补齐第二轮遗漏**的计划类名（答案 VO 统一为 `AssistantAnswerVO`） | `TODO.md` T-P405 |
-| 6 | `AGENTS.md §14` 增补接口路径约定（`/api/assistant|knowledge|model/**`） | `AGENTS.md` |
-| 7 | `ADR-0019` 增补执行结果 | `DECISIONS.md` |
+| 1 | 领域架构：概念边界、聚合、业务闭环、八态与四边表、NFF、写矩阵、14 条非法场景 | `docs/design/07-domain-arch.md`（600 行） |
+| 2 | 不变量：诊断版本/报价/配件台账/售后/报告快照 | 同上 §4 |
+| 3 | 数据模型：ER、核心10+支持7+基础6、字段字典、索引、并发 | 同上 §5 |
+| 4 | 5 张映射表：规则→实现、状态测试、并发风险、API 验收、未决清单 | 同上 §6~§9 + `api-spec §12` |
+| 5 | API 契约：27 端点、动作码、错误码 4101~4402、幂等/并发、小程序与助手扩展 | `docs/api/api-spec.md`（378 行） |
+| 6 | 6 条新决策 | `DECISIONS.md` `ADR-0031`~`ADR-0036` |
 
 ## 2. 工作区 vs 已提交
 
@@ -35,51 +34,51 @@
 
 ## 3. 测试真实运行情况
 
-| 命令/检查 | 结果 |
+| 项 | 结果 |
 |---|---|
-| 编译 / 单元测试 | **N/A**——本轮无源代码变更，项目仍无 `backend/`/`frontend/`；**未伪称通过** |
-| 文档门禁（预算/凭据/编号/链接） | ✅ 全过（报告 §9） |
-| 自有标识清零复核（4 条 grep） | ✅ 全部为空（报告 §6） |
-| T-P109 spike 回归 | 未重跑（未改依赖/未改 spike）；如需：`cd D:\wxxm-spike\p109 && mvn -B test` |
+| 编译 / 单测 | **N/A**——本轮无源代码，项目仍无 `backend/`/`frontend/`；**未伪称通过** |
+| 文档结构自检 | ✅ 18 条边、14 条非法场景、10+7+6 表、两份文档篇幅 600/378 |
+| 文档门禁 | ✅ 预算/凭据/编号/链接（`preflight.sh` + 定向 grep） |
+| T-P109 spike 回归 | 未重跑（未改依赖/代码） |
 
 ## 4. 未解决问题与风险
 
-1. **API 路径契约尚未产生**：`/api/assistant|knowledge|model/**` 只是约定；一旦对外发布，改名须先立 ADR。
-2. **上游证据与新表名的对应**只记在 `design/01` A7 一行；P1 建表以 `design/02` 为准。
-3. `docs/audit/04` 正文"后端不可编译"是被推翻的旧结论，已在文首加勘误（正文不改）。
-4. `java`/`JAVA_HOME` 默认仍是 jdk-8；构建前必须显式指 JDK 21。
-5. 本机 `SERVER__PORT` 会覆盖 `server.port`；启动前 `unset`。
-6. GitHub 504；Git 身份仍是临时设定。
-7. Ollama 零模型（B 档前需 `ollama pull`）。
+1. **U1 质保口径**：按月数还是按品类/部件；影响 `warranty_months` 与规则引擎。
+2. **U2 免确认额度**：是否允许小额自动通过；影响 S30 是否可跳过。
+3. **U3 多网点库存**：`part_stock.branch_id` 先按单网点落地。
+4. **U4 报告渲染**：PDF vs HTML 未定；`report_version` 存 JSON，渲染层后置。
+5. **U5 NFF 收费**：默认免费，收费走 E2。
+6. **U6 单号规则**：日期 + 6 位序列，DB 唯一兜底（`T-P102` 定）。
+7. 环境类：`JAVA_HOME` 默认 jdk-8；`SERVER__PORT` 覆盖端口；Ollama 零模型；GitHub 504。
 
 ## 5. 明确没做的事
 
 | 没做 | 原因 |
 |---|---|
-| 领域建模 / DDL / 业务代码 | 本轮只做命名迁移 |
-| 修改依赖版本 | 禁止项；`T-P109` 已定栈 |
-| 改 `_reference/lims` | 上游只读证据 |
-| 重写审计历史结论 | 只加命名说明与勘误，不改结论 |
-| 删除"AI 辅助诊断"类业务描述 | 属自然语言概念（C 类），不要求删 |
+| 任何 Java / SQL / 前端代码 | 本轮只做设计 |
+| 建表 / 迁移 / 改库 | 属 `T-P102` |
+| 改 `_reference/lims` | 上游只读 |
+| 新增依赖 / RAG / UI / 3D / 小程序 | 禁止项 |
+| 定 PDF 引擎、单号算法 | 列入未决，不擅自选型 |
 
 ## 6. 下一轮从哪开始（唯一入口）
 
 | 项 | 值 |
 |---|---|
-| 任务编号 | **`T-P101`** 领域模型与状态机设计（v2） |
-| 必读（≤20 分钟） | `docs/design/02-domain-model.md`（v2 全文）→ `docs/review/01-architecture-review-r2.md §2` → `DECISIONS.md ADR-0021/0022/0023/0024` |
-| 参照代码（只读） | `_reference/lims/backend/.../common/enums/SampleStatusTransition.java`（结构）、`.../service/judge/JudgeEngine.java`（纯函数形态） |
-| 产出 | `docs/design/07-domain-arch.md`、`docs/api/api-spec.md` |
-| 完成定义 | ① 8 态 + `VALID/RETURN/ROLLBACK/EXCEPTION` 四张白名单落表；② 每态"可写字段矩阵"；③ 非法边 ≥12 条（含 NFF 前置不满足）；④ 8 张核心表字段草案（含报价版本/配件台账/售后事件/报告快照）；⑤ 与 `AGENTS.md §7` 无冲突；⑥ 文档内路径/编号可解析 |
-| 之后 | `T-P102` 单一迁移链（含 `wxxm_test`）→ `T-P103` 契约 → `T-P104/105` 骨架 |
+| 任务编号 | **`T-P102`** 数据库 DDL 与单一迁移链 |
+| 必读（≤20 分钟） | `docs/design/07-domain-arch.md §5`（表清单/字典/索引）→ `§4`（不变量）→ `DECISIONS.md ADR-0033/0035/0006/0007` |
+| 产出 | `db/migrations/V1__init.sql`（+ `V2__seed_rbac.sql` 视需要）、`db/seed/`、`db/README.md` |
+| 完成定义 | ① 23 张表全部落地，含审计四字段与 `deleted_at`（主数据）；② 唯一键/索引按 `07 §5`；③ 迁移**连续执行两次结果一致**；④ 末尾 `SELECT ... should_be_N` 自检；⑤ 建 `wxxm_test` 并跑通一条真库集成测试；⑥ 不改 `wxxm`/`lims` 现有数据 |
+| 之后 | `T-P103` 契约细化（认证/错误码落地）→ `T-P104/105` 骨架 |
 
 ## 7. 下一轮开工前必须知道的约束
 
-1. **命名**：自有标识用 `assistant`/`model`/`knowledge`，禁 `ai`；例外只有 `.workbuddy-ai/` 与上游 `ai/`、`AiController`、`ai_*`。
-2. **状态机四张边表不得合并**；取消/NFF 走 `EXCEPTION`，不是 `VALID`。
-3. **终态不复活**：已交付/已取消的后续问题走 `after_sales_case`。
-4. **模型不裁决**：保修/报价/质检/库存只落 `assistant_suggestion`。
-5. **单一 DDL 真相**：只保留迁移链；逻辑删除用 `deleted_at`。
-6. **构建**：`JAVA_HOME=D:\lims-tools\jdk-21.0.12.1+1`；分页必须带 `mybatis-plus-jsqlparser`；`@EnableMethodSecurity` 必须显式。
-7. **运行基线**：库 `wxxm` · 后端 8081 · 前端 5174 · 测试库 `wxxm_test`（待建）。
-8. **规模预算**：STATUS 150 / TODO 250 / HANDOFF 150 / DECISIONS 300 / INDEX 120 行。
+1. **状态机以动作码为入口**（`ADR-0031`）：禁止按 `targetStatus` 路由；四张边表不得合并。
+2. **NFF 只能走 `NFF_CLOSE`**，六条前置缺一即拒（`4104/4105/4107`）。
+3. **版本表 + 订单指针**（`ADR-0032`）：不建 `diagnosis/quote/report` 父表。
+4. **表数口径 10/7/6**（`ADR-0033`）：不得为凑 8 张合并版本表。
+5. **金额** `DECIMAL(12,2)`、行级 `HALF_UP`；**并发** 订单乐观锁 + 库存条件更新；**幂等** `requestId` 唯一（`ADR-0035`）。
+6. **报告只插入**，`ISSUED` 不可改（`ADR-0036`）。
+7. **单一 DDL 真相**：只保留迁移链，禁止 init/migrations 双轨（`ADR-0006`）；逻辑删除用 `deleted_at`（`ADR-0007`）。
+8. **构建**：`JAVA_HOME=D:\lims-tools\jdk-21.0.12.1+1`；分页带 `mybatis-plus-jsqlparser`；`@EnableMethodSecurity` 显式。
+9. **运行基线**：库 `wxxm` · 后端 8081 · 前端 5174 · 测试库 `wxxm_test`。

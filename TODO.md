@@ -37,7 +37,7 @@
 
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
-| T-P101 | **领域模型与状态机设计（v2：四张边表 + 售后事件）** | T-P109,T-P110 | `docs/design/07-domain-arch.md`、`docs/api/api-spec.md` | 8 态 + VALID/RETURN/ROLLBACK/EXCEPTION 四张白名单 + 每态可写字段矩阵 + 非法边 ≥12 条（含 NFF 前置不满足） | ⬜待办 |
+| T-P101 | **领域模型与状态机设计（v2：四张边表 + 售后事件）** | T-P109,T-P110 | `docs/design/07-domain-arch.md`、`docs/api/api-spec.md` | 8 态 + 四张白名单 + 每态可写字段矩阵 + 非法边 ≥12 + 不变量 + 数据字典 + API 契约 + 5 张映射表 | ✅完成(2026-10-27 07=600 行/api=378 行；非法场景 14 条；核心10+支持7+基础6) |
 | T-P102 | 数据库 DDL 与单一迁移链 | T-P101 | `db/migrations/V1__init.sql`、`db/seed/*.sql` | 全部表含审计四字段与 `deleted_at`；迁移幂等可重跑；`information_schema` 自检通过 | ⬜待办 |
 | T-P103 | API 契约首批（认证/报修/工单） | T-P101 | `docs/api/api-spec.md` | 每个端点含权限码/错误码/分页口径；前后端同一份 | ⬜待办 |
 | T-P104 | 后端工程骨架 | T-P016,T-P103 | `backend/pom.xml`、`common/R.java`、`handler/GlobalExceptionHandler.java`、`config/SecurityConfig.java` | 启动成功；`/api/auth/login` 可用；401/403 返回真状态码；骨架单测 ≥ 3 | ⬜待办 |
