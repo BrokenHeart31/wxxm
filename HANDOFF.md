@@ -50,6 +50,7 @@
 | 同上 `mvn -o test` | 09:28 / 09:34 | ✅ **261/261 通过**（Failures 0 / Errors 0 / Skipped 0，23.5s；离线复跑同样通过） |
 | `cd _reference/lims/frontend && npx vue-tsc --noEmit` | 09:21 | ✅ exit 0，0 行输出 |
 | `npx vite build` | 09:29 | ✅ exit 0（12.5s）· 主包 gzip **413.13 kB** · `analysis` gzip 183.89 kB |
+| `npm run lint` | 09:41 | ✅ exit 0，无输出 |
 | `JAVA_HOME=jdk-11 mvn -o -DskipTests compile` | 09:21 | ❌ exit 1（`不支持发行版本 17`）——反证必须 ≥ JDK 17 |
 | `bash scripts/preflight.sh` | 09:33 | 见 `docs/audit/06-round-1-report.md §4` 原始输出 |
 

@@ -99,3 +99,36 @@ cd frontend && npx vue-tsc --noEmit && npx vite build                  # 0 错�
 
 - **遗留**：MySQL 凭据、8080 占用处置、Git 身份确认、知识素材版权（见 `STATUS.md §6`）。
 - **下一轮第一件事**：`T-P101` 领域模型与状态机设计（先写测试再写实现），入口见 `HANDOFF.md §6`。
+
+## 9. 收尾清单（END-CHECKLIST 逐项）
+
+- 本轮日期：2026-10-27 · 任务 ID：`T-P001`~`T-P015`
+- 本轮开始时的测试基线：**不存在**（`STATUS.md` 缺失）；本轮建立基线如 §6
+- 提交：`docs/p0-archaeology` 分支 `f23ea40`（**未 push**，GitHub 504）
+
+| # | 检查项 | 结果 | 证据 |
+|---:|---|---|---|
+| 1 | 逐项核对改动文件 | ✅ | `git status --short` 空；`git show --stat` 36 文件 5,417 行新增，全部为文档/脚本 |
+| 2 | 未碰禁止区 | ✅ | `git ls-files \| grep -c _reference` = 0；未改业务代码/DDL/契约 |
+| 3 | 敏感信息扫描 | ✅ | `grep -rniE '(password\|secret\|api_key)\s*[:=]\s*[^ ]{6,}'` → 零命中 |
+| 4 | 后端门禁 | ✅ | `mvn -o test` → 261/261（参考项目） |
+| 5 | 前端门禁 | ✅ | `vue-tsc --noEmit` exit 0 + `vite build` exit 0 + `npm run lint` exit 0 |
+| 6 | 端到端 / 手工验证 | N/A | 本轮无业务功能；数据库与 AI 链路未执行（见 7） |
+| 7 | 测试结果如实登记 | ✅ | `STATUS.md §3` 含 ✅/❌/⏸ 三态 |
+| 8 | 更新 `STATUS.md` | ✅ | 87 行，含 commit、环境、基线、风险、下一步 |
+| 9 | 更新 `TODO.md` | ✅ | 121 行，P0 全部标 ✅ 并附证据；新增 `T-P016` 阻塞项 |
+| 10 | 重写 `HANDOFF.md` | ✅ | 98 行，"仅本轮" + 8 个必答问题 |
+| 11 | 更新 `DECISIONS.md` | ✅ | 16 条 ADR，含 Status / 排除项 / 推翻条件 |
+| 12 | 写 journal | ✅ | 本文件 |
+| 13 | 更新 `INDEX.md` | ✅ | 72 行，新鲜度表 + "我要做 X → 读这些" |
+| 14 | 引用路径存在 | ✅ | 悬空项仅"待创建"文件（`docs/api/api-spec.md` 等，已在 `docs/api/README.md` 登记计划）；已补 `docs/archive|api|test/README.md` |
+| 15 | 数字一致性 | ✅ | 261 / 28 表 / 303 Java / 58 Vue 在 `STATUS`、`06 报告`、`INDEX` 一致 |
+| 16 | 规模预算 | ✅ | AGENTS 287 / STATUS 87 / TODO 121 / HANDOFF 98 / DECISIONS 113 / INDEX 72 |
+| 17 | 归档执行 | N/A | 本轮无超预算、无被取代决策 |
+| 18 | 无重复叙述 | ✅ | 冲突裁决只在 `06 §3.2` 写一次，其他文件引用不复制 |
+| 19 | 分支合规 | ✅ | `docs/p0-archaeology`（非 main/develop） |
+| 20 | Git 身份可用 | ✅ | local `BrokenHeart31` / `…@users.noreply.github.com`（`ADR-0013` 待确认） |
+| 21 | 提交信息 | ✅ | `docs(p0): ...`，正文含改了什么/为什么/验证 |
+| 22 | 推送策略 | ✅（未推） | GitHub 504，仅本地提交；**未推 main/develop** |
+
+**收尾判定**：1/3/5/10/11 全 ✅ → **本轮完成**（`T-P016` 环境项部分完成，已登记为阻塞）。

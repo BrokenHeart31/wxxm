@@ -43,6 +43,7 @@
 | 后端单测 | `mvn -o test` | ✅ **261/261 通过**（Failures 0 / Errors 0 / Skipped 0，23.5s） | 本轮 09:28；09:34 离线复跑同样通过 |
 | 前端类型检查 | `npx vue-tsc --noEmit` | ✅ exit 0，0 行输出 | 本轮 09:21 |
 | 前端构建 | `npx vite build` | ✅ exit 0（12.5s）· 主包 `1,277.93 kB / gzip 413.13 kB` · `analysis` 分包 `544.38 kB / gzip 183.89 kB` | 本轮 09:29 |
+| 前端 lint | `npm run lint`（eslint 9 flat） | ✅ exit 0，无输出 | 本轮 09:41 |
 | 后端编译（JDK 11） | `JAVA_HOME=jdk-11 mvn -o -DskipTests compile` | ❌ exit 1，`不支持发行版本 17` | 本轮 09:21（反证：必须 ≥17） |
 | 本仓库（wxxm） | — | N/A（无业务代码） | — |
 
