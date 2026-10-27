@@ -1,0 +1,65 @@
+# ============ 参考仓库（只读上游副本，禁止入库）============
+# 上游 LIMS 源码仅作考古参考：https://github.com/BrokenHeart31/lims.git
+# 体积大、非本项目产物、且含上游历史凭据，绝不提交。
+_reference/
+
+# ============ 本地 Agent 运行时（非项目资产）============
+.workbuddy/
+
+# ============ IDE ============
+.idea/
+*.iml
+.vscode/
+*.code-workspace
+
+# ============ 后端 ============
+backend/target/
+backend/*.log
+backend/*.tmp
+backend/*.bak
+# 本地数据库配置（含口令），只允许存在于本机
+backend/src/main/resources/application-dev.yml
+backend/src/main/resources/application-dev.yaml
+backend/src/main/resources/application-local.yml
+
+# ============ 前端 ============
+frontend/node_modules/
+frontend/dist/
+frontend/dist-*/
+frontend/.vite/
+frontend/npm-debug.log*
+frontend/yarn-error.log*
+frontend/pnpm-debug.log*
+frontend/.env.local
+frontend/.env.*.local
+
+# ============ 本机数据与临时产物 ============
+_logs/
+.shots/
+*.sql.gz
+*.dump
+
+# ============ AI 运行时（体积大，禁止入库）============
+ai/runtime/
+ai/models/
+ai/scripts/ollama.env
+__pycache__/
+*.pyc
+# 知识库原始文档（版权 + 体积）：目录用 .gitkeep 占位，内容不入库
+ai/standards/inbox/*
+ai/standards/parsed/*
+ai/standards/.scan/
+!ai/standards/inbox/.gitkeep
+!ai/standards/parsed/.gitkeep
+
+# ============ 通用 ============
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db
+*.env
+*.pem
+*.key

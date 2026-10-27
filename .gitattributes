@@ -1,0 +1,2 @@
+# 统一换行：脚本必须 LF，否则在 Linux/macOS 上会报 bad interpreter
+*.sh text eol=lf

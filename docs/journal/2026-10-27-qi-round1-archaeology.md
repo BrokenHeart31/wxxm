@@ -1,0 +1,101 @@
+# 2026-10-27 第一轮 P0：LIMS 考古、记忆体系重建与复刻蓝图（齐活林）
+
+## 0. 开工记忆核对
+
+- **当前分支 / commit**：`main` @ `b619c07`（Initial commit）；工作区有 4 组未跟踪文件（上一轮产出，从未提交）
+- **当前测试基线（开工时抄自 STATUS）**：`STATUS.md` **不存在**——这就是本轮要先解决的问题
+- **三句话理解现状**：
+  1. 目标仓库 `wxxm` 是空的（只有 6 字节 README），所有治理文件都是**上一轮新写、从未提交**的。
+  2. `AGENTS.md` 已经写成"体系完整"的样子，但它引用的 `STATUS/TODO/HANDOFF/DECISIONS/INDEX/journal/knowledge/skills/design/*` **全部不存在**。
+  3. 上游 LIMS 的 6 份审计报告已存在且质量很高，但**从未被任何真实命令交叉验证过**。
+
+## 1. 本轮目标
+
+- **任务 ID**：`T-P001`~`T-P015`（本轮）/ `T-P016`（环境前置，部分完成）
+- **完成定义**：6 份审计可采信、复用矩阵可执行、记忆体系闭环、下一轮 20 分钟能开工
+- **明确不做**：业务代码、DDL、改名、装软件、push、跑上游端到端
+
+## 2. 动手前的检索留痕
+
+| 检索层 | 查了什么 | 结论 | 是否采用 |
+|---|---|---|---|
+| `.agents/skills/` | 目录是否存在 | 不存在（上一轮未创建） | 本轮补 2 个 |
+| `docs/knowledge/` | 目录是否存在 | 不存在 | 本轮补 3 篇 |
+| `docs/journal/` | 目录是否存在 | **不存在**——上一轮完全没写日记 | 采纳"三件套"作为硬门禁 |
+| 官方文档/开源 | MySQL 8 是否有原生 VECTOR 类型；Spring Boot 3.3 的 Java 基线 | MySQL 8.4 才有实验性 VECTOR；Boot 3.3 基线 Java 17 | 写入 `04-ai-rag-plan.md §3`，不预设选型 |
+
+## 3. 实际做法
+
+**改了哪些文件**（全部为文档/治理，无业务代码）：
+
+| 文件 | 作用 |
+|---|---|
+| `STATUS.md` | 新建：当前态 + 测试基线 + 10 条风险 |
+| `TODO.md` | 新建：P0 完成 16 项 + P1~P8 共 40 项（含依赖/文件/验收） |
+| `HANDOFF.md` | 新建：本轮交接，唯一入口 `T-P101` |
+| `DECISIONS.md` | 新建：16 条 ADR（含 Status 与"排除了什么"） |
+| `.workbuddy-ai/memory/INDEX.md` | 新建：导航（"我要做 X → 读这 3 个文件"） |
+| `docs/design/01~06` | 新建：复用矩阵/业务模型/路线图/AI/UI/小程序 |
+| `docs/audit/06-round-1-report.md` | 新建：完成报告 + **环境结论修正 + 10 条冲突裁决** |
+| `docs/audit/02-frontend-audit.md` | 仅改 1 处文件名链接（附勘误说明） |
+| `docs/journal/*`、`docs/knowledge/*`、`.agents/skills/*` | 新建：经验沉淀 |
+| `README.md` | 从 6 字节补成可用的入口说明 |
+
+**关键命令**（完整清单见 `docs/audit/06 §4`）：
+
+```bash
+JAVA_HOME="/d/lims-tools/jdk-21.0.12.1+1" mvn -o -DskipTests compile   # SUCCESS 12.8s
+JAVA_HOME="/d/lims-tools/jdk-21.0.12.1+1" mvn -o test                  # 261/261
+cd frontend && npx vue-tsc --noEmit && npx vite build                  # 0 错；12.5s
+```
+
+**关键设计**：记忆体系按"一个职责一个权威文件 + 硬性行数预算 + 四类证据前缀 + 启动/收尾可勾选清单"重建；不复制上游的 `overview.md`、双套记忆、三角色分工。
+
+## 4. 💡 判断与取舍
+
+- **排除了"复用率百分比"**：没写业务代码就给百分比是编的；改为 29 项模块级评级（直接复用 14 / 保留机制 6 / 扩展 8 / 重设计 9 / 移除 4）。
+- **排除了"直接继承上游治理文件格式"**：上游 `STATUS` 588 行、`HANDOFF` 1,182 行、`DECISIONS` 233 条无状态——继承格式等于继承失败。
+- **排除了"给工期估计"**：单人 + 领域未定稿 + 环境刚修好，任何日期都不可信；只给顺序与门禁。
+- **被实测推翻的判断（本轮最有价值）**：
+  1. 上一轮结论"后端不可编译、261 项不可验证"——**错**。机器上有 JDK 21（不在 PATH），实际编译通过、261/261 全过。
+  2. 上一轮"3306 无监听、无 MySQL"——**错**。MySQL 8.0.44 在跑，只是绑定在 IPv6 `[::]:3306`，用 IPv4 查不到。
+  3. 我自己的"28 张表"复核一开始得出 27——**口径错**，不是事实错（见 §5-4）。
+- **够用即可、没有过度设计**：知识检索不预设向量库；3D 只列 3 个场景；小程序只做 5 页。
+
+## 5. ⚠️ 踩坑记录
+
+| # | 现象 | 根因 | 处理 | 如何避免复发 |
+|---|---|---|---|---|
+| 1 | `mvn compile` 报"非法字符 `\u3001`""需要')'"等一堆语法错误 | `JAVA_HOME` = jdk-8，无法识别 `--release 17`；GBK 平台编码又把中文注释读坏，**真因被噪声掩盖** | 换 JDK 11 得到干净报错"不支持发行版本 17"→ 再换 JDK 21 编译成功 | 构建前先 `java -version`；报"语法错误"先怀疑 JDK 版本与编码，不要改代码 |
+| 2 | 以为机器上没有 JDK 17+ | 只查了 PATH 与 `C:\Program Files\Java` | 从 8080 进程命令行反查到 `D:\lims-tools\jdk-21...` | **"PATH 里没有"≠"机器上没有"**；用 `Get-CimInstance Win32_Process` 反查运行中服务的 JDK |
+| 3 | `preflight.sh` 报"3306 空闲" | 脚本用 IPv4 正则匹配 `netstat`，而 MySQL 绑在 `[::]:3306` | 用 `Get-Process mysqld` + `Get-NetTCPConnection` 复查 | 端口检查必须同时看 IPv4/IPv6；以"进程是否存在"为准 |
+| 4 | 表数量：`grep "CREATE TABLE \`"` = 27，`grep -c "CREATE TABLE"` = 30，文档说 28 | ① 2 处 `CREATE TABLE` 出现在注释里（噪声）；② `sys_operation_log` 用 `CREATE TABLE IF NOT EXISTS` 且无反引号，被第一版正则漏掉 | 用"去掉注释 + 提取表名"双重校验，确认 28 | **数字类结论必须写清命令与口径**；两个口径不一致时先解释差异再下结论 |
+| 5 | `mvn -o test` 报 `maven-surefire-plugin:3.2.5` 离线不可用 | 本地仓从未跑过 test，只跑过 compile | 联网跑一次 `mvn test` 补齐插件后，离线复跑成功 | 离线仓可用性要**按 goal** 验证，不能"compile 过了就以为 test 也能过" |
+| 6 | 上一轮 `AGENTS.md` 引用了 10+ 个不存在的文件 | "文档先行、落地缺失"：先写了完整规范，未创建被引用文件；且未写 journal/STATUS | 本轮逐个补齐，并在 INDEX 标注新鲜度 | 收尾门禁加"**引用的路径必须存在**"（已在 `END-CHECKLIST` 思路中，本轮用 `preflight` 的规模检查近似覆盖） |
+| 7 | GitHub `git ls-remote` 报 504 | 本机到 GitHub 网络不通（阿里云 Maven 却可用） | 只做本地提交，不重试死循环 | 网络类失败先分层定位（GitHub vs 镜像），不要把"全断网"当结论 |
+
+## 6. 验证（如实）
+
+| 项 | 命令 | 结果 | 证据 |
+|---|---|---|---|
+| 后端编译 | `JAVA_HOME=jdk-21 mvn -o -DskipTests compile` | ✅ | 303 文件，12.8s，BUILD SUCCESS |
+| 后端单测 | `JAVA_HOME=jdk-21 mvn -o test` | ✅ | Tests run: 261, Failures: 0, Errors: 0；23.5s（离线复跑同） |
+| 前端类型检查 | `npx vue-tsc --noEmit` | ✅ | exit 0，0 行输出 |
+| 前端构建 | `npx vite build` | ✅ | 12.49s；主包 gzip 413.13 kB；analysis gzip 183.89 kB |
+| JDK 11 反证 | `JAVA_HOME=jdk-11 mvn -o -DskipTests compile` | ❌ | `Fatal error compiling: 不支持发行版本 17`（预期失败，用于隔离根因） |
+| 数据库 | — | ⏸ **未执行** | 无凭据；**不猜密码** |
+| AI 端到端 | — | ⏸ **未执行** | Ollama 零模型；后端未启动 |
+| 上游洁净性 | `git -C _reference/lims status --porcelain` | ✅ | 0 行；HEAD `f557e0c` |
+
+## 7. 可复用结论（已沉淀）
+
+- **`docs/knowledge/2026-10-27-build-env.md`**：JDK/MySQL/端口三个陷阱 + 正确查法。
+- **`docs/knowledge/2026-10-27-verification-playbook.md`**：如何用"命令 + 口径"验证一个数字类结论。
+- **`docs/knowledge/2026-10-27-memory-system-rules.md`**：记忆体系四条硬规则（职责唯一/预算/证据前缀/可勾选）。
+- **`.agents/skills/reference-archaeology/SKILL.md`**：只读考古的操作步骤与止损线。
+- **`.agents/skills/doc-gate-check/SKILL.md`**：文档收尾门禁（路径存在/编号一致/规模预算/凭据零出现）。
+
+## 8. 遗留与下一步
+
+- **遗留**：MySQL 凭据、8080 占用处置、Git 身份确认、知识素材版权（见 `STATUS.md §6`）。
+- **下一轮第一件事**：`T-P101` 领域模型与状态机设计（先写测试再写实现），入口见 `HANDOFF.md §6`。
