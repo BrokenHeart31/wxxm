@@ -1,7 +1,7 @@
-# API 契约草案（T-P101 定稿）
+# API 契约草案（T-P101 定稿 · T-P102 修订）
 
-- **版本**：2026-10-27 · `T-P101`
-- **上游依据**：`docs/design/07-domain-arch.md`（状态机/不变量/表）；`AGENTS.md §6.2`（响应与错误约定）
+- **版本**：2026-10-27 · `T-P101` 定稿；同日 `T-P102` **修订**（修订点全部标注 `⟦T-P102⟧`，逐处依据见 `docs/design/08-db-consistency-review.md` §12.2）
+- **上游依据**：`docs/design/07-domain-arch.md`（状态机/不变量/表）；`docs/design/09-db-schema.md`（列级权威）；`AGENTS.md §6.2`（响应与错误约定）
 - **性质**：**契约草案，未实现**。本轮不写 Controller/Service/Mapper，不建表。
 - **命名**：`/api/assistant/**`、`/api/knowledge/**`、`/api/model/**` 为已批准的路径前缀（`AGENTS.md §14`）；本轮仅定义，不发布。
 
@@ -20,7 +20,7 @@
 | 时间 | ISO-8601 带时区（`2026-10-27T10:30:00+08:00`）；服务端统一 `Asia/Shanghai` |
 | 金额 | 字符串传输（`"1280.00"`），避免 JSON number 精度问题；服务端 `BigDecimal` |
 | 并发 | 所有**写动作**必须带 `expectedVersion`（订单 `version`）；不匹配 → `4106` |
-| 幂等 | 所有 `POST` 动作必须带 `Idempotency-Key`（UUID）；同键重复 → 返回首次结果（`code=0`） |
+| 幂等 | 所有 `POST` 动作必须带 `Idempotency-Key`（UUID）。⟦T-P102⟧ 实现载体为 **`idempotency_record(scope, idem_key)` 唯一**（`09 §3.24`）：同键**同** `request_hash` → 回放首次响应（HTTP 200）；同键**不同** `request_hash` → `4202`；同键且首次仍在处理中 → `4202`「处理中，请稍后重试」。幂等记录与业务写入**同一本地事务** |
 | 审计 | 所有写接口记录操作人、时间、IP、`requestId`；状态类动作写 `order_status_log` |
 | 脱敏 | 客户手机号默认 `138****0000`；`CUSTOMER` 角色仅见本人数据 |
 
@@ -60,9 +60,9 @@
 | 4105 | 报价失效或不可确认 | 版本 `VOID`、`hash` 不一致 |
 | 4106 | 并发版本冲突 | `expectedVersion` 过期 |
 | 4107 | 需要审批 | 折扣超阈值、NFF 无审批、退款无审批 |
-| 4108 | 需要二次确认 | 敏感回退、已耗件回退 |
+| 4108 | 需要二次确认 | ⟦T-P102⟧ **仅一处**：已消耗配件的回退（`B3`，40→30）。原"敏感回退（B6）"随 `B6` 删除而取消 |
 | 4201 | 库存不足 | 预留/消耗条件更新失败 |
-| 4202 | 重复操作 | `biz_key`/`request_id` 冲突且非幂等场景 |
+| 4202 | 重复操作 | `biz_key` 冲突；⟦T-P102⟧ **幂等键重用但请求体不同**（`request_hash` 不一致）；**幂等键首次请求仍在处理中** |
 | 4301 | 模型服务不可用 | 助手接口；**不影响主流程** |
 | 4302 | 模型超时 | 同上 |
 | 4401 | 退款金额超限 | 超过实收 |
@@ -142,7 +142,7 @@ Content-Type: application/json
 | `DELIVER` | V6 | `receiverName`,`receiverPhone`,`signatureAttachmentId`,`paidAmount` | `order:deliver` | 费用结清；签收完整 | 4103 |
 | `QC_RETURN` | R1 | `qcCheckId`,`reason` | `qc:return` | ≥1 项 `FAIL`；原因必填 | 4103 |
 | `REQUEST_MORE_DIAGNOSIS` | R2 | `reason` | `diagnosis:write` | 报价未确认 | 4103 |
-| `ROLLBACK_STEP` | B1~B6 | `reason`,`secondApprover`（B3/B6 必填） | `order:rollback`；B6 需 `order:rollback:delivered` | 目标为上一状态；B3/B6 二次确认 | 4101/4102/4108 |
+| `ROLLBACK_STEP` | **B1~B5** ⟦T-P102：原 B1~B6⟧ | `reason`,`secondApprover`（**B3 且已消耗配件时**必填） | `order:rollback` | 目标为上一状态；B3 已耗件需二次确认 | 4101/4102/4108 |
 | `NFF_CLOSE` | E1 | `diagnosisRevisionId`,`approvalId` | `order:exception_close` | 六条（`07 §3.4`） | 4104/4105/4107 |
 | `REFUSE_REPAIR` | E2 | `reason`,`inspectionFee` | `order:cancel` | 结算确认 | 4103 |
 | `CANCEL_EARLY` / `CANCEL_DIAGNOSING` | E3/E4 | `reason` | `order:cancel` | 原因；有预留须先释放 | 4101/4201 |
@@ -154,11 +154,16 @@ Content-Type: application/json
   "data": { "currentStatus": 40, "action": "PASS_QC", "allowedActions": ["COMPLETE_REPAIR","ROLLBACK_STEP"] } }
 ```
 
-### 4.3 幂等与并发
+### 4.3 幂等与并发 ⟦T-P102 重写⟧
 
-- 同 `Idempotency-Key` 重复请求：返回首次响应（含首次 `version`），**不重复写流水**。
+- **载体**：`idempotency_record(scope, idem_key)` 唯一。`scope` 取值见 `09 §3.24`（如 `order:action`、`order:create`、`quote:create`）。
+- 同 `Idempotency-Key` + **同** `request_hash`：返回首次响应（含首次 `version`），**不重复写流水**。
+- 同 `Idempotency-Key` + **不同** `request_hash`：`4202`「幂等键已用于不同请求」，**不执行业务**。
+- 同 `Idempotency-Key` 且首次请求仍在 `PROCESSING`：`4202`「处理中，请稍后重试」。
+- **事务边界**：幂等记录与业务写入**同一本地事务**（事务开头插 `PROCESSING`，成功则更新为 `SUCCEEDED` + 落 `response_code`/`response_body`）；业务异常整事务回滚，记录消失，客户端可安全重试。
 - `expectedVersion` 与库中不一致：`4106`，`data.currentVersion` 供前端刷新。
-- 幂等键与版本同时冲突：**先判幂等**（同键直接返回），避免重试被误报冲突。
+- 幂等键与版本同时冲突：**先判幂等**（同键同体直接回放），避免重试被误报冲突。
+- **`order_status_log` 不再承担幂等职责**（原 `UNIQUE(order_id, request_id)` 已删除，因为它与"一次动作写多条字段 diff"冲突）；`requestId` 降级为审计字段。
 
 ---
 
@@ -169,14 +174,16 @@ Content-Type: application/json
 | 项 | 内容 |
 |---|---|
 | 权限 | `order:create`（客服） |
-| 请求 | `{customer:{name,phone,type}, device:{brand,model,sn,purchaseDate,purchaseChannel,warrantyMonths}, faultDesc, attachmentIds[]}` |
+| 请求 | `{customer:{name,phone,type}, device:{brand,model,sn,purchaseDate,purchaseChannel,warrantyMonths}, faultDesc, attachmentIds[], sourceOrderId?, sourceCaseId?}` ⟦T-P102：补两个来源字段⟧ |
+| `sourceOrderId` 语义 | **派生新单**（不是状态流转）。前置：原单 `status=80`、`customer_id` 相同、原单 `created_at` 距今 ≤24h、原单未被派生过（`related_order_id` 反查唯一）。权限仍是 `order:create`（原 `order:reopen` 取消，`ADR-0037`）。**不改原单任何状态** |
+| `sourceCaseId` 语义 | 由 `after_sales_case`（`type=1 REWORK`）的 `CLOSE` 派生。前置：事件 `status=4 已关闭`、事件属于本 `order` 的客户 |
 | 校验 | 手机号格式；`sn` 1~64；`faultDesc` ≤1000；附件 ≤9 张、单张 ≤10MB、仅 jpg/png/webp |
-| 逻辑 | 设备按 `sn` 查重：存在则复用并校验归属；不存在则新建。工单落 S10 |
+| 逻辑 | 设备按 `sn` 查重：存在则复用并校验归属；不存在则新建。工单落 S10；`order_no` 由 `branch` 日序列生成（`09 §3.1`） |
 | 返回 | `{orderId,orderNo,status:10,version:0}` |
-| 失败 | 400 参数；`4202` 同客户 24h 内重复单（可 `force=true` 覆盖并留痕） |
-| 幂等 | 支持（`Idempotency-Key`） |
-| 审计 | 建单流水（`event_type=1`，from=null，to=10） |
-| 测试 | 新客户新设备 / 老客户新设备 / 同 `sn` 复用 / 重复单拦截 / 附件超限 |
+| 失败 | 400 参数；`4202` 同客户 24h 内重复单（可 `force=true` 覆盖并留痕）；`sourceOrderId` 不满足前置 → `4103` |
+| 幂等 | 支持（`Idempotency-Key`，`scope=order:create`）。**建单是"没有 `order_id` 时最需要幂等的接口"**，此前无载体，`ADR-0040` 补齐 |
+| 审计 | 建单流水（`event_type=1`，`from_status=NULL`，`to_status=10`） |
+| 测试 | 新客户新设备 / 老客户新设备 / 同 `sn` 复用 / 重复单拦截 / 附件超限 / **同幂等键两次 → 只建 1 单** / 同键异体 → `4202` |
 
 ### 5.2 `GET /api/orders/{id}` 与列表
 
@@ -191,8 +198,8 @@ Content-Type: application/json
 | 权限 | `order:update` |
 | 可改字段 | S10：`faultDesc`、`attachmentIds`、设备基础信息；S20：仅 `faultDesc`、附件；**S30 起不可改** |
 | 禁止 | 状态、金额、诊断、报价、`branchId` |
-| 审计 | 字段级 diff 写 `order_status_log`（`event_type=1`，`action=FIELD_UPDATE`） |
-| 测试 | S10 改设备成功；S30 改故障描述 → `4103`；改金额 → 400 |
+| 审计 | ⟦T-P102⟧ 字段级 diff 写 `order_status_log`（`event_type=6 字段变更`，`action=FIELD_UPDATE`，`field_diff` JSON）。**一次改 N 个字段写 N 行** —— 这正是原 `UNIQUE(order_id, request_id)` 必须删除的原因 |
+| 测试 | S10 改设备成功；S30 改故障描述 → `4103`；改金额 → 400；**一次改 3 个字段 → 3 行流水且不报 `1062`** |
 
 ---
 
@@ -203,13 +210,14 @@ Content-Type: application/json
 | 项 | 内容 |
 |---|---|
 | 权限 | `diagnosis:write` |
-| 请求 | `{faultType,result,symptom,rootCause,suggestedAction,partsPlan[],qcRequired,attachmentIds[]}` |
+| 请求 | `{faultType,result,symptom,rootCause,suggestedAction,partsPlan[],qcRequired,attachmentIds[],changeSummary?}` ⟦T-P102：补 `changeSummary`⟧ |
 | `result` | `REPAIRABLE` / `NFF` / `UNREPAIRABLE` |
 | 校验 | `result=NFF` 时 `qcRequired` 必须 `false` 且 `attachmentIds` ≥1；`partsPlan` 配件必须存在且启用 |
-| 逻辑 | 计算 `material_change`（见 `07 §4.1`）；实质变更且存在 `SENT/CONFIRMED` 报价 → 该报价置 `VOID`，`quote_status=1` |
+| 逻辑 | 计算 `material_change`（纯函数，口径见 `07 §4.1`）；实质变更且存在 `SENT/CONFIRMED` 报价 → 该报价置 `VOID`（`void_reason=2`）、`quote_status=1`、`current_quote_version_id=NULL`。⟦T-P102⟧ **不自动改订单状态**（状态变更必须经动作码入口） |
 | 状态 | S20/S30 允许；S40 仅非实质；S50+ → `4101` |
 | 返回 | `{revisionId,revisionNo,materialChange,quoteVoided}` |
-| 测试 | 首版；实质变更废报价；非实质不废；S40 实质变更 → 4101；NFF 无证据 → `4104` |
+| 幂等 | `scope=order:diagnosis` ⟦T-P102⟧ |
+| 测试 | 首版（`materialChange=false`）；实质变更废报价；非实质不废；S40 实质变更 → `4101`；NFF 无证据 → `4104`；同幂等键两次 → 1 条版本 |
 
 ### 6.2 `POST /warranty-evaluations`（只算不判）
 
@@ -237,11 +245,12 @@ Content-Type: application/json
 | 权限 | `quote:create`（技师/客服） |
 | 请求 | `{items:[{itemType,partId?,name,unitPrice,qty}],taxRate,discountPct,discountAmount,remark}` |
 | 校验 | `unitPrice ≥ 0`、`qty > 0`；配件行 `partId` 必填且取参考价可覆盖（需 `quote:discount`）；金额 ≤ 1e10 |
-| 计算 | 行金额 `HALF_UP(单价×数量,2)`；净额 Σ；税额 `HALF_UP(净额×税率,2)`；总额 = 净额+税额 |
-| 逻辑 | 若存在 `DRAFT` → 覆盖（同版本）；若已有 `SENT/CONFIRMED` → 新版本号；旧版本 `SUPERSEDED`/保持 |
+| 计算 | 行金额 `HALF_UP(单价×数量,2)`；`amount_net_raw = Σ行`；折扣 `HALF_UP(amount_net_raw×discountPct/100,2)`；**`amount_net = amount_net_raw − 折扣`（须 ≥0）**；税额 `HALF_UP(amount_net×税率,2)`；总额 = `amount_net + tax_amount`。⟦T-P102⟧ **折扣先于计税**，`discountPct` 与 `discountAmount` **同时非 0 → 400** |
+| 逻辑 | 若存在 `DRAFT` → 覆盖（同版本，直接 UPDATE `quote_version`/`quote_item`）；若已有 `SENT/CONFIRMED` → 新版本号，旧版 `status=6 SUPERSEDED`、`void_reason=5` |
+| 约束 | ⟦T-P102⟧ 同订单同时最多 1 个 `DRAFT`/`SENT` 由 **DB 生成列 + 唯一键**保证（`uk_qv_active`）；`status<>1` 的版本任何内容列不可改（触发器 → `4105`）；**行数 ≤ 100** |
 | 审批 | 折扣超阈值（>10% 或 >500 元）→ `approvalId` 必填，否则 `4107` |
 | 返回 | `{versionId,versionNo,status,amountNet,taxAmount,amountGross,snapshotHash}` |
-| 测试 | 首次报价；覆盖草稿；新版本；折扣超限 4107；金额舍入边界 |
+| 测试 | 首次报价；覆盖草稿；新版本；折扣超限 4107；金额舍入边界；**第 101 行 → 400**；**并发建两个草稿 → 一个 `4202`/`1062`** |
 
 ### 7.2 `POST /quotes/{vid}/send` / `/reject`
 
@@ -274,6 +283,17 @@ Content-Type: application/json
 **并发**：服务端执行单条条件 UPDATE；失败返回 `4201` 并回滚整个事务（不留半成品）。
 **不可变性**：`part_stock_txn` 只插入；撤销通过反向流水，不删不改。
 
+**七值枚举与端点的对应（⟦T-P102⟧，`ADR-0041`）**
+
+| `txn_type` | 触发方式 |
+|---|---|
+| `RESERVE`(2) | `POST /orders/{id}/parts/reservations` |
+| `CONSUME`(4) | `POST /orders/{id}/parts/consumptions` |
+| `RETURN`(5) | `POST /orders/{id}/parts/returns` |
+| `RELEASE`(3) | **无独立端点** —— 是 `B2`（报价草稿作废）、`B3`（40→30 报价置 VOID）、`E4`（有预留时撤单）、诊断实质变更（`D-I4`）的**内部副作用**，与状态动作同一事务。这样"释放"不可能被单独调用而漏掉状态一致性 |
+| `IN`(1) | 采购入库（P2 库存管理模块，本轮不定义端点） |
+| `SCRAP`(6) / `ADJUST`(7) | 报废 / 盘点调整（P2 库存管理模块，本轮不定义端点）。**枚举与 DB 约束（须审批、`ADJUST` 的 `order_id` 必须 NULL）已就位**，端点后置不阻塞建表 |
+
 ### 8.2 `POST /api/orders/{id}/qc`
 
 | 项 | 内容 |
@@ -285,10 +305,16 @@ Content-Type: application/json
 | 返回 | `{qcCheckId,roundNo,result,failedItems[]}` |
 | 测试 | 全合格；有 FAIL 退回；缺必检项 4103；重复提交覆盖同轮 → 4103 |
 
-### 8.3 `DELIVER`
+### 8.3 `DELIVER` ⟦T-P102 重写⟧
 
-- 权限 `order:deliver`；请求含签收人、电话、签名附件、实收金额。
-- 服务端：校验费用结清（`paidAmount ≥ amount_gross` 或 `warranty_status=IN`）；落 `delivered_at`、`warranty_months`（按 U1 政策）；生成 `report_version` 草稿。
+- 权限 `order:deliver`；请求含 `receiverName`、`receiverPhone`、`signatureAttachmentId`、`paidAmount`。
+- 服务端：
+  1. 校验费用结清：`paidAmount >= (COALESCE(quote_version.amount_gross,0) + inspection_fee)`，或 `warranty_status = 1(在保)`；
+  2. 计算 `warranty_months`（`U1` 政策，`[假设-A]` 设备级统一）与 `warranty_end_at = delivered_at + warranty_months`；
+  3. **一条 `UPDATE` 同写**：`status=70`、`delivered_at`、`warranty_months`、`warranty_end_at`、`receiver_name`、`receiver_phone`、`signature_attachment_id`、`paid_amount`。
+     > 分两步写会在第一步就违反 `ck_ro_delivered`（`09 §3.11`）→ `ERROR 3819`。这是"一条 UPDATE"从性能偏好变成**硬要求**的地方。
+  4. 生成 `report_version` 草稿（`status=1`），同时落 `diagnosis_revision_id`/`quote_version_id`/`qc_check_id`。
+- **`paidAmount` 不参与任何后续回写**：它是交付时点的收款事实；退款走 `after_sales_case.refund_amount`，不改 `paid_amount`。
 
 ---
 
@@ -298,12 +324,13 @@ Content-Type: application/json
 
 | 端点 | 说明 |
 |---|---|
-| `POST /orders/{id}/reports` | 生成草稿：读取**当前**诊断版本、**已确认**报价、质检、交付 → 落 `snapshot_json` + `content_hash`（SHA-256 规范化 JSON） |
-| `POST /orders/{id}/reports/{vid}/issue` | 签发：`status=1→2` 条件更新；签发后内容不可变 |
-| `GET /reports/{id}` | 元数据 + `contentHash` + `status` |
-| `GET /reports/{id}/content` | 返回快照渲染结果（PDF/HTML 引擎见 U4，未定） |
+| `POST /orders/{id}/reports` | 生成草稿：读取**当前**诊断版本、**已确认**报价、质检、交付 → 落 `snapshot_json` + `content_hash`（SHA-256 规范化 JSON，口径见 `09 §1.7`）。⟦T-P102⟧ **同时落三列** `diagnosis_revision_id`/`quote_version_id`/`qc_check_id`（可空），使快照可 join、可做 orphan 自检 |
+| `POST /orders/{id}/reports/{vid}/issue` | 签发：`status=1→2` 条件更新；签发后内容不可变（**DB 触发器**强制，覆盖 `ISSUED`/`VOID` 两种状态） |
+| `GET /reports/{id}` | 元数据 + `contentHash` + `status` + 三个追溯 `id` |
+| `GET /reports/{id}/content` | 返回快照渲染结果（`[假设-D]` 首版 `text/html`，PDF 引擎后置） |
 
 **验收**：签发后改订单数据 → 重新 GET，`contentHash` 与正文不变；`GET /orders/{id}` 显示新值。
+**幂等**：`scope=report:generate` / `report:issue` ⟦T-P102⟧。
 
 ### 9.2 售后
 
@@ -366,13 +393,18 @@ Content-Type: application/json
 
 ---
 
-## 13. 未决（与 `07 §9` 一致）
+## 13. 未决（编号对齐 `07 §9`，不再自建编号）
 
-| # | 事项 | 影响 |
-|---|---|---|
-| U1 | 报告输出 PDF/HTML | `reports/{id}/content` 的 `Content-Type` |
-| U2 | 单号生成规则 | `order_no` 长度与并发安全 |
-| U3 | 是否多网点库存 | `branchId` 入参与数据范围 |
-| U4 | 免确认额度 | 是否允许 `CONFIRM_QUOTE` 自动通过 |
-| U5 | 认证端点细节（登录/刷新/登出） | `T-P103` 补齐；本文件暂不定义 |
-| U6 | 限流阈值 | 小程序与助手接口 |
+⟦T-P102⟧ 原文用自建的 U1~U6，与 `07 §9` 的 U1~U6 语义冲突（如本文 U1=报告输出，`07` U1=质保口径）。现统一引用 `07 §9` 的编号，本文件只标注"对本契约的影响"。
+
+| `07 §9` 编号 | 事项 | 对本契约的影响 | 首版默认 |
+|---|---|---|---|
+| U1 | 质保口径（设备级统一 / 按品牌品类部件差异化） | `DELIVER` 计算 `warranty_months` 与 `warranty_end_at` 的依据 | `[假设-A]` 设备级统一月数 |
+| U2 | 免确认额度 | 是否允许 `CONFIRM_QUOTE` 在额度内自动通过（不改变端点，只改变校验分支） | `[假设-B]` 关闭（必须确认） |
+| U3 | 是否多网点库存 | `branchId` 入参与数据范围（`§1` 的"客户侧传 branchId → 403"是否放宽） | 单网点（`branch_id=1`） |
+| U4 | 报告输出 PDF / HTML | `reports/{id}/content` 的 `Content-Type` | `[假设-D]` `text/html` |
+| U5 | NFF 是否收检测费 | `E1 NFF_CLOSE` 与 `E2 REFUSE_REPAIR` 的边界；`inspectionFee` 是否出现在 E1 | **已有结论**：NFF 免费（`ADR-0034`） |
+| U6 | 单号规则 | `orderNo`/`reportNo`/`caseNo` 的长度与形态 | **已定**：`WX/WG/SH` + `yyyyMMdd` + 6 位（16 字符） |
+| N1（`08 §13`） | 是否为叶子表引入物理外键 | 影响"非法关联"的失败码：无外键 → 服务层 `4103`；有外键 → DB `1452` | 无外键 |
+| — | 认证端点细节（登录/刷新/登出） | `T-P103` 补齐；本文件暂不定义 | — |
+| — | 限流阈值 | 小程序与助手接口 | — |

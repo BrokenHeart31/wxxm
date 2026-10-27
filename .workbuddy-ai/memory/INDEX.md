@@ -32,6 +32,8 @@
 | `docs/audit/06-round-1-report.md` | 第一轮完成报告 + 冲突裁决 | 2026-10-27 | ≤ 600 行 |
 | `docs/review/01-architecture-review-r2.md` | **第二轮独立评审（含推翻项）** | **2026-10-27** | ≤ 600 行 |
 | `docs/design/01~07` | 复用矩阵/业务模型/路线图/知识助手/UI/小程序/**领域架构（状态机/表/不变量）** | **2026-10-27** | 单篇 ≤ 600 行 |
+| **`docs/design/08-db-consistency-review.md`** | **数据库实施前一致性审查与终裁（C1~C9 + 次要项 + ADR 正文）** | **2026-10-27** | ≤ 700 行 |
+| **`docs/design/09-db-schema.md`** | **数据字典唯一权威（24 表列级定义 + 枚举 + 不变量映射 + 迁移清单 + 失败 runbook）** | **2026-10-27** | **≤ 1400 行**（列级参考手册，长度随表数线性增长；**超 1400 必须按 核心/支持/基础设施 三册拆分**） |
 | `docs/api/api-spec.md` | 接口契约（唯一权威，27 端点 + 错误码） | **2026-10-27** | 单篇 ≤ 600 行 |
 | `docs/governance/*` | 启动/收尾清单、日记与交接模板 | 2026-10-26 | — |
 | `docs/journal/` | 每轮过程、踩坑、可复用结论 | **2026-10-27** | 单篇 ≤ 200 行 |
@@ -47,7 +49,7 @@
 |---|---|---|---|
 | 设计/修改状态机 | **`design/07-domain-arch.md §3`（定稿：动作码 + 四张边表）** → `AGENTS.md §7.1` | `_reference/lims/.../SampleStatusTransition.java` | 四张表**不得合并**；入口是 `action` 不是 `targetStatus`（`ADR-0031`） |
 | 写规则判定（保修/质检） | `design/02-domain-model.md` §5 → `AGENTS.md §7.2` | `.../service/judge/JudgeEngine.java` | 纯函数、`BigDecimal.compareTo`、闭集外 fail-loud |
-| 建表 / 改表 | **`design/07-domain-arch.md §5`（23 表字典）** → `AGENTS.md §9` → `ADR-0006/0007/0017/0033/0035` | `db/migrations/V*.sql` | 单一迁移链；`deleted_at`；幂等 + 自检；**库 `wxxm`@3306 utf8mb4_0900_ai_ci** |
+| 建表 / 改表 | **`design/09-db-schema.md`（24 表列级字典，唯一权威）** → `design/08-db-consistency-review.md`（为什么这么定）→ `AGENTS.md §9` → `ADR-0006/0007/0017/0033/0035/0037~0043` | `db/migrations/V*.sql` | 单一迁移链（Flyway 12.4.0）；`deleted_at` + `active_flag`；**禁止 `IF NOT EXISTS`**；每迁移末尾 `should_be_N` 自检；**库 `wxxm_test` 验证、`wxxm` 是应用库、`lims` 只读** |
 | 起后端 / 连数据库 | `AGENTS.md §6` → `ADR-0020`（技术栈）→ `docs/knowledge/2026-10-27-build-env.md §6/§7` | `D:\wxxm-spike\p109`（仓库外参考） | 端口 **8081**；库 **`wxxm`**；`JAVA_HOME` 指 JDK21；**先 `unset SERVER__PORT`** |
 | 做认证 / 权限 | `AGENTS.md §6.2` → `ADR-0011` | `.../config/SecurityConfig.java`、`.../security/` | 401/403 必须真状态码；数据权限要自建 |
 | 做前端路由/菜单 | `design/05-ui-3d-plan.md` §3 → `ADR-0009` | `frontend/src/router/*` | 显式注册表；catch-all 最后；404→403 |
@@ -65,6 +67,12 @@
 4. `mvn compile` 在 JDK 8 下报的是**乱码语法错误**，真因是版本（JDK 11 会明确说 `不支持发行版本 17`）→ 别被编码假象误导。
 5. 前端 `MainLayout` 的 `keydown` 监听未移除（上游潜伏 bug）→ 新代码用 `useEventListener`。
 6. 上游"261 项单测通过"是**文档记载**，本轮无法复跑（无 JDK17）→ 引用必须带前缀。
+7. **`UNIQUE(业务键, deleted_at)` 不生效**：MySQL 唯一索引把 `NULL` 视为互不相等，两条"未删除"的同号行不会冲突 → 必须用 STORED 生成列 `active_flag`（`ADR-0038`）。验证要"先删再插"成对跑，只测插入会假绿。
+8. **Flyway 12.4.0 的 MySQL 解析器不允许一个文件里出现两次 `DELIMITER` 切换**（报 `Delimiter changed inside statement`）→ 多触发器必须放进**同一对** `DELIMITER $$ … $$`，每个触发器以 `$$` 结尾。
+9. **MySQL DDL 非事务**：迁移中途失败，失败前已执行的 `CREATE TABLE` **不会回滚**；`flyway repair` 只删历史里的 `success=0` 行，**不清半成品对象** → 恢复顺序是"手工清对象 → `repair` → `migrate`"。
+10. **触发器的"不可变"条件只判 `ISSUED` 会被绕过**：`status` 2→3（作废）后 `OLD.status` 已不是 2，内容随即可改 → 必须 `OLD.status IN (已签发, 已作废)`。
+11. **`TINYINT(1)` 会被 Connector/J 映射成 `Boolean`**（`tinyInt1isBit` 默认 true），与 MP 的 `Integer` 实体冲突 → 统一写 `TINYINT`，布尔语义交给 `CHECK (col IN (0,1))`。
+12. **MySQL 8 的 `CHECK` 是强制的**（8.0.16+，实测 `ERROR 3819`），不是"语法接受但忽略"——不要因为老版本印象而放弃用它兜库存/金额非负。
 
 ## 5. 证据分级（引用任何结论前先看）
 

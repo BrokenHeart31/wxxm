@@ -135,7 +135,10 @@ wxxm/
 │   └── src/test/java/com/wxxm/…
 ├── frontend/                           # Vue3（P1 起）
 │   └── src/{api,views,components,stores,router,styles,layouts,utils,types,directives}
-├── db/{init,migrations,seed,enable}/
+├── db/                                 # 唯一 DDL 真相（ADR-0006）
+│   ├── migrations/V<n>__<desc>.sql     # Flyway 迁移链，唯一结构变更入口（ADR-0043）
+│   ├── seed/                           # 幂等种子数据
+│   └── README.md                       # 迁移操作手册
 ├── docs/
 │   ├── audit/      # 审计报告（只增不改）
 │   ├── review/     # 独立评审/反方意见（可迭代）
@@ -184,9 +187,10 @@ wxxm/
 
 ### 6.3 审计与数据治理
 
-- 所有业务表的写操作必须有审计：`created_by/created_at/updated_by/updated_at` + 逻辑删除 `deleted`。
+- 所有业务表的写操作必须有审计：`created_by/created_at/updated_by/updated_at` + 逻辑删除 `deleted_at`（`DATETIME(3) NULL`，`ADR-0007`；**不得用 `deleted TINYINT`**）。
 - 关键业务动作（状态流转、审批、回退、作废）必须有**只追加**的流水表，记录 `from/to/operator/time/reason`。
-- 逻辑删除字段若参与唯一键，必须避免"二次删除撞唯一键"（上游用 `deleted=id` 规避，代价是类型不一致；新项目在 DDL 设计阶段就要定清楚）。
+- 逻辑删除与唯一键的组合**已有定式**（`ADR-0038`）：相邻列 `active_flag` 生成列 + `UNIQUE(业务键, active_flag)`；**禁止**让 `deleted_at` 直接进唯一键，也**禁止**沿用上游 `deleted=id` 的做法。
+- **幂等落库**：写接口的幂等由 `idempotency_record(scope, idem_key)` 统一承载（`ADR-0040`），**不得**散落到各业务表自建"唯一键碰巧挡重复"。
 - 分页统一用 `current/size`（**新域一律如此**），历史兼容写法仅限上游遗留。
 
 ---
@@ -235,10 +239,12 @@ wxxm/
 
 ## 9. 数据库规范
 
-- 新表：`id BIGINT AUTO_INCREMENT` 主键、snake_case、审计四字段、`deleted TINYINT`、InnoDB/utf8mb4。
+- 新表：`id BIGINT AUTO_INCREMENT` 主键、snake_case、审计四字段（`created_by/at`、`updated_by/at`）、逻辑删除 `deleted_at DATETIME(3) NULL`（仅主数据表）、InnoDB/utf8mb4。
+- **唯一键 + 逻辑删除**：用 STORED 生成列 `active_flag = IF(deleted_at IS NULL,1,NULL)` 与业务键组成联合唯一键（`ADR-0038`）。**禁止**直接写 `UNIQUE(业务键, deleted_at)`——MySQL 认为 `NULL` 互不相等，该唯一键不生效。
 - 枚举用 TINYINT + 字典，不用 MySQL ENUM。
 - 高频查询列、外键逻辑列必须建索引；软删除参与唯一键时按 §6.3 处理。
-- 迁移脚本 `V<n>__desc.sql`：**必须幂等**、必须含执行前后校验、关键前提必须 fail-loud 断言。
+- 迁移脚本 `V<n>__desc.sql`：**"幂等"指整条迁移链连跑两次的终态一致**（Flyway 记录已应用版本、不重复执行），**不是**要求每个 `CREATE TABLE` 都能重跑。因此：**禁止滥用 `IF NOT EXISTS` 掩盖结构冲突**；已执行的迁移文件视为不可变历史，改结构只能新增版本。每个迁移末尾必须有 `SELECT ... AS should_be_N` 自检，关键前提用 `SIGNAL SQLSTATE '45000'` fail-loud。
+- 迁移工具与执行方式唯一：Flyway（版本与 Spring Boot 托管版本一致，`ADR-0043`），**禁止**另建 `schema.sql` / 手写初始化脚本 / 第二套迁移链。
 - 种子数据必须幂等（可反复执行），且不得包含真实凭据。
 - **改表五件套**：SQL 迁移 → Entity → Mapper/DTO/VO → 前端接口与页面 → 契约文档，缺一不可。
 

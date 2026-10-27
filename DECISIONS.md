@@ -7,12 +7,7 @@
 ---
 
 ## ADR-0001 · 后端技术栈：Spring Boot 3.3.2 + Java 17 + MyBatis-Plus 3.5.7
-- **Status**: **Superseded by ADR-0020**（2026-10-27 `T-P109` 验证通过，ADR-0020 已 Accepted）· **Date**: 2026-10-27
-- **Context**: 上游 LIMS 已在 303 个 Java 文件、261 项单测上验证该组合；本机只有 JDK 8/11。
-- **Decision**: 沿用 Spring Boot 3.x + Java 17 + Maven + MyBatis-Plus；JWT 用 jjwt 0.12.x；Excel 用 EasyExcel；不引入 AOP（操作日志用 `HandlerInterceptor`）。
-- **Consequences**: 依赖成熟、可直接对照上游代码；**代价是必须先装 JDK 17**（`T-P016`），且上游 `spring-boot-starter-aop` 离线仓缺口的设计规避需保留或重新评估。
-- **排除**: Spring Boot 4.x（MP 兼容未验证）、Quarkus/Micronaut（团队与资产生态不符）、JPA（上游全 MyBatis-Plus，迁移成本高）。
-- **推翻条件**: JDK 17 长期不可得，或用户要求换栈。
+- **ADR-0001 → superseded by ADR-0020**（原文归档：`docs/archive/decisions/superseded-0001-0009-0014.md`）
 
 ## ADR-0002 · 前端技术栈：Vue 3 + TS + Vite + Pinia + Element Plus
 - **Status**: Proposed · **Date**: 2026-10-27
@@ -50,7 +45,7 @@
 ## ADR-0007 · 逻辑删除用 `deleted_at DATETIME NULL`，唯一键不含删除位
 - **Status**: Accepted · **Date**: 2026-10-27
 - **Context**: 上游为避免"二次失效撞唯一键"，把 `deleted` 扩成 `BIGINT=行自身id`，代价是实体 `Integer` 与 DDL `BIGINT` 类型不一致、且**禁止使用 `baseMapper.delete()`** 这条隐性约束无法强制。
-- **Decision**: 统一 `deleted_at DATETIME NULL`；唯一键只含业务键（或在需要的表上含 `deleted_at`）；查询条件显式 `deleted_at IS NULL`。
+- **Decision**: 统一 `deleted_at DATETIME(3) NULL`；查询条件显式 `deleted_at IS NULL`。**唯一键不直接含 `deleted_at`**（`NULL` 互不相等，联合唯一键不生效），改用 STORED 生成列 `active_flag = IF(deleted_at IS NULL,1,NULL)` 与业务键组联合唯一键（2026-10-27 `T-P102` 修订，详见 `ADR-0038`）。
 - **Consequences**: 类型一致、可用 MP 原生能力；"删除时刻"本身成为审计信息。
 - **排除**: `deleted TINYINT`（两态不够用）、物理删除（审计不允许）。
 
@@ -62,11 +57,7 @@
 - **排除**: 单一巨型 STATUS（已被证明会自相矛盾）、纯向量检索做记忆（概率性，不可审计）。
 
 ## ADR-0009 · 前端不并存 Tailwind/shadcn-vue 与 Element Plus
-- **Status**: **Superseded by ADR-0028**（2026-10-27 第二轮评审：改为分阶段混合）· **Date**: 2026-10-27
-- **Context**: 上游 EP 覆盖 568 行 + `types: ["element-plus/global"]` + 全量注册；shadcn-vue 依赖 Tailwind 与自有 CSS 变量，二者 reset 会打架。
-- **Decision**: **抄设计系统，不抄组件实现**：复用语义令牌、5 层实色阶梯、动效预算、三态表面规范；组件层新建自有 `components/ui/`，逐步替换；不引入 Tailwind 与 EP 并存的双轨。
-- **Consequences**: 视觉一致性可控、包体可控；迁移期存在两套按钮/表格。
-- **排除**: 直接引入 Tailwind + shadcn（视觉先崩、收益为零）、永久锁死 EP（无法达成现代审美目标）。
+- **ADR-0009 → superseded by ADR-0028**（原文归档：`docs/archive/decisions/superseded-0001-0009-0014.md`）
 
 ## ADR-0010 · 前端开发端口固定 5174
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -96,10 +87,7 @@
 - **推翻条件**: 用户提供真实姓名/邮箱。
 
 ## ADR-0014 · 3D 只在"有明确业务收益"的场景引入
-- **Status**: **Superseded by ADR-0029**（2026-10-27 第二轮评审：资产不存在，默认不做）· **Date**: 2026-10-27
-- **Decision**: 仅"设备外观展示 / 部件定位 / 拆解示意"三类场景评估 3D；必须路由级分包、有静态图降级、有性能预算（首屏不受影响）。
-- **Consequences**: 避免炫技拖垮首屏；答辩有真实亮点而非装饰。
-- **排除**: 列表页/表单页嵌 3D、全站 Three.js 背景。
+- **ADR-0014 → superseded by ADR-0029**（原文归档：`docs/archive/decisions/superseded-0001-0009-0014.md`）
 
 ## ADR-0015 · 小程序只做规划，本轮不实现
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -162,19 +150,19 @@
 ## ADR-0022 · 报价版本化 + 快照 + 授权阈值
 - **Status**: Accepted · **Date**: 2026-10-27
 - **Context**: 单一 `total` 无法支撑"客户确认后被改价"的追溯（评审 §2.4）。
-- **Decision**: `quote` + `quote_version`（DRAFT/SENT/CONFIRMED/VOID）+ `quote_item`；`CONFIRMED` 不可改，只能新版本；单价/名称冗余快照；折扣超阈值必须 `approval_by`；金额 `DECIMAL(12,2)` / `BigDecimal`。
+- **Decision**: `quote_version` + `quote_item`（+ 订单 `current_quote_version_id` 指针），**不建 `quote` 父表**（`ADR-0039` 收窄本条）；`CONFIRMED` 不可改，只能新版本；单价/名称冗余快照；折扣超阈值必须 `approval_by`；金额见 `ADR-0042`（行级 `DECIMAL(12,2)`、汇总级 `DECIMAL(14,2)`）/ `BigDecimal`。
 - **Consequences**: 纠纷可追溯；代价是确认后改价需要新版本 + 重新确认。
 - **排除**: 直接改行 + 只留 `updated_by`（无法回答"客户当时同意的是哪个价"）。
 
 ## ADR-0023 · 配件台账：预留-消耗-退回三态流水
 - **Status**: Accepted · **Date**: 2026-10-27
-- **Decision**: `part` / `part_stock`（余额）/ `part_stock_txn`（只追加：IN/RESERVE/CONSUME/RETURN/SCRAP）/ `part_usage`（工单绑定，含批次或序列号）；预留发生在报价确认，消耗在维修完成，退回在换件失败/错件。
+- **Decision**: `part` / `part_stock`（余额）/ `part_stock_txn`（只追加，**七值闭集** `IN/RESERVE/RELEASE/CONSUME/RETURN/SCRAP/ADJUST`，见 `ADR-0041`）/ `part_usage`（工单绑定，含批次或序列号）；预留发生在报价确认，消耗在维修完成，退回在换件失败/错件。
 - **Consequences**: 库存可信、可审计；代价是并发控制（乐观锁 + 余额非负约束）。
 - **排除**: 只记"消耗数量"（无法对账、无法退料）、由模型决定扣减（红线）。
 
 ## ADR-0024 · 诊断修订而非覆盖
 - **Status**: Accepted · **Date**: 2026-10-27
-- **Decision**: `diagnosis` 保留当前有效版本；任何修改生成 `diagnosis_revision`（原因 + 操作人 + 差异），并**自动退回 S30 重新确认**（走 `RETURN`，不进 `ROLLBACK`），原报价版本自动失效。
+- **Decision**: `diagnosis_revision` 保留当前有效版本；**实质性修改**（`material_change=1`）生成修订并**同事务作废当前报价**（`void_reason`），**不自动改订单状态**；非实质性更正在 S20/S30/S40 允许且不改状态（`ADR-0042` 收窄本条，与 `07 §4.1` 同口径）。状态回退仍走 `REASON`/`ROLLBACK` 动作码。
 - **Consequences**: 报价依据可追溯；代价是修订会打断流程（业务上合理）。
 
 ## ADR-0025 · 测试策略：单测离线 + 集成连本地 `wxxm_test`
@@ -237,7 +225,7 @@
 ## ADR-0033 · 表计数口径：核心 10 / 支持 7 / 基础设施 6
 - **Status**: Accepted · **Date**: 2026-10-27
 - **Context**: 路线图写"8 张核心表"，但版本化（3 组）与售后事件使其不可行；强行合并会破坏不变量。
-- **Decision**: 按职责分三类计数，总计 23；核心 10 张为最小合理集；新增表必须归类并说明必要性。
+- **Decision**: 按职责分三类计数，**总计 24**：核心 10 / 支持 7 / 基础设施 7（`T-P102` 新增 `idempotency_record`，`ADR-0040`）；核心 10 张为最小合理集；新增表必须归类并说明必要性。归类判据：**支持表**承载某条业务不变量（删掉即破坏不变量）；**基础设施**承载横切运行时能力（清空不影响不变量）。
 - **Consequences**: `T-P102` 迁移脚本与评审按此口径；不为凑数字删版本表。
 - **排除**: 压回 8 张（牺牲追溯）、无限扩表（无必要性论证）。
 
@@ -250,13 +238,63 @@
 
 ## ADR-0035 · 金额、并发与幂等基线
 - **Status**: Accepted · **Date**: 2026-10-27
-- **Decision**: 金额 `DECIMAL(12,2)` + `BigDecimal`，行级 `HALF_UP` 后汇总；订单用 `expectedVersion` 乐观锁；库存用单条条件 UPDATE + CHECK 非负；`requestId` 作幂等键（`order_status_log(order_id,request_id)` 唯一）；**不引入**分布式锁、Redis、消息队列。
+- **Decision**: 行级金额 `DECIMAL(12,2)` + `BigDecimal`，汇总/收款级 `DECIMAL(14,2)`（`ADR-0042` 修订，防止 100 行汇总溢出），行级 `HALF_UP` 后汇总；订单用 `expectedVersion` 乐观锁；库存用单条条件 UPDATE + CHECK 非负；幂等由 `idempotency_record(scope, idem_key)` 唯一承载（`ADR-0040` 取代本条原"`order_status_log` 唯一"）；**不引入**分布式锁、Redis、消息队列。
 - **Consequences**: 单库内强一致、可解释；跨库/多实例扩展需另立 ADR。
 - **排除**: float/double（精度）、`SELECT FOR UPDATE` 全表锁（无必要）、Redis 锁（新增组件）。
 
 ## ADR-0036 · 报告快照不可变（JSON + SHA-256）
 - **Status**: Accepted · **Date**: 2026-10-27
 - **Context**: 上游没有报告实体（前端打印页），改数据即改历史报告。
-- **Decision**: `report_version` 只插入；存 `snapshot_json` + `content_hash`（SHA-256 规范化 JSON）；`ISSUED` 后不可改；更正出新版本；渲染引擎 PDF/HTML 待定（U4）。
+- **Decision**: `report_version` 只插入；存 `snapshot_json` + `content_hash`（SHA-256 规范化 JSON）；`ISSUED` 后不可改；更正出新版本；渲染引擎 PDF/HTML 待定（U4）。**不可变的实现层**：`BEFORE UPDATE` / `BEFORE DELETE` 触发器强制，条件必须覆盖 `OLD.status IN (ISSUED, VOID)`——只判 `ISSUED` 会留下"作废后仍可改"的后门（`ADR-0042`，2026-10-27 实测确认该漏洞）。
 - **Consequences**: "报告不随数据变"可被测试证明；存储按年归档。
 - **排除**: 实时聚合打印（历史漂移）、只存 HTML 不留结构（无法审计）。
+
+# 第四轮：数据库实施前终裁（2026-10-27 `T-P102`，审查见 `docs/design/08-db-consistency-review.md`）
+## ADR-0037 · 已交付工单为绝对终态：删除 B6，REOPEN 降级为建单语义
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: `07 §3.1` 标 `S70` 为终态，同表又给"敏感回退→S60"且 `§3.2` 有 `B6 70→60`、`api-spec` 配了 `order:rollback:delivered`——与 `ADR-0021`「交付后走 `after_sales_case`，不复活工单」直接冲突。`S80` 写的 `REOPEN` 又不在四张边表任何一条里，违反 `ADR-0031`。
+- **Decision**: ① 删除 `B6`，`ROLLBACK` 降为 B1~B5，`S70` 无任何业务出边；② 删除权限 `order:rollback:delivered`；③ `REOPEN` 改为**建单语义**（`POST /api/orders` 带 `sourceOrderId`，原单须 `S80`、同客户、24h 内），**不属于** `/orders/{id}/actions`；④ 交付后纠错三档：返修→`after_sales_case.REWORK` 新单，退款→`REFUND`，纯录入错误→管理员直线修正 + 双人审批 + `approval_record` + 流水，**不进状态机、无 HTTP 动作**。
+- **Consequences**: `S70`/`S80` 的 `4102` 回到"绝对拒绝"；`07 §7` 合法边 12→11 条。代价："交付后发现签收人录错"只能走运维通道。
+- **排除**: 保留 `B6` + 双人确认（解决操作风险、不解决语义错误）；`REOPEN` 进 `EXCEPTION`（80→10 会摧毁 `S80` 终态性）；新建 `order_correction` 表（`approval_record` 已够）。
+
+## ADR-0038 · 逻辑删除下的"活跃唯一"用 STORED 生成列表达
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: MySQL 唯一索引认为 `NULL` 互不相等，`UNIQUE(phone, deleted_at)` 下两条 `deleted_at IS NULL` 的同号行**不会冲突**，约束形同虚设（`ADR-0007` 原写法失效）。
+- **Decision**: 统一 `active_flag TINYINT GENERATED ALWAYS AS (IF(deleted_at IS NULL,1,NULL)) STORED` + `UNIQUE(业务键, active_flag)`。同一手法用于 `quote_version`：`active_qv = IF(status IN (1,2),1,NULL)` + `UNIQUE(order_id, active_qv)`，把 Q-I1 变成库级约束。
+- **Consequences**: 约束真生效（`【已核实】`8.0.44 第二条活跃行 `ERROR 1062`，非活跃行可多条）；每表多 1 列 1 索引。**验证必须"先删再插"成对执行**，只测插入会得到假绿。
+- **排除**: `UNIQUE(phone, deleted_at)`（不生效）；上游 `deleted=id`（类型不一致、隐性约束不可强制）；删除时改写业务键（污染历史）；纯服务层校验（并发必漏）。
+
+## ADR-0039 · 报价模型终局：不建 `quote` 父表
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: `ADR-0022` 写三表（含 `quote` 父表），`ADR-0032` 写"不建父表"，两条 Accepted 同时有效属治理缺陷；`07 §5.2` 与 `api-spec §7` 已按 `ADR-0032` 落地。
+- **Decision**: `quote_version.order_id` 直挂（`NOT NULL`），无 `quote_id`；当前报价由 `repair_order.current_quote_version_id` + `repair_order.quote_status`（`0=无需`是 `quote_version.status` 表达不了的 NFF 语义）共同定位；不可变由触发器保证：**非草稿即冻结**（`OLD.status <> 1` 时禁改内容列，允许只改 `status`），且**禁止任何状态回到草稿**（`NEW.status=1 AND OLD.status<>1` → `SIGNAL`）；判据必须用 `<>` 而非枚举白名单——枚举本轮已漏 `SENT` 与 `2→1` 两次；补 `void_reason`/`void_note`。
+- **Consequences**: 少一张恒等 1:1 空壳表。代价：`quote_status` 与 `quote_version.status` 需同事务同步，该一致性只能服务层 + 集成测试保证。
+- **排除**: 保留 `quote` 父表（两份真相）；挂 `quote_id`（校验"版本属于本单"要多绕一层）；只靠 `supersedes_version_id`（无法区分"客户拒绝"与"诊断变更"）。
+
+## ADR-0040 · 统一幂等表 `idempotency_record`（表数口径 24）
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: `api-spec §1` 承诺"所有 POST 幂等"，但载体只有 `order_status_log(order_id,request_id)` 与 `part_stock_txn.biz_key`；**建单时还没有 `order_id`**，且缺 `request_hash`（挡不住同键不同体）与 `response_body`（回放不出首次响应）。`/diagnoses`、`/quotes`、`/qc`、`/reports`、`/after-sales-cases` 全部裸奔。
+- **Decision**: 新增基础设施表 `idempotency_record`：`UNIQUE(scope, idem_key)`，列含 `request_hash CHAR(64)`、`status`(PROCESSING/SUCCEEDED/FAILED)、`response_code`、`response_body JSON`、`resource_type/id`、`locked_at`、`expires_at` + 审计四字段。语义：同键同 hash → 回放首次 `code`+`body`（`PROCESSING` → `4202`）；同键不同 hash → `4202`；**只落成功**；与业务记录**同一本地事务**（事务开头插 `PROCESSING`，靠唯一索引锁等待串行化）；`expires_at=+24h`，应用侧 `@Scheduled` 物理清理 7 天前记录（**不设 `deleted_at`、不建 MySQL `EVENT`**）。同时删除 `order_status_log.UNIQUE(order_id,request_id)` 改普通索引。
+- **Consequences**: "所有 POST 幂等"从承诺变为可验证事实；代价是多一张表与每次写多两条语句。同一键并发会阻塞在锁等待（本就应返回首次结果）。
+- **排除**: 只给 `order_status_log` 加列（建单无解，且让只追加流水兼幂等）；幂等放 Redis（`ADR-0035` 禁止）；失败也落记录（引入"先清理才能重试"负担）。
+
+## ADR-0041 · 配件流水七值闭集与方向语义
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: `07 §4.3` 写 6 值含 `RELEASE`/`ADJUST` 缺 `SCRAP`；`ADR-0023` 写 5 值含 `SCRAP` 缺 `RELEASE`/`ADJUST`。`RELEASE` 是"取消/作废释放预留"的必需语义（B2/B3/E4/D-I4 四条路径都用），`SCRAP`（报废）与 `ADJUST`（盘点）不可合并。
+- **Decision**: 闭集 7 值：`1 IN`(+在手)、`2 RESERVE`(+预留)、`3 RELEASE`(−预留)、`4 CONSUME`(−在手−预留)、`5 RETURN`(+在手)、`6 SCRAP`(−在手)、`7 ADJUST`(±在手)。硬规则：`qty` 一律正数绝对值（`CHECK qty>0`），方向由 `txn_type` 决定；仅 `ADJUST` 允许 `order_id IS NULL`（用 `CHECK` 约束）；`RELEASE/RETURN/SCRAP/ADJUST` 必须填 `reason_code`，`SCRAP/ADJUST` 必须有 `approval_id`。
+- **Consequences**: 四条"释放预留"路径有专有枚举值，`qty_on_hand` 不再被虚增；损耗与记账修正可分离。代价是单测矩阵 7 值 × 前置状态。
+- **排除**: 合并 `SCRAP`+`ADJUST`（丢失损耗 vs 记账错误之分）；删 `ADJUST`（盘亏无法表达）；加 `TRANSFER`（首版单网点无场景）；用负 `qty` 表方向（对账 SQL 要写 `CASE`）。
+
+## ADR-0042 · 数据字典口径：快照可追溯、不可变触发器、金额分级与列类型
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: `R-I2` 要求报告快照可追溯到诊断/报价/质检，但 `report_version` 只有 JSON 内字符串，无法 join 与完整性校验；`ADR-0036` 没定不可变的实现层；`ADR-0035` 的 `DECIMAL(12,2)` 对汇总列不够（行金额上界 ≈ 9.99999e9，100 行汇总到 1e12 必溢出）；`07 §4.2` 未规定折扣在计税前还是后。
+- **Decision**: ① `report_version` 补可空列 `diagnosis_revision_id`/`quote_version_id`/`qc_check_id`/`supersedes_version_id`；② `content_hash` 规范化 7 条（key 按 UTF-8 字节序、无缩进、金额定 2 位小数字符串、时间 `yyyy-MM-dd'T'HH:mm:ss.SSS+08:00`、**空值省略 key**、数组保序、字符串 NFC）；③ "已签发/已确认不可变"用 `BEFORE UPDATE`/`BEFORE DELETE` 触发器，条件用**非草稿即冻结**（`OLD.status <> 1`）+ **禁止回到草稿**（`NEW.status=1 AND OLD.status<>1`）两条独立判据；**禁止用枚举白名单**（本轮实测：只判 `ISSUED` 会留下"作废后仍可改"，枚举 `(3,5,6)` 又漏了 `SENT` 原地改价）；④ 金额两级：行级 `DECIMAL(12,2)`、汇总/收款级 `DECIMAL(14,2)`（单价 ≤ 999,999.99、数量 ≤ 9,999.99、每报价 ≤ 100 行）；⑤ **折扣先于计税**（税基 = 实收）；⑥ 时间一律 `DATETIME(3)` + `Asia/Shanghai`，**应用赋值为主 + DDL `DEFAULT CURRENT_TIMESTAMP(3)` 兜底，`updated_at` 不用 `ON UPDATE`**；⑦ 布尔列用 `TINYINT` + `CHECK (col IN (0,1))`，**不用 `TINYINT(1)`**（Connector/J 9.7.0 的 `tinyInt1isBit` 默认 true 会映射成 `Boolean`）。
+- **Consequences**: `R-I1` 有可复现验证；金额不再静默溢出；不可变不依赖 Service 自律。代价是触发器需随迁移维护，`ERROR 1644` 要由应用翻译成 `4102`/`4105`。
+- **排除**: 只用 JSON 内字符串（无法 join）；纯应用层不可变（Mapper 直写可绕过）；用 `CHECK` 代替触发器（`CHECK` 不能引用 `OLD`）；触发器只判 `ISSUED`（已实测的漏洞）；汇总沿用 `12,2`（溢出）。
+
+## ADR-0043 · 迁移工具与唯一迁移链：Flyway 12.4.0 + `db/migrations/`
+- **Status**: Accepted · **Date**: 2026-10-27
+- **Context**: `ADR-0006` 只规定"只保留迁移链"，未定工具。需要校验和、已执行/待执行识别、漂移检测，且必须与 P1 的 `spring-boot-starter-flyway` 同源，否则将来集成时版本分叉。
+- **Decision**: 选定 **Flyway 12.4.0**（= `spring-boot-dependencies-4.1.2` 托管版本，Apache-2.0），迁移目录 `db/migrations/`，由 `db/` 下的 `flyway-maven-plugin` 驱动；**显式 `<encoding>UTF-8</encoding>` + JDBC `characterEncoding=utf8`**（GBK 平台会读坏中文 COMMENT，已实测）。**禁止**再建 `schema.sql`、手写初始化脚本或第二套迁移链。
+- **Consequences**: 迁移历史可追踪、可识别校验和不匹配；P1 后端直接复用同一目录与同一版本。代价：改结构必须新增版本文件，已执行文件视为不可变历史。
+- **排除**: Flyway 13.x（与 Boot 4.1.2 托管版本分叉）；手写 `schema_version`（无校验和、无法识别漂移）；Liquibase（新 DSL，无额外收益）。
