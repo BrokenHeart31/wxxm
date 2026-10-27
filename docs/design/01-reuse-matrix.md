@@ -1,7 +1,7 @@
 # 01 · LIMS → 数码设备售后平台 复用与迁移矩阵
 
 - **版本**：2026-10-27 · 第一轮 P0（`T-P007`）
-- **证据基础**：`docs/audit/01-backend-audit.md`、`02-frontend-audit.md`、`03-data-and-test-audit.md`、`04-ai-rag-audit.md`
+- **证据基础**：`docs/audit/01-backend-audit.md`、`02-frontend-audit.md`、`03-data-and-test-audit.md`、`04-knowledge-module-audit.md`
 - **路径前缀**：所有"原路径"均相对 `_reference/lims/`（只读，HEAD `f557e0c`）
 - **评级口径**：
   - **直接复用**＝业务无关的基础设施，核心机制不改（允许改包名/常量）
@@ -54,12 +54,12 @@
 
 | # | 模块 | 原路径 / 关键符号 | 评级 | 理由与预期改动 | 风险 | 验证方式 |
 |---|---|---|---|---|---|---|
-| A1 | 模型客户端 | `service/ai/OllamaClient.java`（JDK `HttpClient`，NDJSON 流式） | **直接复用** | 零依赖、`think=false`、`format=json`、错误码分类清晰；接云端只需同接口新实现 | 300s 超时 + 零重试 | 停掉 Ollama → 返回 4201 而非 500 |
+| A1 | 模型客户端 | 上游 `service/ai/OllamaClient.java`（JDK `HttpClient`，NDJSON 流式） | **直接复用** | 零依赖、`think=false`、`format=json`、错误码分类清晰；接云端只需同接口新实现 | 300s 超时 + 零重试 | 停掉 Ollama → 返回 4201 而非 500 |
 | A2 | SSE 协议 | `refs → token → done/error` 四事件 | **直接复用** | 引用先行、done 是完整性唯一信号，前端已按此实现 | 缺少 heartbeat，长推理可能被代理断开 | 断网/中断后 UI 必须收敛，不能永久"生成中" |
-| A3 | 领域护栏 | `service/ai/DomainGuard.java`（词表 + 判序 + 拒答留痕） | **扩展增强** | 判序（黑名单→业务/标准→模型兜底）可复用；**词表全部重写**（设备型号/故障现象/保修条款） | 漏词即漏判；无注入防护 | 越界提问必须拒答并落 `refused=1` |
+| A3 | 领域护栏 | 上游 `service/ai/DomainGuard.java`（词表 + 判序 + 拒答留痕） | **扩展增强** | 判序（黑名单→业务/标准→模型兜底）可复用；**词表全部重写**（设备型号/故障现象/保修条款） | 漏词即漏判；无注入防护 | 越界提问必须拒答并落 `refused=1` |
 | A4 | 知识表结构 | `gb_document` / `gb_clause` / `gb_import_job` | **保留机制·重写领域** | 文档级/块级/任务级三层 + checksum 幂等 + 派生索引可重建，结构直接可用 | 表名与业务语义要改（设备手册/维修案例/SOP） | 同文件重复导入不产生重复文档 |
-| A5 | 检索器 | `service/ai/GbRetriever.java` + `GbClauseMapper.xml`（3 层降级） | **重新设计（保留词法通道）** | ngram 召回在同义词/跨块聚合上不足；目标 = 词法 + 向量双路 + 融合 + rerank（`ADR-0012`） | 无评测集时无法判断改进是否有效 | recall@5 / nDCG@10 有基线并逐版对比 |
-| A6 | 切块器 | `service/ai/ChunkSplitter.java`（200~500 字） | **重新设计** | 固定字数 + 行首条款号正则会切出 65% 纯数字噪声标题（`04` §5.1）；改结构感知 + 父子块 | 手册表格多，表体/表注跨块断裂 | 抽 20 份手册人工看块质量；噪声标题率 < 10% |
+| A5 | 检索器 | 上游 `service/ai/GbRetriever.java` + `GbClauseMapper.xml`（3 层降级） | **重新设计（保留词法通道）** | ngram 召回在同义词/跨块聚合上不足；目标 = 词法 + 向量双路 + 融合 + rerank（`ADR-0012`） | 无评测集时无法判断改进是否有效 | recall@5 / nDCG@10 有基线并逐版对比 |
+| A6 | 切块器 | 上游 `service/ai/ChunkSplitter.java`（200~500 字） | **重新设计** | 固定字数 + 行首条款号正则会切出 65% 纯数字噪声标题（`04` §5.1）；改结构感知 + 父子块 | 手册表格多，表体/表注跨块断裂 | 抽 20 份手册人工看块质量；噪声标题率 < 10% |
 | A7 | 对话留痕 | 上游 `ai_conversation` / `ai_message` / `ai_hint_log` → 新项目 `assistant_conversation` / `assistant_message` / `model_call_log` | **直接复用**（换表名） | 引用快照可事后审计"当时引用了哪一版手册" | "仅供参考"改由后端 `disclaimer` 字段下发 | 每条回答可追溯到引用与模型版本 |
 
 ---
@@ -74,7 +74,7 @@
 | F4 | 通用组件 | `components/common/*`（`DataTable`/`AppEmpty`/`AppLoading`/`StatCard`/`StatusBadge`） | **扩展增强** | 四态分离、`keepMounted` 出错不清空勾选 | 渗透率仅 6/18 列表页；缺 Form 封装 | 新项目列表页 100% 用同一外壳 |
 | F5 | ECharts 封装 | `components/common/LimsChart.vue` + `utils/chartOptions.ts` | **直接复用** | 按需 `use([...])`、容器可见才 init、`setOption(opt,true)`、三态优先、CSS 变量取色 | fallback 色值是旧版 → 需同步 | 主题切换后图表颜色跟随 |
 | F6 | 下载/导出 | `utils/download.ts`（File System Access + 三分支降级） | **直接复用** | 约束来自浏览器（transient activation、`.xlsx` 空 Content-Type、RFC 5987），与业务无关 | 无 | 取消/失败/成功三结局文案正确 |
-| F7 | 助手组件族 | `components/ai/*`（引用卡/三态徽标/数值对齐/流程引导） | **保留机制·重写领域** | "助手不代操作、引用是结构性必然、数值不由模型断言"三条红线落在组件 API 上 | 领域内容（标准号/条款）需全部替换 | 断网时输入禁用并给启动指引 |
+| F7 | 助手组件族 | 上游 `components/ai/*`（引用卡/三态徽标/数值对齐/流程引导） | **保留机制·重写领域** | "助手不代操作、引用是结构性必然、数值不由模型断言"三条红线落在组件 API 上 | 领域内容（标准号/条款）需全部替换 | 断网时输入禁用并给启动指引 |
 | F8 | 布局外壳 | `layouts/MainLayout.vue`（1640 行） | **重新设计（保留组织方式）** | 224/68 + 64 三区、面包屑/⌘K/待办聚合值得保留；但单文件过大、折叠态二级菜单不可达、`keydown` 未移除 | 照抄继承 3 个可用性缺陷 | 折叠态可进二级菜单；卸载后无监听残留 |
 | F9 | 工程配置 | `vite.config.ts` / `tsconfig.json` / `eslint.config.js` | **重新设计** | 无 `manualChunks`、EP 与图标全量注册（主包 gzip 412KB）、`outDir` 时间戳等沙箱妥协 | 直接继承会带来体积债 | 主包 gzip ≤ 500KB；`vue-tsc` 前置 build |
 

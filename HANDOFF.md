@@ -1,14 +1,14 @@
 # HANDOFF.md · 最近一次交接
 
 > **只保留最近一次交接**。历史交接移入 `docs/archive/handoff/`。
-> 规模预算 ≤ 150 行。上一轮次：**T-P109 技术栈 Spike（2026-10-27）**。
+> 规模预算 ≤ 150 行。上一轮次：**T-P110 命名迁移（2026-10-27）**。
 
 ---
 
 ## 0. 三十秒版
 
-技术栈**已定且已实测**：Spring Boot **4.1.2** + Java 17（编译目标）+ MyBatis-Plus **3.5.18**（Boot 4 starter + jsqlparser）。四项强制验证与 5 类关键依赖全部通过（13/13）。
-下一轮第一件事：**`T-P110` 命名迁移（去 `ai`）**，完成后再进 `T-P101` 领域建模。**不要**再纠结框架选型。
+`T-P110` 完成：自有 `ai` 标识 **0 遗留**，15 项迁移，审计文档改名，引用全部更新；剩余命中都是上游证据/工具目录/引用旧名的元讨论，逐条有理由。
+**下一轮唯一任务：`T-P101` 领域模型与状态机设计（v2 四张边表）。** 不要再纠结命名或技术栈。
 
 ---
 
@@ -16,70 +16,70 @@
 
 | # | 产出 | 位置 |
 |---|---|---|
-| 1 | Spike 工程（8 主类 + 6 测试类，Boot 4.1.2） | `D:\wxxm-spike\p109`（**仓库外，不入库**） |
-| 2 | 技术验证报告（版本矩阵/四项验证/失败分类/未决项） | `docs/test/2026-10-27-t-p109-spike.md` |
-| 3 | `ADR-0020` 由 Proposed → **Accepted**（含已知限制） | `DECISIONS.md` |
-| 4 | `ADR-0001` 正式标记 Superseded | `DECISIONS.md` |
-| 5 | `AGENTS.md §1` 技术栈表更新为已定 | `AGENTS.md` |
-| 6 | 隔离测试库 `wxxm_spike` + `probe_record` 表 | 本机 MySQL（未触碰 `wxxm`/`lims`） |
+| 1 | 命名迁移清单与前后统计、例外理由 | `docs/test/2026-10-27-t-p110-naming-migration.md` |
+| 2 | 审计文档改名：`04-ai-rag-audit.md` → `04-knowledge-module-audit.md`（标题同步 + 命名说明 + 勘误） | `docs/audit/` |
+| 3 | 8 处文件引用更新（`02`/`03`×3/`06`×2/`design/01`/`TODO`） | 见报告 §7 |
+| 4 | 计划路径迁移：`views/ai`→`views/assistant`、`service/ai/*`→`service/{knowledge,model,assistant}/*` | `TODO.md` |
+| 5 | **补齐第二轮遗漏**：`AiAnswerVO` → `AssistantAnswerVO` | `TODO.md` T-P405 |
+| 6 | `AGENTS.md §14` 增补接口路径约定（`/api/assistant|knowledge|model/**`） | `AGENTS.md` |
+| 7 | `ADR-0019` 增补执行结果 | `DECISIONS.md` |
 
 ## 2. 工作区 vs 已提交
 
 | 项 | 状态 |
 |---|---|
 | 分支 | `docs/p0-archaeology`（**未 push**，GitHub 504） |
-| 已提交 | 见 `git log --oneline -1`；本轮为文档 + ADR 变更 |
+| 已提交 | 见 `git log --oneline -1` |
 | 未提交 | 收尾时应为 0；以 `git status --short` 为准 |
-| `_reference/lims` | **未改一字节**：0 改动，HEAD `f557e0c` |
+| `_reference/lims` | **0 改动**，HEAD `f557e0c` |
 
-## 3. 测试真实运行情况（全部实跑）
+## 3. 测试真实运行情况
 
-| 命令 | 时间 | 结果 |
-|---|---|---|
-| `mvn -B -DskipTests compile`（spike） | 10:11 | ✅ BUILD SUCCESS（8 源文件，`release 17`，字节码 major 61） |
-| `mvn -B test`（spike，MySQL `wxxm_spike`） | 10:12 / 10:19 | ✅ **13/13**，0 失败 0 错误 |
-| `mvn spring-boot:run` + `curl /probe/health` | 10:17 | ✅ Tomcat 11.0.27 @18082，启动 2.153s，HTTP **200** |
-| 参考项目 `mvn -o test`（第一轮） | 09:28 | ✅ 261/261（仅作上游基线，非本项目成绩） |
-| 本项目业务测试 | — | ⏸ 无业务代码 |
+| 命令/检查 | 结果 |
+|---|---|
+| 编译 / 单元测试 | **N/A**——本轮无源代码变更，项目仍无 `backend/`/`frontend/`；**未伪称通过** |
+| 文档门禁（预算/凭据/编号/链接） | ✅ 全过（报告 §9） |
+| 自有标识清零复核（4 条 grep） | ✅ 全部为空（报告 §6） |
+| T-P109 spike 回归 | 未重跑（未改依赖/未改 spike）；如需：`cd D:\wxxm-spike\p109 && mvn -B test` |
 
-## 4. 未解决问题与风险（按优先级）
+## 4. 未解决问题与风险
 
-1. **Jackson 2 / 3 并存**：`jjwt-jackson` 带 Jackson 2.21.7，Boot 4 用 Jackson 3.1.7。业务 JSON 只用 Boot 注入的 Jackson 3，**禁止共用同一个 `ObjectMapper`**。
-2. **MySQL 驱动 9.7.0**（原 8.3.0）：需用真实 DDL 复验时区/批量/类型行为。
-3. **Lombok 未验证**：P1 先做单类验证，不行改 record/手写访问器。
-4. **`SERVER__PORT` 环境变量**：本机会把 `server.port` 覆盖成 58517（Agent 端口）。启动前 `unset SERVER__PORT`，或命令行 `--server.port=xxxx`。
-5. **Ollama 零模型** → B 档演示前必须 `ollama pull`。
-6. **GitHub 504** → 仍无法 push。
-7. **Git 身份为临时设定**（`BrokenHeart31`）→ 需用户确认。
+1. **API 路径契约尚未产生**：`/api/assistant|knowledge|model/**` 只是约定；一旦对外发布，改名须先立 ADR。
+2. **上游证据与新表名的对应**只记在 `design/01` A7 一行；P1 建表以 `design/02` 为准。
+3. `docs/audit/04` 正文"后端不可编译"是被推翻的旧结论，已在文首加勘误（正文不改）。
+4. `java`/`JAVA_HOME` 默认仍是 jdk-8；构建前必须显式指 JDK 21。
+5. 本机 `SERVER__PORT` 会覆盖 `server.port`；启动前 `unset`。
+6. GitHub 504；Git 身份仍是临时设定。
+7. Ollama 零模型（B 档前需 `ollama pull`）。
 
 ## 5. 明确没做的事
 
 | 没做 | 原因 |
 |---|---|
-| 业务代码 / DDL / 页面 | 本轮只做技术栈验证 |
-| Boot 4.0.9 / 3.5.16 对照 | 4.1.2 无版本特异性问题，避免无效工作（标 `NOT TESTED`） |
-| Lombok / AOP 验证 | spike 刻意不引入，留作 P1 小验证 |
-| 把 spike 搬进仓库 | 明确隔离；保留在 `D:\wxxm-spike\p109` 供复现 |
-| 改原项目依赖 / 改 `wxxm` 库 | 禁止项 |
+| 领域建模 / DDL / 业务代码 | 本轮只做命名迁移 |
+| 修改依赖版本 | 禁止项；`T-P109` 已定栈 |
+| 改 `_reference/lims` | 上游只读证据 |
+| 重写审计历史结论 | 只加命名说明与勘误，不改结论 |
+| 删除"AI 辅助诊断"类业务描述 | 属自然语言概念（C 类），不要求删 |
 
 ## 6. 下一轮从哪开始（唯一入口）
 
 | 项 | 值 |
 |---|---|
-| 任务编号 | **`T-P110`** 命名迁移（去 `ai`） |
-| 必读（≤10 分钟） | `docs/test/2026-10-27-t-p109-spike.md §9` → `AGENTS.md §14` → `DECISIONS.md ADR-0019/0020` |
-| 做什么 | 按 `AGENTS.md §14` 扫描并替换**项目自有**的 `ai` 标识；保留 `.workbuddy-ai/` 与上游 `ai/`、`AiController`、`ai_*` 证据路径 |
-| 完成定义 | 全仓 `grep` 无自有 `ai_*`/`Ai*`/`ai.` 标识；文档引用无断链；`STATUS/TODO/HANDOFF` 同步 |
-| 之后 | `T-P101` 领域模型 v2（四张边表）→ `T-P102` 迁移链（含 `wxxm_test`） |
+| 任务编号 | **`T-P101`** 领域模型与状态机设计（v2） |
+| 必读（≤20 分钟） | `docs/design/02-domain-model.md`（v2 全文）→ `docs/review/01-architecture-review-r2.md §2` → `DECISIONS.md ADR-0021/0022/0023/0024` |
+| 参照代码（只读） | `_reference/lims/backend/.../common/enums/SampleStatusTransition.java`（结构）、`.../service/judge/JudgeEngine.java`（纯函数形态） |
+| 产出 | `docs/design/07-domain-arch.md`、`docs/api/api-spec.md` |
+| 完成定义 | ① 8 态 + `VALID/RETURN/ROLLBACK/EXCEPTION` 四张白名单落表；② 每态"可写字段矩阵"；③ 非法边 ≥12 条（含 NFF 前置不满足）；④ 8 张核心表字段草案（含报价版本/配件台账/售后事件/报告快照）；⑤ 与 `AGENTS.md §7` 无冲突；⑥ 文档内路径/编号可解析 |
+| 之后 | `T-P102` 单一迁移链（含 `wxxm_test`）→ `T-P103` 契约 → `T-P104/105` 骨架 |
 
 ## 7. 下一轮开工前必须知道的约束
 
-1. **构建必须显式指定 JDK 21**（`JAVA_HOME=D:\lims-tools\jdk-21.0.12.1+1`），编译目标是 17。
-2. **分页必须带 `mybatis-plus-jsqlparser`**，缺失只在运行期报错。
-3. **`@EnableMethodSecurity` 必须显式声明**，否则 `@PreAuthorize` 静默失效。
-4. **状态机四张边表**：`VALID/RETURN/ROLLBACK/EXCEPTION`，不得合并。
-5. **终态不复活**：已交付/已取消的后续问题走 `after_sales_case`。
-6. **模型不裁决**：保修/报价/质检/库存只落 `assistant_suggestion`。
-7. **命名**：自有标识用 `assistant/model/knowledge`，禁 `ai`。
-8. **运行基线**：库 `wxxm` · 后端 8081 · 前端 5174（三处同改）；测试库 `wxxm_test`（待建）。
-9. **spike 工程只读参考**：`D:\wxxm-spike\p109` 不并入业务仓库。
+1. **命名**：自有标识用 `assistant`/`model`/`knowledge`，禁 `ai`；例外只有 `.workbuddy-ai/` 与上游 `ai/`、`AiController`、`ai_*`。
+2. **状态机四张边表不得合并**；取消/NFF 走 `EXCEPTION`，不是 `VALID`。
+3. **终态不复活**：已交付/已取消的后续问题走 `after_sales_case`。
+4. **模型不裁决**：保修/报价/质检/库存只落 `assistant_suggestion`。
+5. **单一 DDL 真相**：只保留迁移链；逻辑删除用 `deleted_at`。
+6. **构建**：`JAVA_HOME=D:\lims-tools\jdk-21.0.12.1+1`；分页必须带 `mybatis-plus-jsqlparser`；`@EnableMethodSecurity` 必须显式。
+7. **运行基线**：库 `wxxm` · 后端 8081 · 前端 5174 · 测试库 `wxxm_test`（待建）。
+8. **规模预算**：STATUS 150 / TODO 250 / HANDOFF 150 / DECISIONS 300 / INDEX 120 行。

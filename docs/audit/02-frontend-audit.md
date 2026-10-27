@@ -732,5 +732,5 @@ export const vPermission: Directive<HTMLElement, string | string[]> = {
 | **权限（v-permission + 守卫 + canAccess）** | 扩展增强 | "未声明=登录即可、声明=任一命中"的口径在构建期与运行期**只写一次**（`canAccess` 与守卫同源）是正确做法；但指令只 `mounted`、只 `display:none`，需补 `updated` 钩子与 `disabled`/`移除` 模式 |
 | **工程配置（vite/tsconfig/eslint）** | 重新设计 | 无 `manualChunks`、无按需引入、`outDir` 时间戳（沙箱妥协）、`baseUrl+paths` 与 `alias` 双源、无测试框架；只值得继承 `strict` 全开 + `build` 前置 `vue-tsc` + ESLint flat config 的严格度 |
 
-> AI 侧（Ollama 客户端 / 领域护栏 / 检索器）的评级见 `04-ai-rag-audit.md` 文末总表。
+> AI 侧（Ollama 客户端 / 领域护栏 / 检索器）的评级见 `04-knowledge-module-audit.md` 文末总表。
 > （2026-10-27 勘误：原文误写为 `03-ai-rag-audit.md`，仅修正文件名，内容未改；见 `06-round-1-report.md §3.2 C7`。）

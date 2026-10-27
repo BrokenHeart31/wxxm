@@ -10,10 +10,10 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | **P0 完成 + 第二轮评审完成 + `T-P109` 技术栈已定 → P1 未启动**（业务代码 0 行） |
+| 当前阶段 | **P0 + 第二轮评审 + `T-P109` 技术栈 + `T-P110` 命名迁移 全部完成 → P1 未启动**（业务代码 0 行） |
 | 技术栈 | **Spring Boot 4.1.2 + Java 17 + MyBatis-Plus 3.5.18**（`ADR-0020` Accepted） |
-| 下一轮首个任务 | **`T-P110` 命名迁移（去 `ai`）**，之后 `T-P101` 领域建模 |
-| 项目命名 | **数码设备售后维修与质保追溯平台**（`ADR-0019`） |
+| 下一轮首个任务 | **`T-P101` 领域模型与状态机设计（v2：四张边表）** |
+| 项目命名 | **数码设备售后维修与质保追溯平台**；自有标识无 `ai`（`T-P110` 已收口） |
 | 代码复用率 | 分维度区间估计，见 `docs/review/01-architecture-review-r2.md §1.3`；不给单一百分比 |
 
 ## 2. 环境矩阵【已核实·2026-10-27】
@@ -51,6 +51,7 @@
 | **T-P109 spike·构建** | `mvn -B -DskipTests compile`（Boot 4.1.2 / `release 17`） | ✅ BUILD SUCCESS（8 源文件，字节码 major 61） | 2026-10-27 10:11 |
 | **T-P109 spike·自动化测试** | `mvn -B test`（MySQL 隔离库 `wxxm_spike`） | ✅ **13/13**（0 失败 0 错误） | 2026-10-27 10:19；`docs/test/2026-10-27-t-p109-spike.md` |
 | **T-P109 spike·手工启动** | `mvn spring-boot:run` + `curl /probe/health` | ✅ Tomcat 11.0.27 @18082，启动 2.15s，HTTP 200 | 2026-10-27 10:17（`run-manual.log`） |
+| **T-P110 文档门禁** | 预算/凭据/任务号/链接 四类检查 | ✅ 全过（无代码可编译，**不伪称测试通过**） | 2026-10-27 10:50；`docs/test/2026-10-27-t-p110-naming-migration.md §9` |
 | 本仓库（wxxm） | — | N/A（无业务代码） | — |
 | 本仓库集成测试 | — | ⏸ **未执行**（无 Docker；`wxxm_test` 未建） | — |
 | 知识检索质量 | — | ⏸ **未测**（零知识文档、零模型；评测集未建） | — |
@@ -101,4 +102,4 @@
 | 设计 | `docs/design/01-reuse-matrix.md`、`02-domain-model.md`（v2）、`03-roadmap.md`（A/B/C）、`04-knowledge-assistant-plan.md`、`05-ui-3d-plan.md`（v2）、`06-miniprogram-plan.md`（v2） |
 | 治理 | `AGENTS.md`（§14 命名规范）、`STATUS.md`、`TODO.md`、`HANDOFF.md`、`DECISIONS.md`（ADR-0019~0030）、`.workbuddy-ai/memory/INDEX.md` |
 | 经验 | `docs/journal/2026-10-27-qi-round1-archaeology.md`、`2026-10-27-qi-round2-review.md`、`2026-10-27-qi-round3-t-p109.md`、`docs/knowledge/*`、`.agents/skills/*` |
-| 验证 | `docs/test/2026-10-27-t-p109-spike.md`（spike 工程 `D:\wxxm-spike\p109`，仓库外） |
+| 验证 | `docs/test/2026-10-27-t-p109-spike.md`（spike 工程 `D:\wxxm-spike\p109`，仓库外）、`docs/test/2026-10-27-t-p110-naming-migration.md`（命名迁移清单与例外） |

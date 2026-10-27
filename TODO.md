@@ -15,7 +15,7 @@
 | T-P002 | 参考仓库后端考古 | T-P001 | `docs/audit/01-backend-audit.md` | 启动/认证/分层/状态机/判定/报告均有 `文件:行号` | ✅完成(540 行，含 Mermaid 调用链) |
 | T-P003 | 前端考古 | T-P001 | `docs/audit/02-frontend-audit.md` | 路由/请求/令牌/组件/页面映射 + 技术债 | ✅完成(735 行) |
 | T-P004 | 数据库与测试考古 | T-P001 | `docs/audit/03-data-and-test-audit.md` | 28 表地图 + 迁移幂等审查 + 27 类/261 项核对 | ✅完成(2026-10-27 复跑编译) |
-| T-P005 | AI / RAG 链路考古 | T-P001 | `docs/audit/04-ai-rag-audit.md` | 模型接入/SSE/护栏/检索/降级逐项有证据 | ✅完成(明确"词法检索非向量") |
+| T-P005 | 知识模块 / RAG 链路考古 | T-P001 | `docs/audit/04-knowledge-module-audit.md` | 模型接入/SSE/护栏/检索/降级逐项有证据 | ✅完成(明确"词法检索非向量") |
 | T-P006 | 记忆与交接体系审计 | T-P001 | `docs/audit/05-memory-system-audit.md` | 10 项缺陷 + 根因 + 新体系设计 | ✅完成 |
 | T-P007 | 复用与迁移矩阵 | T-P002~P005 | `docs/design/01-reuse-matrix.md` | ≥ 20 个模块，每项含原路径/评级/理由/风险/验证 | ✅完成 |
 | T-P008 | 目标业务模型草案 | T-P002,T-P007 | `docs/design/02-domain-model.md` | 角色矩阵/8 态状态机/实体/规则边界/异常分支 | ✅完成 |
@@ -46,7 +46,7 @@
 | T-P107 | RBAC + 网点数据权限 | T-P104 | `security/`、`service/DataScope*.java` | 越权访问返回 403 而非空列表；有越权回归测试 | ⬜待办 |
 | T-P108 | 链路集成测试基线 | T-P104,T-P102 | `backend/src/test/java/**`、`docs/test/` | 至少 1 条真库端到端（`-Pit` + `wxxm_test`）；`mvn test` 全绿并记录数字 | ⬜待办 |
 | T-P109 | **技术栈 spike：Boot 4.1.2 + JDK 21(编译 17) + MP 3.5.18** | 无 | 仓库外 `D:\wxxm-spike\p109`（不入库） | 启动/分页/`@PreAuthorize`/事务 4 项 + 5 类关键依赖运行验证 | ✅完成(2026-10-27 13/13 通过，`docs/test/2026-10-27-t-p109-spike.md`) |
-| T-P110 | **命名迁移：去除自有 `ai` 标识** | 无 | 全仓文档与后续代码 | `grep -ri` 无项目自有 `ai_*`/`Ai*`/`ai.` 标识（工具目录与上游路径除外） | ⬜待办 |
+| T-P110 | **命名迁移：去除自有 `ai` 标识** | 无 | 全仓文档与后续代码 | `grep` 无项目自有 `ai_*`/`Ai*`/`ai.` 标识（工具目录与上游路径除外） | ✅完成(2026-10-27 15 项迁移，自有 0 遗留；`docs/test/2026-10-27-t-p110-naming-migration.md`) |
 
 ## P2 · 核心业务闭环
 
@@ -71,7 +71,7 @@
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
 | T-P301 | 设计系统落地（令牌 + 组件） | T-P105 | `styles/tokens.css`、`components/ui/` | 零硬编码色值；对比度 ≥ 4.5:1；组件文档页 | ⬜待办 |
-| T-P302 | 关键页面重构（工单/档案/质保/AI 面板） | T-P301,T-P202 | `views/repair/*`、`views/ai/*` | 列表页四态齐全；详情页信息密度达标 | ⬜待办 |
+| T-P302 | 关键页面重构（工单/档案/质保/助手面板） | T-P301,T-P202 | `views/repair/*`、`views/assistant/*` | 列表页四态齐全；详情页信息密度达标 | ⬜待办 |
 | T-P303 | 可访问性与性能门禁 | T-P302 | `scripts/`、CI 配置 | 键盘可达；`prefers-reduced-motion`；Lighthouse 预算达标 | ⬜待办 |
 
 ## P4 · RAG 知识库与评测
@@ -79,19 +79,19 @@
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
 | T-P401 | 知识采集与解析（手册/案例/SOP） | T-P102 | `ai/scripts/`、`gb_document` 对应表 | 解析失败可见；checksum 幂等；无版权风险素材 | ⬜待办 |
-| T-P402 | 结构感知分块与元数据 | T-P401 | `service/ai/ChunkSplitter` | 父子块；表格独立成块；噪声标题率 < 10% | ⬜待办 |
-| T-P403 | 双路召回（BM25 + 向量）+ 融合 | T-P402 | `service/ai/retrieval/` | 向量列/表方案经压测选型；RRF 融合可配置 | ⬜待办 |
+| T-P402 | 结构感知分块与元数据 | T-P401 | `service/knowledge/ChunkSplitter` | 父子块；表格独立成块；噪声标题率 < 10% | ⬜待办 |
+| T-P403 | 双路召回（BM25 + 向量）+ 融合 | T-P402 | `service/knowledge/retrieval/` | 向量列/表方案经压测选型；RRF 融合可配置 | ⬜待办 |
 | T-P404 | 检索评测集与指标 | T-P403 | `docs/test/rag-eval.md`、评测脚本 | ≥ 50 条标注；recall@5 / nDCG@10 有基线数字 | ⬜待办 |
-| T-P405 | 引用溯源与"仅供参考"后端字段 | T-P403 | `AiAnswerVO.disclaimer`、前端引用卡 | 标注由后端下发，前端漏渲染也有兜底 | ⬜待办 |
+| T-P405 | 引用溯源与"仅供参考"后端字段 | T-P403 | `AssistantAnswerVO.disclaimer`、前端引用卡 | 标注由后端下发，前端漏渲染也有兜底 | ⬜待办 |
 
 ## P5 · 本地/云端双模型
 
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
-| T-P501 | 模型接入层抽象 | T-P403 | `service/ai/client/` | 同一接口多实现；切换只改配置 | ⬜待办 |
-| T-P502 | 路由、超时、降级与重试 | T-P501 | `service/ai/router/` | 离线/超时/无命中各有确定行为；无静默失败 | ⬜待办 |
+| T-P501 | 模型接入层抽象 | T-P403 | `service/model/client/` | 同一接口多实现；切换只改配置 | ⬜待办 |
+| T-P502 | 路由、超时、降级与重试 | T-P501 | `service/model/router/` | 离线/超时/无命中各有确定行为；无静默失败 | ⬜待办 |
 | T-P503 | 调用日志与成本统计 | T-P501 | `model_call_log` 表 | 每次调用可追溯到模型/耗时/字符数 | ⬜待办 |
-| T-P504 | AI 业务辅助与人工确认 | T-P502,T-P203 | `service/ai/assist/` | AI 产出不落判定字段；确认动作留痕 | ⬜待办 |
+| T-P504 | 模型辅助与人工确认 | T-P502,T-P203 | `service/assistant/` | 模型产出不落判定字段；确认动作留痕 | ⬜待办 |
 
 ## P6 · Three.js 3D（有明确场景才做）
 

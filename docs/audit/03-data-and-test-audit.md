@@ -3,8 +3,8 @@
 - **审计时间**：2026-10-27 09:00 ~ 09:40 (GMT+8)
 - **执行者**：工程师 寇豆码（software-engineer-2）
 - **审计对象**：参考仓库 `_reference/lims`（HEAD `f557e0c`，2026-10-11）
-- **本轮性质**：**只读**。除本文件与 `04-ai-rag-audit.md` 外**未创建/修改任何文件**；参考仓库受版本控制文件**零改动**（见 §3.4 的 `git status --porcelain` 证据）。
-- **不在本文范围**：后端认证/状态机/规则/报告实现细节（归 `01-backend-audit.md`）、前端 UI（归 `02-frontend-audit.md`）、AI/RAG 链路（归 `04-ai-rag-audit.md`）。
+- **本轮性质**：**只读**。除本文件与 `04-knowledge-module-audit.md` 外**未创建/修改任何文件**；参考仓库受版本控制文件**零改动**（见 §3.4 的 `git status --porcelain` 证据）。
+- **不在本文范围**：后端认证/状态机/规则/报告实现细节（归 `01-backend-audit.md`）、前端 UI（归 `02-frontend-audit.md`）、知识模块/RAG 链路（归 `04-knowledge-module-audit.md`）。
 
 > 证据等级：`【已核实】`= 本轮命令/源码可复现；`【文档记载-未复验】`= 仅见历史文档；`【推断】`= 基于证据的合理推论；`【待确认】`= 需外部条件才能定论。
 > **纪律**：数据库**无法执行**（本机无 MySQL、3306 无监听），因此所有 DDL/迁移结论均为**静态审查**，任何"脚本能跑通"的表述一律不出现。
@@ -122,7 +122,7 @@
 | `sample_audit_log` | 审核/退回/签发的**追加型事件流** | 无唯一键（同一状态可重复留痕是设计意图）；`abnormal_confirmed` 承载"放行前是否确认异常项"的合规留痕 |
 | `sample_status_log` | **统一**正向/逆向状态流水（覆盖旧 `audit_log` 的职责） | 无唯一键；靠 `(sample_id,id)` 索引支撑时间线；`batch_no` 是"一次跨级回退"的聚合键（`V11:35-46` 定义了不变式③） |
 | `sys_operation_log` | 写请求（POST/PUT/DELETE）集中留痕 | 由 `config/OperationLogInterceptor`（HandlerInterceptor）写入；**不用 AOP** 的原因是离线仓无 `spring-boot-starter-aop`（`db/init/09_operation_log.sql:9-13`），本轮已实测该依赖确实不在 `~/.m2`（§3.2） |
-| `gb_document` / `gb_clause` | 知识库**派生索引**（允许物理重建） | `uk_gb_doc_checksum` 是幂等导入键；`gb_clause` 双 FULLTEXT（content + title）——检索层细节见 `04-ai-rag-audit.md` |
+| `gb_document` / `gb_clause` | 知识库**派生索引**（允许物理重建） | `uk_gb_doc_checksum` 是幂等导入键；`gb_clause` 双 FULLTEXT（content + title）——检索层细节见 `04-knowledge-module-audit.md` |
 
 ### 1.3 迁移脚本的幂等性与前置断言审查
 
