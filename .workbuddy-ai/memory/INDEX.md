@@ -10,7 +10,7 @@
 | # | 读什么 | 为什么 |
 |---|---|---|
 | 1 | `STATUS.md` §1~§3 | 现在什么状态？测试基线？有哪些阻塞？ |
-| 2 | `HANDOFF.md` §6 | 上一轮停在哪？下一轮第一件事？（当前是 `T-P111` → `T-P104` → `T-P112`） |
+| 2 | `HANDOFF.md` §0/§6 | 上一轮停在哪？下一轮第一件事？（当前是 `T-P104`，其第 0 步为 `T-P112`） |
 | 3 | `docs/review/01-architecture-review-r2.md` 的 §0 判决表 | 哪些方案被推翻了？为什么？ |
 | 3 | `DECISIONS.md`（只看 `Status: Accepted`） | 有哪些不能违反的约束？ |
 | 4 | `TODO.md`（只找本轮任务 ID） | 依赖满足吗？改哪些文件？验收标准？ |
@@ -23,22 +23,23 @@
 | 文件 | 职责（唯一权威） | 最后更新 | 预算 |
 |---|---|---|---|
 | `AGENTS.md` | 长期规则、纪律、权限边界、流程 | 2026-10-26 | 400 行 |
-| `STATUS.md` | 当前可验证状态、测试基线、风险 | **2026-10-27** | 150 行 |
-| `TODO.md` | 活跃任务台账（ID/依赖/文件/验收） | **2026-10-27** | 250 行 |
-| `HANDOFF.md` | 最近一次交接 | **2026-10-27** | 150 行 |
-| `DECISIONS.md` | 现行有效决策（ADR，含 Status） | **2026-10-27** | 300 行 |
-| `.workbuddy-ai/memory/INDEX.md` | 本页：导航与新鲜度 | **2026-10-27** | 120 行 |
+| `STATUS.md` | 当前可验证状态、测试基线、风险 | **2026-10-28** | 150 行 |
+| `TODO.md` | 活跃任务台账（ID/依赖/文件/验收） | **2026-10-28** | 250 行 |
+| `HANDOFF.md` | 最近一次交接 | **2026-10-28** | 150 行 |
+| `DECISIONS.md` | 现行有效决策（ADR，含 Status） | **2026-10-28** | 300 行 |
+| `.workbuddy-ai/memory/INDEX.md` | 本页：导航与新鲜度 | **2026-10-28** | 120 行 |
 | `docs/audit/00~05` | 上游 LIMS 考古（只增不改） | 2026-10-26/27 | 单篇 ≤ 600 行 |
 | `docs/audit/06-round-1-report.md` | 第一轮完成报告 + 冲突裁决 | 2026-10-27 | ≤ 600 行 |
 | `docs/review/01-architecture-review-r2.md` | **第二轮独立评审（含推翻项）** | **2026-10-27** | ≤ 600 行 |
 | `docs/design/01~07` | 复用矩阵/业务模型/路线图/知识助手/UI/小程序/**领域架构（状态机/表/不变量）** | **2026-10-27** | 单篇 ≤ 600 行 |
 | **`docs/design/08-db-consistency-review.md`** | **数据库实施前一致性审查与终裁（C1~C9 + 次要项 + ADR 正文）** | **2026-10-27** | ≤ 700 行 |
 | **`docs/design/09-db-schema.md`** | **数据字典唯一权威（24 表列级定义 + 枚举 + 不变量映射 + 迁移清单 + 失败 runbook）** | **2026-10-27** | **≤ 1400 行**（列级参考手册，长度随表数线性增长；**超 1400 必须按 核心/支持/基础设施 三册拆分**） |
-| `docs/api/api-spec.md` | **契约主干**：通用约定/认证/错误分层（`ADR-0044`）/权限注册表 35 码/幂等并发协议/动作码指针/端点总览 37/首批顺序 | **2026-10-27** | 单篇 ≤ 600 行 |
+| **`docs/design/10-rbac-v9-design.md`** | **RBAC 收敛设计**：37 行 canonical 菜单表、`V9` 三段式算法、断言 A1–A9、附件/配件六问裁决 | **2026-10-28** | ≤ 230 行 |
+| `docs/api/api-spec.md` | **契约主干**（`v2.1`）：通用约定/认证/错误分层（`ADR-0044`）/**权限注册表 35 码（32 个进 `sys_menu`）/角色矩阵 111 对**/幂等并发协议/动作码指针/端点总览 37/首批顺序 | **2026-10-28** | 单篇 ≤ 600 行 |
 | `docs/api/endpoints-order.md` | 报修单/诊断/保修/`actions` 动作码总表（13 码 17 边）/审批（11 端点） | **2026-10-27** | ≤ 600 行 |
 | `docs/api/endpoints-quote-part.md` | 报价/配件（预/耗/退/**释放**）/主数据查询（12 端点） | **2026-10-27** | ≤ 600 行 |
 | `docs/api/endpoints-qc-report.md` | 质检/报告/售后/附件（9 端点） | **2026-10-27** | ≤ 600 行 |
-| **`docs/api/api-acceptance-matrix.md`** | **逐端点验收矩阵（196 条，QA 维护）** | **2026-10-27** | ≤ 600 行 |
+| **`docs/api/api-acceptance-matrix.md`** | **逐端点验收矩阵（200 条，QA 维护）** | **2026-10-27** | ≤ 600 行 |
 | `docs/governance/*` | 启动/收尾清单、日记与交接模板 | 2026-10-26 | — |
 | `docs/journal/` | 每轮过程、踩坑、可复用结论 | **2026-10-27** | 单篇 ≤ 200 行 |
 | `docs/test/` | 测试与验证证据（含 T-P109 spike 报告） | **2026-10-27** | 单篇 ≤ 400 行 |
@@ -55,8 +56,8 @@
 | 写规则判定（保修/质检） | `design/02-domain-model.md` §5 → `AGENTS.md §7.2` | `.../service/judge/JudgeEngine.java` | 纯函数、`BigDecimal.compareTo`、闭集外 fail-loud |
 | 建表 / 改表 | **`design/09-db-schema.md`（24 表列级字典，唯一权威）** → `design/08-db-consistency-review.md`（为什么这么定）→ `AGENTS.md §9` → `ADR-0006/0007/0017/0033/0035/0037~0043` | `db/migrations/V*.sql` | 单一迁移链（Flyway 12.4.0）；`deleted_at` + `active_flag`；**禁止 `IF NOT EXISTS`**；每迁移末尾 `should_be_N` 自检；**库 `wxxm_test` 验证、`wxxm` 是应用库、`lims` 只读** |
 | 起后端 / 连数据库 | `AGENTS.md §6` → `ADR-0020`（技术栈）→ `docs/knowledge/2026-10-27-build-env.md §6/§7` | `D:\wxxm-spike\p109`（仓库外参考） | 端口 **8081**；库 **`wxxm`**；`JAVA_HOME` 指 JDK21；**先 `unset SERVER__PORT`** |
-| 写第一批后端接口 | **`docs/api/api-spec.md §8/§9`（批次与完成条件）→ 对应端点册（14 项要素）→ `api-acceptance-matrix.md`（按 ID 落测试）** | — | 先做 `T-P111`（`V9` 权限点），否则除 `admin` 全员 403；动作只走 `action` 码，禁 `targetStatus` |
-| 做认证 / 权限 | `AGENTS.md §6.2` → `ADR-0011` → **`api-spec §2/§4`（JWT 无状态、35 权限码、`CUSTOMER` 是主体类型）** | `.../config/SecurityConfig.java`、`.../security/` | 401/403 必须真状态码；**无状态 JWT 无法即时吊销**（`R11`） |
+| 写第一批后端接口 | **`docs/api/api-spec.md §8/§9`（批次与完成条件）→ 对应端点册（14 项要素）→ `api-acceptance-matrix.md`（按 ID 落测试）** | — | `V9` 已落地（37 菜单/111 授权），权限数据可直接用；**先做 `T-P112` 口令置备**否则登录必 401；动作只走 `action` 码，禁 `targetStatus` |
+| 做认证 / 权限 | `AGENTS.md §6.2` → `ADR-0011` → **`api-spec §2/§4`（JWT 无状态、35 权限码中 32 个进 `sys_menu`、`CUSTOMER` 是主体类型）** → `ADR-0045`（RBAC 数据归 `V9`） | `.../config/SecurityConfig.java`、`.../security/` | 401/403 必须真状态码；**无状态 JWT 无法即时吊销**（`R11`）；鉴权只查 `sys_role_menu`、不过滤 `sys_menu.status` |
 | 做前端路由/菜单 | `design/05-ui-3d-plan.md` §3 → `ADR-0009` | `frontend/src/router/*` | 显式注册表；catch-all 最后；404→403 |
 | 接知识助手 / 做 RAG | `design/04-knowledge-assistant-plan.md` → `ADR-0012`/`ADR-0026` | 上游 `_reference/lims/backend/.../service/ai/*`、`.../mapper/GbClauseMapper.xml` | 现状是词法召回；先建评测集；原生 VECTOR 不可用 |
 | 做小程序 | `design/06-miniprogram-plan.md` → `ADR-0015` | — | P7 前不动手 |
@@ -78,6 +79,9 @@
 10. **触发器的"不可变"条件只判 `ISSUED` 会被绕过**：`status` 2→3（作废）后 `OLD.status` 已不是 2，内容随即可改 → 必须 `OLD.status IN (已签发, 已作废)`。
 11. **`TINYINT(1)` 会被 Connector/J 映射成 `Boolean`**（`tinyInt1isBit` 默认 true），与 MP 的 `Integer` 实体冲突 → 统一写 `TINYINT`，布尔语义交给 `CHECK (col IN (0,1))`。
 12. **MySQL 8 的 `CHECK` 是强制的**（8.0.16+，实测 `ERROR 3819`），不是"语法接受但忽略"——不要因为老版本印象而放弃用它兜库存/金额非负。
+13. **`RETURN`(txn_type=5) 不是 `RELEASE`(3)**：退回只加在手量、**不减预留**。判断"还剩多少预留"一律用台账聚合 `SUM(CASE txn_type WHEN 2 THEN qty WHEN 3 THEN -qty WHEN 4 THEN -qty ELSE 0 END)`（`ADR-0041`）；**给它补 `WHEN 5` 会让聚合与 `qty_reserved` 脱节，导致 `N5` 放行而库存被永久锁死**（`T-P111` 实测裁决，见 `docs/journal/2026-10-28-qi-round8-t-p111.md §4.6`）。
+14. **契约里的算术要机器校验**：`35 − 3 = 32` 这种单行算术已被手抄错两次（`C-31`、`N-2`）→ 改 §4 时先跑一遍 `grep -c`/`awk` 再落笔。
+15. **同一条 SQL 不能两次引用同一张 `TEMPORARY` 表**（`ERROR 1137`）→ 双向差集拆成两条 `SET` 再相加，别把判据写松。
 
 ## 5. 证据分级（引用任何结论前先看）
 

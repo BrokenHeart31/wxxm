@@ -12,6 +12,7 @@
 | `v1`（`T-P101`） | 初版：通用约定、HTTP/业务码、27 个端点、`/actions` 统一入口、幂等与并发、验收矩阵。**保留**：业务码分段（`41xx` 工单 / `42xx` 库存 / `43xx` 模型 / `44xx` 售后）、`/actions` 单入口、`allowedActions` 提示语义、"不接受 `targetStatus`/`role`/`amount*`/`operator`" |
 | `v1`（`T-P102` 修订） | 幂等载体改为 `idempotency_record`；`B6` 删除；两级金额精度；报告三列可追溯；`CANCEL_*` 补 `reason`。**均保留** |
 | **`v2`（`T-P103`，本次）** | ① 新增 §2 认证与主体（无状态 JWT，`CUSTOMER` 定性为主体类型）；② §3 重写为 **HTTP 分层 + 业务码**双表（`ADR-0044`），幂等重复请求**不新增码**：单码 `4202` + `data.reason` + HTTP `409`/`422` 区分；③ 新增 §4 **权限码注册表（35 个）+ 角色矩阵 + 种子旧码映射**；④ 新增 §5 幂等协议（`scope` 固定表、key 字符集、`request_hash` 口径）；⑤ 新增 §6 并发协议（`expectedVersion` 适用范围 + 动作→四元组期望值表 + 巡检 SQL）；⑥ 动作码从"清单"改为**逐动作规格表**（13 个 action / 17 条边）；⑦ 新增 §8 端点总览（37 个）与 §9 首批实施顺序 B1~B8；⑧ 端点册拆为 3 个分册（`endpoints-*.md`），每端点 14 项固定结构；⑨ 新增 `POST /api/attachments`、`POST /api/approvals`、`GET /api/customers`、`GET /api/devices` 四个缺失端点；⑩ 修正请求字段与 DDL 不一致（`remark`/`name`/`unit`/`reasonCode`/`refundAmount`） |
+| **`v2.1`（`T-P111`）** | 唯一改动：§11.3 `N-2` 的算术错误（写"34 个 RBAC 码 / 第 35 个 `quote:reject:self` 不进 `sys_menu`"）订正为 **32 = 35 − 3 个 `*:self`**，与 §4.1 注、§4.2 注一致；同步把 `V9` 责任方从 `T-P104` 更正为 `T-P111`。**权限语义、注册表、角色矩阵、端点契约零改动**（`C-31` 的残留同类项，`T-P103` 只修了 §4.2 注未修 §11.3） |
 
 ---
 ## 1. 通用约定
@@ -307,8 +308,8 @@
 | `after_sales:manage`(13) | `after_sales:create` + `after_sales:read` + `after_sales:handle` | **拆分 1→3** |
 
 - 种子 13 行 → 覆盖 **17** 个契约码；**另有 18 个契约码无种子行**（含 `C-10` 新增的 `quote:reject:self`）：`order:read:self`、`order:create:self`、`order:update`、`order:exception_close`、`diagnosis:write`、`repair:write`、`quote:send`、`quote:discount`、`quote:approve`、`qc:return`、`report:generate`、`report:read`、`finance:refund`、`customer:read`、`device:read`、`device:write`、`attachment:upload`。
-- **种子 RBAC 与契约不一致是 `T-P104` 的阻塞项**：需 `V9` 补 `sys_menu`（34 行权限点 + 目录行）+ `sys_role_menu`（按 §4.2）。**本轮不改种子**（`db/**` 由主理人改）。**在 `V9` 落地前，任何按权限执行的端点在集成环境必然 `403`**（除 `admin`）—— 已知阻塞，不是缺陷隐瞒。
-- 种子的两处角色映射与 §4.2 冲突，须在 `V9` 一并纠正：① `TECH` 只有 `order:list`（**无法执行诊断**，`diagnosis:write` 缺失）；② `FIN` 被授予 `quote:confirm`（契约归属 `CS`，`FIN` 不得确认报价）。
+- **种子 RBAC 与契约不一致曾是 `T-P104` 的阻塞项**：`T-P111` 已用 `V9__rbac_reconcile.sql` 补齐 `sys_menu`（**32 行权限点 + 5 个目录** = 37 行）与 `sys_role_menu`（**111 个授权对**，按 §4.2 逐格映射），并纠正下述两处错配。**本表保留为历史映射证据**（旧码 → 新码），不再是待办。`V9` 落地前"除 `admin` 外一律 `403`"的状态已解除；`T-P104` 可直接按 §4 注册表实现鉴权。
+- 种子的两处角色映射与 §4.2 冲突，**已由 `V9` 纠正**：① `TECH` 原只有 `order:list`（**无法执行诊断**）→ 现持 `diagnosis:write`（DB 断言 = 1）；② `FIN` 原被授予 `quote:confirm`（契约归属 `CS`）→ 现已移除（DB 断言 = 0）。
 
 ---
 ## 5. 幂等协议（`C18` / `C16`）
@@ -579,6 +580,6 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 |---|---|---|---|
 | **A-1** | `POST /api/approvals` 是**本轮新增契约**，`07`/`09` **未登记**该端点（原文只定义了 `approval_record` 表与"审批必需"的规则） | 后来者读 `07`/`09` 可能以为漏读 | 契约落点为 `endpoints-order.md §11`；**由主理人在 design 侧补一行索引** |
 | **N-1** | `repair_order.blocked_reason`/`blocked_since` 无任何端点写入 | 字段长期 NULL | 首版**不写**（保持 NULL），端点后置 |
-| **N-2** | 种子 RBAC 与契约不一致（§4.3） | 非 `admin` 账号在首批集成测试中一律 `403` | `T-P104` 建 `V9` 补 `sys_menu`(34 个 RBAC 码；第 35 个 `quote:reject:self` 仅走令牌 scope 不进 `sys_menu`)+`sys_role_menu`；**本项是首批的硬阻塞** |
+| **N-2** | 种子 RBAC 与契约不一致（§4.3） | 非 `admin` 账号在首批集成测试中一律 `403` | `T-P111` 建 `V9` 补 `sys_menu`(**32 个 RBAC 码 = 注册表 35 − 3 个 `*:self`**；三个 `*:self` 码仅走令牌 scope 不进 `sys_menu`)+`sys_role_menu`（111 个授权对）；**本项是首批的硬阻塞** |
 
 > 其余历史未决（`07 §9` U1~U6、`08 §13` N1）沿用 `v1 §13` 表，本次不改。`v1` 中的"认证端点细节由 `T-P103` 补齐"已由 §2 关闭；"限流阈值"仍未定（不影响契约字段）。

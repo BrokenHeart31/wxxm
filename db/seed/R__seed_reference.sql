@@ -9,8 +9,14 @@
 --   ③ 本文件「可反复执行」是真的重跑（与 Vn 不可重跑不同），
 --      因此全部使用 INSERT … ON DUPLICATE KEY UPDATE / INSERT IGNORE，重跑后行数不变。
 --
--- 行数契约（09 §7）：branch 1 / sys_role 7 / sys_user 5 / sys_menu 13 / sys_user_role 5 /
---                    sys_role_menu 23 / part 3 / part_stock 3
+-- 行数契约（09 §7 / 设计 10 §1 所有权）：本文件**拥有** branch 1 / sys_user 5 /
+--   sys_user_role 5 / part 3 / part_stock 3。
+--   `sys_role`(=7) / `sys_menu`(=37 = 5 目录 + 32 权限行) / `sys_role_menu`(=111)
+--   **由 `V9__rbac_reconcile.sql` 拥有**：本文件对这三项**只读断言**，
+--   禁止任何 INSERT / UPDATE / DELETE（T-P111 起，见 db/README §1 所有权表）。
+--   为什么 RBAC 基础数据不能留在这里：生产环境的 locations 不含 db/seed，
+--   若权限矩阵留在 R__，生产将永远没有角色与权限点（RBAC 是结构等价物，不是演示数据）；
+--   且全新库上 R__ 在 V9 **之后**运行，V9 执行时 sys_role 还是空表。
 -- 生产环境不加载本文件（locations 去掉 filesystem:db/seed，09 §6.4）。
 -- ============================================================================
 
@@ -24,17 +30,9 @@ VALUES (1, 'MAIN', '总店', NULL, 1, NULL, 0, 'seed', 'seed')
 ON DUPLICATE KEY UPDATE code = code;
 
 -- ---------------------------------------------------------------------------
--- sys_role：7 行（ADMIN/MGR/CS/TECH/QC/WH/FIN）；显式 id 供映射表引用
+-- sys_role / sys_menu / sys_role_menu —— **本文件不造**（Owner = V9，见文件头）
+--   本段只保留说明；任何在此写入 RBAC 数据的改动都会被 05-rbac.sql 与 01 的 09b 打回。
 -- ---------------------------------------------------------------------------
-INSERT INTO sys_role (id, code, name, status, created_by, updated_by) VALUES
-  (1, 'ADMIN', '管理员',   1, 'seed', 'seed'),
-  (2, 'MGR',   '网点经理', 1, 'seed', 'seed'),
-  (3, 'CS',    '客服',     1, 'seed', 'seed'),
-  (4, 'TECH',  '技师',     1, 'seed', 'seed'),
-  (5, 'QC',    '质检',     1, 'seed', 'seed'),
-  (6, 'WH',    '仓管',     1, 'seed', 'seed'),
-  (7, 'FIN',   '财务',     1, 'seed', 'seed')
-ON DUPLICATE KEY UPDATE code = code;
 
 -- ---------------------------------------------------------------------------
 -- sys_user：5 行账号骨架（假名 + 假手机号 + 无效口令占位）
@@ -50,27 +48,12 @@ INSERT INTO sys_user (id, username, password_hash, real_name, phone, branch_id, 
 ON DUPLICATE KEY UPDATE username = username;
 
 -- ---------------------------------------------------------------------------
--- sys_menu：13 行（覆盖 order:* / quote:* / qc:* / part:* / report:* / after_sales:* 权限点）
--- menu_type：1 目录 / 2 菜单 / 3 按钮
+-- sys_menu（37 = 5 目录 + 32 权限行）：**本文件不造**（Owner = V9，见文件头）
 -- ---------------------------------------------------------------------------
-INSERT INTO sys_menu (id, parent_id, name, path, perm_code, menu_type, sort_no, status, created_by, updated_by) VALUES
-  (1,  NULL, '工单管理',   '/orders',      'order:list',          2, 10, 1, 'seed', 'seed'),
-  (2,  1,    '建单',       NULL,           'order:create',        3,  1, 1, 'seed', 'seed'),
-  (3,  1,    '交付',       NULL,           'order:deliver',       3,  2, 1, 'seed', 'seed'),
-  (4,  1,    '回退',       NULL,           'order:rollback',      3,  3, 1, 'seed', 'seed'),
-  (5,  1,    '取消',       NULL,           'order:cancel',        3,  4, 1, 'seed', 'seed'),
-  (6,  1,    '保修特批',   NULL,           'order:waiver',        3,  5, 1, 'seed', 'seed'),
-  (7,  NULL, '报价管理',   '/quotes',      'quote:view',          2, 20, 1, 'seed', 'seed'),
-  (8,  7,    '建报价',     NULL,           'quote:create',        3,  1, 1, 'seed', 'seed'),
-  (9,  7,    '确认报价',   NULL,           'quote:confirm',       3,  2, 1, 'seed', 'seed'),
-  (10, NULL, '质检',       '/qc',          'qc:pass',             2, 30, 1, 'seed', 'seed'),
-  (11, NULL, '报告',       '/reports',     'report:issue',        2, 40, 1, 'seed', 'seed'),
-  (12, NULL, '配件',       '/parts',       'part:manage',         2, 50, 1, 'seed', 'seed'),
-  (13, NULL, '售后',       '/after-sales', 'after_sales:manage',  2, 60, 1, 'seed', 'seed')
-ON DUPLICATE KEY UPDATE perm_code = perm_code;
 
 -- ---------------------------------------------------------------------------
 -- sys_user_role：5 行（一用户一角色）；uk_sys_user_role(user_id, role_id) 由 INSERT IGNORE 兜住
+-- 依赖：role_id 1–5 由 V9 的 sys_role upsert 提供（版本化迁移先于可重复迁移执行）
 -- ---------------------------------------------------------------------------
 INSERT IGNORE INTO sys_user_role (user_id, role_id, created_by, updated_by) VALUES
   (1, 1, 'seed', 'seed'),   -- admin   → ADMIN
@@ -80,27 +63,10 @@ INSERT IGNORE INTO sys_user_role (user_id, role_id, created_by, updated_by) VALU
   (5, 5, 'seed', 'seed');   -- qc01    → QC
 
 -- ---------------------------------------------------------------------------
--- sys_role_menu：23 行（按角色映射权限点）；uk_sys_role_menu(role_id, menu_id) 由 INSERT IGNORE 兜住
+-- sys_role_menu（111 对）：**本文件不造**（Owner = V9，见文件头）
+--   旧种子的 23 行由 V9 步骤 3「集合差 + 白名单」收敛为契约的 111 对；
+--   其中两处种子错配（TECH 缺 diagnosis:write、FIN 多 quote:confirm）由 V9 一并纠正。
 -- ---------------------------------------------------------------------------
-INSERT IGNORE INTO sys_role_menu (role_id, menu_id, created_by, updated_by) VALUES
-  -- ADMIN 全量 13 项
-  (1, 1,  'seed', 'seed'), (1, 2,  'seed', 'seed'), (1, 3,  'seed', 'seed'),
-  (1, 4,  'seed', 'seed'), (1, 5,  'seed', 'seed'), (1, 6,  'seed', 'seed'),
-  (1, 7,  'seed', 'seed'), (1, 8,  'seed', 'seed'), (1, 9,  'seed', 'seed'),
-  (1, 10, 'seed', 'seed'), (1, 11, 'seed', 'seed'), (1, 12, 'seed', 'seed'),
-  (1, 13, 'seed', 'seed'),
-  -- CS 客服：工单查看/建单 + 报价查看
-  (3, 1,  'seed', 'seed'), (3, 2,  'seed', 'seed'), (3, 7,  'seed', 'seed'), (3, 8,  'seed', 'seed'),
-  -- TECH 技师：工单查看
-  (4, 1,  'seed', 'seed'),
-  -- QC 质检：质检 + 报告
-  (5, 10, 'seed', 'seed'), (5, 11, 'seed', 'seed'),
-  -- WH 仓管：配件
-  (6, 12, 'seed', 'seed'),
-  -- MGR 经理：回退
-  (2, 4,  'seed', 'seed'),
-  -- FIN 财务：确认报价
-  (7, 9,  'seed', 'seed');
 
 -- ---------------------------------------------------------------------------
 -- part：3 行示意配件（ref_price 为示意价，非真实采购价）；显式 id 供 part_stock 引用
@@ -123,14 +89,16 @@ ON DUPLICATE KEY UPDATE part_id = part_id;
 
 -- ---------------------------------------------------------------------------
 -- 种子行数自检（重跑后行数必须不变；也是「种子没造业务单据」的证据）
+-- 说明：sys_role / sys_menu / sys_role_menu 三项是**只读断言**（Owner = V9），
+--       本文件既不写它们，也不能在断言失败时"补数"——补数属于 V9 的职责。
 -- ---------------------------------------------------------------------------
 SELECT
   (SELECT COUNT(*) FROM branch)        AS should_be_1_branch,
-  (SELECT COUNT(*) FROM sys_role)       AS should_be_7_roles,
+  (SELECT COUNT(*) FROM sys_role)       AS should_be_7_roles_owned_by_v9,
   (SELECT COUNT(*) FROM sys_user)       AS should_be_5_users,
-  (SELECT COUNT(*) FROM sys_menu)       AS should_be_13_menus,
+  (SELECT COUNT(*) FROM sys_menu)       AS should_be_37_menus_owned_by_v9,
   (SELECT COUNT(*) FROM sys_user_role)  AS should_be_5_user_roles,
-  (SELECT COUNT(*) FROM sys_role_menu)  AS should_be_23_role_menus,
+  (SELECT COUNT(*) FROM sys_role_menu)  AS should_be_111_role_menus_owned_by_v9,
   (SELECT COUNT(*) FROM part)           AS should_be_3_parts,
   (SELECT COUNT(*) FROM part_stock)     AS should_be_3_part_stocks,
   (SELECT COUNT(*) FROM customer)       AS should_be_0_customers,
@@ -138,14 +106,14 @@ SELECT
   (SELECT COUNT(*) FROM repair_order)   AS should_be_0_orders,
   (SELECT COUNT(*) FROM part_stock_txn) AS should_be_0_stock_txns;
 
--- 断言（fail-loud）：种子行数必须与契约一致（09 §7）
+-- 断言（fail-loud）：种子行数必须与契约一致（09 §7 / 设计 10 §1）
 SET @v_seed_ok := (
   (SELECT COUNT(*) = 1  FROM branch)
-  AND (SELECT COUNT(*) = 7  FROM sys_role)
+  AND (SELECT COUNT(*) = 7  FROM sys_role)          -- 只读断言（Owner = V9）
   AND (SELECT COUNT(*) = 5  FROM sys_user)
-  AND (SELECT COUNT(*) = 13 FROM sys_menu)
+  AND (SELECT COUNT(*) = 37 FROM sys_menu)          -- 只读断言（Owner = V9）
   AND (SELECT COUNT(*) = 5  FROM sys_user_role)
-  AND (SELECT COUNT(*) = 23 FROM sys_role_menu)
+  AND (SELECT COUNT(*) = 111 FROM sys_role_menu)    -- 只读断言（Owner = V9）
   AND (SELECT COUNT(*) = 3  FROM part)
   AND (SELECT COUNT(*) = 3  FROM part_stock)
   AND (SELECT COUNT(*) = 0  FROM customer)

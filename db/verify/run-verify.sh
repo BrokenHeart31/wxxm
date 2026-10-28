@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # =============================================================================
-# run-verify.sh —— 顺序执行四个验收脚本，汇总 PASS/FAIL，任一 FAIL 退出码非 0
+# run-verify.sh —— 顺序执行六个验收脚本，汇总 PASS/FAIL，任一 FAIL 退出码非 0
 # 依据 docs/design/09-db-schema.md §5（不变量可验证性）、§6.3、§1.3
+#      docs/design/10-rbac-v9-design.md §8（05/06 的落点）
 #
 # 运行：
 #   export DB_PASSWORD=...
 #   bash db/verify/run-verify.sh
 #
-# 产物：db/scripts/.verify-01.log ~ .verify-04.log（*.log 已在 .gitignore 内）
+# 产物：db/scripts/.verify-01.log ~ .verify-06.log（*.log 已在 .gitignore 内）
 # 判读：
 #   · 01 / 02 / 03 的「应当失败」用例由文件自带的 `-- EXPECT:` 行给出计数契约，
 #     本脚本把实测计数与契约逐项比对 —— 少一条错误 = 约束没生效 = FAIL。
-#   · 04 直接读它自己打印的 [PASS]/[FAIL] 行。
+#   · 04 / 06 直接读它们自己打印的 [PASS]/[FAIL] 行。
+#   · 05 是四列格式（check_name/expected/actual/PASS|FAIL），期望 PASS 条数写死为 35
+#     （与 02/03 同理：少一条 = 判据被删 = FAIL）。
 # =============================================================================
 set -uo pipefail
 
@@ -158,12 +161,56 @@ else
 fi
 
 # ===========================================================================
+# 05 RBAC 权限对账（32 码 / 111 授权对 / 目录结构）
+# ===========================================================================
+hdr "05-rbac.sql  RBAC 权限对账（32 权限码 / 111 授权对 / 菜单树约定）"
+L5="${DB_SCRIPTS_DIR}/.verify-05.log"
+mysql_db -B -N < "${SCRIPT_DIR}/05-rbac.sql" > "${L5}" 2>&1
+RC5=$?
+P5="$(grep -c $'\tPASS$' "${L5}")"
+F5="$(grep -c $'\tFAIL$' "${L5}")"
+EXPECT_P5=35   # 判据条数契约：1.x 11 + 2.1~2.5 5 + 2.6 5 + 2.7 7 + 3.x 4 + 4.x 3
+if [ "${RC5}" -ne 0 ]; then
+  ng "05 执行失败（exit=${RC5}），详见 ${L5}"
+  grep -E 'ERROR' "${L5}" | head -5 | sed 's/^/      /'
+else
+  if [ "${F5}" -eq 0 ]; then
+    ok "05 RBAC 对账：${P5} 项 PASS，0 项 FAIL"
+  else
+    ng "05 RBAC 对账：${F5} 项 FAIL"
+    grep $'\tFAIL$' "${L5}" | sed 's/^/      /'
+  fi
+  if [ "${P5}" -eq "${EXPECT_P5}" ]; then
+    ok "05 判据条数 = ${EXPECT_P5}（无静默漏检）"
+  else
+    ng "05 判据条数 ${P5} ≠ 契约 ${EXPECT_P5}（有判据被删或有行静默丢失）"
+  fi
+fi
+
+# ===========================================================================
+# 06 配件退回量追溯（ck_pu_balance / 条件更新 / biz_key / 台账聚合 / 并发）
+# ===========================================================================
+hdr "06-part-return.sh  配件退回量追溯（5 组：CHECK 兜底 / 条件更新 / biz_key / 台账含退回 / 并发）"
+L6="${DB_SCRIPTS_DIR}/.verify-06.log"
+bash "${SCRIPT_DIR}/06-part-return.sh" > "${L6}" 2>&1
+RC6=$?
+P6="$(grep -c '^\[PASS\]' "${L6}")"
+F6="$(grep -c '^\[FAIL\]' "${L6}")"
+grep -E '^\[(PASS|FAIL)\]' "${L6}" | sed 's/^/  /'
+if [ "${RC6}" -eq 0 ] && [ "${F6}" -eq 0 ] && [ "${P6}" -ge 11 ]; then
+  ok "06 配件退回量追溯：${P6} 项全 PASS"
+else
+  ng "06 配件退回量追溯：PASS=${P6} FAIL=${F6} exit=${RC6}（详见 ${L6}）"
+  [ "${F6}" -eq 0 ] && ng "06 未达到最少 11 个判据点（实际 ${P6}）"
+fi
+
+# ===========================================================================
 # 汇总
 # ===========================================================================
 echo
 echo "##############################################################"
 echo "# 汇总：PASS=${TOTAL_PASS}  FAIL=${TOTAL_FAIL}"
-echo "# 日志：${DB_SCRIPTS_DIR}/.verify-0{1,2,3,4}.log"
+echo "# 日志：${DB_SCRIPTS_DIR}/.verify-0{1,2,3,4,5,6}.log"
 echo "##############################################################"
 if [ "${TOTAL_FAIL}" -ne 0 ]; then
   echo "[RESULT] FAIL —— 存在 ${TOTAL_FAIL} 项未通过，退出码 1"

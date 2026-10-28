@@ -264,13 +264,15 @@ SELECT '09a_seed_branch' AS check_name, '1' AS expected,
        CAST((SELECT COUNT(*) FROM branch) AS CHAR) AS actual,
        IF((SELECT COUNT(*) FROM branch) = 1, 'PASS', 'FAIL') AS result;
 
-SELECT '09b_seed_roles_users_menus' AS check_name, '7/5/13' AS expected,
+-- 09b 口径（T-P111 / V9 之后）：sys_menu 总行数 = 37（5 目录 + 32 权限行）。
+-- 深检（32 码集合 / 111 授权对 / 目录非空壳 / path 规则）交给 05-rbac.sql，本文件不重复。
+SELECT '09b_seed_roles_users_menus' AS check_name, '7/5/37' AS expected,
        CONCAT((SELECT COUNT(*) FROM sys_role), '/',
               (SELECT COUNT(*) FROM sys_user), '/',
               (SELECT COUNT(*) FROM sys_menu)) AS actual,
        IF((SELECT COUNT(*) FROM sys_role) = 7
           AND (SELECT COUNT(*) FROM sys_user) = 5
-          AND (SELECT COUNT(*) FROM sys_menu) = 13, 'PASS', 'FAIL') AS result;
+          AND (SELECT COUNT(*) FROM sys_menu) = 37, 'PASS', 'FAIL') AS result;
 
 SELECT '09c_seed_parts_stocks' AS check_name, '3/3' AS expected,
        CONCAT((SELECT COUNT(*) FROM part), '/', (SELECT COUNT(*) FROM part_stock)) AS actual,
@@ -284,6 +286,16 @@ SELECT '09d_no_business_documents' AS check_name, '0' AS expected,
           + (SELECT COUNT(*) FROM repair_order) + (SELECT COUNT(*) FROM quote_version)
           + (SELECT COUNT(*) FROM report_version) + (SELECT COUNT(*) FROM after_sales_case) = 0,
           'PASS', 'FAIL') AS result;
+
+-- RBAC 两处「行数契约」的浅口径（T-P111 / 设计 10 §2.3、§4 A1/A7）。
+-- 只断行数，不在这里断集合归属 —— 逐码对账在 05-rbac.sql（32 码集合 / 111 对双向差集）。
+SELECT '09e_seed_menu_perm_codes' AS check_name, '32' AS expected,
+       CAST((SELECT COUNT(*) FROM sys_menu WHERE perm_code IS NOT NULL) AS CHAR) AS actual,
+       IF((SELECT COUNT(*) FROM sys_menu WHERE perm_code IS NOT NULL) = 32, 'PASS', 'FAIL') AS result;
+
+SELECT '09f_seed_role_grant_pairs' AS check_name, '111' AS expected,
+       CAST((SELECT COUNT(*) FROM sys_role_menu) AS CHAR) AS actual,
+       IF((SELECT COUNT(*) FROM sys_role_menu) = 111, 'PASS', 'FAIL') AS result;
 
 DROP TEMPORARY TABLE IF EXISTS t_exp_table;
 DROP TEMPORARY TABLE IF EXISTS t_exp_uk;

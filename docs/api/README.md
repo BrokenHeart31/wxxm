@@ -6,7 +6,7 @@
 
 | 文件 | 内容 | 状态 | 负责任务 |
 |---|---|---|---|
-| `api-spec.md` | 通用约定 / 认证与主体 / 错误语义（HTTP 分层 + 业务码）/ 权限码注册表与角色矩阵 / 幂等协议 / 并发协议 / 动作码指针 / 端点总览（**37**，含 1 个后置）/ 首批顺序 / 未决与 V9 候选 | ✅ `v2`（`T-P103` 契约细化，584 行） | `T-P103` |
+| `api-spec.md` | 通用约定 / 认证与主体 / 错误语义（HTTP 分层 + 业务码）/ 权限码注册表与角色矩阵 / 幂等协议 / 并发协议 / 动作码指针 / 端点总览（**37**，含 1 个后置）/ 首批顺序 / 未决与 V9 候选 | ✅ `v2.1`（`T-P111` 订正 `N-2` 算术；585 行） | `T-P103` / `T-P111` |
 | `endpoints-order.md` | 报修单 CRUD、时间线、诊断、保修评估/裁决、`/actions` 动作码总表与副作用、审批（11 个端点） | ✅ `T-P103`（357 行） | `T-P103` |
 | `endpoints-quote-part.md` | 报价（建/查/发/拒）、配件（预留/消耗/退回/**释放**）、主数据查询（配件/库存/客户/设备）（**12** 个端点） | ✅ `T-P103`（319 行） | `T-P103` |
 | `endpoints-qc-report.md` | 质检、报告（生成/签发/查/下载）、售后事件、附件上传（9 个端点） | ✅ `T-P103`（253 行） | `T-P103` |
@@ -14,9 +14,10 @@
 | `mini-auth.md` | 小程序登录与身份绑定、客户可见字段白名单 | ⬜ 待创建 | `T-P701` |
 
 > **全部端点均"未实现"**：本目录只有契约，没有 Controller/Service/Mapper。
-> **冻结身份（`T-P103` 收尾，任何改动必须同步更新本行）**
-> 口径：**LF 归一化后的内容哈希** `tr -d '\r' < 文件 | sha1sum`（**不要用裸 `sha1sum`**：本仓 `core.autocrlf=true`，工作区是 CRLF、仓库内是 LF，同内容会算出不同 sha1；本轮已实证）：
-> `api-spec bd1f0c37…` / `endpoints-order 64b54ee4…` / `endpoints-quote-part 6cda0a68…` / `endpoints-qc-report 4b5b249d…`（完整值见 `docs/test/2026-10-27-t-p103-contract-audit.md §8.1`）。
+> **冻结身份（`T-P111` 重冻结；`T-P103` 原值作废）**
+> 口径：**LF 归一化后的内容哈希** `tr -d '\r' < 文件 | sha1sum`（**不要用裸 `sha1sum` 或 `git hash-object`**：本仓 `core.autocrlf=true`，工作区是 CRLF、仓库内是 LF，同内容会算出不同 sha1；`git cat-file -p HEAD:<file> | sha1sum` 与 LF 归一化值相等，可作交叉校验）：
+> `api-spec be726460…` / `endpoints-order 64b54ee4…` / `endpoints-quote-part 6cda0a68…` / `endpoints-qc-report 4b5b249d…`（完整值见 `docs/test/2026-10-28-t-p111-qa-audit.md §冻结身份`）。
+> **`T-P111` 只改了 `api-spec` 一处**：§11.3 `N-2` 的"34 个 RBAC 码"订正为 **32 = 35 − 3 个 `*:self`**，并同步变更记录；**权限注册表、角色矩阵、端点契约零改动**（其余三册哈希与 `T-P103` 完全一致，可据此复核）。
 
 ## 契约必须写清
 

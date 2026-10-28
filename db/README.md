@@ -7,7 +7,7 @@
 ```
 db/
 ├── pom.xml                      # 独立 Maven 工程，只配 flyway-maven-plugin:12.4.0（无口令）
-├── migrations/                  # Vn__*.sql —— 8 个版本迁移，24 表 + 7 触发器（不可重跑）
+├── migrations/                  # Vn__*.sql —— 9 个版本迁移，24 表 + 7 触发器（不可重跑）
 ├── seed/R__seed_reference.sql   # R__ 可重复迁移 —— 只造参考数据，不造业务单据
 ├── scripts/
 │   ├── bootstrap-test-db.sh     # 只在 wxxm_test 不存在时建库
@@ -17,9 +17,42 @@ db/
     ├── 01-structure.sql             # 结构（表/生成列/索引/CHECK/触发器/种子行数）
     ├── 02-constraints.sql           # CHECK/UNIQUE 双向（应成功 + 应失败）
     ├── 03-immutability.sql          # 触发器不可变双向
-    ├── 04-transaction-and-concurrency.sh  # 真事务 + 真并发（4 组）
-    └── run-verify.sh                # 串起上面四个，汇总 PASS/FAIL
+    ├── 04-transaction-and-concurrency.sh  # 真事务 + 真并发（5 组）
+    ├── 05-rbac.sql                  # RBAC 权限对账（32 码 / 111 授权对 / 菜单树约定）
+    ├── 06-part-return.sh            # 配件退回量追溯（6 组：CHECK 兜底/条件更新/biz_key/台账/RETURN 不结算预留/并发）
+    └── run-verify.sh                # 串起上面六个，汇总 PASS/FAIL
 ```
+
+---
+
+## 1.1 数据所有权：`V9` 与 `R__` 的分界（`T-P111` 起，**越界即打回**）
+
+RBAC 基础数据（角色 / 权限点 / 授权对）与参考数据（网点 / 账号 / 示意配件）**分属两个脚本**，
+任何一方越界读写都会破坏「全新库 ≡ 存量库」的终态一致性。
+
+| 数据 | Owner | 另一脚本的允许动作 |
+|---|---|---|
+| `sys_role`（7）/ `sys_menu`（37 = 5 目录 + 32 权限行）/ `sys_role_menu`（111） | **`V9__rbac_reconcile.sql`** | `R__` **只读断言**，禁止 INSERT/UPDATE/DELETE |
+| `branch`(id=1) / `sys_user`(5) / `sys_user_role`(5) / `part`(3) / `part_stock`(3) | `R__seed_reference.sql` | `V9` 不读不写 |
+
+**为什么 RBAC 基础数据不能留在 `R__`**（决定性理由两条，`design/10` §1）：
+
+1. **执行顺序**：Flyway 在**同一次** `migrate` 里先跑全部版本化迁移（`V1..V9`）、再跑可重复迁移（`R__`）。
+   全新库上 `R__` 在 `V9` **之后**运行 → `V9` 执行时 `sys_role` 还是空表，没有 `role_id` 可引用；
+2. **生产可用性**：生产环境的 `locations` **只写** `filesystem:db/migrations`（去掉 `filesystem:db/seed`，§4）。
+   权限矩阵若留在 `R__`，**生产将永远没有角色与权限点**。RBAC 基础数据是「结构等价物」，不是演示数据，必须走版本化迁移。
+
+**两种库（全新 / 存量）的终态一致性口径**：只认**集合**，不认 `id`。
+
+- `SELECT perm_code FROM sys_menu WHERE perm_code IS NOT NULL` 的 **32 元素集合**；
+- `(role_code, perm_code)` 的 **111 元素集合**（`sys_menu.id` / `sys_role_menu.id` 不参与验收，`design/10` §2.3）；
+- 比对方法必须是**逐码 `diff`**，不是只比行数：两条路径各导出一个集合文件再 `diff`（见 `05-rbac.sql` 的双向差集）。
+
+> `V9` 用**显式 id**（`design/10` §2.1 的 canonical 37 行）做主键 upsert，因此两条路径落地的 `sys_menu`
+> 行**逐字节相同（含 id）**是"加分项"；判据仍是上面两个集合。
+> 存量库上 `V9` 走的是三条真路径：删 `quote:view`（先删授权再删行）、4 条原位改名
+> （`order:list→order:read` / `qc:pass→qc:inspect` / `part:manage→part:read` / `after_sales:manage→after_sales:read`）、
+> 授权集合差收敛（白名单只有 `('FIN','quote:confirm')` 与"目录行/悬空授权"）。**只跑全新库会漏掉这三条**。
 
 ---
 
@@ -49,10 +82,10 @@ export DB_PASSWORD='<本机口令>'      # 只在本会话存在，不落盘
 # ① 建库（仅当 wxxm_test 不存在时；已存在会打印 WARN 并 exit 0，绝不重建）
 bash db/scripts/bootstrap-test-db.sh
 
-# ② 迁移（含种子：8 个 Vn + 1 个 R__）。首次应是：Successfully applied 9 migrations
+# ② 迁移（含种子：9 个 Vn + 1 个 R__）。首次应是：Successfully applied 10 migrations
 bash db/scripts/migrate.sh
 
-# ③ 校验（结构 + 约束 + 不可变 + 事务并发）
+# ③ 校验（结构 + 约束 + 不可变 + 事务并发 + RBAC 对账 + 配件退回量）
 bash db/verify/run-verify.sh
 ```
 
@@ -65,12 +98,21 @@ bash db/verify/run-verify.sh
 ### ③ 通过长什么样
 
 ```
-[PASS] 01 结构检查：151 项 PASS
+[PASS] 01 结构检查：153 项 PASS
 [PASS] 02 约束：成功侧 16 条全通过，失败侧 22+8 条全部按预期报错
-[PASS] 03 不可变：成功侧 6 条全通过，失败侧 10 条全部被触发器拒绝
+[PASS] 03 不可变：成功侧 9 条全通过，失败侧 16 条全部被触发器拒绝
 [PASS] 04 事务与并发：5 组全 PASS
+[PASS] 05 RBAC 对账：35 项 PASS，0 项 FAIL
+[PASS] 06 配件退回量追溯：11 项全 PASS
 [RESULT] PASS —— 全部检查通过，退出码 0
 ```
+
+> `05` 的 35 项 = 权限码集合（32）+ 菜单树约定（目录/父子/path/分型 11 项）+ 授权对双向差集 + 逐角色计数（7）
+> + 两处种子错配的正/反例（`TECH` 正例、`FIN` 反例）+ `CUSTOMER` 非角色。
+> `06` 的 11 项 = 组 1–6（`ck_pu_balance` 兜底 / 条件 UPDATE / `biz_key` / 台账聚合 / **RETURN 不结算预留** / 并发）+ 夹具清理；
+> `ck_pu_balance` 兜底必须是 `ERROR 3819`，重复 `biz_key` 必须是 `ERROR 1062`。
+> **未结预留口径 = `SUM(2:+ / 3:− / 4:−)`，不含 `5`**（`ADR-0041`：`RETURN` 只 +在手、不动预留；剩余预留只能由 `POST /parts/releases` 释放）。
+> 组 5 就是这个口径的回归：把 `WHEN 5` 加进聚合会让 `N5` 放行而预留仍锁在库里（库存永久锁死）。
 
 ---
 
@@ -94,6 +136,12 @@ bash db/scripts/migrate.sh     # 第二次
 
 > **注意 `R__` 的例外**：种子是 *Repeatable migration*，**checksum 一变就会真的重跑**。
 > 重跑靠 `INSERT … ON DUPLICATE KEY UPDATE` / `INSERT IGNORE` 保证行数不变（见 §4）。
+>
+> **`V9` 的例外（上一层保险）**：`V9` 是纯 DML，Flyway 不会再重跑它，但**手工**再执行一次
+> `mysql wxxm_test < db/migrations/V9__rbac_reconcile.sql` 也必须零变化（设计 §3 步骤 5，已实测）：
+> 步骤 1 命中 0 行、步骤 2 全部走 `ON DUPLICATE KEY` 且 `updated_at` 不前进（§9 第 9 行）、
+> 步骤 3 删 0 行 / 插 0 行、A1–A9 全过。指纹口径：
+> `COUNT(*)` + 业务列 `MD5(GROUP_CONCAT(...))`（`sys_menu` / `sys_role_menu` / `sys_role` 各一组）。
 
 ---
 
@@ -102,11 +150,12 @@ bash db/scripts/migrate.sh     # 第二次
 | 项 | 内容 |
 |---|---|
 | 位置 | `db/seed/`（**只放 `R__*.sql`**） |
-| 造什么 | `branch`(id=1 硬约定) / `sys_role` 7 / `sys_user` 5 / `sys_menu` 13 / 两张映射表 / `part` 3 / `part_stock` 3（`qty_on_hand=10`） |
+| 造什么 | `branch`(id=1 硬约定) / `sys_user` 5 / `sys_user_role` 5 / `part` 3 / `part_stock` 3（`qty_on_hand=10`） |
+| **不造什么（Owner 是 `V9`）** | `sys_role`(7) / `sys_menu`(37) / `sys_role_menu`(111) —— 本文件对这三项**只读断言**（`SELECT COUNT`），**禁止** INSERT/UPDATE/DELETE，见 §1.1 |
 | 不造什么 | **任何业务单据**：客户、设备、工单、诊断、报价、质检、报告、售后、流水一律不种（`AGENTS §13`） |
 | 凭据 | `password_hash='CHANGE_ME'`，**不是合法 BCrypt，登录必然失败**；**任何情况下不得写入可用的 BCrypt 密文** |
 | 可重跑 | 全部 `INSERT … ON DUPLICATE KEY UPDATE` / `INSERT IGNORE`；文件末尾自带行数断言（重跑后行数必须不变） |
-| **生产排除** | 生产环境的 `locations` **只写** `filesystem:db/migrations`，**去掉** `filesystem:db/seed`（`09 §6.4`）——否则演示账号与示意配件价会被带上生产 |
+| **生产排除** | 生产环境的 `locations` **只写** `filesystem:db/migrations`，**去掉** `filesystem:db/seed`（`09 §6.4`）——否则演示账号与示意配件价会被带上生产。RBAC 基础数据因此**不能**留在本文件（否则生产没有角色与权限点） |
 
 演示数据（答辩用）应放 `scripts/seed-demo-*.sql` **手动执行**，文件头标注「演示用，非迁移链」，**不得进入 `db/migrations` 或 `db/seed`**。
 
@@ -153,7 +202,7 @@ MySQL 的 **DDL 不是事务性的**：迁移中途失败时，失败前已执�
 
 | 规则 | 内容 |
 |---|---|
-| 版本文件名 | `V<n>__<snake_case_描述>.sql`（**两个下划线**）。当前：`V1__infra_branch_rbac` → `V8__idempotency` |
+| 版本文件名 | `V<n>__<snake_case_描述>.sql`（**两个下划线**）。当前：`V1__infra_branch_rbac` → `V9__rbac_reconcile` |
 | 种子文件名 | `R__<描述>.sql`（**无版本号**）。当前：`R__seed_reference` |
 | **已执行文件不可改** | 已进过任何环境 `flyway_schema_history` 的 `Vn` **视为不可变历史**：改一个空格都会导致 checksum 不匹配（`validateOnMigrate=true`）。**改结构只能新增版本** |
 | 每个 `Vn` 的骨架 | ① 文件头注释（依据 `09 §x.y`）→ ② **开头断言前序对象存在**（`information_schema.TABLES` 计数，不足则 fail-loud）→ ③ DDL 主体（`CHECK` 全部写在 `CREATE TABLE` 内）→ ④ **末尾自检** `<度量> AS should_be_N` + fail-loud 断言 |
@@ -204,7 +253,9 @@ DROP TEMPORARY TABLE t_assert_v3_tables_should_be_12;
 | `02-constraints.sql` | 同上，**必须加 `--force`**（否则第一个预期错误就中断） | 输出里每个 `ERROR 3819`/`ERROR 1062` 对应一条「应失败」用例；每个 `OKnn` 对应一条「应成功」用例；文件末 `-- EXPECT:` 行是计数契约 |
 | `03-immutability.sql` | 同上，**必须加 `--force`** | 同上，错误码只应有 `ERROR 1644`；脚本**整体跑在一个事务里、末尾 `ROLLBACK`**，`90_rollback_left_nothing` 行确认夹具 0 行残留 |
 | `04-transaction-and-concurrency.sh` | `bash db/verify/04-transaction-and-concurrency.sh` | 打印 `[PASS]/[FAIL]` 与关键数字（affected rows、行数、version） |
-| `run-verify.sh` | `bash db/verify/run-verify.sh` | 汇总 `PASS/FAIL`；任一 FAIL → 退出码 1。日志落在 `db/scripts/.verify-0{1,2,3,4}.log` |
+| `05-rbac.sql` | `MYSQL_PWD=... mysql ... -B -N wxxm_test < db/verify/05-rbac.sql` | 与 `01` 同格式（四列）；**只读**，不写业务表。判据条数契约 = **35**（`run-verify.sh` 会比对，少一条即 FAIL） |
+| `06-part-return.sh` | `bash db/verify/06-part-return.sh` | 打印 `[PASS]/[FAIL]`；夹具 `order_id ≥ 9900`、`biz_key` 前缀 `VERIFY:`，末尾必清 |
+| `run-verify.sh` | `bash db/verify/run-verify.sh` | 汇总 `PASS/FAIL`；任一 FAIL → 退出码 1。日志落在 `db/scripts/.verify-0{1,2,3,4,5,6}.log` |
 
 > **耗时参考**：整套 `run-verify.sh` 约 **40 秒**（本机实测）。几乎全部耗在 04 —— Windows 的 `mysql.exe` 单次启动约 1.5s，而 04 需要开约 20 个连接。**看到 40 秒没结束不代表卡死**，不要中途 Ctrl-C。
 
@@ -226,10 +277,16 @@ DROP TEMPORARY TABLE t_assert_v3_tables_should_be_12;
 | 6 | `09 §6.4` 的 `locations` | Flyway 的 `filesystem:` 默认相对 `${project.basedir}`（= `db/`），直接跑会去找 `db/db/migrations`（已实测 not found） | pom 加 `<workingDirectory>${project.basedir}/..</workingDirectory>` 把基准钉死为仓库根，**因此与 cwd 无关**：实测从仓库根、从 `/tmp`、从 `db/` 三种 cwd 调用 `mvn -f … flyway:info` 均 BUILD SUCCESS。**若有人删掉这一行**，则必须在**仓库根**（不是 `db/`）执行，否则路径解析成 `db/db/migrations` |
 | 7 | `09 §2` 未含 `flyway_schema_history` | 迁移自检与 `01-structure.sql` 数表都排除它，但它确实是库里的一张表 | 所有计数 SQL 统一 `TABLE_NAME NOT IN ('flyway_schema_history')`；`reset-test-db.sh` 会显式删它 |
 | 8 | 审计时间列 `COMMENT` | 原注释写「（DDL 拥有）」，与 `ADR-0042 ⑥` 冲突（时间戳并非由数据库统一生成） | 全部改为「（**应用赋值，默认值兜底**）」：`created_at`/`updated_at` 由 `MetaObjectHandler` 赋值，DDL 的 `DEFAULT CURRENT_TIMESTAMP(3)` 只作手工 SQL 兜底 |
+| 9 | `10-rbac-v9-design` §2.2 vs §3 步骤 5 | §2.2 要求 `V9` 的 upsert 写 `updated_at=CURRENT_TIMESTAMP(3)`；§3 步骤 5 又要求「重跑后行数与**内容**不变」。无条件写时间戳会让"内容"每次重跑都变 → 两句自相矛盾（实现时实测：业务列 MD5 不变，只有 `max(updated_at)` 前进） | `V9` 把 `updated_at` 写成**条件式**：`updated_at = IF(<业务列都 <=> 新值>, updated_at, CURRENT_TIMESTAMP(3))`。于是两句同时成立：内容真变化 → 审计时间前进；纯重跑 → **逐字节不变**（手工再执行一次 `V9`，`COUNT(*)` 与全列 MD5 完全相同，`diff` 为空） |
+| 10 | `V9` 的临时表用法 | MySQL **不允许**同一条语句里两次引用同一张 `TEMPORARY` 表（`ERROR 1137 Can't reopen table: 'e'`，实测）—— 双向差集若写成一条 SQL 结构会直接失败 | `V9` 与 `05-rbac.sql` 的双向差集一律拆成**两条** `SET` 语句求值再相加（`@v9_a4_db_not_exp + @v9_a4_exp_not_db = 0`）。**判据不减弱**，只是不能塞进一条语句 |
+| 11 | `V9` 步骤 0 的 `DROP TEMPORARY TABLE IF EXISTS` | 每个会话首次执行这三条必然报 `Warning 1051 Unknown table`（`DROP … IF EXISTS` 的正常行为），会以 `[WARNING] DB: Unknown table` 出现在 Flyway 输出里 | **无害，不要"修"**：临时表是会话级对象，新会话里本就不存在；`IF EXISTS` 正是为此存在。它不是错误码，不影响事务与断言 |
+| 12 | 迁移执行身份（`T-P111` QA `D-2`） | 迁移以 `root@localhost` + `ON *.*` 执行，`lims`/`wxxm` 的隔离**不靠数据库权限**，只靠 `migrate.sh` / `reset-test-db.sh` 内的库名硬断言；理论上 `mvn -f db/pom.xml flyway:migrate -Ddb.name=lims` 可绕过脚本断言 | **短期**：禁止绕过 `scripts/*.sh` 直接调 `flyway:migrate`（违反即视为违规操作，不是"技术细节"）；**中期**：为迁移建专用账号只授 `wxxm_test.*`（登记在 `TODO.md` `T-P113`）。本机是单人开发环境，故本轮不建账号 |
+| 13 | `V9` 的 `ON DUPLICATE KEY UPDATE … VALUES(col)`（`T-P111` QA `D-5`） | MySQL 8.0.44 起 `VALUES()` 函数被标记弃用，每次迁移刷 `Error Code: 1287` 告警；迁移文件受 checksum 约束，**已写入 `flyway_schema_history` 后不可原地改** | **不改 `V9`**：`VALUES()` 在 8.0.x 全系可用，属告警不属错误；改它会造成 `V9` 校验和漂移，代价大于收益。**后续新迁移**（`V10+`）一律用行别名 `INSERT … AS new … ON DUPLICATE KEY UPDATE col = new.col`；若将来升级到移除该语法的版本，按 `V10` 补偿迁移处理 |
+| 14 | `06-part-return.sh` 的夹具与取值（`T-P111` QA `D-7`/`D-8`/`D-9`） | ① 早期版本直接改**种子** `part_stock(part_id=3)` 的 `qty_reserved`，`cleanup` 不复位 `version` → 多次运行把种子 `version` 写成 2；② 无 `trap` 时硬杀会留残留，下一轮出现"数据已 2.00 却报 affected=0"的**假失败**；③ `ROW_COUNT()` 后另起连接读状态，在 Windows/MSYS 上偶发读到旧快照 | 已改为：**自建夹具 `part 9900` + `part_stock 9900`，全程不碰种子行**；每组自建、`cleanup` 直接 `DELETE` 夹具；`SELECT @rc` 与状态读数**压在同一连接**；并发用例先确认无其他 `06`/`run-verify` 进程再跑（**两个验收脚本不得同时跑**，会互相清夹具） |
 
 ---
 
-## 10. 对象清单（`V8` 终检口径：**24 表 / 7 触发器**）
+## 10. 对象清单（`V9` 终检口径：**24 表 / 7 触发器** —— V9 纯 DML，不新增对象）
 
 | 版本 | 表 | 触发器 | CHECK 数 |
 |---|---|---:|---:|
@@ -241,4 +298,11 @@ DROP TEMPORARY TABLE t_assert_v3_tables_should_be_12;
 | `V6__qc_report` | qc_check, qc_item, report_version | 3（`trg_qc_check_bu`, `trg_report_version_bu`, `trg_report_version_bd`） | 8 |
 | `V7__after_sales` | attachment, approval_record, after_sales_case | 1（`trg_after_sales_case_bu`） | 9 |
 | `V8__idempotency` | idempotency_record | 0 | 2 |
+| `V9__rbac_reconcile` | **（无新表 —— 纯 DML）** | 0 | 0 |
 | **合计** | **24** | **7** | **65** |
+
+> `V9` 是**唯一**一个不建表和触发器的版本化迁移（纯 DML：纠错 → canonical upsert → 授权集合差收敛 → A1–A9 断言）。
+> 它**不动** `attachment` / `part_usage` / `part_stock_txn` 的 DDL，也不改 `V1`–`V8` 任何一行
+> （改了 `checksum` 会让 `validateOnMigrate` 直接失败）。
+> 附件三态语义（`biz_id=0` 暂存 / `order.id` / `revision.id`）只在 `V9` 的注释里固化，**不加列、不加约束**
+> （`design/10` §5 方案 A：零 DDL）。

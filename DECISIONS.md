@@ -6,8 +6,9 @@
 
 ---
 
-## ADR-0001 · 后端技术栈：Spring Boot 3.3.2 + Java 17 + MyBatis-Plus 3.5.7
-- **ADR-0001 → superseded by ADR-0020**（原文归档：`docs/archive/decisions/superseded-0001-0009-0014.md`）
+## 已归档索引（`superseded` / 失效，原文在 `docs/archive/decisions/`）
+
+> `0001→0020`（后端栈）· `0005`（不建 overview）· `0009→0028`（前端不并存双 UI 栈）· `0013`（临时 Git 身份）· `0014→0029`（3D）· `0015→0030`（小程序）· `0027→0032+0036`（报告快照）。**正文不再重复**；需要细节查归档文件。
 
 ## ADR-0002 · 前端技术栈：Vue 3 + TS + Vite + Pinia + Element Plus
 - **Status**: Proposed · **Date**: 2026-10-27
@@ -28,9 +29,6 @@
 - **Decision**: 保修资格/报价/质检一律用"代码里的有限矩阵 + 精确数值比较"实现；**禁止** Drools / Aviator / 表达式求值；判定逻辑必须是可脱离 Spring 单测的纯函数；严格区分"未录入 / 待判定 / 不合格"三态。
 - **Consequences**: 结论可回归、可解释、可审计；**代价**是新增规则要改代码发版（接受，因为规则变更属重大业务变更）。
 - **排除**: 规则配置化热更新（结论不可回归、责任不可追溯）、大模型裁决（违反 `AGENTS.md §7.3`）。
-
-## ADR-0005 · 不新建 `overview.md`，"交付总览"由 STATUS + journal 承担
-- **ADR-0005 → superseded（已归档）**：规则已由 `AGENTS.md §3.1` + `ADR-0008` 承载。原文：`docs/archive/decisions/superseded-0005-0013-0015-0027.md`
 
 ## ADR-0006 · 单一 DDL 真相：只保留迁移链
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -53,9 +51,6 @@
 - **Consequences**: 新 Agent 5 分钟可定位"上一轮停在哪"；写文档时更慢一点（必须标证据）。
 - **排除**: 单一巨型 STATUS（已被证明会自相矛盾）、纯向量检索做记忆（概率性，不可审计）。
 
-## ADR-0009 · 前端不并存 Tailwind/shadcn-vue 与 Element Plus
-- **ADR-0009 → superseded by ADR-0028**（原文归档：`docs/archive/decisions/superseded-0001-0009-0014.md`）
-
 ## ADR-0010 · 前端开发端口固定 5174
 - **Status**: Accepted · **Date**: 2026-10-27
 - **Context**: 实测 5173 被另一无关项目占用（Vite，页面标题"长夜"）。
@@ -75,15 +70,6 @@
 - **Decision**: 对外表述禁止写"语义检索/向量检索/RAG 已实现"；架构上 P4 采用 **BM25/ngram 词法 + 向量语义双路召回 + 融合 + rerank**，并**先建评测集**（≥50 条标注）再改检索。
 - **Consequences**: 表述诚实、改进可量化；建设周期变长。
 - **排除**: 直接上向量库不做评测（无法判断变好还是变坏）、只保留 ngram（同义词/跨块聚合能力缺失）。
-
-## ADR-0013 · 本轮 Git 身份为临时本地设定
-- **ADR-0013 → superseded（已归档）**：一次性环境处置，非长期约束。原文：`docs/archive/decisions/superseded-0005-0013-0015-0027.md`
-
-## ADR-0014 · 3D 只在"有明确业务收益"的场景引入
-- **ADR-0014 → superseded by ADR-0029**（原文归档：`docs/archive/decisions/superseded-0001-0009-0014.md`）
-
-## ADR-0015 · 小程序只做规划，本轮不实现
-- **ADR-0015 → superseded（已归档）**：约束已由 `ADR-0030` 与 `docs/design/06-miniprogram-plan.md` 承载。原文：`docs/archive/decisions/superseded-0005-0013-0015-0027.md`
 
 ## ADR-0016 · 上游凭据与敏感配置一律不复制
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -147,7 +133,7 @@
 
 ## ADR-0023 · 配件台账：预留-消耗-退回三态流水
 - **Status**: Accepted · **Date**: 2026-10-27
-- **Decision**: `part` / `part_stock`（余额）/ `part_stock_txn`（只追加，**七值闭集** `IN/RESERVE/RELEASE/CONSUME/RETURN/SCRAP/ADJUST`，见 `ADR-0041`）/ `part_usage`（工单绑定，含批次或序列号）；预留发生在报价确认，消耗在维修完成，退回在换件失败/错件。
+- **Decision**: `part` / `part_stock`（余额）/ `part_stock_txn`（只追加，**七值闭集** `IN/RESERVE/RELEASE/CONSUME/RETURN/SCRAP/ADJUST`，见 `ADR-0041`）/ `part_usage`（工单绑定，`(order_id, part_id)` 唯一，**无批次/序列号列**——`T-P111` 实测 `V5` 无 `batch_no`/`serial_no`，本条原文"含批次或序列号"为笔误，已订正）；预留发生在报价确认，消耗在维修完成，退回在换件失败/错件。
 - **Consequences**: 库存可信、可审计；代价是并发控制（乐观锁 + 余额非负约束）。
 - **排除**: 只记"消耗数量"（无法对账、无法退料）、由模型决定扣减（红线）。
 
@@ -167,9 +153,6 @@
 - **Context**: 本机 MySQL 8.0.44 **实测不支持 `VECTOR`**（`ERROR 1064`）；直接上独立向量库属过度建设。
 - **Decision**: R0 纯词法 → R1 应用层向量（`BLOB` + 暴力余弦，2~10 万块）→ R2 独立向量库（>10 万块或 P95>800ms）。**Embedding 与生成模型解耦**，换 embedding = 全量重建索引。
 - **Consequences**: 起步零新增组件；代价是 R1 的检索是 O(n)，需缓存与限流。
-
-## ADR-0027 · 报告必须落版本快照
-- **ADR-0027 → superseded by ADR-0032 + ADR-0036**（`T-P103` 发现：原文写"新建 `report` + `report_version`"，但迁移链从未建 `report` 父表 —— `grep -c "^CREATE TABLE report " db/migrations/*.sql` 每个文件均为 `0`，与 `ADR-0032` 冲突且此前无任何文档记录该偏差）。"生成即冻结 / 重打取快照 / 更正出新版本"三条语义由 `ADR-0036` 完整继承。原文：`docs/archive/decisions/superseded-0005-0013-0015-0027.md`
 
 ## ADR-0028 · UI 分阶段：A 档只用 Element Plus + 令牌（取代 ADR-0009）
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -291,7 +274,23 @@
 
 ## ADR-0044 · HTTP 状态分层、幂等冲突语义与权限码注册表
 - **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: `AGENTS.md §6.2` 只规定"安全层返回真 401/403、业务异常可 HTTP 200 + body.code"，未覆盖并发冲突与幂等冲突；`api-spec v1` 把所有失败都塞进 200，导致"版本过期可重试"与"请求构造错误不可重试"在客户端无法区分。权限码散落在 `api-spec`、`07`、`db/seed` 三处且互不相同（种子 13 个 vs 契约 34 个），无唯一权威。
+- **Context**: `AGENTS.md §6.2` 只规定"安全层返回真 401/403、业务异常可 HTTP 200 + body.code"，未覆盖并发冲突与幂等冲突；`api-spec v1` 把所有失败都塞进 200，导致"版本过期可重试"与"请求构造错误不可重试"在客户端无法区分。权限码散落在 `api-spec`、`07`、`db/seed` 三处且互不相同（种子 13 个 vs 契约 32 个进 `sys_menu`），无唯一权威。
 - **Decision**: ① **两层分工**：HTTP 状态表达"协议/身份/并发"结果，`code` 表达业务语义。业务规则拒绝（终态、非法边、前置不满足、库存不足、退款超限）一律 **HTTP 200 + `code≠0`**；`409` 仅用于并发冲突（`4106` 版本不匹配、`4202` 幂等处理中），`422` 仅用于"幂等键已用于不同请求体"，`400/401/403/404/500` 语义不变。② **不新增业务码**：幂等两种冲突统一 `4202`，靠 `data.reason`（`IDEMPOTENCY_IN_PROGRESS` / `IDEMPOTENCY_KEY_REUSED`）机器可判别；前者配 `Retry-After: 1`。`request_hash` 统一按 `09 §1.7` 规范化后取 `SHA-256(method\npath\nbody)`。③ **权限码唯一权威**为 `docs/api/api-spec.md §4` 注册表；`db/seed` 的 13 个码是演示骨架、与契约不一致，**必须在 `T-P104` 用 `V9` 补齐 `sys_menu`/`sys_role_menu`**；`CUSTOMER` 是主体类型（小程序令牌 scope），**不是** RBAC 角色。
 - **Consequences**: 前端拦截器按 `HTTP + code + data.reason` 三分支（成功 / 提示 / 退避重试 / 报缺陷），禁止"HTTP 200 即成功"；错误码保持稳定，不因语义细分膨胀。代价是 `V9` 成为后端权限落地的前置阻塞项。
 - **排除**: 全量语义化 4xx（业务拒绝与请求错误混为一谈，且违反 `AGENTS.md §6.2` 已 Accepted 的约定）；新增 `4203`（与 `ADR-0040`/`08 §3` 的"复用 4202、不新增凑数码"冲突）；把 `CUSTOMER` 塞进 `sys_role`（客户不是内部岗位，会把 RBAC 与主体类型混为一谈）。
+
+# 第六轮：数据库权限收敛（2026-10-28 `T-P111`，设计见 `docs/design/10-rbac-v9-design.md`）
+
+## ADR-0045 · RBAC 基础数据由版本化迁移拥有（`V9` vs `R__` 所有权）
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: `ADR-0044 ③` 定了"权限码唯一权威是 `api-spec §4`，由 `V9` 补齐"，但没定 `V9` 与 `R__seed_reference.sql` 谁写 `sys_role`/`sys_menu`/`sys_role_menu`。Flyway 同一次运行里**版本化迁移先跑、可重复迁移后跑**，两者会二次触碰同一批数据；且全新库上 `V9` 执行时 `R__` 尚未运行。
+- **Decision**: `sys_role`(7) / `sys_menu`(37 = 5 目录 + 32 权限行) / `sys_role_menu`(111 授权对) **三者全部由 `V9__rbac_reconcile.sql` 拥有**；`R__` 删掉这三段 INSERT、只保留只读断言。否决"留在 `R__`"的两条硬理由：① 全新库上 `V9` 执行时 `sys_role` 是空表，无 role_id 可引用；② 生产 `locations` 不含 `db/seed`，权限矩阵若留在 `R__`，**生产将永远没有角色与权限点**——RBAC 是结构等价物，不是演示数据。收敛方式为"集合差 + 白名单"（只删"实际 ∖ 期望"且经白名单确认的行），**禁止**清空重建。
+- **Consequences**: 全新库与存量库（`V1–V8` + 旧种子 → 增量 `V9`）的终态按 `(role_code, perm_code)` 与 `perm_code` 集合逐码一致（判据只认集合，不认 id）；代价是 `V9` 同时承担"纠错 + 补缺 + 收敛"三职，脚本较长且必须自身可重跑。
+- **排除**: 权限矩阵留在 `R__`（生产无权限数据 + 全新库无 role_id）；只让 `V9` 补 `sys_menu` 而角色仍归 `R__`（同上）；清空 `sys_menu`/`sys_role_menu` 后重灌（掩盖差异、丢授权历史）。
+
+## ADR-0046 · 附件单归属采用"`biz_id` 三态哨兵"（方案 A）：数据库只保证单值，不保证语义
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: `api-spec §1.1` 已冻结 `biz_type=1` 的三态生命周期（`0` 暂存 → `order.id` 订单池 → `diagnosis_revision.id` 诊断证据）与"任一时刻只有一个 owner"。但 `biz_id` 是多态列，普通外键指不到两张表，`CHECK` 也不能跨表校验。可选只有"零 DDL + 服务层校验"与"新增 `attachment_ref` 归属表 + 部分唯一索引"。
+- **Decision**: 选**方案 A（零 DDL）**：迁移注释固化三态语义，绑定一律走单语句 CAS `UPDATE attachment SET biz_id=:to WHERE id IN (...) AND biz_id=:from AND uploaded_by=:me AND biz_type=1`，影响 0 行 → `403`；所有权/跨单/权限校验留在服务层，由反例测试固化。**方案 B 排除**：需新增表 + 双写 + 改已冻结契约 + 改验收矩阵，而它同样无法保证 `owner_id` 指向的行存在或属于本单，收益仅"多归属可查"，对本场景无新增保证。
+- **Consequences**: **数据库保证** ① `biz_id` 单列单值——"同一附件不同时属于订单池与某诊断版本"由列的单值性成立；② CAS 的"判定 + 写入"是单语句原子操作，并发认领至多一方成功。**数据库不保证**：`biz_id` 指向的行存在、属于本单/本网点、转换方向合法、调用方有权限、同 `sha256` 不重复入库（`idx_att_sha` 是普通索引）。**因此不得宣称"数据库已保证单归属语义"。**
+- **排除**: 新增 `attachment_ref` + 部分唯一索引（爆炸半径大且仍不保证引用完整性）；靠触发器兜业务归属（读不到"本单"语义，且本轮明令不得以"加个触发器"宣称归属问题已解决）。

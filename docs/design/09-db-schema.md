@@ -1252,7 +1252,7 @@ COMMIT;
 | `V6__qc_report.sql` | 3 表：`qc_check`、`qc_item`、`report_version` + `ck_qc_*`/`ck_qci_*`/`ck_rv_*` + **1 个 `DELIMITER` 块内 3 个触发器**（`trg_qc_check_bu`、`trg_report_version_bu`、`trg_report_version_bd`） | 逻辑依赖 `repair_order`、`diagnosis_revision`、`quote_version` | **同文件内顺序**：`qc_check` → `qc_item` → `report_version` → **然后**才建 `trg_qc_check_bu`（它跨表读 `qc_item`）；`trg_report_version_bu` 判据是 `OLD.status <> 1`（非草稿即冻结）、`NEW.status = 1 AND OLD.status <> 1`（禁止回草稿）；末尾自检：3 表 + 3 触发器 + `report_version` 的 3 条 orphan 检查（`§3.20` SQL）`should_be_0` |
 | `V7__after_sales.sql` | 3 表：`attachment`、`approval_record`、`after_sales_case` + 生成列 `active_case` + **1 个 `DELIMITER` 块内 1 个触发器**（`trg_after_sales_case_bu`） | 逻辑依赖 `repair_order`、`attachment`（`repair_order.signature_attachment_id` 与 `attachment.biz_id` 互指，**两表同迁移内建，先 `attachment` 后 `after_sales_case`**） | 互指关联**不建外键**，故顺序只需满足"读时已存在"；末尾自检：3 表 + 1 触发器 + `uk_asc_active` 存在 |
 | `V8__idempotency.sql` | 1 表：`idempotency_record` + `ck_idem_*` | 无对象依赖（纯基础设施） | 无触发器；末尾自检：1 表存在 + `uk_idem_scope_key` 存在 + **全库表数 = 24（必须排除 Flyway 自己的表，否则数到 25 必挂）**：`SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME NOT IN ('flyway_schema_history')` → `should_be_24` |
-| `R__seed_reference.sql`（实际路径：**`db/seed/`**） | 参考数据（`branch` 1 行、`sys_role` 7 行、`sys_user` 5 行、`sys_menu` ~12 行、两张映射表、`part` 3 行、`part_stock` 3 行） | 依赖 `V1`/`V2` | **Repeatable migration**（Flyway 按 checksum 变化重跑）；**这一层的"可反复执行"是真的重跑**，所以必须 `INSERT … ON DUPLICATE KEY UPDATE`（见 §7） |
+| `R__seed_reference.sql`（实际路径：**`db/seed/`**） | 参考数据（`branch` 1 行、`sys_user` 5 行、两张映射表、`part` 3 行、`part_stock` 3 行）；**`sys_role`(7) / `sys_menu`(37) / `sys_role_menu`(111) 自 `T-P111` 起改由 `V9` 拥有，本文件对这三项只读断言** | 依赖 `V1`/`V2`/`V9` | **Repeatable migration**（Flyway 按 checksum 变化重跑）；**这一层的"可反复执行"是真的重跑**，所以必须 `INSERT … ON DUPLICATE KEY UPDATE`（见 §7） |
 
 **执行顺序**：`V1 → V2 → V3 → V4 → V5 → V6 → V7 → V8 → R__seed_reference`。
 
@@ -1307,11 +1307,11 @@ COMMIT;
 | 表 | 行数 | 幂等策略 | 含个人信息 | 说明 |
 |---|---:|---|---|---|
 | `branch` | 1 | `INSERT … ON DUPLICATE KEY UPDATE code=code` | 否 | `(id=1, code='MAIN', name='总店', parent_id=NULL, status=1)` —— **`id=1` 是硬约定**（`branch_id DEFAULT 1` 依赖它） |
-| `sys_role` | 7 | `ON DUPLICATE KEY UPDATE code=code` | 否 | `ADMIN`/`MGR`/`CS`/`TECH`/`QC`/`WH`/`FIN` |
+| `sys_role` | 7 | **由 `V9` 拥有（`T-P111`）** | 否 | `ADMIN`/`MGR`/`CS`/`TECH`/`QC`/`WH`/`FIN`；`R__` 只读断言，禁止写入（`db/README §1.1`） |
 | `sys_user` | 5 | `ON DUPLICATE KEY UPDATE username=username` | **是（假名 + 假手机号）** | `password_hash='CHANGE_ME'`（**明显无效占位**，`AGENTS §12` 第 3 条）；`real_name` 用 `演示客服` 等；**禁止任何可用的 BCrypt 密文** |
-| `sys_menu` | ~12 | `ON DUPLICATE KEY UPDATE perm_code=perm_code` | 否 | 覆盖 `order:*`/`quote:*`/`qc:*`/`part:*`/`report:*`/`after_sales:*` 权限点 |
+| `sys_menu` | 37（5 目录 + 32 权限行） | **由 `V9` 拥有（`T-P111`）** | 否 | 覆盖契约 §4.1 的 32 个 RBAC 码（35 − 3 个 `*:self`）；`R__` 只读断言 |
 | `sys_user_role` | 5 | `INSERT IGNORE`（`uk_sys_user_role`） | 否 | 一用户一角色 |
-| `sys_role_menu` | ~20 | `INSERT IGNORE`（`uk_sys_role_menu`） | 否 | 按角色映射权限点 |
+| `sys_role_menu` | 111 | **由 `V9` 拥有（`T-P111`）** | 否 | 按 `api-spec §4.2` 逐格映射（集合差收敛，不清空重建）；`R__` 只读断言 |
 | `part` | 3 | `ON DUPLICATE KEY UPDATE code=code` | 否 | `SCREEN-001`/`BATTERY-001`/`PORT-001`，`ref_price` 为示意价 |
 | `part_stock` | 3 | `ON DUPLICATE KEY UPDATE part_id=part_id` | 否 | 对应 3 个 `part` × `branch_id=1`，初始 `qty_on_hand=10` |
 
