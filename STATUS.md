@@ -17,6 +17,7 @@
 | **RBAC 数据基线**【已核实】 | `sys_role` 7 / `sys_menu` **37**（5 目录 + 32 权限行）/ `sys_role_menu` **111** |
 | 数据库基线【已核实】 | 24 业务表 + `flyway_schema_history` = **25 表** / 7 触发器 / 65 `CHECK` |
 | 领域模型【已核实】 | 8 态 + `VALID/RETURN/ROLLBACK/EXCEPTION` 四张边表 |
+| 本轮提交 | `65e49a7`（本地，**未推送**；开工 HEAD `5195a4a`） |
 
 ## 2. 环境矩阵【已核实·2026-10-28】
 

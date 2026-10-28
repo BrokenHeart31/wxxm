@@ -34,7 +34,7 @@
 | 本轮改动 | `backend/` 新增（未跟踪）+ 治理文档（`DECISIONS/STATUS/TODO/HANDOFF`）+ `docs/test/` + `docs/journal/` + `docs/archive/decisions/` |
 | `db/**` | **零改动**（`git status --porcelain -- db/` = 0 行；`V1..V9` 未动） |
 | `frontend/**`、`_reference/**` | **零改动**；`_reference/lims` 的 `git status` 为空 |
-| 未提交 / 未推送 | 见 `git status --short`；**未推送任何提交** |
+| 提交 / 推送 | 本轮提交 **`65e49a7`**（本地 `docs/p0-archaeology`，**未推送**）；开工 HEAD `5195a4a`；提交后工作区 clean |
 
 ## 3. 测试真实运行情况
 

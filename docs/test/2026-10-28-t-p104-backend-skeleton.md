@@ -4,6 +4,7 @@
 - **执行**：主理人 Agent（单 Agent 串行，无外部 QA）
 - **代码基线**：`docs/p0-archaeology` @ `5195a4a`（T-P111 收尾提交，未推送）
 - **本轮新增**：`backend/`（仅此目录；`db/**` 零改动）
+- **交付提交**：`65e49a7`（本地，未推送）
 - **门禁命令**：`cd backend && mvn -o test` / `cd backend && mvn -o -Pit test`
 
 > **证据纪律**：本文件所有数字都来自本轮真实命令输出；未执行的项显式标 ⏸。
