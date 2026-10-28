@@ -10,7 +10,7 @@
 | # | 读什么 | 为什么 |
 |---|---|---|
 | 1 | `STATUS.md` §1~§3 | 现在什么状态？测试基线？有哪些阻塞？ |
-| 2 | `HANDOFF.md` §0/§6 | 上一轮停在哪？下一轮第一件事？（当前是 `T-P104`，其第 0 步为 `T-P112`） |
+| 2 | `HANDOFF.md` §0/§6 | 上一轮停在哪？下一轮第一件事？（当前：`T-P115` 独立 QA → `T-P107`） |
 | 3 | `docs/review/01-architecture-review-r2.md` 的 §0 判决表 | 哪些方案被推翻了？为什么？ |
 | 3 | `DECISIONS.md`（只看 `Status: Accepted`） | 有哪些不能违反的约束？ |
 | 4 | `TODO.md`（只找本轮任务 ID） | 依赖满足吗？改哪些文件？验收标准？ |
@@ -28,6 +28,7 @@
 | `HANDOFF.md` | 最近一次交接 | **2026-10-28** | 150 行 |
 | `DECISIONS.md` | 现行有效决策（ADR，含 Status） | **2026-10-28** | 300 行 |
 | `.workbuddy-ai/memory/INDEX.md` | 本页：导航与新鲜度 | **2026-10-28** | 120 行 |
+| **`backend/`** | **后端工程（Boot 4.1.2）：统一响应/异常、JWT 认证、RBAC、审计、测试与运行说明** | **2026-10-28** | — |
 | `docs/audit/00~05` | 上游 LIMS 考古（只增不改） | 2026-10-26/27 | 单篇 ≤ 600 行 |
 | `docs/audit/06-round-1-report.md` | 第一轮完成报告 + 冲突裁决 | 2026-10-27 | ≤ 600 行 |
 | `docs/review/01-architecture-review-r2.md` | **第二轮独立评审（含推翻项）** | **2026-10-27** | ≤ 600 行 |
@@ -55,9 +56,9 @@
 | 设计/修改状态机 | **`design/07-domain-arch.md §3`（定稿：动作码 + 四张边表）** → `AGENTS.md §7.1` | `_reference/lims/.../SampleStatusTransition.java` | 四张表**不得合并**；入口是 `action` 不是 `targetStatus`（`ADR-0031`） |
 | 写规则判定（保修/质检） | `design/02-domain-model.md` §5 → `AGENTS.md §7.2` | `.../service/judge/JudgeEngine.java` | 纯函数、`BigDecimal.compareTo`、闭集外 fail-loud |
 | 建表 / 改表 | **`design/09-db-schema.md`（24 表列级字典，唯一权威）** → `design/08-db-consistency-review.md`（为什么这么定）→ `AGENTS.md §9` → `ADR-0006/0007/0017/0033/0035/0037~0043` | `db/migrations/V*.sql` | 单一迁移链（Flyway 12.4.0）；`deleted_at` + `active_flag`；**禁止 `IF NOT EXISTS`**；每迁移末尾 `should_be_N` 自检；**库 `wxxm_test` 验证、`wxxm` 是应用库、`lims` 只读** |
-| 起后端 / 连数据库 | `AGENTS.md §6` → `ADR-0020`（技术栈）→ `docs/knowledge/2026-10-27-build-env.md §6/§7` | `D:\wxxm-spike\p109`（仓库外参考） | 端口 **8081**；库 **`wxxm`**；`JAVA_HOME` 指 JDK21；**先 `unset SERVER__PORT`** |
-| 写第一批后端接口 | **`docs/api/api-spec.md §8/§9`（批次与完成条件）→ 对应端点册（14 项要素）→ `api-acceptance-matrix.md`（按 ID 落测试）** | — | `V9` 已落地（37 菜单/111 授权），权限数据可直接用；**先做 `T-P112` 口令置备**否则登录必 401；动作只走 `action` 码，禁 `targetStatus` |
-| 做认证 / 权限 | `AGENTS.md §6.2` → `ADR-0011` → **`api-spec §2/§4`（JWT 无状态、35 权限码中 32 个进 `sys_menu`、`CUSTOMER` 是主体类型）** → `ADR-0045`（RBAC 数据归 `V9`） | `.../config/SecurityConfig.java`、`.../security/` | 401/403 必须真状态码；**无状态 JWT 无法即时吊销**（`R11`）；鉴权只查 `sys_role_menu`、不过滤 `sys_menu.status` |
+| 起后端 / 连数据库 | **`backend/README.md`** → `AGENTS.md §6` → `ADR-0020`（技术栈）→ `ADR-0051`（缺配置即失败） | `backend/src/main/java/com/wxxm/**` | 端口 **8081** + `/api`；后端默认连 **`wxxm_test`**（`ADR-0050`）；需 `DB_PASSWORD` + `WXXM_JWT_SECRET`；`JAVA_HOME` 指 JDK21 |
+| 写第一批后端接口 | **`docs/api/api-spec.md §8/§9`（批次与完成条件）→ 对应端点册（14 项要素）→ `api-acceptance-matrix.md`（按 ID 落测试）** | — | `V9` 已落地（37 菜单/111 授权），权限数据可直接用；`T-P112` 已完成（`ADR-0047`），置备命令见 `backend/README.md`；动作只走 `action` 码，禁 `targetStatus` |
+| 做认证 / 权限 | `AGENTS.md §6.2` → `ADR-0011` → **`api-spec §2/§4`（JWT 无状态、35 权限码中 32 个进 `sys_menu`、`CUSTOMER` 是主体类型）** → `ADR-0045`（RBAC 数据归 `V9`） | `backend/src/main/java/com/wxxm/security/**`、`service/AuthService.java`、`mapper/RbacMapper.java` | 401/403 必须真状态码；**无状态 JWT 无法即时吊销**（`R11`）；鉴权只查 `sys_role_menu`、不过滤 `sys_menu.status` |
 | 做前端路由/菜单 | `design/05-ui-3d-plan.md` §3 → `ADR-0009` | `frontend/src/router/*` | 显式注册表；catch-all 最后；404→403 |
 | 接知识助手 / 做 RAG | `design/04-knowledge-assistant-plan.md` → `ADR-0012`/`ADR-0026` | 上游 `_reference/lims/backend/.../service/ai/*`、`.../mapper/GbClauseMapper.xml` | 现状是词法召回；先建评测集；原生 VECTOR 不可用 |
 | 做小程序 | `design/06-miniprogram-plan.md` → `ADR-0015` | — | P7 前不动手 |
@@ -82,6 +83,10 @@
 13. **`RETURN`(txn_type=5) 不是 `RELEASE`(3)**：退回只加在手量、**不减预留**。判断"还剩多少预留"一律用台账聚合 `SUM(CASE txn_type WHEN 2 THEN qty WHEN 3 THEN -qty WHEN 4 THEN -qty ELSE 0 END)`（`ADR-0041`）；**给它补 `WHEN 5` 会让聚合与 `qty_reserved` 脱节，导致 `N5` 放行而库存被永久锁死**（`T-P111` 实测裁决，见 `docs/journal/2026-10-28-qi-round8-t-p111.md §4.6`）。
 14. **契约里的算术要机器校验**：`35 − 3 = 32` 这种单行算术已被手抄错两次（`C-31`、`N-2`）→ 改 §4 时先跑一遍 `grep -c`/`awk` 再落笔。
 15. **同一条 SQL 不能两次引用同一张 `TEMPORARY` 表**（`ERROR 1137`）→ 双向差集拆成两条 `SET` 再相加，别把判据写松。
+16. **`@Component` 的 Filter 又被 `addFilterBefore` 进安全链 = 全端点 401**：它会先作为 servlet 过滤器跑一次，`OncePerRequestFilter` 让链内第二次跳过，而 `SecurityContextHolderFilter` 已清空上下文 → 必须 `FilterRegistrationBean.setEnabled(false)`（`T-P104` 实测）。
+17. **Boot 4 的 `@WebMvcTest`/`@AutoConfigureMockMvc` 已迁到 `spring-boot-webmvc-test`**，包名 `org.springframework.boot.webmvc.test.autoconfigure`；`starter-test` 不再自带 → 不加依赖直接编译不过。
+18. **surefire 默认不收 `*IT.java`**：只配 `groups=it` 会得到 `Tests run: 0` 的假 BUILD SUCCESS → 必须显式 `<includes>`。
+19. **同一事务里 Mapper 读、JdbcTemplate 写，MyBatis 一级缓存会骗人**（`localCacheScope=SESSION`）→ 设 `local-cache-scope: statement`，否则“实时查库”的断言必红。
 
 ## 5. 证据分级（引用任何结论前先看）
 

@@ -1,7 +1,7 @@
 # STATUS.md · 当前可验证状态
 
 > **只写"现在有效"的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-10-28 10:2x (GMT+8) · 更新者：主理人 齐活林（`T-P111` 收尾）
+> 最后更新：2026-10-28 14:34 (GMT+8) · 更新者：主理人 Agent（`T-P104`/`T-P112` 收尾）
 > 规模预算 ≤ 150 行。
 
 ---
@@ -10,61 +10,61 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | **P1 进行中**：`T-P111` 完成 → 下一轮 `T-P104`（第 0 步 `T-P112`） |
-| 技术栈 | Spring Boot 4.1.2 + Java 17 + MyBatis-Plus 3.5.18（`ADR-0020`）；**Flyway 12.4.0**（`ADR-0043`） |
-| 下一轮首个任务 | **`T-P104` 后端骨架**；开工前先完成 **`T-P112`**（开发期口令置备），否则登录必 `401` |
-| **契约基线**【已核实】 | **37 端点**（首批 `B1`~`B8` = 36，`POST /api/mini/auth/login` 后置）；**13 个动作码 / 17 条边**；**35 个权限码（其中 32 个进 `sys_menu`）**；**16 个幂等 `scope`**；`data.reason` 4 值 |
-| 契约版本【已核实】 | `v2.1`（`T-P111` 只订正 §11.3 `N-2` 的"34"→**32** 与 §4.3 的"待补"表述；注册表/矩阵/端点**零改动**） |
-| 契约冻结身份【已核实】 | 见 `docs/api/README.md` 末行（**四个 LF 归一化内容哈希** `tr -d '\r' \| sha1sum`）；`api-spec` 本轮变更为 `dddff5b6…`，其余三册与 `T-P103` 一致 |
-| **RBAC 数据基线**【已核实】 | `sys_role` 7 / `sys_menu` **37**（5 目录 + 32 权限行）/ `sys_role_menu` **111**；与 `api-spec §4.2` 逐码零差集 |
-| 数据库基线【已核实】 | 24 业务表 + `flyway_schema_history` = **25 表** / 7 触发器 / 6 生成列 / 65 `CHECK` / 24 唯一键（`V9` 为纯 DML，未新增对象） |
+| 当前阶段 | **P1 进行中**：`T-P104` 骨架 + `T-P112` 口令置备完成 -> 下一轮 `T-P107` / 首批业务端点 |
+| 技术栈 | Spring Boot 4.1.2 + Java 17（JDK 21 编译）+ MyBatis-Plus 3.5.18（`ADR-0020`）；Flyway 12.4.0（`ADR-0043`）；Spring Security 7.1.2；jjwt 0.12.6 |
+| 后端工程 | **`backend/` 已存在**（`com.wxxm`，37 单测 + 23 集成全绿）；端口 8081，context-path `/api` |
+| 契约版本【已核实】 | `v2.1`（`docs/api/api-spec.md` 585 行，LF 归一化 `sha1=dddff5b6…` 未变） |
+| **RBAC 数据基线**【已核实】 | `sys_role` 7 / `sys_menu` **37**（5 目录 + 32 权限行）/ `sys_role_menu` **111** |
+| 数据库基线【已核实】 | 24 业务表 + `flyway_schema_history` = **25 表** / 7 触发器 / 65 `CHECK` |
 | 领域模型【已核实】 | 8 态 + `VALID/RETURN/ROLLBACK/EXCEPTION` 四张边表 |
 
 ## 2. 环境矩阵【已核实·2026-10-28】
 
 | 工具 | 实测 | 判定 |
 |---|---|---|
-| Git / Maven / JDK21 | 2.55.0 / 3.8.8 / Temurin 21 @ `D:\lims-tools\jdk-21.0.12.1+1` | ✅ |
+| Git / Maven / JDK21 | 2.55.0 / 3.8.8 / Temurin 21.0.12.1 `D:\lims-tools\jdk-21…` | ✅ |
 | MySQL | **8.0.44** @ `127.0.0.1:3306`；`CHECK` 强制生效（`ERROR 3819`） | ✅ |
-| **Flyway** | **12.4.0**（= Boot 4.1.2 托管版本，Apache-2.0） | ✅ |
-| GitHub | 可达，`origin=github.com/BrokenHeart31/wxxm.git` | ✅ |
-| Docker / MySQL `VECTOR` | 未安装 / 不支持 | ❌（`ADR-0025`/`0026`） |
+| **Flyway** | **12.4.0**（= Boot 4.1.2 托管版本） | ✅ |
+| **Spring Security** | **7.1.2**（Boot 4.1.2 托管）；```PreAuthorize` 已在真链路验证 | ✅ |
+| **Jackson** | **3.1.7**（业务 JSON）+ **2.21.7**（jjwt 内部，包名不同不共用） | ⚠️ 并存但已隔离 |
+| Docker / MySQL `VECTOR` | 未安装 / 不支持 | ❌（`ADR-0025`/`0026` 已归档） |
+| **Git Bash 环境** | `/@ 挂 `D:/Program Files`，盘符在 `/cygdrive/d`；**无 `/bin/sh`** | ⚠️ 见 R22 |
 
 ### 2.1 本地运行基线（改则三处同改）
 
 | 项 | 值 |
 |---|---|
-| 应用库 | `wxxm` @ `127.0.0.1:3306`（**0 表**，`T-P104` 才迁移） |
-| **测试库** | **`wxxm_test`**（**25 表 / 7 触发器 / 37 菜单 / 111 授权**，停在 `V9` 全绿状态） |
-| 迁移命令 | `cd db && bash scripts/migrate.sh`（需 `export DB_PASSWORD=...`、JDK 21；**禁止绕过脚本直调 `flyway:migrate`**） |
-| 后端 / 前端 | `:8081` / `:5174`（`ADR-0018`/`0010`） |
-| 凭据 | 只在环境变量 `DB_PASSWORD`；仓库内 `grep` 零命中 |
+| 应用库（将来） | `wxxm` @ `127.0.0.1:3306`（**0 表**，本轮仍未触碰） |
+| **后端默认连接库** | **`wxxm_test`**（`ADR-0050`；`wxxm`/`lims` 不得出现在默认值或注释示例） |
+| 迁移命令 | `cd db && bash scripts/migrate.sh`（需 `export DB_PASSWORD=...`、JDK 21；**禁止绕过脚本**） |
+| 后端启动 | `cd backend && java -jar target/wxxm-backend-0.1.0-SNAPSHOT.jar`（需 `DB_PASSWORD` + `WXXM_JWT_SECRET`） |
+| 后端 / 前端端口 | `:8081` / `:5174`（`ADR-0018`/`0010`） |
+| 凭据 | 只在环境变量 `DB_PASSWORD` / `WXXM_JWT_SECRET` / `WXXM_DEV_PASSWORD`；仓库内 grep 零命中 |
 
 ## 3. 测试基线（三种状态如实记录）
 
-| 门禁 | 命令/方式 | 结果 | 证据 |
+| 门禁 | 命令 | 结果 | 证据 |
 |---|---|---|---|
-| **T-P111·全新库迁移** | `bash db/scripts/migrate.sh`（空库） | ✅ `Successfully applied 10 migrations`（V1–V9 + R__） | `docs/test/2026-10-28-t-p111-qa-audit.md §③` |
-| **T-P111·存量库路径** | 先 `target=8` + 旧种子 → 再全量 | ✅ 13/23 → 37/111；双路径 `(role_code, perm_code)` **diff 空** | 同上 §③ |
-| **T-P111·二跑** | 迁移器二跑 + 手工重跑 `V9` | ✅ `No migration necessary`；全列 MD5 不变 | 同上 §③ |
-| **T-P111·断言失败原子性** | 故意让 A1 失败 | ✅ 迁移失败且 `sys_menu` **0 残留** | 同上 §③ |
-| **T-P111·六段验收** | `bash db/verify/run-verify.sh` | ✅ **PASS=11 / FAIL=0** | 同上 §⑦ |
-| **T-P111·独立 QA** | QA 独立复跑（R1→R4 四轮；R4 为最终冻结） | **P0=0 / P1=0 / P2=5**（`D-2~D-5` + `D-16`，均已定级登记；`D-1` 撤回不成立） | `docs/test/2026-10-28-t-p111-qa-audit.md` |
-| 集成测试 `-Pit` | — | ⏸ **未执行**（属 `T-P104`/`T-P108`） | — |
-| `shouldAllowTechSubmitDiagnosis` | — | ⏸ **未运行**（无后端骨架）；本轮只交 DB 层断言 | `HANDOFF §3` |
-| 本仓库（wxxm） | — | **N/A（仍无业务代码）** | — |
+| **后端单测/切片** | `cd backend && mvn -o test` | ✅ **37/37**，exit 0 | `docs/test/2026-10-28-t-p104-backend-skeleton.md` §2 |
+| **后端集成（真库）** | `cd backend && mvn -o -Pit test` | ✅ **23/23**，exit 0 | 同上 §2/§4 |
+| **真 socket HTTP** | 集成内 `AuthLiveHttpIT`（`RANDOM_PORT` + 真 Tomcat + `/api`） | ✅ 6/6（200/401/403/404/health） | 同上 §4 |
+| **Flyway 双入口** | 启动前后取 `flyway_schema_history` 快照对比 | ✅ `diff=0`；日志 `latest applied version=9` | 同上 §6 |
+| **G-05 篡改态** | 隔离副本 + 一次性库 `wxxm_g05` | ✅ 正常 exit=0 / 篡改 exit=**1** + `checksum mismatch` 原文 | 同上 §7 |
+| **T-P112 置备** | `java -jar … --wxxm.dev.provision.enabled=true --spring.main.web-application-type=none` | ✅ 二跑 `rows=3` 不重复 | 同上 §5 |
+| **T-P111 历史基线** | `bash db/verify/run-verify.sh` | ✅ PASS=11/FAIL=0（`T-P111` 记录，本轮未重跑） | `docs/test/2026-10-28-t-p111-qa-audit.md` |
+| `shouldAllowTechSubmitDiagnosis` | 三层口径 | **层 1 ✅（T-P111）/ 层 2 ✅（本轮）/ 层 3 ⏸ 挂 T-P108** | 报告 §4、§9 |
+| 独立 QA（作者不得自评） | — | ⏸ **未做**（登记 `T-P115`） | — |
 
-## 4. 本轮关键修订（均已落 `db/**` 与 `docs/**`）
+## 4. 本轮关键修订（均已落 `backend/` 与 `docs/`）
 
 | # | 修订 | 结果 |
 |---|---|---|
-| 1 | `V9` 收敛 RBAC：纠错 → canonical upsert → 授权集合差 + 白名单 | 13/23 → **37/111**，无清空重建 |
-| 2 | `R__` 交出 `sys_role/sys_menu/sys_role_menu`，只留只读断言 | `ADR-0045`；`db/README §1.1` |
-| 3 | `TECH` 补 `diagnosis:write`、`FIN` 去 `quote:confirm` | DB 断言 1 / 0 |
-| 4 | 附件单归属：`biz_id` 三态哨兵（零 DDL），只声明"单值 + CAS" | `ADR-0046` |
-| 5 | 配件退回：不加 `released_qty`，未结预留走台账聚合 | `V9-3` 关闭；`ADR-0023` 订正笔误 |
-| 6 | 契约 `N-2` 的"34"→**32**（`C-31` 的残留同类项） | `api-spec v2.1` |
-| 7 | `T-P112` 定为 `T-P104` **第 0 步门禁**（不加依赖边，否则成环） | `HANDOFF §0/§6.2` |
+| 1 | 建 `backend/`：统一响应/异常/校验/审计扩展点/JWT/RBAC/健康检查 | 37 + 23 测试全绿 |
+| 2 | `spring.flyway.enabled=false` + 启动期只读 `SchemaReadinessChecker` | 启动前后 `flyway_schema_history` diff=0 |
+| 3 | `T-P112` 开发口令置备（七道闸门，只更新不建号） | `admin/cs01/tech01` 已置备；`manager/qc01` 仍 `CHANGE_ME` |
+| 4 | 两处真实缺陷修复：过滤器双重注册（全员 401）、MyBatis 一级缓存（`/me` 不实时） | 已加注释与回归测试 |
+| 5 | 5 条新 ADR：口令分层 / Token 策略 / 错误出口与 409 / 测试库选 A / 运行期安全默认值 | `DECISIONS.md` **296** 行（先归档 5 条后置 ADR） |
+| 6 | 契约口径核对：路径是 `/api/auth/me` 而非 `/api/me`；refresh 契约已定义故实现 | `ADR-0048` 留痕 |
 
 ## 5. 进行中（文件所有权声明）
 
@@ -76,24 +76,26 @@
 
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
-| R5 | **无外键**：DB 不拒绝非法关联 | 关联有效性全靠服务层 | 契约已把每条关联写成"服务端校验 + 错误码" |
-| R9 | 引用数字必须自数并贴输出 | 文档可信度 | 本轮沿用：所有计数均贴命令输出 |
-| R11 | 无状态 JWT **无法即时吊销** access token | 停用账号有窗口期 | 首版接受；`V9-6` 评估 `sys_token` |
-| R13 | `07-domain-arch.md` **619 行 > 600 预算** | 治理门禁 | 下一轮等量压缩或归档 |
-| R14 | 契约"冻结"期间曾 8 次修订；`core.autocrlf=true` 使裸 `sha1sum` 不稳定 | 审计结论/冻结身份可能失效 | **冻结 = LF 归一化内容哈希 + 作者停手**；本轮已按此重冻结 |
-| **R15** | **`T-P112` 未做 → 登录必 401** | `T-P104` 联调第一步卡死 | `T-P104` **第 0 步**，`HANDOFF §6.2` 门禁 1 |
-| **R16** | 迁移以 `root@localhost` + `ON *.*` 执行（QA `D-2`） | 隔离只靠脚本内库名断言 | 登记 `T-P113`；短期禁止绕过 `scripts/*.sh` |
-| **R17** | `sys_menu.status=0` 语义未定义 | 可能出现"菜单隐藏但接口仍通" | 鉴权只查 `sys_role_menu`、不过滤 `status`；`T-P107` 写死 |
-| **R18** | `V9` 用 `VALUES()`（8.0.44 弃用告警） | 未来版本可能移除该语法 | 不改 `V9`（checksum 漂移）；`V10+` 用行别名 |
-| **R19** | `db/verify/04-transaction-and-concurrency.sh` **直接改种子行** `part_stock(3)` 且 `cleanup` 不复位 `version`（QA `D-16`） | 每跑一次验收，种子 `version` +2 → "10.00/0.00/0" 的基线不可复现 | 数量结果幂等、不影响业务；`T-P114` 改为自有夹具配件（`part_id ≥ 9900`）。**沿用 `T-P102` 既有实现，本轮不改** |
+| R11 | 无状态 JWT **无法即时吊销** access token | 停用账号有 ≤30 分钟窗口 | 首版接受；权限变更对 `/me` 立即生效（实时查库） |
+| R15 | ~~T-P112 未做 -> 登录必 401~~ | — | ✅ 本轮关闭（`ADR-0047`） |
+| R16 | 迁移以 `root@localhost` + `ON *.*` 执行（QA D-2） | 隔离只靠脚本库名断言 | `T-P113` |
+| R17 | `sys_menu.status=0` 语义未定义 | "菜单隐藏但接口仍通" | 鉴权只查 `sys_role_menu`、不过滤 `status`；反例测试已加（`shouldLoadPermsOfDisabledMenu`）；`T-P107` 写死 |
+| R18 | `V9` 用 `VALUES()`（8.0.44 弃用告警） | 未来版本可能移除 | 不改 `V9`；`V10+` 用行别名 |
+| R19 | `04-transaction-and-concurrency.sh` 直接改种子行 | 基线不可复现 | `T-P114` |
+| **R20** | 后端默认连 `wxxm_test`（不是应用库 `wxxm`） | 与"应用库 `wxxm`"的长期口径不同 | `ADR-0050`：`wxxm` 0 表且"禁止默认指向 wxxm"；等 `T-P113` 专用账号后再切 |
+| **R21** | 本轮**无独立 QA** | 验收第 15 条未满足 | 登记 `T-P115`（冻结 LF 归一化哈希后交 QA） |
+| **R22** | 本机 Git Bash 无 `/d` 挂载、无 `/bin/sh` | 脚本/`mvn` 报错会被误判为产品缺陷 | 用 `/cygdrive/d` + ```#!/Git/bin/bash` wrapper；见 journal 坑 7 |
+| **R23** | 幂等拦截器**未接任何端点** | B 批首端点落地时才会接线 | `IdempotencyService` 纯逻辑 + 单测已就位 |
+| **R24** | `/api/probe/diagnosis-write` 是**非契约**探针（仅 dev/test） | 生产 profile 下不存在 | 属骨架期验证载体；B1 真实端点落地后删除 |
+| **R25** | PowerShell 行数统计与 `read` 工具不一致 | 可能报错行数 | 一律以 `read` / Node 统计为准（journal 坑 9） |
 
 ## 7. 交付物索引
 
 | 类别 | 文件 |
 |---|---|
-| **契约** | `docs/api/api-spec.md`（585，`v2.1`）、`endpoints-order.md`（357）、`endpoints-quote-part.md`（319）、`endpoints-qc-report.md`（253）、`api-acceptance-matrix.md`（200 条） |
-| **数据库** | `db/migrations/V9__rbac_reconcile.sql`、`db/seed/R__seed_reference.sql`、`db/verify/{01,05,06}`、`db/README.md`（所有权 §1.1） |
-| 设计 | `docs/design/10-rbac-v9-design.md`（230）、`09-db-schema.md`（行数口径已按 V9 更新） |
-| 测试 | **`docs/test/2026-10-28-t-p111-qa-audit.md`**（独立 QA，含 R2 复审）；`…-t-p102-*.md`、`…-t-p103-*.md`（不变） |
-| 治理 | `DECISIONS.md`（296 行；`ADR-0045/0046` 新增，7 条旧 ADR 折叠为归档索引）、`TODO.md`（`T-P113` 新增）、`HANDOFF.md`（107） |
-| 经验 | `docs/journal/2026-10-28-qi-round8-t-p111.md` |
+| **后端** | `backend/`（`pom.xml` / `src/main/java/com/wxxm/**` / `src/test/java/com/wxxm/**` / `README.md`） |
+| **契约** | `docs/api/api-spec.md`（585，`v2.1`，未改动）、三分册、`api-acceptance-matrix.md` |
+| **数据库** | `db/migrations/V1..V9`、`db/seed/R__seed_reference.sql`、`db/verify/`、`db/README.md`（**本轮零改动**） |
+| 测试 | **`docs/test/2026-10-28-t-p104-backend-skeleton.md`**、`docs/test/2026-10-28-t-p111-qa-audit.md` |
+| 治理 | `DECISIONS.md`（296 行；`ADR-0047..0051` 新增，5 条后置 ADR 归档）、`TODO.md`、`HANDOFF.md` |
+| 经验 | `docs/journal/2026-10-28-qi-round9-t-p104.md`（9 条踩坑） |

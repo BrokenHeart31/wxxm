@@ -8,13 +8,7 @@
 
 ## 已归档索引（`superseded` / 失效，原文在 `docs/archive/decisions/`）
 
-> `0001→0020`（后端栈）· `0005`（不建 overview）· `0009→0028`（前端不并存双 UI 栈）· `0013`（临时 Git 身份）· `0014→0029`（3D）· `0015→0030`（小程序）· `0027→0032+0036`（报告快照）。**正文不再重复**；需要细节查归档文件。
-
-## ADR-0002 · 前端技术栈：Vue 3 + TS + Vite + Pinia + Element Plus
-- **Status**: Proposed · **Date**: 2026-10-27
-- **Decision**: 沿用 Vue 3 `<script setup>` + TS strict + Vite + Pinia + Vue Router 4 + Element Plus；**组件层逐步替换为自有设计系统**，不整体换框架。
-- **Consequences**: 动态路由/请求封装/下载工具可直接复用上游；EP 深度覆盖（568 行）的升级风险由"新页面用自有组件"逐步稀释。
-- **排除**: React 重写（资产作废）、Nuxt（无 SSR 需求）、整体迁 shadcn-vue（见 ADR-0009）。
+> `0001→0020`（后端栈）· `0005`（不建 overview）· `0009→0028`（前端不并存双 UI 栈）· `0013`（临时 Git 身份）· `0014→0029`（3D）· `0015→0030`（小程序）· `0027→0032+0036`（报告快照）· `0002`/`0012`/`0026`/`0029`/`0030`（后置阶段，`T-P104` 归档）。**正文不再重复**；需要细节查归档文件。
 
 ## ADR-0003 · 状态机：继承机制，重设值域（禁止照搬 S10~S90）
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -63,13 +57,6 @@
 - **Decision**: 新项目自建"网点/服务商/技师"三级数据范围，采用 Service 层 scope 对象（不可被前端伪造）+ 越权即 403 的回归测试；不引入复杂 SQL 改写拦截器作为首选。
 - **Consequences**: 每个查询需显式传 scope（易漏，靠测试兜）；无框架黑盒。
 - **排除**: 照搬上游"只有 R100 与非 R100"两级（售后场景必然多网点）。
-
-## ADR-0012 · 知识助手定位：现状是"词法 RAG 雏形"，目标是双路召回
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游知识模块用 MySQL `FULLTEXT ... WITH PARSER ngram`，全仓无 embedding/向量/相似度（`docs/audit/04 §5.4`）。
-- **Decision**: 对外表述禁止写"语义检索/向量检索/RAG 已实现"；架构上 P4 采用 **BM25/ngram 词法 + 向量语义双路召回 + 融合 + rerank**，并**先建评测集**（≥50 条标注）再改检索。
-- **Consequences**: 表述诚实、改进可量化；建设周期变长。
-- **排除**: 直接上向量库不做评测（无法判断变好还是变坏）、只保留 ngram（同义词/跨块聚合能力缺失）。
 
 ## ADR-0016 · 上游凭据与敏感配置一律不复制
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -148,36 +135,12 @@
 - **Decision**: 默认 `mvn -o test` 只跑纯单测（不碰 DB，保持离线）；集成测试走 `-Pit` profile，连本地 MySQL 的独立库 `wxxm_test`，`@Transactional` 回滚；无 DB 时**跳过并打印原因**，标 `⏸ 未执行`。
 - **Consequences**: 本地开发不被 DB 阻塞；代价是"默认门禁不覆盖 SQL/事务"，必须显式跑 `-Pit`。
 
-## ADR-0026 · 向量检索三档递进（补充 ADR-0012）
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 本机 MySQL 8.0.44 **实测不支持 `VECTOR`**（`ERROR 1064`）；直接上独立向量库属过度建设。
-- **Decision**: R0 纯词法 → R1 应用层向量（`BLOB` + 暴力余弦，2~10 万块）→ R2 独立向量库（>10 万块或 P95>800ms）。**Embedding 与生成模型解耦**，换 embedding = 全量重建索引。
-- **Consequences**: 起步零新增组件；代价是 R1 的检索是 O(n)，需缓存与限流。
-
 ## ADR-0028 · UI 分阶段：A 档只用 Element Plus + 令牌（取代 ADR-0009）
 - **Status**: Accepted · **Date**: 2026-10-27
 - **Context**: shadcn-vue 已完整支持 Tailwind v4（`@theme`/OKLCH/`@tailwindcss/vite`，无需 `tailwind.config.js`）；与 EP 的真实冲突点是 Tailwind **preflight 全局 reset**。
 - **Decision**: A 档（核心毕设）**不引入 Tailwind/shadcn-vue**，只用 EP + 自有令牌；C 档新外壳用 Tailwind v4（只引 theme+utilities，不引 preflight）+ shadcn-vue 基础组件，EP 仅保留大表格/日期/树；**同一页面不得同时出现两套 Dialog**。
 - **Consequences**: 核心期零样式风险；代价是 C 档要做逐页迁移与视觉回归。
 - **排除**: 一开始就双轨（核心期引入不必要风险）、永久锁死 EP（放弃视觉目标）。
-
-## ADR-0029 · 3D 默认不做，改 SVG 热点图（取代 ADR-0014）
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 无任何授权 3D 模型/部件坐标/拆解数据；厂商模型有版权（评审 §5）。
-- **Decision**: 默认用**交互式 SVG 热点图**（部件关联故障/知识条目，可键盘、可打印、<20KB）；仅当同时满足"授权模型 + A 档验收 + 首屏预算有余"才评估 Three.js。
-- **Consequences**: 业务目的达成、零资产风险；代价是没有"炫技"效果（答辩时用"为什么不做"来体现判断力）。
-- **回退**: SVG 图不准确 → 退化为纯文字部件列表。
-
-## ADR-0030 · 小程序身份方案：openid 或账号体系，不依赖手机号组件（补充 ADR-0015）
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 微信手机号快速验证组件**仅对非个人主体且已认证**的小程序开放，0.03 元/次、1000 次体验额度（官方文档）。学生通常只有个人主体 → 该方案不可行。
-- **Decision**: 小程序登录只用 `wx.login` 取 `openid` 作身份；手机号由用户**手动填写**（可后续加短信验证），或直接用账号密码（与 Web 同源）；`/api/mini/**` 独立命名空间 + 独立限流 + 客户可见字段白名单。
-- **Consequences**: 个人主体可开发；代价是身份校验弱于手机号直取，需在交付环节补充核验。
-- **排除**: 依赖 `getPhoneNumber`（主体不符）、让前端传 `customerId`（越权）。
-
----
-
-# 第三轮：领域建模新增（2026-10-27 `T-P101`）
 
 ## ADR-0031 · 状态机以"动作码"为唯一入口
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -294,3 +257,39 @@
 - **Decision**: 选**方案 A（零 DDL）**：迁移注释固化三态语义，绑定一律走单语句 CAS `UPDATE attachment SET biz_id=:to WHERE id IN (...) AND biz_id=:from AND uploaded_by=:me AND biz_type=1`，影响 0 行 → `403`；所有权/跨单/权限校验留在服务层，由反例测试固化。**方案 B 排除**：需新增表 + 双写 + 改已冻结契约 + 改验收矩阵，而它同样无法保证 `owner_id` 指向的行存在或属于本单，收益仅"多归属可查"，对本场景无新增保证。
 - **Consequences**: **数据库保证** ① `biz_id` 单列单值——"同一附件不同时属于订单池与某诊断版本"由列的单值性成立；② CAS 的"判定 + 写入"是单语句原子操作，并发认领至多一方成功。**数据库不保证**：`biz_id` 指向的行存在、属于本单/本网点、转换方向合法、调用方有权限、同 `sha256` 不重复入库（`idx_att_sha` 是普通索引）。**因此不得宣称"数据库已保证单归属语义"。**
 - **排除**: 新增 `attachment_ref` + 部分唯一索引（爆炸半径大且仍不保证引用完整性）；靠触发器兜业务归属（读不到"本单"语义，且本轮明令不得以"加个触发器"宣称归属问题已解决）。
+
+# 第七轮：后端公共骨架与开发期口令（2026-10-28 `T-P104` / `T-P112`，验证见 `docs/test/2026-10-28-t-p104-backend-skeleton.md`）
+
+## ADR-0047 · 开发期口令分两层：演示口令与测试口令互不混用
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: 种子 `password_hash='CHANGE_ME'` 不是合法 BCrypt（登录必 401，刻意）。但演示要能登录、测试要可复现——两类混用会与"秘密不进仓库"直接打架。
+- **Decision**: **演示口令**（人工联调）：只经环境变量 `WXXM_DEV_USERS` / `WXXM_DEV_PASSWORD` 由 `DevCredentialService` 置备，口令与哈希**均不入库不入日志**；只更新既有账号（不建号，避免 `R__` 的 5 行断言漂移）；七道闸门＝prod profile / 未启用 / 口令策略（拒 `CHANGE_ME` 与弱口令）/ `SELECT DATABASE()` 库名断言 / 账号存在 / BCrypt(10) / 不落日志。**测试口令**（自动化）：夹具自建 `it*` 账号 + 公开测试口令常量，`@Transactional` 回滚。
+- **Consequences**: 仓库零凭据、演示口令由使用者自设；代价是首次联调必须先跑一次置备（否则一律 401）。
+- **排除**: 种子写死可用密文（等于公开口令）；两类共用同一口令（泄密面＝测试代码）；置备时建号（破坏种子行数契约）。
+
+## ADR-0048 · 令牌策略：权限码进 claims，/auth/me 实时查库
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: 契约 §2 定"无状态 JWT、最坏 30 分钟吊销延迟"；§2.1 `me` 第 5 项又要求 `perms` 每次实时查库。两处必须同时成立。
+- **Decision**: ① 端点方法级鉴权（`@PreAuthorize`）用令牌 claims 里的 `perms[]`（快路径，≤30 分钟生效延迟，契约已披露）；② `GET /api/auth/me` **每次实时查库**重算 roles/perms，且拒绝客户端传 `userId`；③ access 30 分钟、refresh 7 天轮换、服务端不存旧摘要、**不实现令牌吊销表**。**refresh 按契约 §2 / §2.1 实现**——任务书"契约未定义"与 §2/§2.1 冲突，以契约为准并在此留痕。
+- **Consequences**: 权限变更对 API 授权 ≤30 分钟、对 UI 立即可见；被窃 refresh 在 7 天内可用（首版接受，`V9-6`）。
+- **排除**: 每请求查库（与"无状态"矛盾、每请求多 3 次 JOIN）；只认 claims（`/me` 不实时，违反 `M-AUTH-07`）；不做 refresh（契约已定义，跳过即违约）。
+
+## ADR-0049 · 统一错误出口 + 409 由"条件更新 0 行"产生
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: 要求单一出口；而 MP `OptimisticLockerInnerInterceptor` 的失败路径是**返回 0 不抛异常**，与契约"0 行 → 409 + 4106"不同构。
+- **Decision**: ① 异常一律经 `RestControllerAdvice` 翻译（业务拒绝＝HTTP 200 + code；409＝`ConflictException`；422＝`KeyReusedException` + `data.reason`），service **不返回 Result 对象**；② 骨架期**不用** MP 乐观锁插件，统一"手写 `WHERE version=?` 条件更新 + 影响 0 行即抛 `ConflictException`"；③ 500 只回 traceId，堆栈只进服务端日志。
+- **Consequences**: 切片测试对象单一；409 判据是受影响行数，不依赖插件内部行为。
+- **排除**: service 返回 Result 与抛异常并存（两套风格）；依赖 MP 乐观锁插件（0 行静默成功）。
+
+## ADR-0050 · 后端集成测试沿用 wxxm_test（不新建 wxxm_it）
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: 任务书建议选 B（新建 `wxxm_it`）。但 `migrate.sh` 硬断言库名 `wxxm_test`（`db/README §6`），本轮 `db/**` 冻结且"唯一迁移入口"是 P0——选 B 只能改 `db/**` 或绕过脚本直调 `flyway:migrate`，两者都违规。
+- **Decision**: 选 **A**：集成测试连 `wxxm_test`；能回滚的一律 `@Transactional`；确需提交的夹具（真 socket 用例）用 `itlive_*` 前缀 + `@AfterEach` 显式清理；**禁止**与 `db/verify` 同时运行（窗口互斥沿用 `db/README §9-14`）。
+- **Consequences**: 与撞库风险共存，由"夹具自建 + 事务回滚 + 串行执行"三重约束兜住；`T-P113` 建专用账号后可升级为 B。
+- **排除**: 改 `migrate.sh` 支持任意库名（本轮冻结，且放宽断言会让误连 `lims` 成为可能）；`-Ddb.name=wxxm_it` 绕过脚本（P0 禁令）。
+
+## ADR-0051 · 后端骨架的运行期安全默认值（缺配置即失败）
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Decision**: ① `WXXM_JWT_SECRET` 缺失或 <32 字节 → `JwtService` 构造即抛异常、启动失败（不提供默认密钥）；② `DB_PASSWORD` 只走环境变量，`application.yml` 不写任何缺省口令；③ 默认连接串**只允许** `wxxm_test`，`wxxm` / `lims` 不得出现在默认值或注释示例中；④ 启动时只读校验 `flyway_schema_history`（缺失或有 `success=0` → 拒绝启动），`spring.flyway.enabled=false` 保证启动不迁库。
+- **Consequences**: 新环境首次启动必然"红着失败"，错误信息点名缺哪个变量/哪张表；杜绝静默降级成不安全默认模式。
+- **排除**: 代码里给默认密钥/空口令（等于无认证）；启动自动迁移（形成第二入口、checksum 漂移）。

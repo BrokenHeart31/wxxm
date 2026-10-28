@@ -1,0 +1,51 @@
+package com.wxxm.common;
+
+/**
+ * 业务码常量（契约唯一权威：docs/api/api-spec.md 第 3.2 节）。
+ *
+ * <p>纪律（ADR-0044）：4xx 只表达协议 / 身份 / 并发；业务规则拒绝一律 HTTP 200 + code != 0。
+ * 本类不新增任何码——新增业务码必须先改契约。
+ */
+public final class ApiCode {
+
+    /** 成功。 */
+    public static final int OK = 0;
+    /** 协议 / 参数错误（HTTP 400）。 */
+    public static final int BAD_REQUEST = 400;
+    /** 未认证 / 令牌失效 / 口令错（HTTP 401）。 */
+    public static final int UNAUTHORIZED = 401;
+    /** 已认证但无权限 / 数据范围越权（HTTP 403）。 */
+    public static final int FORBIDDEN = 403;
+    /** 资源不存在（HTTP 404，返回 JSON）。 */
+    public static final int NOT_FOUND = 404;
+    /** 未捕获异常（HTTP 500，不返回堆栈）。 */
+    public static final int INTERNAL_ERROR = 500;
+
+    /** 非法状态迁移（HTTP 200）。 */
+    public static final int ILLEGAL_TRANSITION = 4101;
+    /** 终态 / 不可变对象被写（HTTP 200）。 */
+    public static final int TERMINAL_STATE = 4102;
+    /** 业务前置不满足（HTTP 200）。 */
+    public static final int PRECONDITION_FAILED = 4103;
+    /** NFF 专用前置不满足（HTTP 200）。 */
+    public static final int NFF_PRECONDITION = 4104;
+    /** 报价失效或不可确认（HTTP 200）。 */
+    public static final int QUOTE_INVALID = 4105;
+    /** 并发版本冲突（HTTP 409）。 */
+    public static final int VERSION_CONFLICT = 4106;
+    /** 需要审批而审批缺失 / 未通过（HTTP 200）。 */
+    public static final int APPROVAL_REQUIRED = 4107;
+    /** 需要二次确认（HTTP 200）。 */
+    public static final int SECOND_CONFIRM_REQUIRED = 4108;
+    /** 库存不足（HTTP 200）。 */
+    public static final int STOCK_INSUFFICIENT = 4201;
+    /** 重复操作（HTTP 409/422，具体看 data.reason）。 */
+    public static final int DUPLICATE_OPERATION = 4202;
+    /** 退款金额超限（HTTP 200）。 */
+    public static final int REFUND_EXCEEDS = 4401;
+    /** 售后事件状态不允许（HTTP 200）。 */
+    public static final int AFTER_SALES_STATE = 4402;
+
+    private ApiCode() {
+    }
+}

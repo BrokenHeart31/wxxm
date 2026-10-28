@@ -1,0 +1,14 @@
+# 测试配置（-Pit 时使用；profile=test）。零凭据：口令仍走 DB_PASSWORD 环境变量。
+server:
+  port: 0
+spring:
+  datasource:
+    url: jdbc:mysql://${WXXM_DB_HOST:127.0.0.1}:${WXXM_DB_PORT:3306}/${WXXM_DB_NAME:wxxm_test}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+    username: ${WXXM_DB_USER:root}
+    password: ${DB_PASSWORD}
+  flyway:
+    enabled: false
+wxxm:
+  security:
+    # 测试专用公开密钥（非生产凭据；仅用于 -Pit 集成测试）
+    jwt-secret: wxxm-integration-test-secret-key-0123456789abcdef

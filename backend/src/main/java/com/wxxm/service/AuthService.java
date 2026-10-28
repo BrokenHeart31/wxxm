@@ -1,0 +1,186 @@
+package com.wxxm.service;
+
+import com.wxxm.common.audit.AuditEvent;
+import com.wxxm.common.audit.AuditRecorder;
+import com.wxxm.common.exception.UnauthorizedException;
+import com.wxxm.dto.LoginRequest;
+import com.wxxm.entity.SysUser;
+import com.wxxm.mapper.CustomerMapper;
+import com.wxxm.mapper.SysUserMapper;
+import com.wxxm.security.AuthPrincipal;
+import com.wxxm.security.JwtService;
+import com.wxxm.vo.CustomerRow;
+import com.wxxm.vo.LoginResponse;
+import com.wxxm.vo.MeCustomerResponse;
+import com.wxxm.vo.MeStaffResponse;
+import com.wxxm.vo.RoleItem;
+import com.wxxm.vo.TokenPairResponse;
+import io.jsonwebtoken.JwtException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+/**
+ * 认证与上下文（api-spec 第 2 节 / 第 2.1 节）。
+ *
+ * <p>安全纪律：
+ * <ul>
+ *   <li>口令只比对、不落库、不进日志；用户不存在 / 口令错 / 停用一律同一文案 401（不泄露存在性）；</li>
+ *   <li>password_hash 不是合法 BCrypt（如种子占位 CHANGE_ME）时**直接 401**，绝不跳过校验；</li>
+ *   <li>/auth/me 的 perms **每次实时查库**（不信任令牌内 claims），权限变更立即生效；</li>
+ *   <li>端点鉴权用令牌 claims 中的 perms（无状态 JWT 既定口径，最坏 30 分钟延迟，ADR-0048）。</li>
+ * </ul>
+ */
+@Service
+public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
+    /** BCrypt 密文形态（$2a$10$ + 53 字符）。不匹配即视为占位/损坏，直接拒绝。 */
+    private static final Pattern BCRYPT_PATTERN = Pattern.compile("^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$");
+
+    /** CUSTOMER 主体的令牌 scope（不进 sys_menu，api-spec 第 4.1 节注册表 35 - 32）。 */
+    public static final List<String> CUSTOMER_SCOPES = List.of("order:read:self", "order:create:self");
+
+    private final SysUserMapper sysUserMapper;
+    private final CustomerMapper customerMapper;
+    private final PermissionService permissionService;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final AuditRecorder auditRecorder;
+
+    public AuthService(SysUserMapper sysUserMapper,
+                       CustomerMapper customerMapper,
+                       PermissionService permissionService,
+                       PasswordEncoder passwordEncoder,
+                       JwtService jwtService,
+                       AuditRecorder auditRecorder) {
+        this.sysUserMapper = sysUserMapper;
+        this.customerMapper = customerMapper;
+        this.permissionService = permissionService;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.auditRecorder = auditRecorder;
+    }
+
+    public LoginResponse login(LoginRequest request, String ip) {
+        String username = request.getUsername() == null ? "" : request.getUsername().trim();
+        SysUser user = sysUserMapper.findActiveByUsername(username);
+
+        if (user == null) {
+            throw denied(username, "USER_NOT_FOUND", ip);
+        }
+        if (user.getStatus() == null || user.getStatus() != 1) {
+            throw denied(username, "DISABLED", ip);
+        }
+        boolean bcrypt = user.getPasswordHash() != null && BCRYPT_PATTERN.matcher(user.getPasswordHash()).matches();
+        if (!bcrypt) {
+            // 种子占位 CHANGE_ME 走这里：不是合法 BCrypt，绝不能进入 matches（更不得跳过校验）
+            throw denied(username, "PLACEHOLDER_PASSWORD", ip);
+        }
+        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            throw denied(username, "BAD_CREDENTIAL", ip);
+        }
+
+        List<RoleItem> roles = permissionService.loadRoles(user.getUsername());
+        List<String> perms = permissionService.loadPermCodes(user.getUsername());
+        List<String> roleCodes = roles.stream().map(RoleItem::getCode).toList();
+
+        AuthPrincipal principal = new AuthPrincipal(AuthPrincipal.PTYPE_STAFF, user.getId(), user.getUsername(),
+                user.getRealName(), user.getBranchId(), roleCodes, new java.util.LinkedHashSet<>(perms), null);
+        String access = jwtService.issueAccess(principal);
+        String refresh = jwtService.issueRefresh(principal);
+
+        auditRecorder.record(new AuditEvent(user.getUsername(), "auth.login", user.getUsername(),
+                Map.of("result", "OK", "ip", nullToDash(ip), "roles", roleCodes)));
+        log.info("login success username={} roles={} ip={}", user.getUsername(), roleCodes, ip);
+
+        return new LoginResponse(access, refresh, jwtService.accessExpiresInSeconds(),
+                new LoginResponse.LoginUser(user.getId(), user.getUsername(), user.getRealName(),
+                        user.getBranchId(), roleCodes, new ArrayList<>(perms)));
+    }
+
+    public TokenPairResponse refresh(String refreshToken, String ip) {
+        AuthPrincipal parsed;
+        try {
+            parsed = jwtService.parse(refreshToken, JwtService.TYP_REFRESH);
+        } catch (JwtException | IllegalArgumentException ex) {
+            auditRecorder.record(new AuditEvent("anonymous", "auth.refresh", null, Map.of("result", "BAD_TOKEN")));
+            throw new UnauthorizedException("刷新令牌无效或已过期");
+        }
+        if (!parsed.isStaff()) {
+            // CUSTOMER 的刷新属 POST /api/mini/auth/*（T-P701），骨架期不提供
+            throw new UnauthorizedException("刷新令牌无效或已过期");
+        }
+        SysUser user = sysUserMapper.selectById(parsed.id());
+        if (user == null || user.getDeletedAt() != null || user.getStatus() == null || user.getStatus() != 1) {
+            throw new UnauthorizedException("刷新令牌无效或已过期");
+        }
+        List<RoleItem> roles = permissionService.loadRoles(user.getUsername());
+        List<String> perms = permissionService.loadPermCodes(user.getUsername());
+        AuthPrincipal principal = new AuthPrincipal(AuthPrincipal.PTYPE_STAFF, user.getId(), user.getUsername(),
+                user.getRealName(), user.getBranchId(), roles.stream().map(RoleItem::getCode).toList(),
+                new java.util.LinkedHashSet<>(perms), null);
+        String access = jwtService.issueAccess(principal);
+        String refresh = jwtService.issueRefresh(principal);
+        auditRecorder.record(new AuditEvent(user.getUsername(), "auth.refresh", user.getUsername(),
+                Map.of("oldJti", nullToDash(parsed.jti()), "ip", nullToDash(ip))));
+        return new TokenPairResponse(access, refresh, jwtService.accessExpiresInSeconds());
+    }
+
+    /** 当前主体 + 角色 + 权限（perms 实时查库）。 */
+    public Object me(AuthPrincipal principal) {
+        if (principal == null) {
+            throw new UnauthorizedException();
+        }
+        if (AuthPrincipal.PTYPE_CUSTOMER.equals(principal.ptype())) {
+            CustomerRow customer = customerMapper.findActiveById(principal.id());
+            if (customer == null) {
+                throw new UnauthorizedException("客户身份无效");
+            }
+            return new MeCustomerResponse(AuthPrincipal.PTYPE_CUSTOMER, customer.getId(), customer.getName(),
+                    maskPhone(customer.getPhone()), CUSTOMER_SCOPES);
+        }
+        SysUser user = sysUserMapper.selectById(principal.id());
+        if (user == null || user.getDeletedAt() != null || user.getStatus() == null || user.getStatus() != 1) {
+            throw new UnauthorizedException("登录状态无效");
+        }
+        return new MeStaffResponse(AuthPrincipal.PTYPE_STAFF, user.getId(), user.getUsername(), user.getRealName(),
+                user.getBranchId(), permissionService.loadRoles(user.getUsername()),
+                permissionService.loadPermCodes(user.getUsername()));
+    }
+
+    /** 登出只记审计，服务端不吊销（api-spec 第 2 节已知限制 3）。 */
+    public void logout(AuthPrincipal principal, String ip) {
+        if (principal == null) {
+            return;
+        }
+        auditRecorder.record(new AuditEvent(AuthPrincipal.PTYPE_STAFF.equals(principal.ptype())
+                ? principal.username() : "CUSTOMER:" + principal.id(),
+                "auth.logout", null, Map.of("jti", nullToDash(principal.jti()), "ip", nullToDash(ip))));
+    }
+
+    private UnauthorizedException denied(String username, String reason, String ip) {
+        auditRecorder.record(new AuditEvent(username == null || username.isBlank() ? "anonymous" : username,
+                "auth.login", username, Map.of("result", reason, "ip", nullToDash(ip))));
+        log.warn("login rejected username={} reason={} ip={}", username, reason, ip);
+        return new UnauthorizedException();
+    }
+
+    static String maskPhone(String phone) {
+        if (phone == null || phone.length() < 7) {
+            return phone;
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
+    }
+
+    private static String nullToDash(String s) {
+        return s == null ? "-" : s;
+    }
+}
