@@ -88,7 +88,7 @@
 | R16 | 应用运行账号仍默认 `root`（迁移侧已关） | 应用侧权限过大 | 独立任务；`docs/design/13-db-migrator-least-privilege.md` §R8 |
 | R30 | `sameRelease` 用服务端 outstanding 当参数比较 | 部分消耗后同键重试可能 422 | `T-P210` 已按契约实现；重试口径归 `T-P215` 复核 |
 | R31 | 1062 后 `FOR UPDATE` 仍可能死锁 | 已映射 409；极端下锁等待 | 压测观察 |
-| R33 | 非回读语句锁超时仍可能 500 | 契约破坏 | 建议全局兜底（未做） |
+| R33 | 悲观锁失败（1205/1213） | 已映射 **409 + 4202**（`GlobalExceptionHandler`） | 保留 1213 频率观察；不再落 500 |
 | R34/R35 | 触发器 `DEFINER=wxxm_migrator`；`log_bin_trust_function_creators=1` 实例级 | 账号不可删；换机须重设 | 记入 `db/README.md` |
 | **R36** | 演示数据与 `-Pit` 共享 `wxxm_test` | 并发跑会污染/死锁 | 互斥执行；`reset-demo.sh` 前置校验 |
 | **R37** | 前端质检/交付/NFF 动作未开放 | 演示不能从 UI 走完整交付 | 后端补 `qcCheckId`/附件/审批读能力（`T-P302`） |

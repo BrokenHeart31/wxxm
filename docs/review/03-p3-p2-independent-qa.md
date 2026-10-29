@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | P1-1 | P1 | `--clean` 先删 `quote_version` 再用子查询删 `quote_item`，子查询为空 → 遗留 14 行孤儿；`verify-clean` 未查该表 | ✅ 修复：`@demo_qv_ids` 先存 id → 删父 → `FIND_IN_SET` 删子；验收增 `quote_items`/`quote_item_orphans` | `bc11104`；实测 clean 后 0/0 |
 | P2-1 | P2 | 退回重试仍用快照读，可能误报 409 | ✅ 修复：attempt==0 普通读、之后 `FOR UPDATE`；新增并发退回用例 | `bc11104`；PartConcurrencyIT 4/4 |
-| P2-2 | P2 | 幂等回放先于主体/数据范围校验 | ✅ 修复：`idempotency_record.created_by` 参与回放校验；跨账号用例 | `bc11104`；PartLedgerIT 20/20 |
+| P2-2 | P2 | 幂等回放先于主体校验（数据范围未重查） | ✅ 修复主体：`idempotency_record.created_by` 参与回放校验；跨账号用例；**数据范围仍以首次授权为准**，作为残余登记 | `bc11104`；PartLedgerIT 20/20 |
 | P2-3 | P2 | reserve/consume 加锁顺序相反，死锁可落 500 | ✅ 统一 usage→stock；`PessimisticLockingFailureException → 409/4202` | `bc11104` |
 | P2-4 | P2 | tokens.css 之外 13 行/15 个硬编码色值 | ✅ 全部迁入令牌；`v-permission` 一并落地 | `db23003`；grep 无命中（排除 `#badge` 模板名） |
 | P2-5 | P2 | 总览"13 个请求"实际 15 个 | ✅ 文档/报告/STATUS 全部订正 | `db23003` |
@@ -51,11 +51,29 @@
 | 5 | 应用运行账号仍 root | `R16` 应用侧，独立任务 |
 | 6 | `T-P211` / `T-P215` 未完成 | P2 未冻结，下一轮入口 |
 
-## 4. 修复后复验
+## 4. 修复后复验（独立 QA @ 07f9df8）
 
-> 待复验：修复提交 `bc11104`（后端/清理）、`db23003`（前端），复验对象为治理提交后的 HEAD。
-> 复验重点：clean 后 `quote_item=0/orphan=0`；PartLedgerIT 20 / PartConcurrencyIT 4 / 全量 156；前端四门禁；无硬编码色值；文档数字一致。
-> 复验结论由独立 QA 在固定 HEAD 上给出，作者不自审。
+**裁决：通过（P0=0，P1=0，无回归）。**
+
+| 复验项 | 实测 |
+|---|---|
+| Git | 工作区空；HEAD=`07f9df8`；新增 `bc11104` / `db23003` / `07f9df8` |
+| 清理 P1 | `--reset` 29 checks → `--clean` exit 0 → `quote_version=0 / quote_item=0 / orphan=0`；`verify-clean` 含 `quote_items 0`、`quote_item_orphans 0` |
+| 后端 | 单测 106/106；定向 20 + 4；全量 `-Pit` **156/156**，exit 0 |
+| 前端 | typecheck 0 / lint 0 / 8 files 33 tests / build 0；首屏约 56.6KB gzip |
+| 色值 | Vue 与 base.css 的 hex/rgba/hsl **无命中** |
+| 契约哈希 | 643/e5a4fd91、357/c7bcd4a3、323/d72d085e、253/83be6040，与 README 一致 |
+| 文档 | 156、20/4、15 个请求、fullPage 1440×1208 已统一 |
+
+**复验发现的 3 条 P3（已处置）**：
+1. `STATUS.md` 的 R33 仍写"锁超时可能 500"——已改为"已映射 409/4202，保留 1213 频率观察"。
+2. `verify-clean.sql` 的 customers 仍按 phone 前缀——已改为 `remark LIKE 'DEMO:DM-SEED%'`，与 clean 一致；`quote_items` 为全表 COUNT，已在 `reset-demo.sh` 的独占前提与设计 14 中说明。
+3. 本节原为"待复验"占位——已回填本表。
+
+**残余**：
+- 回放只校验 `created_by` 主体，**未重新执行数据范围查询**（同一员工的网点变更需管理员重新分配，风险低；彻底修复需把订单范围校验前移到回放或把 scope 纳入 request_hash）。
+- `partUsageVersion` 无列、并发同键 1062→409、退回 `partUsage` 数组、重读 `FOR UPDATE`：已登记为契约差异（12 §11.4 A/B/C/D），不阻塞。
+- axe/Lighthouse（`T-P303`）、应用运行账号 root（`R16`）、`T-P211`/`T-P215`：未在本轮完成。
 
 ---
 

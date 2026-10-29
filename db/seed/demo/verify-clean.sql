@@ -1,5 +1,5 @@
 -- T-P207 清理后基线查询（输出与 verify-clean-expected.tsv 比对）
-SELECT 'customers', COUNT(*) FROM customer WHERE phone LIKE '1550000000%';
+SELECT 'customers', COUNT(*) FROM customer WHERE remark LIKE 'DEMO:DM-SEED%';
 SELECT 'devices', COUNT(*) FROM device WHERE sn LIKE 'DM-SN-%';
 SELECT 'orders', COUNT(*) FROM repair_order WHERE order_no LIKE 'DM2026%';
 SELECT 'quotes', COUNT(*) FROM quote_version
