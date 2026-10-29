@@ -43,6 +43,16 @@ public class ErrorProbeController {
         return service.keyReused();
     }
 
+    @GetMapping("/biz-key-conflict")
+    public R<Void> bizKeyConflict() {
+        return service.bizKeyConflict();
+    }
+
+    @GetMapping("/concurrent-insert")
+    public R<Void> concurrentInsert() {
+        return service.concurrentInsert();
+    }
+
     @GetMapping("/not-found")
     public R<Void> notFound() {
         return service.notFound();

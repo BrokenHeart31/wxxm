@@ -17,6 +17,14 @@ public class ErrorProbeService {
         return R.ok();
     }
 
+    public R<Void> bizKeyConflict() {
+        return R.ok();
+    }
+
+    public R<Void> concurrentInsert() {
+        return R.ok();
+    }
+
     public R<Void> notFound() {
         return R.ok();
     }

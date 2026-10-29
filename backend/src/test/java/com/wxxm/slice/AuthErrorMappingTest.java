@@ -1,6 +1,8 @@
 package com.wxxm.slice;
 
+import com.wxxm.common.exception.BizKeyConflictException;
 import com.wxxm.common.exception.BusinessException;
+import com.wxxm.common.exception.ConcurrentInsertConflictException;
 import com.wxxm.common.exception.ConflictException;
 import com.wxxm.common.exception.KeyReusedException;
 import com.wxxm.common.exception.NotFoundException;
@@ -96,6 +98,27 @@ class AuthErrorMappingTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value(4202))
                 .andExpect(jsonPath("$.data.reason").value("IDEMPOTENCY_KEY_REUSED"));
+    }
+
+    @Test
+    @DisplayName("2b) BizKeyConflictException(4202) -> HTTP 422 + data.reason=BIZ_KEY_CONFLICT")
+    void shouldMapBizKeyConflictTo422() throws Exception {
+        given(probeService.bizKeyConflict()).willThrow(new BizKeyConflictException("业务键已被参数不同的流水占用"));
+        mvc.perform(authed(get("/test/biz-key-conflict"), "diagnosis:write"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value(4202))
+                .andExpect(jsonPath("$.data.reason").value("BIZ_KEY_CONFLICT"));
+    }
+
+    @Test
+    @DisplayName("2c) ConcurrentInsertConflictException(4202) -> HTTP 409 + data.reason=CONCURRENT_INSERT_CONFLICT")
+    void shouldMapConcurrentInsertTo409() throws Exception {
+        given(probeService.concurrentInsert()).willThrow(
+                new ConcurrentInsertConflictException("相同业务键的流水已由并发请求写入"));
+        mvc.perform(authed(get("/test/concurrent-insert"), "diagnosis:write"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(4202))
+                .andExpect(jsonPath("$.data.reason").value("CONCURRENT_INSERT_CONFLICT"));
     }
 
     @Test

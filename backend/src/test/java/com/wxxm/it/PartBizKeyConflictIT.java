@@ -229,7 +229,9 @@ class PartBizKeyConflictIT extends AbstractOrderItSupport {
         jdbc.update("DELETE FROM part_stock_txn WHERE biz_key = ?", bizKey);
         jdbc.update("DELETE FROM part_stock_txn WHERE order_id = ?", f.orderId());
         jdbc.update("DELETE FROM order_status_log WHERE order_id = ?", f.orderId());
-        jdbc.update("DELETE FROM idempotency_record WHERE scope = 'order:action'");
+        // 只清本单的幂等记录，避免按 scope 全表删（并行执行时会误删别的用例）
+        jdbc.update("DELETE FROM idempotency_record WHERE scope = 'order:action' AND resource_id = ?",
+                f.orderId());
         jdbc.update("DELETE FROM repair_order WHERE id = ?", f.orderId());
         jdbc.update("DELETE FROM part_stock WHERE part_id = ?", f.partId());
         jdbc.update("DELETE FROM part WHERE id = ?", f.partId());

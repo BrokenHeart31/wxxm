@@ -149,6 +149,22 @@ class ReservationReleaserTest {
     }
 
     @Test
+    @DisplayName("并发回读遇死锁（MySQL 1213）-> 仍映射 409/4202，不落 500")
+    void shouldMapDeadlockDuringRereadToConcurrentInsertConflict() {
+        when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
+        when(stockMapper.findByPartAndBranch(PART_ID, BRANCH_ID)).thenReturn(stock());
+        when(ledger.releaseStock(eq(PART_ID), eq(BRANCH_ID), any(), any())).thenReturn(1);
+        when(ledger.insertReleaseTxn(any())).thenThrow(new DataIntegrityViolationException("uk_pst_biz_key"));
+        // 1062 的失败 INSERT 留下共享锁；FOR UPDATE 求排他锁时与并发方互等 → 1213
+        when(ledger.findTxnByBizKeyForUpdate(BIZ_KEY)).thenThrow(
+                new org.springframework.dao.DeadlockLoserDataAccessException("Deadlock found", new RuntimeException()));
+
+        assertThatThrownBy(() -> releaser.releaseAll(ORDER_ID, BRANCH_ID, 1, REQUEST_ID))
+                .isInstanceOf(ConcurrentInsertConflictException.class)
+                .hasMessageContaining("锁冲突");
+    }
+
+    @Test
     @DisplayName("正常路径：无既有流水时扣减预留并写 1 条 RELEASE 流水")
     void shouldReleaseOnceWhenNoExistingTxn() {
         when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
