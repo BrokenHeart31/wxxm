@@ -41,7 +41,9 @@
     <db.host>127.0.0.1</db.host>
     <db.port>3306</db.port>
     <db.name>wxxm_test</db.name>
-    <db.user>root</db.user>
+    <!-- T-P113 / ADR-0056：默认用迁移专用账号，**不再是 root**。
+         需要用管理员账号时显式 -Ddb.user=... 并明确这是管理员操作。 -->
+    <db.user>wxxm_migrator</db.user>
   </properties>
 
   <build>

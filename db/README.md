@@ -64,13 +64,19 @@ RBAC 基础数据（角色 / 权限点 / 授权对）与参考数据（网点 / 
 | mysql 客户端 | `D:\lims-tools\mysql-8.0.44-winx64\bin\mysql.exe` | **不在 PATH**。脚本用绝对路径，可用 `MYSQL_BIN=` 覆盖 |
 | JDK | **21**（`JAVA_HOME=/d/lims-tools/jdk-21.0.12.1+1`） | PATH 上默认是 JDK 8，`migrate.sh` 会强校验版本 |
 | Maven | 3.8.8（`mvn` 已在 PATH） | `flyway-maven-plugin:12.4.0` 与 `mysql-connector-j:9.7.0` 已在 `~/.m2` |
-| 口令 | **环境变量 `DB_PASSWORD`** | **禁止写入仓库任何文件**。所有脚本在缺失时直接 `exit`，不猜、不兜底 |
-| 目标库 | **`wxxm_test`**（唯一允许写入的库） | `wxxm`（应用库）与 `lims`（上游只读，28 表 319 行）**绝对不许碰** |
+| 迁移账号 | **`wxxm_migrator@localhost`**（schema 级最小权限） | `T-P113`/`ADR-0056`。**普通迁移不得用 root**，`migrate.sh` 会硬拒绝 |
+| 管理员账号 | `root@localhost`（仅本机） | 只用于**账号置备**与故障清理，不参与日常迁移 |
+| 口令 | 迁移：**`WXXM_MIGRATOR_PASSWORD`**；管理：`DB_PASSWORD` | 两者**必须不同**（`provision-migrator.sh` 会拒绝相同）。禁止写入仓库任何文件 |
+| 服务器前置 | `log_bin_trust_function_creators = 1` | `@@log_bin=1` 时，仅有 `TRIGGER` 权限的账号建触发器会报 `1419`。本机已 `SET PERSIST`；**换机必须重设** |
+| 目标库 | **`wxxm_test`**（唯一允许写入的业务库）；隔离验证库 `wxxm_t113`（一次性） | `wxxm`（应用库）与 `lims`（上游只读，28 表）**绝对不许碰** |
 
 ```bash
 export JAVA_HOME=/d/lims-tools/jdk-21.0.12.1+1
-export DB_PASSWORD='<本机口令>'      # 只在本会话存在，不落盘
+export DB_PASSWORD='<管理员口令>'              # 仅置备/清理时用
+export WXXM_MIGRATOR_PASSWORD='<迁移账号口令>'  # 日常迁移用；≥16 位且不同于 DB_PASSWORD
 ```
+
+权限矩阵与设计依据见 **`docs/design/13-db-migrator-least-privilege.md`**。
 
 ---
 
@@ -79,15 +85,23 @@ export DB_PASSWORD='<本机口令>'      # 只在本会话存在，不落盘
 在**仓库根目录**执行：
 
 ```bash
-# ① 建库（仅当 wxxm_test 不存在时；已存在会打印 WARN 并 exit 0，绝不重建）
+# ① 建库（管理员；仅当 wxxm_test 不存在时创建，已存在打印 WARN 并 exit 0）
 bash db/scripts/bootstrap-test-db.sh
 
-# ② 迁移（含种子：9 个 Vn + 1 个 R__）。首次应是：Successfully applied 10 migrations
+# ② 置备迁移账号（管理员，一次性；幂等，重复执行不会改口令）
+#    授权：SELECT/INSERT/UPDATE/DELETE/CREATE/CREATE TEMPORARY TABLES/INDEX/TRIGGER
+#    只作用于 wxxm_test.*，无 ON *.*、无 GRANT OPTION
+bash db/scripts/provision-migrator.sh
+
+# ③ 迁移（用 wxxm_migrator；首次应是：Successfully applied 10 migrations）
 bash db/scripts/migrate.sh
 
-# ③ 校验（结构 + 约束 + 不可变 + 事务并发 + RBAC 对账 + 配件退回量）
+# ④ 校验（结构 + 约束 + 不可变 + 事务并发 + RBAC 对账 + 配件退回量）
 bash db/verify/run-verify.sh
 ```
+
+> **二次运行**：再跑一次 ③，应输出 `Schema wxxm_test is up to date. No migration necessary.` 且 exit 0。
+> 若输出 `Successfully applied` 说明上次没跑完，按 §5 处理。
 
 > `db/pom.xml` 里的 `locations` 写的是 `filesystem:db/migrations`（相对仓库根），
 > 而 Flyway 的 `filesystem:` 默认相对 `${project.basedir}`（即 `db/`）。
@@ -169,14 +183,31 @@ MySQL 的 **DDL 不是事务性的**：迁移中途失败时，失败前已执�
 `flyway repair` **只删那一行历史，不清半成品 DDL**。
 
 ```
-① 手工清掉半成品对象（DROP TRIGGER / DROP TABLE，按失败日志定位）
-② mvn -f db/pom.xml flyway:repair      # 只清 success=0 那行
-③ bash db/scripts/migrate.sh           # 重新执行
+① 【DBA】手工清掉半成品对象（DROP TRIGGER / DROP TABLE，按失败日志定位）
+   —— 迁移账号**没有 DROP 权限**，这一步必须用管理员账号做（T-P113 有意如此）
+② mvn -f db/pom.xml flyway:repair      # 只清 success=0 那行；DELETE 权限迁移账号即有
+③ bash db/scripts/migrate.sh           # 重新执行（迁移账号）
 ```
 
 - 清理前先 `SHOW CREATE TABLE` 比对：半成品若与目标定义**一致**，可保留并跳过 ①，但仍需 ②。
 - **禁止**用 `IF NOT EXISTS` 让半成品对象被静默跳过 —— 那会得到「迁移成功但结构不对」的库。
 - 测试库纠结时最快的路：`bash db/scripts/reset-test-db.sh` 回到 0 对象后重跑 ①→③。
+
+---
+
+### 5.1 一次性隔离库（`wxxm_t113`）的清理顺序
+
+`DROP DATABASE` **不会**删除 `mysql.db` 里的 schema 级授权——只删库，账号对 `wxxm_t113.*` 的
+8 项权限仍在，下次同名库一出现就自动获得权限。**两步都必须由管理员做**：
+
+```sql
+-- ① 先撤权（迁移账号无权自己删库，也不该保留已废弃库的授权）
+REVOKE ALL PRIVILEGES ON `wxxm_t113`.* FROM 'wxxm_migrator'@'localhost';
+-- ② 再删库
+DROP DATABASE IF EXISTS `wxxm_t113`;
+```
+
+验证：`SHOW GRANTS FOR 'wxxm_migrator'@'localhost';` 应只剩 `wxxm_test.*` 那一行（+ 隐式 `USAGE`）。
 
 ---
 
@@ -189,8 +220,10 @@ MySQL 的 **DDL 不是事务性的**：迁移中途失败时，失败前已执�
 | 3 | `CREATE TABLE IF NOT EXISTS` | 会静默跳过真正的结构漂移（`docs/audit/03` D-1 事故的翻版） |
 | 4 | 一个迁移文件里出现**第二对** `DELIMITER` | Flyway 12.4.0 报 `Delimiter changed inside statement`（已实测）。多个触发器必须放进**同一对** `DELIMITER $$` / `DELIMITER ;` |
 | 5 | `PREPARE` 动态建对象 / 查 `information_schema` 再决定建不建 | 与 `DELIMITER` 解析打架；且让「重复执行必须报错」的漂移信号失效 |
-| 6 | 口令写进任何文件（含 `pom.xml`、脚本、`.log`） | 只走 `DB_PASSWORD` 环境变量；所有脚本打印时恒显示 `***` |
-| 7 | 连接或写入 `wxxm` / `lims` | `migrate.sh` / `reset-test-db.sh` / `04-*.sh` 都硬断言库名 `== wxxm_test`，不等即 `exit 1` |
+| 6 | 口令写进任何文件（含 `pom.xml`、脚本、`.log`） | 只走环境变量（`WXXM_MIGRATOR_PASSWORD` / `DB_PASSWORD`）；所有脚本打印时恒显示 `***` |
+| 6b | **用 root/全局账号跑普通迁移** | `T-P113`/`ADR-0056`：`migrate.sh` 硬拒绝 `DB_USER=root`，并断言 `CURRENT_USER()=wxxm_migrator` |
+| 6c | 给迁移账号 `ON *.*`、`GRANT OPTION`、`SUPER`、`CREATE USER` | 等于把 R16 换个名字；`provision-migrator.sh` 有三条反向断言把关 |
+| 7 | 连接或写入 `wxxm` / `lims` | `migrate.sh` 用**白名单**（`wxxm_test`，以及需 `WXXM_ALLOW_ISOLATED=1` 的一次性 `wxxm_t113`）；`reset-test-db.sh` / `04-*.sh` 硬断言 `== wxxm_test`。不在白名单即 `exit 1` |
 | 8 | 建 `db/init/`、`schema.sql`、第二套迁移工具 | `ADR-0006` / `ADR-0043`：唯一 DDL 真相是 `db/migrations/` |
 | 9 | 物理外键 | `ADR-0017` 已裁决不加；关联完整性靠服务层 + 迁移末尾 orphan 自检 |
 | 10 | `TINYINT(1)` / MySQL `ENUM` / 字符串状态 | Connector-J 9.7.0 的 `tinyInt1isBit` 默认 `true` 会映射成 `Boolean`；枚举一律 `TINYINT` + `CHECK` |
@@ -280,7 +313,7 @@ DROP TEMPORARY TABLE t_assert_v3_tables_should_be_12;
 | 9 | `10-rbac-v9-design` §2.2 vs §3 步骤 5 | §2.2 要求 `V9` 的 upsert 写 `updated_at=CURRENT_TIMESTAMP(3)`；§3 步骤 5 又要求「重跑后行数与**内容**不变」。无条件写时间戳会让"内容"每次重跑都变 → 两句自相矛盾（实现时实测：业务列 MD5 不变，只有 `max(updated_at)` 前进） | `V9` 把 `updated_at` 写成**条件式**：`updated_at = IF(<业务列都 <=> 新值>, updated_at, CURRENT_TIMESTAMP(3))`。于是两句同时成立：内容真变化 → 审计时间前进；纯重跑 → **逐字节不变**（手工再执行一次 `V9`，`COUNT(*)` 与全列 MD5 完全相同，`diff` 为空） |
 | 10 | `V9` 的临时表用法 | MySQL **不允许**同一条语句里两次引用同一张 `TEMPORARY` 表（`ERROR 1137 Can't reopen table: 'e'`，实测）—— 双向差集若写成一条 SQL 结构会直接失败 | `V9` 与 `05-rbac.sql` 的双向差集一律拆成**两条** `SET` 语句求值再相加（`@v9_a4_db_not_exp + @v9_a4_exp_not_db = 0`）。**判据不减弱**，只是不能塞进一条语句 |
 | 11 | `V9` 步骤 0 的 `DROP TEMPORARY TABLE IF EXISTS` | 每个会话首次执行这三条必然报 `Warning 1051 Unknown table`（`DROP … IF EXISTS` 的正常行为），会以 `[WARNING] DB: Unknown table` 出现在 Flyway 输出里 | **无害，不要"修"**：临时表是会话级对象，新会话里本就不存在；`IF EXISTS` 正是为此存在。它不是错误码，不影响事务与断言 |
-| 12 | 迁移执行身份（`T-P111` QA `D-2`） | 迁移以 `root@localhost` + `ON *.*` 执行，`lims`/`wxxm` 的隔离**不靠数据库权限**，只靠 `migrate.sh` / `reset-test-db.sh` 内的库名硬断言；理论上 `mvn -f db/pom.xml flyway:migrate -Ddb.name=lims` 可绕过脚本断言 | **短期**：禁止绕过 `scripts/*.sh` 直接调 `flyway:migrate`（违反即视为违规操作，不是"技术细节"）；**中期**：为迁移建专用账号只授 `wxxm_test.*`（登记在 `TODO.md` `T-P113`）。本机是单人开发环境，故本轮不建账号 |
+| 12 | 迁移执行身份（`T-P111` QA `D-2`） | 迁移以 `root@localhost` + `ON *.*` 执行，`lims`/`wxxm` 的隔离**不靠数据库权限**，只靠 `migrate.sh` / `reset-test-db.sh` 内的库名硬断言；理论上 `mvn -f db/pom.xml flyway:migrate -Ddb.name=lims` 可绕过脚本断言 | **已落地（`T-P113`/`ADR-0056`）**：迁移改用 `wxxm_migrator@localhost`，只授 8 项 schema 级权限（无 `ON *.*`、无 `GRANT OPTION`），`migrate.sh` 硬拒绝 root 并断言 `CURRENT_USER()`；**仍然禁止**绕过脚本直接调 `flyway:migrate`。设计与证据见 `docs/design/13-db-migrator-least-privilege.md` |
 | 13 | `V9` 的 `ON DUPLICATE KEY UPDATE … VALUES(col)`（`T-P111` QA `D-5`） | MySQL 8.0.44 起 `VALUES()` 函数被标记弃用，每次迁移刷 `Error Code: 1287` 告警；迁移文件受 checksum 约束，**已写入 `flyway_schema_history` 后不可原地改** | **不改 `V9`**：`VALUES()` 在 8.0.x 全系可用，属告警不属错误；改它会造成 `V9` 校验和漂移，代价大于收益。**后续新迁移**（`V10+`）一律用行别名 `INSERT … AS new … ON DUPLICATE KEY UPDATE col = new.col`；若将来升级到移除该语法的版本，按 `V10` 补偿迁移处理 |
 | 14 | `06-part-return.sh` 的夹具与取值（`T-P111` QA `D-7`/`D-8`/`D-9`） | ① 早期版本直接改**种子** `part_stock(part_id=3)` 的 `qty_reserved`，`cleanup` 不复位 `version` → 多次运行把种子 `version` 写成 2；② 无 `trap` 时硬杀会留残留，下一轮出现"数据已 2.00 却报 affected=0"的**假失败**；③ `ROW_COUNT()` 后另起连接读状态，在 Windows/MSYS 上偶发读到旧快照 | 已改为：**自建夹具 `part 9900` + `part_stock 9900`，全程不碰种子行**；每组自建、`cleanup` 直接 `DELETE` 夹具；`SELECT @rc` 与状态读数**压在同一连接**；并发用例先确认无其他 `06`/`run-verify` 进程再跑（**两个验收脚本不得同时跑**，会互相清夹具） |
 

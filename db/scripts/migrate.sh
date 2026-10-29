@@ -5,16 +5,27 @@
 #
 # 安全门禁（顺序不可跳过）：
 #   ① 打印脱敏目标信息（host/port/db/user，口令恒显示 ***）
-#   ② 硬断言 DB_NAME == wxxm_test，否则 exit 1
-#   ③ 连上后用 SELECT DATABASE() 二次断言
-#   ④ flyway:info → flyway:migrate
-#   ⑤ 迁移后再跑 flyway:info，输出保存到 db/scripts/.last-run.log（已 .gitignore）
+#   ② 硬断言 DB_NAME ∈ {wxxm_test, wxxm_t113}，否则 exit 1（wxxm_t113 仅用于隔离验证）
+#   ③ 硬拒绝 DB_USER=root（T-P113：普通迁移不得使用全局账号）
+#   ④ 连上后二次断言 CURRENT_USER() 是 wxxm_migrator 且 SELECT DATABASE() == 目标库
+#   ⑤ flyway:info → flyway:migrate
+#   ⑥ 迁移后再跑 flyway:info，输出保存到 db/scripts/.last-run.log（已 .gitignore）
+#
+# 账号与口令（T-P113 / ADR-0056）：
+#   - 迁移账号固定为 wxxm_migrator（schema 级最小权限，见 db/README §1 与 design 13）
+#   - 口令只从 WXXM_MIGRATOR_PASSWORD 读取；**不再**读 DB_PASSWORD（那是管理员口令）
+#   - Flyway 的 pom 只认 env.DB_PASSWORD（历史约定），故在本进程内就近导出，
+#     不落盘、不进 argv（避免出现在进程列表里）
+#   - 账号置备是**独立的管理员操作**：db/scripts/provision-migrator.sh，本脚本不调用它
 #
 # ❌ 本脚本不含 flyway:clean，也不接受任何 clean 参数。
 # =============================================================================
 set -euo pipefail
 
 TARGET_DB='wxxm_test'
+# 一次性隔离验证库（T-P113）。只允许这一个额外目标，且必须由管理员预先创建。
+ISOLATED_DB='wxxm_t113'
+MIGRATOR_USER='wxxm_migrator'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -24,11 +35,13 @@ LOG_FILE="${SCRIPT_DIR}/.last-run.log"
 MYSQL_BIN="${MYSQL_BIN:-/d/lims-tools/mysql-8.0.44-winx64/bin/mysql.exe}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="${DB_PORT:-3306}"
-DB_USER="${DB_USER:-root}"
+DB_USER="${DB_USER:-${MIGRATOR_USER}}"
 DB_NAME="${DB_NAME:-wxxm_test}"
 JAVA_HOME_DEFAULT='/d/lims-tools/jdk-21.0.12.1+1'
 
-: "${DB_PASSWORD:?环境变量 DB_PASSWORD 未设置。请先 export DB_PASSWORD=... （口令不得写入仓库）}"
+: "${WXXM_MIGRATOR_PASSWORD:?环境变量 WXXM_MIGRATOR_PASSWORD 未设置（迁移专用账号口令）。本脚本只接受迁移账号口令，管理员口令不得用于普通迁移（ADR-0056）}"
+# Flyway 的 pom 读取 env.DB_PASSWORD；这里就近导出，仅影响本脚本及其子进程。
+export DB_PASSWORD="${WXXM_MIGRATOR_PASSWORD}"
 
 mysql_db() {
   MYSQL_PWD="${DB_PASSWORD}" "${MYSQL_BIN}" \
@@ -45,10 +58,22 @@ echo " 口令     : ***"
 echo " 迁移目录 : db/migrations （种子 db/seed，开发/测试环境才加载）"
 echo "=============================================================="
 
-# --- ① 硬断言：库名必须是 wxxm_test ---
-if [ "${DB_NAME}" != "${TARGET_DB}" ]; then
-  echo "[ABORT] 拒绝执行：目标库为 '${DB_NAME}'，本脚本只允许 '${TARGET_DB}'。" >&2
+# --- ① 硬拒绝全局账号（T-P113）---
+if [ "${DB_USER}" = 'root' ] || [ "${DB_USER}" = 'admin' ]; then
+  echo "[ABORT] 拒绝执行：普通迁移不得使用 '${DB_USER}' 这类全局账号（ADR-0056）。" >&2
+  echo "        请用迁移专用账号：DB_USER=wxxm_migrator（默认）+ WXXM_MIGRATOR_PASSWORD。" >&2
+  echo "        账号置备属管理员操作：bash db/scripts/provision-migrator.sh" >&2
+  exit 1
+fi
+
+# --- ② 硬断言：库名必须在白名单内 ---
+if [ "${DB_NAME}" != "${TARGET_DB}" ] && [ "${DB_NAME}" != "${ISOLATED_DB}" ]; then
+  echo "[ABORT] 拒绝执行：目标库为 '${DB_NAME}'，本脚本只允许 '${TARGET_DB}'（或隔离验证库 '${ISOLATED_DB}'）。" >&2
   echo "        wxxm（应用库）与 lims（上游只读库）绝不允许被本脚本写入。" >&2
+  exit 1
+fi
+if [ "${DB_NAME}" = "${ISOLATED_DB}" ] && [ "${WXXM_ALLOW_ISOLATED:-0}" != '1' ]; then
+  echo "[ABORT] 目标 '${ISOLATED_DB}' 是一次性隔离验证库，需显式 WXXM_ALLOW_ISOLATED=1 才允许。" >&2
   exit 1
 fi
 
@@ -86,11 +111,24 @@ echo "[OK] JAVA_HOME=${JAVA_HOME}（$("${JAVA_HOME}/bin/java" -version 2>&1 | he
 
 # --- ③ 二次断言：连上后的真实当前库 ---
 CURRENT_DB="$(mysql_db -N -B -e 'SELECT DATABASE()')"
-if [ "${CURRENT_DB}" != "${TARGET_DB}" ]; then
-  echo "[ABORT] 二次断言失败：SELECT DATABASE() = '${CURRENT_DB}'，期望 '${TARGET_DB}'。" >&2
+# 与 DB_NAME 比较（它才是本次生效的目标；TARGET_DB 只是白名单里的主库名）
+if [ "${CURRENT_DB}" != "${DB_NAME}" ]; then
+  echo "[ABORT] 二次断言失败：SELECT DATABASE() = '${CURRENT_DB}'，期望 '${DB_NAME}'。" >&2
   exit 1
 fi
 echo "[OK] 二次断言通过：SELECT DATABASE() = ${CURRENT_DB}"
+
+# --- ④ 身份断言：必须是迁移账号，防止"以为在用 migrator，其实还是 root"---
+CURRENT_USER="$(mysql_db -N -B -e 'SELECT CURRENT_USER()')"
+case "${CURRENT_USER}" in
+  "${MIGRATOR_USER}@"*) : ;;
+  *)
+    echo "[ABORT] 身份断言失败：CURRENT_USER() = '${CURRENT_USER}'，期望 '${MIGRATOR_USER}@...'。" >&2
+    echo "        普通迁移只允许迁移专用账号；全局账号请走管理员路径。" >&2
+    exit 1
+    ;;
+esac
+echo "[OK] 身份断言通过：CURRENT_USER() = ${CURRENT_USER}"
 
 MVN_ARGS=(
   -B
@@ -140,6 +178,7 @@ if [ "${MIGRATE_STATUS}" -ne 0 ]; then
   tail -25 "${LOG_FILE}.migrate" >&2
   echo "---- runbook（09 §6.5，顺序不可换）----" >&2
   echo "  ① 手工清掉半成品对象（DROP TRIGGER / DROP TABLE，按上面的日志定位）" >&2
+  echo "     ⚠️ 迁移账号无 DROP 权限：本步必须由 DBA 用管理员账号执行。" >&2
   echo "  ② mvn -f db/pom.xml flyway:repair   # 只清 success=0 那行历史" >&2
   echo "  ③ bash db/scripts/migrate.sh        # 重新执行" >&2
   exit "${MIGRATE_STATUS}"
