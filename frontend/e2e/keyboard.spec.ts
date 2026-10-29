@@ -1,0 +1,198 @@
+import { test, expect, type Page } from "@playwright/test";
+import { login } from "./support";
+
+/**
+ * 键盘与焦点走查（`T-P303` 第四项）。
+ *
+ * <p>**为什么必须单独立这一组**：axe 只看静态语义，**看不到**"Tab 能不能到""焦点会不会跑进后台""Esc 关完焦点去哪了"。
+ * 而这三点正是键盘用户能不能用这套系统干活的分界线。
+ *
+ * <p>断言策略：用 `document.activeElement` 的真实归属做判据（不是看有没有 `outline` 样式，
+ * 那只能证明"画了框"，不能证明"焦点在正确的位置"）。
+ */
+
+/** 焦点是否落在某个对话框内。 */
+async function focusInsideDialog(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const active = document.activeElement;
+    if (!active) {
+      return false;
+    }
+    return active.closest('[role="dialog"]') !== null;
+  });
+}
+
+/** 当前焦点元素的可读描述（用于失败时定位）。 */
+async function activeDescription(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const active = document.activeElement as HTMLElement | null;
+    if (!active) {
+      return "(none)";
+    }
+    return `${active.tagName.toLowerCase()}${active.getAttribute("aria-label") ? `[${active.getAttribute("aria-label")}]` : ""}:${(active.textContent ?? "").trim().slice(0, 24)}`;
+  });
+}
+
+/** 打开一张 S40 工单（该状态一定有可执行动作）。 */
+async function openWorkingOrder(page: Page): Promise<void> {
+  await page.goto("/orders?status=40", { waitUntil: "networkidle" });
+  const link = page.locator(".order-link").first();
+  await expect(link).toHaveAttribute("href", /\/orders\/\d+/);
+  await page.goto((await link.getAttribute("href"))!, { waitUntil: "networkidle" });
+}
+
+test.describe("键盘与焦点", () => {
+  test("动作抽屉：焦点进入 → Tab 不逃逸 → Esc 关闭并归还焦点", async ({ page }) => {
+    await login(page);
+    await openWorkingOrder(page);
+
+    const trigger = page.getByRole("button", { name: /维修完成|回退一步/ }).first();
+    await expect(trigger).toBeVisible();
+    const triggerText = ((await trigger.textContent()) ?? "").trim();
+    await trigger.click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => focusInsideDialog(page), { message: "打开后焦点应进入对话框" }).toBe(true);
+
+    // Tab 15 次：焦点必须始终留在对话框内（不能跑到背景内容）
+    for (let step = 0; step < 15; step += 1) {
+      await page.keyboard.press("Tab");
+      expect(
+        await focusInsideDialog(page),
+        `第 ${step + 1} 次 Tab 后焦点逃出对话框，当前焦点：${await activeDescription(page)}`
+      ).toBe(true);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    // 关闭后焦点回到触发按钮（键盘用户不该被丢回页面顶部）
+    await expect
+      .poll(async () => ((await page.evaluate(() => document.activeElement?.textContent ?? "")) as string).includes(triggerText), {
+        message: `关闭后焦点应回到「${triggerText}」`
+      })
+      .toBe(true);
+  });
+
+  test("确认弹窗：焦点进入弹窗且 Tab 不逃逸到背景", async ({ page }) => {
+    await login(page);
+    await page.goto("/orders/8200003", { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    const confirmTrigger = page.getByRole("button", { name: "记录客户确认" });
+    if (!(await confirmTrigger.isVisible().catch(() => false))) {
+      test.info().annotations.push({ type: "未覆盖", description: "该单没有可确认的 SENT 报价，跳过弹窗焦点检查" });
+      return;
+    }
+    await confirmTrigger.click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect.poll(() => focusInsideDialog(page)).toBe(true);
+    for (let step = 0; step < 8; step += 1) {
+      await page.keyboard.press("Tab");
+      expect(await focusInsideDialog(page), `第 ${step + 1} 次 Tab 逃出弹窗：${await activeDescription(page)}`).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
+  test("全局导航：Tab 可达，且焦点元素都有可访问名", async ({ page }) => {
+    await login(page);
+    const seen: string[] = [];
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press("Tab");
+      const info = await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement | null;
+        if (!active) {
+          return null;
+        }
+        const name =
+          active.getAttribute("aria-label") ??
+          (active.textContent ?? "").trim() ??
+          "";
+        return { tag: active.tagName.toLowerCase(), name: name.trim(), visible: active.offsetParent !== null };
+      });
+      if (!info) {
+        continue;
+      }
+      expect(info.visible, `第 ${step + 1} 次 Tab 落在了不可见元素上`).toBe(true);
+      expect(["a", "button", "input", "select", "textarea", "div"].includes(info.tag)).toBe(true);
+      expect(info.name.length, `第 ${step + 1} 次 Tab 的焦点元素没有可访问名（${info.tag}）`).toBeGreaterThan(0);
+      seen.push(`${info.tag}:${info.name.slice(0, 16)}`);
+    }
+    expect(seen.length).toBeGreaterThan(5);
+  });
+
+  test("路由切换更新 document.title", async ({ page }) => {
+    await login(page);
+    const homeTitle = await page.title();
+    await page.goto("/orders", { waitUntil: "networkidle" });
+    const listTitle = await page.title();
+    expect(listTitle).not.toBe(homeTitle);
+    expect(listTitle.length).toBeGreaterThan(0);
+  });
+
+  test("状态徽标带文字，不只靠颜色", async ({ page }) => {
+    await login(page);
+    await page.goto("/orders", { waitUntil: "networkidle" });
+    const badge = page.locator(".badge").first();
+    await expect(badge).toBeVisible();
+    const text = ((await badge.textContent()) ?? "").trim();
+    expect(text.length, "状态徽标必须有文字标签").toBeGreaterThan(0);
+  });
+
+  test("宽表格在窄屏下可聚焦并可键盘滚动", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page);
+    await page.goto("/orders", { waitUntil: "networkidle" });
+    const scroller = page.locator(".table-scroll").first();
+    await expect(scroller).toBeVisible();
+    const info = await scroller.evaluate((element) => ({
+      tabIndex: (element as HTMLElement).tabIndex,
+      overflow: element.scrollWidth > element.clientWidth + 1,
+      role: element.getAttribute("role"),
+      label: element.getAttribute("aria-label")
+    }));
+    expect(info.tabIndex, "横向滚动的表格容器必须可聚焦（WCAG 2.1.1）").toBeGreaterThanOrEqual(0);
+    expect(info.role).toBe("region");
+    expect((info.label ?? "").length).toBeGreaterThan(0);
+
+    await scroller.focus();
+    expect(await page.evaluate(() => document.activeElement?.classList.contains("table-scroll"))).toBe(true);
+    if (info.overflow) {
+      // 键盘右移应真的产生滚动（否则"可聚焦"只是摆设）
+      const before = await scroller.evaluate((element) => element.scrollLeft);
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowRight");
+      await expect
+        .poll(() => scroller.evaluate((element) => element.scrollLeft), { message: "方向键应能滚动表格" })
+        .toBeGreaterThan(before);
+    }
+  });
+
+  test("报价草稿表单：每个输入都有可访问名", async ({ page }) => {
+    await login(page);
+    await page.goto("/orders/8200003", { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    const openButton = page.getByRole("button", { name: /新建报价|修改草稿|重新报价/ }).first();
+    if (!(await openButton.isVisible().catch(() => false))) {
+      test.info().annotations.push({ type: "未覆盖", description: "该单不可新建报价（已确认/无权限），跳过表单标签检查" });
+      return;
+    }
+    await openButton.click();
+    await expect(page.locator(".draft-form")).toBeVisible();
+
+    const inputs = page.locator(".draft-form input");
+    const count = await inputs.count();
+    expect(count).toBeGreaterThan(0);
+    for (let index = 0; index < count; index += 1) {
+      const input = inputs.nth(index);
+      const accessibleName = await input.evaluate((element) => {
+        const id = element.getAttribute("id");
+        const label = id ? document.querySelector(`label[for="${id}"]`) : null;
+        return (label?.textContent ?? element.getAttribute("aria-label") ?? "").trim();
+      });
+      expect(accessibleName.length, `第 ${index + 1} 个输入缺少可访问名`).toBeGreaterThan(0);
+    }
+  });
+});

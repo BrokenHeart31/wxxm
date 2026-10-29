@@ -44,7 +44,8 @@ defineEmits<{ retry: [] }>();
     <EmptyState v-else-if="empty" :title="emptyTitle" :description="emptyDescription">
       <slot name="empty-action" />
     </EmptyState>
-    <div v-else class="table-scroll">
+    <!-- 可聚焦的滚动区域：窄屏下表格会横向溢出，键盘用户需要能直接滚动它（WCAG 2.1.1） -->
+    <div v-else class="table-scroll" role="region" aria-label="数据表格（可横向滚动）" tabindex="0">
       <table :style="{ minWidth }">
         <caption class="visually-hidden">{{ caption }}</caption>
         <thead>
@@ -98,6 +99,7 @@ defineEmits<{ retry: [] }>();
   flex-wrap: wrap;
 }
 .table-scroll { overflow-x: auto; }
+.table-scroll:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 table { width: 100%; }
 thead th {
   position: sticky;
