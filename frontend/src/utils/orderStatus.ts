@@ -161,7 +161,7 @@ export const ACTION_META: Record<string, ActionMeta> = {
     tone: "primary",
     confirm: false,
     fields: [],
-    unsupportedReason: "工单详情未返回质检轮次 id（qcCheckId），前端无法安全提交；待后端补齐只读字段后开放。"
+    unsupportedReason: "请在「质检与报告」分区的质检面板提交轮次并通过（本抽屉不重复提供入口，避免选错轮次）。"
   },
   QC_RETURN: {
     code: "QC_RETURN",
@@ -170,7 +170,7 @@ export const ACTION_META: Record<string, ActionMeta> = {
     tone: "warning",
     confirm: true,
     fields: [],
-    unsupportedReason: "工单详情未返回质检轮次 id（qcCheckId），前端无法安全提交；待后端补齐只读字段后开放。"
+    unsupportedReason: "请在「质检与报告」分区的质检面板提交轮次并通过（本抽屉不重复提供入口，避免选错轮次）。"
   },
   DELIVER: {
     code: "DELIVER",

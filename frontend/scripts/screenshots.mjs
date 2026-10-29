@@ -84,6 +84,38 @@ async function main() {
   await page.getByText("操作时间线").waitFor();
   await shot("order-timeline-1440x900.png");
 
+  // 6b. 写操作：报价面板（8200003 = S30 且有 SENT 版本 -> 可确认/拒绝）
+  await page.goto(`${BASE}/orders/8200003`, { waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "报价", exact: true }).click();
+  await page.getByRole("heading", { name: "报价操作" }).waitFor();
+  await shot("order-quote-writer-1440x900.png");
+
+  // 6b-2. 报价草稿表单展开（真实端点，不是示意图）
+  await page.getByRole("button", { name: /新建报价|修改草稿|重新报价/ }).first().click();
+  await page.locator(".draft-form").waitFor();
+  await shot("order-quote-form-1440x900.png");
+
+  // 6c. 写操作：配件台账（S40 维修中；预留/消耗/退回/释放四条动作）
+  await page.goto(`${BASE}/orders/8200004`, { waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "配件", exact: true }).click();
+  await page.getByRole("heading", { name: "配件台账" }).waitFor();
+  await page.locator(".parts-form").waitFor();   // 等配件列表真实加载完，不拍骨架屏
+  await shot("order-parts-panel-1440x900.png");
+
+  // 6d. 写操作：质检提交（S50，展开表单）
+  await page.goto(`${BASE}/orders/8200005`, { waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "质检与报告" }).click();
+  await page.getByRole("button", { name: "提交质检轮次" }).click();
+  await page.locator(".qc-table").waitFor();
+  await shot("order-qc-panel-1440x900.png");
+
+  // 6e. 写操作：售后事件（S70 已交付，可开事件）
+  await page.goto(`${BASE}/orders/8200007`, { waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "售后" }).click();
+  await page.getByRole("heading", { name: "售后事件" }).waitFor();
+  await page.locator(".as-list, .empty").first().waitFor();
+  await shot("order-aftersales-1440x900.png");
+
   // 7. 报告快照（已交付单的草稿报告）
   await page.goto(`${BASE}/orders/8200007`, { waitUntil: "networkidle" });
   await page.getByRole("tab", { name: "质检与报告" }).click();
@@ -123,7 +155,7 @@ async function main() {
     for (const error of errors) console.error(" -", error);
     process.exit(1);
   }
-  console.log("[screenshots] OK：13 张截图，无 pageerror / console.error");
+  console.log("[screenshots] OK：18 张截图，无 pageerror / console.error");
 }
 
 main().catch((error) => {

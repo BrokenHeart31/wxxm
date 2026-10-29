@@ -124,6 +124,8 @@ export interface QuoteSummaryView {
 }
 
 export interface QcRoundView {
+  /** `PASS_QC` / `QC_RETURN` 的 `payload.qcCheckId` 来源（ADR-0059 只读补口）。 */
+  qcCheckId: number;
   roundNo: number;
   result: number;
   inspector: string | null;
@@ -205,6 +207,8 @@ export interface QuoteVersion {
   discountPct: string;
   discountAmount: string;
   voidReason: number | null;
+  /** `CONFIRM_QUOTE` 的 `payload.snapshotHash` 来源（ADR-0059 只读补口）。 */
+  snapshotHash: string;
   sentAt: string | null;
   confirmedAt: string | null;
   isCurrent: boolean;

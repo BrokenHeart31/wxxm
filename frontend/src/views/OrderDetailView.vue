@@ -20,6 +20,10 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
 import OrderActionDrawer from "@/components/domain/OrderActionDrawer.vue";
 import OrderStatusStepper from "@/components/domain/OrderStatusStepper.vue";
 import TimelineList from "@/components/domain/TimelineList.vue";
+import QuoteComposer from "@/components/domain/QuoteComposer.vue";
+import QcSubmitPanel from "@/components/domain/QcSubmitPanel.vue";
+import PartLedgerPanel from "@/components/domain/PartLedgerPanel.vue";
+import AfterSalesPanel from "@/components/domain/AfterSalesPanel.vue";
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -32,7 +36,7 @@ const forbidden = ref(false);
 const detail = ref<OrderDetail | null>(null);
 const timeline = ref<TimelineItem[]>([]);
 const quotes = ref<QuoteVersion[]>([]);
-const tab = ref<"overview" | "timeline" | "quotes" | "quality">("overview");
+const tab = ref<"overview" | "timeline" | "quotes" | "quality" | "parts" | "aftersales">("overview");
 
 const actionOpen = ref(false);
 const selectedAction = ref<ActionMeta | null>(null);
@@ -60,9 +64,24 @@ const blockedActions = computed(() =>
 const tabs = [
   { key: "overview", label: "概览" },
   { key: "timeline", label: "时间线" },
-  { key: "quotes", label: "报价版本" },
-  { key: "quality", label: "质检与报告" }
+  { key: "quotes", label: "报价" },
+  { key: "parts", label: "配件" },
+  { key: "quality", label: "质检与报告" },
+  { key: "aftersales", label: "售后" }
 ] as const;
+
+/** 写操作权限（后端仍会二次校验；这里只决定按钮是否出现与"无权限"说明）。 */
+const canQuoteWrite = computed(() => auth.hasPerm("quote:create"));
+const canQuoteConfirm = computed(() => auth.hasPerm("quote:confirm"));
+const canInspect = computed(() => auth.hasPerm("qc:inspect"));
+const canQcReturn = computed(() => auth.hasPerm("qc:return"));
+const canPartIssue = computed(() => auth.hasPerm("part:issue"));
+const canPartConsume = computed(() => auth.hasPerm("part:consume"));
+const canPartReturn = computed(() => auth.hasPerm("part:return"));
+const canCaseCreate = computed(() => auth.hasPerm("after_sales:create"));
+const canCaseHandle = computed(() => auth.hasPerm("after_sales:handle"));
+const canRefund = computed(() => auth.hasPerm("finance:refund"));
+const isTerminal = computed(() => detail.value?.statusCode === 70 || detail.value?.statusCode === 80);
 
 function openAction(meta: ActionMeta): void {
   selectedAction.value = meta;
@@ -208,7 +227,7 @@ watch(orderId, () => void load());
       </section>
 
       <div v-if="blockedActions.length > 0" class="card blocked-actions">
-        <h2 class="blocked-actions__title">当前不可执行的动作</h2>
+        <h2 class="blocked-actions__title">需到专门分区完成或暂不可用的动作</h2>
         <ul>
           <li v-for="meta in blockedActions" :key="meta.code">
             <strong>{{ meta.label }}</strong>
@@ -331,7 +350,17 @@ watch(orderId, () => void load());
         <div class="card-body"><TimelineList :items="timeline" /></div>
       </section>
 
-      <section v-else-if="tab === 'quotes'" role="tabpanel" aria-label="报价版本" class="stack">
+      <section v-else-if="tab === 'quotes'" role="tabpanel" aria-label="报价" class="stack">
+        <QuoteComposer
+          :order-id="orderId"
+          :order-version="detail.version"
+          :quote-status-code="detail.quoteStatusCode"
+          :allowed-actions="detail.allowedActions"
+          :quotes="quotes"
+          :can-write="canQuoteWrite || canQuoteConfirm"
+          @refresh="refreshDetail"
+          @confirmed="refreshDetail"
+        />
         <template v-if="quotes.length === 0">
           <EmptyState title="暂无报价版本" description="该工单尚未创建报价，或报价被作废后未重报。" />
         </template>
@@ -373,7 +402,27 @@ watch(orderId, () => void load());
         </template>
       </section>
 
-      <section v-else role="tabpanel" aria-label="质检与报告" class="stack">
+      <section v-else-if="tab === 'parts'" role="tabpanel" aria-label="配件" class="stack">
+        <PartLedgerPanel
+          :order-id="orderId"
+          :can-reserve="canPartIssue"
+          :can-consume="canPartConsume"
+          :can-return="canPartReturn"
+          @refresh="refreshDetail"
+        />
+      </section>
+
+      <section v-else-if="tab === 'quality'" role="tabpanel" aria-label="质检与报告" class="stack">
+        <QcSubmitPanel
+          :order-id="orderId"
+          :order-version="detail.version"
+          :allowed-actions="detail.allowedActions"
+          :qc-rounds="detail.qcRounds"
+          :can-inspect="canInspect"
+          :can-return="canQcReturn"
+          @refresh="refreshDetail"
+          @judged="refreshDetail"
+        />
         <section class="card">
           <div class="card-header">
             <div>
@@ -431,6 +480,18 @@ watch(orderId, () => void load());
             </li>
           </ul>
         </section>
+      </section>
+
+      <section v-else-if="tab === 'aftersales'" role="tabpanel" aria-label="售后" class="stack">
+        <AfterSalesPanel
+          :order-id="orderId"
+          :can-create="canCaseCreate"
+          :can-handle="canCaseHandle"
+          :can-refund="canRefund"
+          :order-terminal="isTerminal"
+          :paid-amount="detail.paidAmount"
+          @refresh="refreshDetail"
+        />
       </section>
     </template>
 
