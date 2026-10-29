@@ -45,7 +45,7 @@ public interface IdempotencyMapper {
      */
     @Select("""
             SELECT id, scope, idem_key, request_hash, status, response_code, response_body,
-                   resource_type, resource_id, locked_at, expires_at,
+                   resource_type, resource_id, locked_at, expires_at, created_by,
                    (expires_at < NOW(3)) AS expired
               FROM idempotency_record
              WHERE scope = #{scope}

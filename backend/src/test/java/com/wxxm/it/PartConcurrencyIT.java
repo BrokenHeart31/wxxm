@@ -217,4 +217,28 @@ class PartConcurrencyIT extends AbstractOrderItSupport {
         assertThat(consumed).isEqualByComparingTo("6.00");
         assertThat(wh).isNotBlank();
     }
+
+    @Test
+    @DisplayName("并发退回（各自 1 件，累计消耗 2）-> 两方都成功；不因快照读重试误报 409")
+    void shouldAllowConcurrentReturnsWithinConsumed() throws Exception {
+        String wh = prepare(50, "10.00", "0.00");
+        jdbc.update("UPDATE part_usage SET consumed_qty = 2.00 WHERE order_id = ? AND part_id = ?",
+                ORDER_ID, PART_ID);
+        String path = "/orders/" + ORDER_ID + "/parts/returns";
+        List<Outcome> outcomes = race(wh, path, List.of(
+                "{\"items\":[{\"partId\":" + PART_ID + ",\"qty\":\"1.00\"}],\"reasonCode\":1,"
+                        + "\"requestId\":\"req-pc-000031\"}",
+                "{\"items\":[{\"partId\":" + PART_ID + ",\"qty\":\"1.00\"}],\"reasonCode\":1,"
+                        + "\"requestId\":\"req-pc-000032\"}"
+        ));
+
+        assertThat(countSuccess(outcomes)).as("两方都应成功：%s", outcomes).isEqualTo(2);
+        assertThat(stock("qty_on_hand")).isEqualByComparingTo("12.00");
+        assertThat(stock("qty_reserved")).isEqualByComparingTo("0.00");
+        assertThat(txnCount(5)).isEqualTo(2);
+        BigDecimal returned = jdbc.queryForObject(
+                "SELECT returned_qty FROM part_usage WHERE order_id = ? AND part_id = ?", BigDecimal.class,
+                ORDER_ID, PART_ID);
+        assertThat(returned).isEqualByComparingTo("2.00");
+    }
 }

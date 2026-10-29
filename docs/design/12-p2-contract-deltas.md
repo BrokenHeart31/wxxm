@@ -328,11 +328,25 @@ tr -d '\r' < docs/api/api-spec.md | sha1sum
 - 同键同参 → `200` 回放（响应行 `replayed=true`，库存不二次变化）；同键异参 → `422/4202/BIZ_KEY_CONFLICT`；并发撞键 → `409/4202/CONCURRENT_INSERT_CONFLICT`（本事务已改库存，整体回滚）。
 - 释放的"未超过本单未结预留"判据：**先对 `part_stock` 行做当前读（`FOR UPDATE`）**，再按台账聚合 `2-3-4` 判 `qty <= outstanding`。只用余额的条件 UPDATE 不够——`qty_reserved` 是网点级，别的工单也占用同一行。
 
-### 11.4 `partUsageVersion` 差异（唯一一项）
+### 11.4 契约差异与实现口径（4 项，已登记）
 
+**A. `partUsageVersion` 无列可落**
 - 契约 §5 ⑩ 要求返回 `partUsageVersion`；`part_usage` 表**没有 version 列**（`V5__inventory.sql`）。
 - 实现返回 `partUsage: [{partId, reservedQty, consumedQty, returnedQty}]`（2 位小数字符串），**不返回** `partUsageVersion`，不伪造 `0`。
 - 若要恢复契约字段，必须先给 `part_usage` 加乐观锁列（新迁移 + 契约变更 + 前端字段），不在本任务内做。
+
+**B. 并发同键 `1062` 返回 409，而不是 200 回放**
+- 契约各 ⑨ 写"同键同参 → 200 回放"；该语义在**首次已提交**后成立（预读命中即回放）。
+- 真正并发撞唯一键时，本事务已改库存/累计，不能"吃掉" 1062 返回成功；实现返回 `409/4202/CONCURRENT_INSERT_CONFLICT`，客户端重读后重试，第二次命中预读即 200 回放。
+- 测试 `PartBizKeyConflictIT` 明确断言 409；这是可重试语义，不是 500。
+
+**C. 退回响应的 `partUsage` 是数组**
+- 契约 §7 ⑩ 写单对象 `{reservedQty,consumedQty,returnedQty}`；多行退回无法用单对象表达，实现返回**与 items 同序的数组**。
+- 单行场景数组长度为 1；前端/QA 按数组读取。
+
+**D. 条件 UPDATE 0 行后的重读用 `FOR UPDATE`**
+- 契约 §5 ⑤ 写"不 SELECT FOR UPDATE"；该禁令的本意是**不得先 SELECT 再写绝对值**（会超卖），不是禁止竞态后的当前读。
+- 实现仍以条件 UPDATE 为唯一写入判定；仅在其返回 0 行后用 `FOR UPDATE` 重读以区分"不足"与"版本竞态"，否则 REPEATABLE READ 快照会让重试永远失败（本轮真并发测试实测）。
 
 ### 11.5 未做（明确边界）
 

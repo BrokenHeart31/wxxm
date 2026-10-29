@@ -4,6 +4,7 @@ import com.wxxm.common.ApiCode;
 import com.wxxm.common.JsonSupport;
 import com.wxxm.common.audit.AuditActor;
 import com.wxxm.common.exception.BadRequestException;
+import com.wxxm.common.exception.ForbiddenException;
 import com.wxxm.common.exception.IdempotencyInProgressException;
 import com.wxxm.common.exception.KeyReusedException;
 import com.wxxm.entity.IdempotencyRecord;
@@ -143,6 +144,14 @@ public class OrderActionGuard {
         }
         IdempotencyService.Decision decision =
                 idempotencyService.decide(existing.requestHash, existing.status, requestHash);
+        if (decision == IdempotencyService.Decision.REPLAY) {
+            // 回放会把首次响应的业务数据交给调用方，因此必须先确认记录属于**当前主体**。
+            // 只靠高熵 key 不够：同一浏览器/代理/日志泄露都可能让另一已认证用户拿到 key。
+            String currentActor = AuditActor.current();
+            if (existing.createdBy != null && !existing.createdBy.equals(currentActor)) {
+                throw new ForbiddenException("该 Idempotency-Key 属于其他会话，不能回放");
+            }
+        }
         return switch (decision) {
             case REPLAY -> new Ticket(existing.id, true, JsonSupport.fromJson(existing.responseBody));
             case IN_PROGRESS -> throw new IdempotencyInProgressException("相同的请求正在处理中，请 1 秒后重试");

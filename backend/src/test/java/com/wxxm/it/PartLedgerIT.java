@@ -219,6 +219,23 @@ class PartLedgerIT extends AbstractOrderItSupport {
     }
 
     @Test
+    @DisplayName("幂等回放绑定主体：另一账号持同一 Idempotency-Key -> 403，不泄露首次响应")
+    void shouldRejectReplayFromDifferentActor() throws Exception {
+        String wh1 = token("WH", 30);
+        String wh2 = token("WH", 31);
+        long partId = part(30, "899.00");
+        stock(30, partId, "10.00", "0.00");
+        long orderId = orderAt(30, 30);
+        String key = newIdemKey();
+        String body = reserveBody(partId, "1.00", "req-pl-000301");
+
+        mvc.perform(postJson("/orders/" + orderId + "/parts/reservations", wh1, key, body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(0));
+        mvc.perform(postJson("/orders/" + orderId + "/parts/reservations", wh2, key, body))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     @DisplayName("预留不足 -> 200 + 4201，且 part_stock_txn 0 行")
     void shouldRejectReserveWhenAvailableInsufficient() throws Exception {
         String wh = token("WH", 3);

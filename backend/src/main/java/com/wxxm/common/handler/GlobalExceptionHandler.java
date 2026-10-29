@@ -21,6 +21,7 @@ import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
@@ -78,6 +79,22 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(TerminalStateException.class)
     public ResponseEntity<R<Object>> handleTerminalState(TerminalStateException ex) {
         return ResponseEntity.badRequest().body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+    }
+
+    /**
+     * 悲观锁失败（MySQL 1213 死锁 / 1205 锁等待超时）：**409 + 4202**，不落 500。
+     *
+     * <p>本轮 QA 发现 reserve/consume 的加锁顺序相反可形成死锁；虽然已统一为
+     * 「先 part_usage 后 part_stock」，但生产仍可能遇到与外部事务的锁环。契约把并发冲突
+     * 归为可重试（409/4202 + CONCURRENT_INSERT_CONFLICT），因此在这里兜底，
+     * 而不是让客户端看到一个无法区分的 500。复用既有业务码，不新增码。
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<R<Object>> handlePessimisticLock(PessimisticLockingFailureException ex) {
+        log.warn("pessimistic lock failure mapped to 409: {}", ex.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(R.error(ApiCode.DUPLICATE_OPERATION, "并发冲突，请重试",
+                        Map.of("reason", ConcurrentInsertConflictException.REASON)));
     }
 
     /** 并发冲突：409。 */

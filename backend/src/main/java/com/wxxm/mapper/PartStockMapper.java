@@ -117,28 +117,4 @@ public interface PartStockMapper extends BaseMapper<PartStock> {
                     @Param("version") int version,
                     @Param("actor") String actor);
 
-    /**
-     * 释放：`qty_reserved -= qty`，**绝不碰** `qty_on_hand`（碰了就是虚增库存）。
-     *
-     * <p>条件更新以版本 + 预留量判定；`ReservationReleaser` 的 `releaseStock` 是同一语义的
-     * 历史入口（`/actions` 副作用），两者共享同一条 SQL 口径与同一张流水表。
-     *
-     * @return 1 成功 / 0 版本变化或预留不足
-     */
-    @Update("""
-            UPDATE part_stock
-               SET qty_reserved = qty_reserved - #{qty},
-                   version = version + 1,
-                   updated_by = #{actor},
-                   updated_at = NOW(3)
-             WHERE part_id = #{partId}
-               AND branch_id = #{branchId}
-               AND version = #{version}
-               AND qty_reserved >= #{qty}
-            """)
-    int releaseStockWithVersion(@Param("partId") Long partId,
-                                @Param("branchId") Long branchId,
-                                @Param("qty") BigDecimal qty,
-                                @Param("version") int version,
-                                @Param("actor") String actor);
 }

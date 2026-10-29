@@ -99,6 +99,10 @@ public class PartStockService {
             return replayed;
         }
         String actor = AuditActor.current();
+        // 统一加锁顺序：先 part_usage，再 part_stock（与 consume/return 一致），避免反向加锁成环。
+        // 若库存不足，整个事务回滚，part_usage 的累加不会留下。
+        partUsageMapper.reserve(order.id, part.getId(), branchId, qty,
+                nullSafe(part.getRefPrice()), actor);
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             // 第一次用普通读；版本竞态后的重读必须走**当前读**（FOR UPDATE）。
             // 否则 REPEATABLE READ 的一致性快照会一直返回旧版本，重试注定失败并误报 409。
@@ -127,8 +131,6 @@ public class PartStockService {
             Long txnId = insertTxn(order.id, part.getId(), branchId, TXN_RESERVE, qty,
                     beforeOnHand, afterOnHand, beforeReserved, afterReserved, null, null,
                     bizKey, actor);
-            partUsageMapper.reserve(order.id, part.getId(), branchId, qty,
-                    nullSafe(part.getRefPrice()), actor);
             return new MovementOutcome(part.getId(), qty, afterOnHand, afterReserved, txnId, false);
         }
         throw new ConcurrentInsertConflictException("库存预留时发生并发冲突，请重新获取订单详情后重试");
@@ -227,7 +229,11 @@ public class PartStockService {
                     "配件 " + part.getId() + " 可退回量不足（累计消耗 - 已退回 < 请求量）");
         }
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-            PartStock stock = partStockMapper.findByPartAndBranch(part.getId(), branchId);
+            // 第一次普通读；竞态后的重读必须用**当前读**。若只把 FOR UPDATE 结果赋给局部变量后
+            // continue，下一轮顶部又会普通读覆盖它，重试会永远看到旧 version → 误报 409。
+            PartStock stock = attempt == 0
+                    ? partStockMapper.findByPartAndBranch(part.getId(), branchId)
+                    : partStockMapper.findByPartAndBranchForUpdate(part.getId(), branchId);
             if (stock == null) {
                 throw new BusinessException(ApiCode.PRECONDITION_FAILED,
                         "配件 " + part.getId() + " 缺少库存余额行，无法退回");
@@ -237,8 +243,6 @@ public class PartStockService {
             int affected = partStockMapper.returnStock(part.getId(), branchId, qty,
                     versionOf(stock), actor);
             if (affected != 1) {
-                // 同 reserve：竞态后的重读用当前读，避免快照读把版本钉死在旧值
-                stock = partStockMapper.findByPartAndBranchForUpdate(part.getId(), branchId);
                 continue;
             }
             BigDecimal afterOnHand = beforeOnHand.add(qty);

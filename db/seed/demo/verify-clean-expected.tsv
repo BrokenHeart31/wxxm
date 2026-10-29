@@ -2,6 +2,8 @@ customers	0
 devices	0
 orders	0
 quotes	0
+quote_items	0
+quote_item_orphans	0
 reports	0
 stock_txns	0
 part_usage	0

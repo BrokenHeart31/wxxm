@@ -1,7 +1,9 @@
 # 端点册 · 报价 / 配件 / 主数据查询
 
 > 上游：`docs/api/api-spec.md`。列级权威：`db/migrations/V1~V8` + `docs/design/09-db-schema.md`。金额口径：`09 §1.5`（两级精度 + 舍入顺序）；快照口径：`09 §1.7`（7 条规范化）。
-> 实现状态（2026-10-29）：**本册端点均已实现**。配件四条写端点由 `T-P204`（消耗）/ `T-P210`（预留/退回/释放）补齐；测试名为契约要求，对应集成测试见 `PartLedgerIT`（19 条）。
+> 实现状态（2026-10-29）：**本册端点均已实现**。配件四条写端点由 `T-P204`（消耗）/ `T-P210`（预留/退回/释放）补齐；对应集成测试见 `PartLedgerIT`（20 条）与 `PartConcurrencyIT`（4 条）。
+>
+> **实现口径差异（已登记，不改端点/错误码）**：① 本册各 ⑨ 写的「1062 → 200 回放」指**首次已提交后**的同键重放；若两请求真正并发且在唯一键上相撞，胜者未提交前无法安全回放，实现返回 **409 + 4202 + CONCURRENT_INSERT_CONFLICT**（可重试），详见 `docs/design/12-p2-contract-deltas.md §11.4`；② §7 ⑩ 的 `partUsage` 契约写单对象，多行退回实现为**数组**；③ 条件 UPDATE 返回 0 行后的**重读**使用 `FOR UPDATE` 当前读（否则 REPEATABLE READ 快照会把版本钉死），这不改变「不先 SELECT 再 UPDATE 写绝对值」的禁令。
 > **本册 12 个端点**：`POST/GET /orders/{id}/quotes`、`POST .../quotes/{vid}/send`、`POST .../quotes/{vid}/reject`、`POST .../parts/reservations|consumptions|returns|**releases**`、`GET /api/parts`、`GET /api/parts/{id}/stock`、`GET /api/customers`、`GET /api/devices`。
 
 **出网枚举**：`quoteVersionStatus` `DRAFT(1)/SENT(2)/CONFIRMED(3)/REJECTED(4)/VOID(5)/SUPERSEDED(6)`；`itemType` `LABOR(1)/PART(2)/OTHER(3)`；`txnType` `RESERVE(2)/RELEASE(3)/CONSUME(4)/RETURN(5)`（本册只暴露 2/4/5）。

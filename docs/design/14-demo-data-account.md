@@ -109,16 +109,19 @@
 
 ### 5.1 幂等策略
 
-- 全部使用 `INSERT ... SELECT ... WHERE NOT EXISTS (<业务键>)`；**不用** `INSERT IGNORE`（会吞 CHECK 错误），**不用** `ON DUPLICATE KEY UPDATE`（会触碰报价/报告不可变触发器）。
+- 业务行全部使用 `INSERT ... SELECT ... WHERE NOT EXISTS (<业务键>)`；**不用** `INSERT IGNORE`（会吞 CHECK 错误），**不用** `ON DUPLICATE KEY UPDATE`（会触碰报价/报告不可变触发器）。
+- 只有 `part_stock` 的 3 条**余额推进 UPDATE** 是例外（守卫"当前仍是种子基线"），不是业务行 upsert。
 - 业务键：`customer.phone`、`device.sn`、`repair_order.order_no`、`(order_id, revision_no)`、`(order_id, version_no)`、`(order_id, round_no)`、`report_no`、`biz_key`、`(order_id, part_id)`。
 - 余额推进只在"当前仍是种子基线 10/0"时执行；二跑时已是终态 → 0 行更新。**不覆盖他人的库存写入**：若既非基线也非终态，脚本 fail-loud。
 - 不修改任何非 `DM2026*` 范围的业务行。
 
 ### 5.2 清理
 
-`clean-demo.sql` 按业务键删除：报告草稿 → 报价版本（**先父后子**，见下）→ 质检 → 诊断 → 流水/累计 → 附件/审批 → 工单 → 设备 → 客户；最后把 `part_stock` 从演示终态恢复到 10/0。
+`clean-demo.sql` 按业务键删除：报告草稿 → **记录报价版本 id** → 删父行 → 按 id 删子行 → 质检 → 诊断 → 流水/累计 → 附件/审批 → 工单 → 设备 → 客户（`remark LIKE 'DEMO:DM-SEED%'`）；最后把 `part_stock` 从演示终态恢复到 10/0。
 
-**为什么先删 `quote_version` 再删 `quote_item`**：`trg_quote_item_bd` 在父版本非 DRAFT 时拒绝删除。先删父行后，触发器内 `SELECT status INTO v_st` 得到 `NULL`，`NULL <> 1` 为 `NULL`，不触发 SIGNAL——这是 `V4` 注释已如实记录的"孤儿行不可变拦不住"边界，仅在受控清理中复用，**不得**用于业务删除。
+**为什么"先记 id、删父、再按 id 删子"**：`trg_quote_item_bd` 在父版本非 DRAFT 时拒绝删除。先删父行后，触发器内 `SELECT status INTO v_st` 得到 `NULL`，`NULL <> 1` 为 `NULL`，不触发 SIGNAL——这是 `V4` 注释已如实记录的"孤儿行不可变拦不住"边界，仅在受控清理中复用，**不得**用于业务删除。
+
+**不能删完父行再用子查询找子行**：父行已删，子查询必为空（独立 QA `P1-1` 实测遗留 14 行孤儿）。因此用同一 mysql 会话的 `@demo_qv_ids` 先保存父 id，再 `FIND_IN_SET` 删除。`verify-clean.sql` 同时断言 `quote_items=0`、`quote_item_orphans=0`。
 
 **已签发报告不可清理**：`trg_report_version_bd` 对 `status <> 1` 一律拒绝。`reset-demo.sh --clean` 会先检测；若存在已签发/已作废的演示报告，给出非零退出与 DBA 处理建议，绝不静默留下孤儿。
 
@@ -130,7 +133,7 @@
 |---|---|
 | 首次灌入 | `seed done` + `verify OK: 29 checks`，exit 0 |
 | 二跑（幂等） | 前后 `orders=10 / customers=8 / stock_txns=7` 不变，`verify OK`，exit 0 |
-| 清理 | 回到基线 `stock 10/0`，`verify-clean` 全等，exit 0 |
+| 清理 | 回到基线 `stock 10/0`；`quote_version=0 / quote_item=0 / orphan=0`；`verify-clean` 全等，exit 0 |
 | 清理后重灌 | `--reset`：clean + seed + verify，exit 0 |
 | 快照哈希 | 3 个报价 + 1 个报告，Python 复刻规范化后 `hash_match=True` |
 | 真实 API 读取 | `admin` 登录 200；`GET /orders`、`/orders/8200004`、时间线、报价、`/parts`、库存、报告正文均 200 |

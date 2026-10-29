@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `api-spec.md` | 通用约定 / 认证与主体 / 错误语义（HTTP 分层 + 业务码）/ 权限码注册表与角色矩阵 / 幂等协议 / 并发协议 / 动作码指针 / 端点总览（**37**，含 1 个后置）/ 首批顺序 / 未决与 V9 候选 | ✅ `v2.2`（`ADR-0052` 收窄非法状态迁移 HTTP 语义；**643 行**） | `T-P103` / `T-P111` / `ADR-0052` |
 | `endpoints-order.md` | 报修单 CRUD、时间线、诊断、保修评估/裁决、`/actions` 动作码总表与副作用、审批（11 个端点） | ✅ `T-P103`（357 行） | `T-P103` |
-| `endpoints-quote-part.md` | 报价（建/查/发/拒）、配件（预留/消耗/退回/**释放**）、主数据查询（配件/库存/客户/设备）（**12** 个端点） | ✅ `T-P103`（**321 行**，2026-10-29 补实现状态注记） | `T-P103` |
+| `endpoints-quote-part.md` | 报价（建/查/发/拒）、配件（预留/消耗/退回/**释放**）、主数据查询（配件/库存/客户/设备）（**12** 个端点） | ✅ `T-P103`（**323 行**，2026-10-29 补实现状态注记） | `T-P103` |
 | `endpoints-qc-report.md` | 质检、报告（生成/签发/查/下载）、售后事件、附件上传（9 个端点） | ✅ `T-P103`（253 行） | `T-P103` |
 | **`api-acceptance-matrix.md`** | **逐端点验收矩阵（QA 维护）**：角色/状态/参数/幂等/并发/审计/DB 表/测试名 | ✅ `T-P103`（QA 独立编写） | `T-P103` |
 | `mini-auth.md` | 小程序登录与身份绑定、客户可见字段白名单 | ⬜ 待创建 | `T-P701` |
@@ -20,8 +20,8 @@
 > 逐项列在 `TODO.md`，**不得**据"契约已冻结"推断已实现。
 > **冻结身份（`v2.2` 重冻结，2026-10-28；`T-P111` 原值作废）**
 > 口径：**LF 归一化后的内容哈希** `tr -d '\r' < 文件 | sha1sum`（**不要用裸 `sha1sum` 或 `git hash-object`**：本仓 `core.autocrlf=true`，工作区是 CRLF、仓库内是 LF，同内容会算出不同 sha1；`git cat-file -p HEAD:<file> | sha1sum` 与 LF 归一化值相等，可作交叉校验）：
-> `api-spec e5a4fd91…`（643 行） / `endpoints-order c7bcd4a3…`（357 行） / `endpoints-quote-part c9cf91ae…`（**321 行**） / `endpoints-qc-report 83be6040…`（253 行）
-> **完整值**（供 QA 复核）：`api-spec e5a4fd916cb3818bc41b4d6e3a821898642efe36` / `endpoints-order c7bcd4a3bf5f1cbb41c46e12366fc8b72ea3c1be` / `endpoints-quote-part c9cf91ae27528d8c6b31f7a89686e44dc2da8008` / `endpoints-qc-report 83be6040a5d99eb6a58c85e210e2f6f3b0917d2d`。
+> `api-spec e5a4fd91…`（643 行） / `endpoints-order c7bcd4a3…`（357 行） / `endpoints-quote-part d72d085e…`（**323 行**） / `endpoints-qc-report 83be6040…`（253 行）
+> **完整值**（供 QA 复核）：`api-spec e5a4fd916cb3818bc41b4d6e3a821898642efe36` / `endpoints-order c7bcd4a3bf5f1cbb41c46e12366fc8b72ea3c1be` / `endpoints-quote-part d72d085e7296773625ba68b70b5c7b1da2e65e66` / `endpoints-qc-report 83be6040a5d99eb6a58c85e210e2f6f3b0917d2d`。
 > **2026-10-29 实现状态注记**：只改三册的"未实现"状态行与 `endpoints-quote-part` 的 `RELEASE` 入口说明，**不改端点/字段/错误码/权限码**；`api-spec` 哈希不变，三册重算如上。此前 `v2.2`（2026-10-28）因 `ADR-0052` 修改 `api-spec` 与 `endpoints-order`，当时 `quote-part`/`qc-report` 哈希不变；该历史结论仅在当时成立，现以本段新值为准。
 > **`v2.1`（`T-P111`）的改动**：§11.3 `N-2` 的"34 个 RBAC 码"订正为 **32 = 35 − 3 个 `*:self`**，并同步变更记录。
 
