@@ -285,3 +285,12 @@
 - **Decision**: 取 **②**，`WarrantyPeriodCalculator.REPAIR_WARRANTY_MONTHS = 3`，`warranty_end_at = deliveredAt.toLocalDate().plusMonths(3)`（日历月，月末安全：`01-31 → 04-30`）。**禁止**用 `device.warranty_months` 充当交付质保期——那是**厂商**质保，用它会把"换个屏幕保 3 个月"变成"跟着整机再保 24 个月"，语义错位。`payload` 不接受客户端传质保月数（传即 `400`）。
 - **Consequences**: `DeliverIT`/`P2EndToEndIT` 断言"交付日 + 3 月"；将来接入质保政策表时**只改这一个类**。代价：首版是写死的业务假设，答辩时须明示"无政策表，故用常量"。
 - **排除**: 用 `device.warranty_months`（语义错位，且"缺失退 0"会产生 `warranty_end_at = 交付日` 的荒谬结果）；让客户端传（等于让客服自行定价质保期）。
+
+# 第十轮：迁移账号最小权限化（2026-10-29 `T-P113`，设计与实测见 `docs/design/13-db-migrator-least-privilege.md`）
+
+## ADR-0056 · 迁移改用 schema 级最小权限账号，且账号置备与迁移执行分离
+- **Status**: Accepted · **Date**: 2026-10-29
+- **Context**: `R16`：迁移与日常操作共用 `root@localhost`（`ON *.* WITH GRANT OPTION` + `SUPER`/`FILE`/`CREATE USER`），隔离只靠脚本里的库名断言。真实 SQL 反推显示迁移只需要 8 项 schema 级权限，其中 `CREATE TEMPORARY TABLES`（33 处 fail-loud 临时表）与 `INDEX`（Flyway 历史表二级索引）最易漏。
+- **Decision**: ① 新建 `wxxm_migrator@localhost`，只授 `SELECT,INSERT,UPDATE,DELETE,CREATE,CREATE TEMPORARY TABLES,INDEX,TRIGGER ON <目标库>.*`；**不授** `ON *.*`、`GRANT OPTION`、`SUPER`、`CREATE USER`、`DROP`、`ALTER`；只允许 `wxxm_test` 与一次性 `wxxm_t113`。② 置备走独立管理员脚本 `provision-migrator.sh`（含三条反向断言），`migrate.sh` 硬拒绝 `DB_USER=root` 并断言 `CURRENT_USER()=wxxm_migrator`、只读 `WXXM_MIGRATOR_PASSWORD`。③ 触发器权限**不给 SUPER**：改用实例级 `log_bin_trust_function_creators=1`（`SET PERSIST`），代价见 `R2`。
+- **Consequences**: 迁移不再具备删库/建号/跨库能力，15 条越权尝试全部被拒；隔离库证明 V1–V9 在新账号下结构等价（25 表/65 CHECK/86 索引/7 触发器）。代价：① 换机必须重设该服务器变量；② 触发器 `DEFINER` 落为 `wxxm_migrator`，**该账号不可删除**；③ 半成品 DDL 清理只能由 DBA 做。
+- **排除**: 给迁移账号 `SUPER`（把 R16 换个名字）；授 `ALL PRIVILEGES ON wxxm_test.*`（含 `DROP`/`ALTER`，超出真实 SQL）；继续用 root + 库名断言（无账号级边界）；为通过测试而预先授 `ALTER`（未来 `V10+` 需要时按 §6.1 单独扩权并留痕）。
