@@ -13,6 +13,7 @@
 | `v1`（`T-P102` 修订） | 幂等载体改为 `idempotency_record`；`B6` 删除；两级金额精度；报告三列可追溯；`CANCEL_*` 补 `reason`。**均保留** |
 | **`v2`（`T-P103`，本次）** | ① 新增 §2 认证与主体（无状态 JWT，`CUSTOMER` 定性为主体类型）；② §3 重写为 **HTTP 分层 + 业务码**双表（`ADR-0044`），幂等重复请求**不新增码**：单码 `4202` + `data.reason` + HTTP `409`/`422` 区分；③ 新增 §4 **权限码注册表（35 个）+ 角色矩阵 + 种子旧码映射**；④ 新增 §5 幂等协议（`scope` 固定表、key 字符集、`request_hash` 口径）；⑤ 新增 §6 并发协议（`expectedVersion` 适用范围 + 动作→四元组期望值表 + 巡检 SQL）；⑥ 动作码从"清单"改为**逐动作规格表**（13 个 action / 17 条边）；⑦ 新增 §8 端点总览（37 个）与 §9 首批实施顺序 B1~B8；⑧ 端点册拆为 3 个分册（`endpoints-*.md`），每端点 14 项固定结构；⑨ 新增 `POST /api/attachments`、`POST /api/approvals`、`GET /api/customers`、`GET /api/devices` 四个缺失端点；⑩ 修正请求字段与 DDL 不一致（`remark`/`name`/`unit`/`reasonCode`/`refundAmount`） |
 | **`v2.1`（`T-P111`）** | 唯一改动：§11.3 `N-2` 的算术错误（写"34 个 RBAC 码 / 第 35 个 `quote:reject:self` 不进 `sys_menu`"）订正为 **32 = 35 − 3 个 `*:self`**，与 §4.1 注、§4.2 注一致；同步把 `V9` 责任方从 `T-P104` 更正为 `T-P111`。**权限语义、注册表、角色矩阵、端点契约零改动**（`C-31` 的残留同类项，`T-P103` 只修了 §4.2 注未修 §11.3） |
+| **`v2.2`（`ADR-0052`，2026-10-28）** | **仅收窄「非法状态迁移」的 HTTP 语义**：`POST /api/orders/{id}/actions` 上的 `4101`/`4102` 由 `HTTP 200` 改为**真实 `HTTP 400`**，`400` 响应 `data` 必须含 `currentStatus` 与 `allowedActions[]`（终态另有 `terminal=true`）。**其余语义一字未动**：业务前置不满足（`4103/4104/4105/4107/4108/4201/4401/4402`）仍 `HTTP 200 + code`；`409`（`4106`、`4202`+`IDEMPOTENCY_IN_PROGRESS`）与 `422`（`4202`+`IDEMPOTENCY_KEY_REUSED`/`BIZ_KEY_CONFLICT`）不变；`401/403/404/500` 不变；权限码注册表（35 个）与角色矩阵零改动。改动范围仅 §1 一行、§3.1、§3.2 |
 
 ---
 ## 1. 通用约定
@@ -22,7 +23,7 @@
 | 基础路径 | `/api`（`server.servlet.context-path=/api`，`ADR-0018`） |
 | 协议 | 生产 HTTPS；本地 `http://127.0.0.1:8081` |
 | 认证 | `Authorization: Bearer <accessToken>`；刷新 `POST /api/auth/refresh`（`§2`） |
-| 响应体 | `{ "code": 0, "msg": "success", "data": {...} }`；`code=0` 成功。**`code≠0` 但 HTTP 200 是常态，前端必须判 `code`** |
+| 响应体 | `{ "code": 0, "msg": "success", "data": {...} }`；`code=0` 成功。**`code≠0` 时 HTTP 可能为 `200`（业务前置不满足）或 `400`（`/actions` 上的非法状态迁移，`ADR-0052`），前端必须判 `code`；`400`+`4101`/`4102` 时还必须按 `data.allowedActions[]` 重渲染动作按钮** |
 | 分页请求 | `current`（1 起）/`size`（默认 20，**上限 100**，超限 → `400`）；无其他分页参数名 |
 | 分页响应 | `{records,total,current,size,pages}`（`pages = ceil(total/size)`，`total=0` 时 `pages=0`） |
 | 列表排序 | **一律 `created_at DESC, id DESC`**（`id` 作次级键保证稳定分页；无 `created_at` 的视图用其主表时间） |
@@ -166,18 +167,31 @@
 > `POST /api/mini/auth/login` 属 `T-P701`，**本文件不展开**（`ptype=CUSTOMER`，`code→openid` 换取独立 scope token）。
 
 ---
-## 3. 错误语义（`ADR-0044`，本轮正式修订，`C14`）
+## 3. 错误语义（`ADR-0044`；`v2.2` 由 `ADR-0052` 收窄「非法状态迁移」，`C14`）
 
-> **规则一句话：4xx 只表达「协议 / 身份 / 并发」，业务规则拒绝一律 HTTP 200 + `code≠0`。**
-> `ADR-0044`（**Accepted**，2026-10-27）已登记于 `DECISIONS.md`，其 Decision 与本节逐条一致；其「排除」项明确写死 **不新增幂等专用码**（与 `ADR-0040`/`08 §3` 一致）。
+> **规则一句话：4xx 表达「协议 / 身份 / 迁移入口上的非法状态迁移 / 并发」，其余业务规则拒绝一律 HTTP 200 + `code≠0`。**
+> `ADR-0044`（**Accepted**，2026-10-27）已登记于 `DECISIONS.md`，其 Decision **除 ① 中「非法边 / 终态属 HTTP 200」一项已由 `ADR-0052` 收窄外**与本节逐条一致；其「排除」项明确写死 **不新增幂等专用码**（与 `ADR-0040`/`08 §3` 一致）。
+>
+> **`v2.2` 的收窄（`ADR-0052`，Accepted 2026-10-28）**：`ADR-0044 ①` 原把"非法边、终态"也放进"业务规则拒绝 = HTTP 200"，现将其**单独划出为真实 HTTP 400**；`ADR-0044` 的 ②（幂等 `4202` 双 HTTP）与 ③（权限码唯一权威、403 真实状态码）**一字未改**。
+>
+> **判定"非法状态迁移"的唯一判据（不需要读任何业务数据，只需 `(action, 当前 status)` 就能判定"这条迁移不合法"）**：
+>
+> | 归入**非法状态迁移 → HTTP 400** | 归入**业务前置不满足 → HTTP 200 + `code`** |
+> |---|---|
+> | 当前状态与 `action` 不构成任何合法边（跳阶段、越级、重复动作、用错 `action` 走同一起终点）→ `4101` | 状态合法但前置数据不满足：报价不是 `SENT` 就确认（`4105`）、保修仍 `PENDING`（`4103`）、NFF 证据不足（`4104`）、折扣未审批（`4107`）、需二次确认（`4108`）、库存不足（`4201`）、退款超限（`4401`）、售后状态不允许（`4402`） |
+> | 终态 `S70`/`S80` 收到任何 `action` → `4102` | —— |
+> | 缺 `action` / `action` 不在 13 码闭集 / 携带 `targetStatus`·`fromStatus`·`toStatus`·`status` → **`400` + `body.code=400`**（参数错误，**不是** `4101`） | —— |
+>
+> **为什么范围只到 `/actions`**：`ADR-0031` 已规定状态迁移的**唯一入口**是 `POST /api/orders/{id}/actions`，故"所有非法状态迁移 → 400" ≡ "`/actions` 的 `4101`/`4102` → 400"。非迁移端点（`POST /orders/{id}/diagnoses`、`PATCH /orders/{id}`、报告签发/渲染）不改 `status`，其 `4101`/`4102` **保持 HTTP 200**；`4101`/`4102` 因此与 `4202` 同构地出现双 HTTP（见 §3.2 表下注）。
 
 ### 3.1 HTTP 层
 
 | HTTP | 用途 | `body.code` |
 |---:|---|---|
 | 200 | 成功 | `0` |
-| 200 | **业务规则拒绝**：终态、非法边、前置不满足、库存不足、退款超限、报价失效 | `4101/4102/4103/4104/4105/4107/4108/4201/4401/4402` |
-| 400 | 协议/参数错误（含 `§1` 禁止字段、JSR-303 失败、`size>100`） | `400` |
+| 200 | **业务前置不满足**：报价失效、保修待判定、NFF 证据不足、折扣未审批、需二次确认、库存不足、退款超限、售后状态不允许 | `4103/4104/4105/4107/4108/4201/4401/4402` |
+| **400** | **非法状态迁移**（仅 `/actions`，`ADR-0052`）：当前状态无此动作、终态收到动作 | **`4101` / `4102`** |
+| 400 | 协议/参数错误（含 `§1` 禁止字段、JSR-303 失败、`size>100`、缺 `action`、`action` 不在 13 码闭集） | `400` |
 | 401 | 未认证 / 令牌失效 / 口令错 | `401` |
 | 403 | 已认证但无权限、数据范围越权、`CUSTOMER` 访问后台端点 | `403` |
 | 404 | 资源不存在（**返回 JSON，不返回 HTML**） | `404` |
@@ -197,14 +211,56 @@
 - 业务唯一键 `1062` 的**统一处置**：`uk_pst_biz_key` 冲突先**读已有流水**——参数一致 → `200` 回放（幂等成功），不一致 → `422`+`BIZ_KEY_CONFLICT`；`uk_qv_active`/`uk_qv_order_ver`/`uk_qc_order_round` 冲突 → 服务端按各自规则重试 1 次（见端点册），仍冲突 → `409`+`CONCURRENT_INSERT_CONFLICT`。
 - **`data.reason` 是机器可判别字段**（大写下划线枚举）。前端与测试**按 `data.reason` 分支，禁止解析 `msg` 中文文案**（文案可改，枚举不可改）。
 - **前端拦截器硬要求**：`code≠0` 一律走错误分支；**禁止**"HTTP 200 即成功"；仅 `data.reason="IDEMPOTENCY_IN_PROGRESS"` 允许自动重试 1 次（退避 1s）。
+- **`400` + `4101`/`4102` 的响应信封**（`ADR-0052`）：body 仍是 `{code,msg,data}`，`data` **必须**含 `currentStatus` 与 `allowedActions[]`（**只允许动作码**，13 码闭集，不得混入 `PATCH` 等非 action 操作）；终态时 `allowedActions=[]` 且 `terminal=true`。前端据此**重渲染按钮**，**不得**重试。
+
+**示例 A（`HTTP 400` · 非法边）**：`S10` 上执行 `PASS_QC`
+
+```http
+POST /api/orders/1001/actions HTTP/1.1
+Authorization: Bearer <accessToken>
+Idempotency-Key: 7f3c1a92-8a41-4f77-9d2e-1b6c5a0e4d11
+Content-Type: application/json
+
+{ "action": "PASS_QC", "expectedVersion": 2, "payload": { "qcCheckId": 55 }, "requestId": "req-20261028-0001" }
+```
+
+```http
+HTTP/1.1 400 Bad Request
+Content-Type: application/json;charset=UTF-8
+
+{
+  "code": 4101,
+  "msg": "当前状态 10 不允许动作 PASS_QC",
+  "data": {
+    "currentStatus": 10,
+    "currentStatusLabel": "RECEIVED",
+    "action": "PASS_QC",
+    "allowedActions": ["START_DIAGNOSIS", "CANCEL_EARLY"],
+    "terminal": false
+  }
+}
+```
+
+**示例 B（`HTTP 409` · 并发冲突，对照用）**：`expectedVersion` 过期
+
+```http
+HTTP/1.1 409 Conflict
+Content-Type: application/json;charset=UTF-8
+
+{ "code": 4106, "msg": "订单已被其他操作修改，请刷新后重试", "data": { "currentVersion": 5 } }
+```
+
+> **对照要点**：`400` 表示"这个动作在当前状态**永远**不合法"（改请求也没用，只能改流程）；`409` 表示"当前状态合法，但**你手上的版本过期了**"（刷新后可重试）。两者都不重试的只有 `422`（请求构造缺陷）。
+>
+> **校验顺序（`endpoints-order §10 ⑤`，测试按此断言）**：幂等 → 资源存在（`404`）→ **终态（`400`+`4102`）** → 权限（`403`）→ **边合法（`400`+`4101`）** → `expectedVersion`（`409`+`4106`）→ 业务前置（`200`+`code`）。两条推论：① **终态先于权限**（无权限者打终态单也返回 `400`/`4102`，不是 `403`）；② **边非法先于版本冲突**（`S10` 上 `PASS_QC` + 过期 `expectedVersion` → `400`/`4101`，不是 `409`/`4106`）。
 
 ### 3.2 业务码表
 
 | code | 语义 | 典型触发 | HTTP |
 |---:|---|---|---:|
 | 0 | 成功 | — | 200 |
-| 4101 | 非法状态迁移（当前状态无此动作） | `10` 上执行 `PASS_QC` | 200 |
-| 4102 | 终态/不可变对象被写 | `70`/`80` 上任何动作；已签发报告改内容 | 200 |
+| 4101 | 非法状态迁移（当前状态无此动作） | `10` 上执行 `PASS_QC`；`S50` 上用 `COMPLETE_REPAIR` | **400**（`/actions`）· 200（非迁移入口，如 `POST /diagnoses` 在 `S50`） |
+| 4102 | 终态/不可变对象被写 | `70`/`80` 上的**任何动作**（→ 400）；已签发报告改内容、`PATCH` 打终态单（→ 200） | **400**（`/actions` 终态）· 200（报告/`PATCH` 等非迁移路径） |
 | 4103 | 业务前置不满足 | 未确认报价开工；质检项缺失；`paidAmount` 未结清 | 200 |
 | 4104 | NFF 专用前置不满足 | 证据 <1 张 / 已耗件 / `qc_required=true` / `result≠NFF` | 200 |
 | 4105 | 报价失效或不可确认 | 版本非 `SENT`、`snapshot_hash` 不一致、已 `VOID` | 200 |
@@ -218,6 +274,8 @@
 | 4402 | 售后事件状态不允许 | 已关闭事件再动作 | 200 |
 
 > **`4202` 的 4 个 `data.reason`**（`C-03`/`C-04`）见 §3.1 表；其中 `CONCURRENT_INSERT_CONFLICT` 与 `IDEMPOTENCY_IN_PROGRESS` 都是 `409`（都可退避重试），`BIZ_KEY_CONFLICT` 与 `IDEMPOTENCY_KEY_REUSED` 都是 `422`（都不可重试）—— **状态码只回答"能不能重试"，`code` 只回答"哪一类问题"，`data.reason` 回答"具体哪一条"**。
+>
+> **`4101`/`4102` 的双 HTTP（`ADR-0052`）**：迁移入口唯一（`/actions`，`ADR-0031`），因此 `4101`/`4102` 在 `/actions` 上是 **`400`**，在**不改 `repair_order.status`** 的端点上（`/diagnoses` 的 `4101`、`PATCH` 与报告签发/渲染的 `4102`）仍是 **`200`**。这与 `4202` 的 `409`/`422` 双 HTTP **同构**：**HTTP 回答"能不能重试 / 是不是流程写错"，`code` 回答"哪一类问题"**。客户端按 `code` 分支即可，无需按端点区分。
 >
 > **为什么不新增「请求处理中」专用码**（`ADR-0040` 与 `08 §3` 的 Accepted 结论：**复用现有 `4202`，不新增只为凑数的码**）：① **错误码稳定优先于语义细分** —— 客户端已按 `4202` 处理"重复操作"整整一轮，新增第三个码会让旧前端把它落进"未知错误"分支；② **"可否重试"已由 HTTP 状态承担** —— `409` 语义上就是"当前状态冲突，可稍后重试"，`422` 是"请求本身不可处理，重试无用"，这两个状态本就是标准答案，无需再编码一次；③ 需要细分时用 `data.reason`（可扩展、可增枚举、不改码表）。**业务码是契约，`data.reason` 是实现细节层**。
 
@@ -527,7 +585,7 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 | 10 | 重复预留同 `requestId` | 同上 | WH | 幂等，仅 1 条流水 |
 | 11 | `SENT` 后改价 | `POST /quotes` | CS | 新版本 `version_no+1`；旧版 `6` + `void_reason=5`（`CONFIRMED` 改价必须先 `B3`，见 §11.1 ②） |
 | 12 | 签发后改订单数据 | `PATCH`+`GET /reports/{id}` | CS | `contentHash` 与正文均不变 |
-| 13 | 已交付执行 `QC_RETURN` | `actions` | QC | `200`+`4102` |
+| 13 | 已交付执行 `QC_RETURN` | `actions` | QC | **`400`**+`4102`（`ADR-0052`；`allowedActions=[]`、`terminal=true`） |
 | 14 | 并发两次回退（同 `expectedVersion`） | `actions:ROLLBACK_STEP` | TECH | 一次成功，一次 `409`+`4106` |
 | 15 | 退款超实收 | `after-sales-cases` | FIN | `200`+`4401` |
 | 16 | 客户查他人工单 | `GET /orders/{id}` | CUSTOMER | `404`（不泄露存在性） |

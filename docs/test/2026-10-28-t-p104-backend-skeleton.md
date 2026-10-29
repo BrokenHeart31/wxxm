@@ -99,7 +99,9 @@
 | 8 | 客户主体不会自动获得员工角色 | `shouldNotGrantStaffRolesToCustomerSubject` / `shouldReturnReal403ForCustomerSubject` | ✅ perms 恰 2 个 `*:self`、探针 403 |
 | 9 | `status=0` 菜单夹具的权限码仍被加载 | `shouldLoadPermsOfDisabledMenu` | ✅ 仍含 `it:probe:disabled` + `diagnosis:write` |
 
-附加用例：`shouldReloadPermsRealtime`（删 `sys_role_menu` 后 `/me` 立即不含该码）、`shouldRejectUnknownLoginFields`（登录体带 `role` -> 400）、`shouldRotateRefreshToken`、`shouldRejectAccessTokenAsRefresh`、`shouldKeepTokenValidAfterLogout`、`shouldRejectExpiredAccessToken`、`shouldReturnJson404ForUnknownPath`、`shouldServeHealthAndJson404`。
+附加用例：`shouldReloadPermsRealtime`（删 `sys_role_menu` 后 `/me` 立即不含该码）、`shouldRejectUnknownLoginFields`（登录体带 `role` -> 400）、`shouldRotateRefreshToken`、`shouldRejectAccessTokenAsRefresh`、`shouldKeepTokenValidAfterLogout`、`shouldRejectExpiredAccessToken`、`shouldServeHealthAndJson404`（内含未知路径 JSON 404 断言）。
+
+> **勘误（`T-P115` `QA115-D04`，2026-10-28）**：本行原写 `shouldReturnJson404ForUnknownPath`，该测试方法**不存在**；真实的 404 断言在 `AuthLiveHttpIT.shouldServeHealthAndJson404`（`AuthLiveHttpIT.java:199`）。已按 QA 结论更正。第 9 行的 `shouldLoadPermsOfDisabledMenu` 在 `T-P107` 中已按 `ADR-0053` 升格为 `AuthFlowIT.shouldStillLoadPermsOfDisabledMenuRow`（语义由"反例"变为"正例：菜单 status 只管渲染"）。
 
 **RBAC SQL 口径**（`RbacMapper`）：
 

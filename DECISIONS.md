@@ -9,6 +9,7 @@
 ## 已归档索引（`superseded` / 失效，原文在 `docs/archive/decisions/`）
 
 > `0001→0020`（后端栈）· `0005`（不建 overview）· `0009→0028`（前端不并存双 UI 栈）· `0013`（临时 Git 身份）· `0014→0029`（3D）· `0015→0030`（小程序）· `0027→0032+0036`（报告快照）· `0002`/`0012`/`0026`/`0029`/`0030`（后置阶段，`T-P104` 归档）。**正文不再重复**；需要细节查归档文件。
+> `0010`（前端端口）/`0016`（凭据）/`0018`（后端端口）/`0019`（禁 `ai` 命名）/`0028`（UI 分阶段）/`0033`（表计数）：**已落地为事实或被长期规则覆盖**，2026-10-28 P2 前归档 → `docs/archive/decisions/deferred-0010-0016-0018-0019-0028-0033.md`。**状态仍为 Accepted**，仅移出正文省预算。
 
 ## ADR-0003 · 状态机：继承机制，重设值域（禁止照搬 S10~S90）
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -45,24 +46,12 @@
 - **Consequences**: 新 Agent 5 分钟可定位"上一轮停在哪"；写文档时更慢一点（必须标证据）。
 - **排除**: 单一巨型 STATUS（已被证明会自相矛盾）、纯向量检索做记忆（概率性，不可审计）。
 
-## ADR-0010 · 前端开发端口固定 5174
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 实测 5173 被另一无关项目占用（Vite，页面标题"长夜"）。
-- **Consequences**: 不与他人工程冲突；**严禁** kill 该进程。
-- **排除**: 沿用 5173（会撞车）。
-
 ## ADR-0011 · 数据权限自建，不假设上游有通用框架
 - **Status**: Accepted · **Date**: 2026-10-27
 - **Context**: 上游唯一行级范围是"检验员维度"，写在 Service 层；`dept_id` 只用于展示，**没有任何按部门/创建人的通用过滤**。
 - **Decision**: 新项目自建"网点/服务商/技师"三级数据范围，采用 Service 层 scope 对象（不可被前端伪造）+ 越权即 403 的回归测试；不引入复杂 SQL 改写拦截器作为首选。
 - **Consequences**: 每个查询需显式传 scope（易漏，靠测试兜）；无框架黑盒。
 - **排除**: 照搬上游"只有 R100 与非 R100"两级（售后场景必然多网点）。
-
-## ADR-0016 · 上游凭据与敏感配置一律不复制
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游 `AGENTS.md`/`STATUS.md`/种子脚本含明文口令规则与 BCrypt 密文（`docs/audit/05` D7）。
-- **Decision**: 本仓库治理文档、种子、示例配置**零凭据**；只写"去哪里取"；JWT secret 走环境变量。
-- **Consequences**: 首次启动需用户自行设置；换来可公开的仓库。
 
 ## ADR-0017 · 本地数据库：库名 `wxxm`，utf8mb4 / utf8mb4_0900_ai_ci
 - **Status**: Accepted（用户 2026-10-27 指定库名）· **Date**: 2026-10-27
@@ -73,25 +62,9 @@
 - **凭据**：root 口令只存在于本机初始化脚本（`D:\lims-tools\setup-mysql.bat`）与后续 gitignored 的 `application-dev.yml`，**不写入任何治理文档**。
 - **后续建议**：P1 建库后创建专用账号（最小权限，仅 `wxxm.*`），不长期用 root；该动作需用户授权。
 
-## ADR-0018 · 后端端口 8081
-- **Status**: Accepted（用户 2026-10-27 指定）· **Date**: 2026-10-27
-- **Context**: 8080 被一个正在运行的 LIMS 实例占用（`com.lims.LimsApplication`，PID 25996），且不得 kill 他人进程。
-- **Decision**: 新后端固定 `server.port: 8081`，`server.servlet.context-path: /api`（与前端代理约定一致）；前端 dev server 代理 `/api → http://127.0.0.1:8081`。
-- **Consequences**: 与在跑的 LIMS 并存，互不干扰；文档/脚本/前端代理三处必须同为 8081，改端口时三处同改。
-- **排除**: 停掉 8080 的 LIMS（会破坏用户正在使用的环境）、8082+（无必要，且越远越容易与临时服务撞）。
-- **验证**：`Get-NetTCPConnection -LocalPort 8081 -State Listen` 应为空（2026-10-27 实测空闲）。
-
 ---
 
 # 第二轮评审新增（2026-10-27）
-
-## ADR-0019 · 命名规范：项目自有标识禁用 `ai`
-- **Status**: Accepted（用户 2026-10-27 指示）· **Date**: 2026-10-27
-- **Decision**: 产品名去掉"AI 驱动"，统一为"数码设备售后维修与质保追溯平台（wxxm）"；**表名/字段/类名/接口路径/文档名/模块名一律不用 `ai` 作为标识**，统一改用 `assistant`（会话与建议）、`model`（调用与配置）、`knowledge`（知识库）。
-- **Consequences**: 命名更长但语义更准（"assistant"描述的是产品角色，"model"描述的是基础设施）；`assistant_suggestion` 比 `ai_suggestion` 更明确"这是建议不是结论"。
-- **例外（不改）**: ① 工具保留目录 `.workbuddy-ai/`（产品约定，改了会失效）；② 上游证据路径 `_reference/lims/ai/`、`AiController`、`ai_*` 表（记录了第三方事实，改名即失真）。
-- **执行**: `T-P110`，验收为"全仓 grep 无自有 `ai` 标识"。
-- **执行结果（2026-10-27）**: 15 项自有标识迁移完成（含第二轮遗漏的答案 VO 类名）；知识模块审计文档改用规范名；自有命中 **0**，保留项均为上游证据/工具目录/引用旧名的元讨论。证据：`docs/test/2026-10-27-t-p110-naming-migration.md`。
 
 ## ADR-0020 · 后端基线升级到 Spring Boot 4.1.2（取代 ADR-0001）
 - **Status**: **Accepted**（2026-10-27 `T-P109` 实测通过，证据见 `docs/test/2026-10-27-t-p109-spike.md`）· **Date**: 2026-10-27
@@ -135,13 +108,6 @@
 - **Decision**: 默认 `mvn -o test` 只跑纯单测（不碰 DB，保持离线）；集成测试走 `-Pit` profile，连本地 MySQL 的独立库 `wxxm_test`，`@Transactional` 回滚；无 DB 时**跳过并打印原因**，标 `⏸ 未执行`。
 - **Consequences**: 本地开发不被 DB 阻塞；代价是"默认门禁不覆盖 SQL/事务"，必须显式跑 `-Pit`。
 
-## ADR-0028 · UI 分阶段：A 档只用 Element Plus + 令牌（取代 ADR-0009）
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: shadcn-vue 已完整支持 Tailwind v4（`@theme`/OKLCH/`@tailwindcss/vite`，无需 `tailwind.config.js`）；与 EP 的真实冲突点是 Tailwind **preflight 全局 reset**。
-- **Decision**: A 档（核心毕设）**不引入 Tailwind/shadcn-vue**，只用 EP + 自有令牌；C 档新外壳用 Tailwind v4（只引 theme+utilities，不引 preflight）+ shadcn-vue 基础组件，EP 仅保留大表格/日期/树；**同一页面不得同时出现两套 Dialog**。
-- **Consequences**: 核心期零样式风险；代价是 C 档要做逐页迁移与视觉回归。
-- **排除**: 一开始就双轨（核心期引入不必要风险）、永久锁死 EP（放弃视觉目标）。
-
 ## ADR-0031 · 状态机以"动作码"为唯一入口
 - **Status**: Accepted · **Date**: 2026-10-27
 - **Context**: `(S50→S40)` 同时是「质检退回」与「回退」、`(S30→S20)` 同时是「补充诊断」与「回退」；只按起终点无法区分意图，按 `targetStatus` 路由会产生歧义。
@@ -155,13 +121,6 @@
 - **Decision**: 只保留版本表（`diagnosis_revision`/`quote_version`/`report_version`），订单持有 `current_*_id`；历史版本只插入不更新。
 - **Consequences**: 少 3 张表、单一"当前"来源；代价是查当前需二次查询或 join。
 - **排除**: 父表 + 版本表（冗余）、单行覆盖（丢历史）。
-
-## ADR-0033 · 表计数口径：核心 10 / 支持 7 / 基础设施 6
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 路线图写"8 张核心表"，但版本化（3 组）与售后事件使其不可行；强行合并会破坏不变量。
-- **Decision**: 按职责分三类计数，**总计 24**：核心 10 / 支持 7 / 基础设施 7（`T-P102` 新增 `idempotency_record`，`ADR-0040`）；核心 10 张为最小合理集；新增表必须归类并说明必要性。归类判据：**支持表**承载某条业务不变量（删掉即破坏不变量）；**基础设施**承载横切运行时能力（清空不影响不变量）。
-- **Consequences**: `T-P102` 迁移脚本与评审按此口径；不为凑数字删版本表。
-- **排除**: 压回 8 张（牺牲追溯）、无限扩表（无必要性论证）。
 
 ## ADR-0034 · NFF 属异常结案：六条前置 + 主管审批
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -293,3 +252,36 @@
 - **Decision**: ① `WXXM_JWT_SECRET` 缺失或 <32 字节 → `JwtService` 构造即抛异常、启动失败（不提供默认密钥）；② `DB_PASSWORD` 只走环境变量，`application.yml` 不写任何缺省口令；③ 默认连接串**只允许** `wxxm_test`，`wxxm` / `lims` 不得出现在默认值或注释示例中；④ 启动时只读校验 `flyway_schema_history`（缺失或有 `success=0` → 拒绝启动），`spring.flyway.enabled=false` 保证启动不迁库。
 - **Consequences**: 新环境首次启动必然"红着失败"，错误信息点名缺哪个变量/哪张表；杜绝静默降级成不安全默认模式。
 - **排除**: 代码里给默认密钥/空口令（等于无认证）；启动自动迁移（形成第二入口、checksum 漂移）。
+
+# 第九轮：P2 前置契约裁决（2026-10-28 架构师，设计与任务图见 `docs/design/11-p2-core-loop-arch.md`、增量见 `docs/design/12-p2-contract-deltas.md`）
+
+## ADR-0052 · 非法状态迁移返回真实 HTTP 400（收窄 `ADR-0044 ①`）
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: `ADR-0044 ①` 把"业务规则拒绝"整体定为 HTTP 200 + `code≠0`，使"非法状态迁移"与"业务前置不满足"落在同一层；用户明确要求"所有非法状态迁移必须返回真实 HTTP 400"。两者必须正式协调，且不得靠某个 Controller 私自返回 400 实现（否则其余路径仍 200，客户端无法依赖）。
+- **Decision**: ① **判据唯一且可机械检查**：只需 `(action, 当前 status)` 就能判定"这条迁移不合法"的 → 归**非法状态迁移 = HTTP 400**（边不匹配 / 跳阶段 / 越级 / 重复动作 / 用错 action 走同一起终点 → `4101`；终态 `S70`/`S80` 收任何动作 → `4102`）；需要读其它业务数据才能判定的 → 仍归**业务前置不满足 = HTTP 200 + `code`**（`4103/4104/4105/4107/4108/4201`）。② **范围只到迁移入口**：`ADR-0031` 已定状态迁移唯一入口是 `POST /orders/{id}/actions`，故本条 ≡"`/actions` 的 `4101`/`4102` 返回 400"；非迁移端点的 `41xx`（`/diagnoses` 的 `4101`、`PATCH` 与报告的 `4102`）**保持 200**。③ 信封不变 `{code,msg,data}`，`code` 沿用 `4101/4102`（**不新增码**），`data` 必须含 `currentStatus` 与 `allowedActions[]`（终态时 `allowedActions=[]`、`terminal=true`）。④ 必须由**单一异常出口** `GlobalExceptionHandler` 翻译（新增 `IllegalTransitionException`/`TerminalStateException` → `badRequest()`）；**禁止** Controller 自行 400、**禁止**把 `BusinessException` 整体改 400、**禁止**保留 `BusinessException.illegalTransition(...)`（200 版后门）。⑤ 校验顺序不变（幂等→404→终态→权限→边合法→`expectedVersion`→前置），故"终态先于权限"、"边非法先于版本冲突"（`S10`+`PASS_QC`+过期版本 → 400 而非 409）。
+- **Consequences**: 客户端可用 HTTP 区分"迁移写错（400，不重试）"与"前置未满足（200+`code`，补齐后可重试）"；代价是 `4101/4102` 出现双 HTTP（`/actions`=400，非迁移端点=200），与 `4202` 的 409/422 双 HTTP 同构，须在契约写明。`AGENTS §6.2` 需加"非法状态迁移例外"一行（本轮只给 patch，由收口人应用）。
+- **排除**: 全量把业务异常改 4xx（混同前置与迁移，违反"错误码稳定"）；只在一个端点返回 400；新增 `4109` 专用码（与 `ADR-0040`/`08 §3` 的"不新增凑数码"冲突）；把非迁移端点的 `41xx` 也改 400（那些端点不改 `status`，语义不成立）。
+- **不改**: `ADR-0044 ②`（幂等 `4202` 的 409/422、`data.reason`、`Retry-After`）与 ③（权限码唯一权威、权限不足真实 403）**一字不动**。
+
+## ADR-0053 · `sys_menu.status` 只管渲染，`sys_role.status=0` 授权整体失效
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: `STATUS.md R17` 记录"`sys_menu.status=0` 语义未定义"，`T-P107` 要求写死。现状 `RbacMapper` 两条 SQL **都不过滤** `sys_menu.status`/`sys_role.status`，且已有反例测试 `shouldLoadPermsOfDisabledMenu`（`AuthFlowIT.java:219`）把"停用菜单仍加载权限"当预期。若两者都参与鉴权 → 在 UI 里制造"关掉一个按钮就撤掉 API 权限"的隐式耦合；若两者都不参与 → "停用角色"这个动作**完全没有效果**，是真实后门。
+- **Decision**: 选 **A**。① `sys_menu.status` **只管前端菜单/按钮渲染，不参与鉴权**——权限码只来自 `sys_role_menu` + `sys_menu.perm_code`（该表同时存目录 `menu_type=1/2` 与权限点 `3`，把 `status` 读成"权限开关"是把两件事混成一个字段）。② `sys_role.status=0` → **该角色授权整体失效**：`RbacMapper` 两条 SQL 均加 `JOIN sys_role r ON r.id = ur.role_id AND r.status = 1`。③ 已有反例测试**断言不变、改名升格为正例**（实现名 `shouldStillLoadPermsOfDisabledMenuRow`；`T-P115` R2 的 `QA115R2-D01` 已把本条原拟名 `…BecauseStatusIsUiOnly` 更正为实际名），并**成对新增**两条：停用角色 → `perms` 为空且接口 403；停用菜单 → `/auth/me` 仍含该权限码且 `GET /api/parts` 仍 200（**用真实业务接口而非 `/probe` 探针**——探针属 `R24` 待删，不该被新测试依赖）。
+- **Consequences**: "停用角色"在 DB 层立即生效（`GET /auth/me` 实时，`ADR-0048`）；API 侧仍受 claims 影响，最坏 30 分钟（`ADR-0048` 已披露）。代价：`V9` 之后若有人想用 `sys_menu.status=0` "临时禁用某接口"会失效——必须用"删 `sys_role_menu` 授权"表达，语义更准。`api-spec §4.2` 加一行状态位语义注（不改注册表 35 码 / 矩阵 32 行）。
+- **排除**: B（两者都参与鉴权：让渲染状态变成鉴权开关，且推翻已有测试与 `V9` 的"status 一律 1"口径）；只改 `sys_menu` 不改 `sys_role`（停用角色无效果，留后门）；代码里硬编码"停用角色仍可只读"（无业务依据）。
+
+# 第八轮：P2 演示数据的所有权（2026-10-28，草案评审，`T-P207` 开工前定）
+
+## ADR-0054 · 演示数据不得进 Flyway 链：`db/seed/demo/` + 独立脚本 + 非种子配件
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: `11-p2-core-loop-arch.md` 的 `T-P207` 初稿把演示数据写成"在 `db/seed/R__seed_reference.sql` 末尾追加演示段"。`R__` 是**可重复迁移**，每次 `migrate` 都会重跑，而它末尾有 fail-loud 断言 `customer=0 / device=0 / repair_order=0 / part_stock_txn=0 / part=3 / part_stock=3`（`R__seed_reference.sql:96-121`）。一旦库里有演示数据，下次 `migrate.sh` 会因断言不成立直接失败（`ERROR 3819`）——**即"重建演示数据"会把"迁移链"打死**。
+- **Decision**: ① 演示数据**不进** `db/migrations/**`、**不进** `db/seed/R__seed_reference.sql`，放 `db/seed/demo/`（幂等 SQL 夹具）+ 入口脚本 `scripts/reset-demo.sh`；② 幂等靠**业务唯一键**（`sys_user.username`、`part.code`、`device.sn`）`INSERT … ON DUPLICATE KEY UPDATE`，不靠 `id`；③ **不新增 `part` 行**——`R__` 断言 `part=3`，多插一行就把迁移打死；若要"库存不足"场景，用 `UPDATE part_stock` 把 `qty_on_hand` 压低，验收后**必须回滚到基线**；④ 夹具标识用可机检前缀（`order_no` 以 `DM` 开头 + `customer.remark` 标记 + `part.code` 前缀），**禁止用 `id` 区间**（自增值受历史数据污染，不可预测）；⑤ 清理只删带标识的行，**禁止全库 `TRUNCATE`**，且必须先断言 `SELECT DATABASE() = 'wxxm_test'`。
+- **Consequences**: `migrate.sh` 可反复执行不受演示数据影响；演示数据可随时重建。代价：演示数据与迁移链彻底解耦，若将来 DDL 变更，`db/seed/demo/*.sql` 需同步维护（这是必须付出的成本，不是可选项）。
+- **排除**: 写进 `R__`（会打死迁移链，已由 `T-P207` 草案实测断言证明）；写成 `V10` 迁移（演示数据不是结构，且不可重复执行）；用 `id` 区间清理（不可预测）；全库 `TRUNCATE`（违反"不得操作 `wxxm`/`lims` 原有数据"且会清掉 RBAC 基线）。
+
+## ADR-0055 · 交付质保期取"维修质保政策常量"，不取设备出厂质保
+- **Status**: Accepted · **Date**: 2026-10-28
+- **Context**: `repair_order.warranty_months` 注释是"本单质保月数（`DELIVER` 时落定）"，但全库**没有质保政策表**。两处候选来源给出完全不同的结果：① `device.warranty_months`（出厂/渠道质保，是 `T-P106` 保修**资格**判定的输入）；② 服务端常量。
+- **Decision**: 取 **②**，`WarrantyPeriodCalculator.REPAIR_WARRANTY_MONTHS = 3`，`warranty_end_at = deliveredAt.toLocalDate().plusMonths(3)`（日历月，月末安全：`01-31 → 04-30`）。**禁止**用 `device.warranty_months` 充当交付质保期——那是**厂商**质保，用它会把"换个屏幕保 3 个月"变成"跟着整机再保 24 个月"，语义错位。`payload` 不接受客户端传质保月数（传即 `400`）。
+- **Consequences**: `DeliverIT`/`P2EndToEndIT` 断言"交付日 + 3 月"；将来接入质保政策表时**只改这一个类**。代价：首版是写死的业务假设，答辩时须明示"无政策表，故用常量"。
+- **排除**: 用 `device.warranty_months`（语义错位，且"缺失退 0"会产生 `warranty_end_at = 交付日` 的荒谬结果）；让客户端传（等于让客服自行定价质保期）。
