@@ -58,6 +58,20 @@ public interface PartMapper extends BaseMapper<Part> {
             """)
     long countPage(@Param("keyword") String keyword, @Param("status") Integer status);
 
+    /**
+     * 按主键取配件，**包含已软删**（退回/释放必须能处理已停用件，否则库存永远卡住）。
+     *
+     * <p>与 {@link #findActiveById} 的区别只说一件事：是否过滤 `deleted_at`。
+     */
+    @Select("""
+            SELECT id, code, name, unit, ref_price, status, deleted_at,
+                   created_by, created_at, updated_by, updated_at
+              FROM part
+             WHERE id = #{id}
+             LIMIT 1
+            """)
+    Part findById(@Param("id") Long id);
+
     /** 按主键取**未删除**配件；软删或不存在均返回 null（调用方翻译成 404）。 */
     @Select("""
             SELECT id, code, name, unit, ref_price, status, deleted_at,

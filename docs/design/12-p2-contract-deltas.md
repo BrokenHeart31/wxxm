@@ -292,3 +292,50 @@ tr -d '\r' < docs/api/api-spec.md | sha1sum
 - `expectedVersion` 不匹配：仍 **409 + 4106**（不得改成 400；它属并发，不属迁移）。
 - 非迁移端点的 `4101/4102`（`/diagnoses` 的 `4101`、`PATCH` 的 `4102`、报告的 `4102`）：**保持 200**。
 - 错误码分段（`41xx/42xx/43xx/44xx`）、`data.reason` 枚举、端点总数（37）、`scope` 数量（16）：**零新增**。
+---
+
+## 11. 配件台账四条端点的实现口径（2026-10-29 `T-P204`/`T-P210`）
+
+> 本节只记录"契约没有写死、实现必须选一个"的口径，以及**一处真实的契约差异**；不新增端点、不新增业务码、不新增 `scope`。
+
+### 11.1 端点与权限
+
+| 端点 | 权限 | 状态前置 | 幂等 scope |
+|---|---|---|---|
+| `POST /orders/{id}/parts/reservations` | `part:issue` | 30 / 40 | `part:reserve` |
+| `POST /orders/{id}/parts/consumptions` | `part:consume` | 40 | `part:consume` |
+| `POST /orders/{id}/parts/returns` | `part:return` | 40 / 50 / 60 | `part:return` |
+| `POST /orders/{id}/parts/releases` | `part:issue` | 30 / 40 / 50 / **80** | `part:release` |
+
+- `70` 对四条端点一律 `4102`（HTTP 200）；`80` 仅释放允许（契约 §12 明示）。
+- 其余非法状态 → `4101`（HTTP 200），不沿用 `/actions` 的真实 400（`ADR-0052` 只覆盖迁移入口）。
+- `reservations` 的 `expectedVersion` 可选；提供且不匹配 → `409/4106`。其余三条不要求、不递增订单版本。
+
+### 11.2 库存写入的唯一实现
+
+- `PartStockService` 负责 `RESERVE(2)` / `CONSUME(4)` / `RETURN(5)` 的条件更新与流水；`RELEASE(3)` 复用 `ReservationReleaser#releaseOne`。
+- 四条路径的库存变化一律是**单条条件 UPDATE**：
+  - 预留：`qty_reserved += qty WHERE version=? AND qty_on_hand - qty_reserved >= qty`；
+  - 消耗：`qty_on_hand -= qty, qty_reserved -= qty WHERE version=? AND qty_on_hand>=qty AND qty_reserved>=qty`；
+  - 退回：`qty_on_hand += qty WHERE version=?`（不碰 `qty_reserved`）；
+  - 释放：`qty_reserved -= qty WHERE qty_reserved>=qty`（不碰 `qty_on_hand`）。
+- 0 行时先重读区分"数量不足"（`4201`）与"版本竞态"（重试，最多 3 次）；不把 0 行统一当 500。
+- `part_usage` 只承载累计：预留 upsert、消耗/退回条件累加；**释放不写**（`V9-3`）。
+
+### 11.3 幂等与冲突
+
+- 外层 `Idempotency-Key`（四个 scope 已在 `api-spec §5.2` 登记）；内层 `biz_key = {orderId}:{partId}:{txnType}:{requestId}`。
+- 同键同参 → `200` 回放（响应行 `replayed=true`，库存不二次变化）；同键异参 → `422/4202/BIZ_KEY_CONFLICT`；并发撞键 → `409/4202/CONCURRENT_INSERT_CONFLICT`（本事务已改库存，整体回滚）。
+- 释放的"未超过本单未结预留"判据：**先对 `part_stock` 行做当前读（`FOR UPDATE`）**，再按台账聚合 `2-3-4` 判 `qty <= outstanding`。只用余额的条件 UPDATE 不够——`qty_reserved` 是网点级，别的工单也占用同一行。
+
+### 11.4 `partUsageVersion` 差异（唯一一项）
+
+- 契约 §5 ⑩ 要求返回 `partUsageVersion`；`part_usage` 表**没有 version 列**（`V5__inventory.sql`）。
+- 实现返回 `partUsage: [{partId, reservedQty, consumedQty, returnedQty}]`（2 位小数字符串），**不返回** `partUsageVersion`，不伪造 `0`。
+- 若要恢复契约字段，必须先给 `part_usage` 加乐观锁列（新迁移 + 契约变更 + 前端字段），不在本任务内做。
+
+### 11.5 未做（明确边界）
+
+- 采购入库（`IN`）、报废（`SCRAP`）、盘点（`ADJUST`）端点：需要 `approval_id` 与库存盘点流程，P2 不做。
+- 库存流水查询端点：契约未定义，页面不展示。
+- 应用运行账号（`WXXM_DB_USER` 默认 root）仍未最小权限化：独立任务，见 `STATUS.md` 风险表与 `docs/design/13-db-migrator-least-privilege.md`。

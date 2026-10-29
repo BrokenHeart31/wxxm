@@ -4,6 +4,7 @@ import com.wxxm.vo.OutstandingPartRow;
 import com.wxxm.vo.PartUsageRow;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -41,6 +42,43 @@ public interface PartLedgerMapper {
     @Select("SELECT part_id, " + OUTSTANDING_EXPR + " AS outstanding FROM part_stock_txn "
             + "WHERE order_id = #{orderId} GROUP BY part_id HAVING outstanding > 0")
     List<OutstandingPartRow> findOutstanding(@Param("orderId") Long orderId);
+
+    /**
+     * 本单**某配件**的未结预留（台账聚合；无流水返回 `0.00`）。
+     *
+     * <p>释放端点必须用它做"不得超过本单未结预留"的判据：`part_stock.qty_reserved` 是**网点级**聚合，
+     * 别的工单也占用同一行，直接拿它当上限会允许 A 单释放掉 B 单的预留。
+     *
+     * @param orderId 工单 id
+     * @param partId  配件 id
+     * @return 未结预留（`>= 0`）
+     */
+    @Select("SELECT COALESCE(" + OUTSTANDING_EXPR + ", 0) FROM part_stock_txn "
+            + "WHERE order_id = #{orderId} AND part_id = #{partId}")
+    BigDecimal findOutstandingOfPart(@Param("orderId") Long orderId, @Param("partId") Long partId);
+
+    /**
+     * 追加 `RESERVE(2)` / `CONSUME(4)` / `RETURN(5)` 流水（`RELEASE(3)` 仍走
+     * {@link #insertReleaseTxn}，两条 SQL 同一张表、同一组列语义）。
+     *
+     * <p>`qty` 一律正数绝对值，方向由 `txn_type` 决定（`ADR-0041`）；
+     * `ck_pst_after_nonneg` 要求 `after_reserved <= after_on_hand`，故五个快照列必须先算后插。
+     *
+     * @param row 流水行
+     * @return 影响行数
+     */
+    @Insert("""
+            INSERT INTO part_stock_txn (part_id, branch_id, order_id, txn_type, qty,
+                                        before_on_hand, after_on_hand, before_reserved, after_reserved,
+                                        reason_code, reason_note, biz_key, operator, operated_at,
+                                        created_by, created_at, updated_by, updated_at)
+            VALUES (#{partId}, #{branchId}, #{orderId}, #{txnType}, #{qty},
+                    #{beforeOnHand}, #{afterOnHand}, #{beforeReserved}, #{afterReserved},
+                    #{reasonCode}, #{reasonNote}, #{bizKey}, #{operator}, NOW(3),
+                    #{operator}, NOW(3), #{operator}, NOW(3))
+            """)
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insertTxn(MovementTxnRow row);
 
     /**
      * 按 `biz_key` 回读一条库存流水（`uk_pst_biz_key` 的冲突判定入口）。
@@ -136,12 +174,34 @@ public interface PartLedgerMapper {
                     #{reasonCode}, #{reasonNote}, #{bizKey}, #{operator}, NOW(3),
                     #{operator}, NOW(3), #{operator}, NOW(3))
             """)
+    @Options(useGeneratedKeys = true, keyProperty = "id")
     int insertReleaseTxn(ReleaseTxnRow row);
+
+    /**
+     * `RESERVE(2)` / `CONSUME(4)` / `RETURN(5)` 流水载体。
+     */
+    class MovementTxnRow {
+        public Long id;
+        public Long partId;
+        public Long branchId;
+        public Long orderId;
+        public Integer txnType;
+        public BigDecimal qty;
+        public BigDecimal beforeOnHand;
+        public BigDecimal afterOnHand;
+        public BigDecimal beforeReserved;
+        public BigDecimal afterReserved;
+        public Integer reasonCode;
+        public String reasonNote;
+        public String bizKey;
+        public String operator;
+    }
 
     /**
      * `RELEASE` 流水载体（只放 SQL 需要的字段，避免为一个内部副作用造一个完整实体）。
      */
     class ReleaseTxnRow {
+        public Long id;
         public Long partId;
         public Long branchId;
         public Long orderId;

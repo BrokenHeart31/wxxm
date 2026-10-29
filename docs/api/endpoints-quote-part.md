@@ -1,7 +1,7 @@
 # 端点册 · 报价 / 配件 / 主数据查询
 
 > 上游：`docs/api/api-spec.md`。列级权威：`db/migrations/V1~V8` + `docs/design/09-db-schema.md`。金额口径：`09 §1.5`（两级精度 + 舍入顺序）；快照口径：`09 §1.7`（7 条规范化）。
-> 全部端点 **未实现**；测试名为契约要求，尚不存在。
+> 实现状态（2026-10-29）：**本册端点均已实现**。配件四条写端点由 `T-P204`（消耗）/ `T-P210`（预留/退回/释放）补齐；测试名为契约要求，对应集成测试见 `PartLedgerIT`（19 条）。
 > **本册 12 个端点**：`POST/GET /orders/{id}/quotes`、`POST .../quotes/{vid}/send`、`POST .../quotes/{vid}/reject`、`POST .../parts/reservations|consumptions|returns|**releases**`、`GET /api/parts`、`GET /api/parts/{id}/stock`、`GET /api/customers`、`GET /api/devices`。
 
 **出网枚举**：`quoteVersionStatus` `DRAFT(1)/SENT(2)/CONFIRMED(3)/REJECTED(4)/VOID(5)/SUPERSEDED(6)`；`itemType` `LABOR(1)/PART(2)/OTHER(3)`；`txnType` `RESERVE(2)/RELEASE(3)/CONSUME(4)/RETURN(5)`（本册只暴露 2/4/5）。
@@ -154,7 +154,9 @@ generatedBy, generatedAt
 | ⑬ | 自动化测试名 | `shouldReservePartsAndWriteTxnWithSnapshot`、`shouldRollbackWholeRequestWhenOneLineInsufficient`、`shouldBeIdempotentByBizKey`、`shouldRejectDuplicatePartIdInOneRequest`、`shouldRejectReserveAtS10` |
 | ⑭ | 字段映射 | `partId→part_stock_txn.part_id`、`qty→qty`（正数绝对值）、`txnType→txn_type`（`2`）、`requestId→biz_key` 片段、`branchId→branch_id`（订单 `branch_id`）、`before/after→before_on_hand/after_on_hand/before_reserved/after_reserved`、`reserved_qty→part_usage.reserved_qty`、`unit_price_snapshot→part_usage.unit_price_snapshot`（`part.ref_price`） |
 
-> **`RELEASE` 无独立端点**（`09 §4.5`）：只作为 `B2`(30→20)、`B3`(40→30)、`E4`(20→80)、`D-I4`(诊断实质变更) 的内部副作用，与状态动作同事务。**不得**用 `RETURN` 冒充 `RELEASE`（会让 `qty_on_hand` 虚增）。
+> **`RELEASE` 的入口有两条**（`C-11` 修订）：① 作为 `B2`(30→20)、`B3`(40→30)、`E4`(20→80) 的内部副作用，与状态动作同事务；② 作为 `§12` 的独立端点，供"过度预留但订单仍在 S30/S40/S50/S80"的正常业务释放。两条入口**共用同一实现**（`ReservationReleaser#releaseOne`），不存在第二套释放 SQL。**不得**用 `RETURN` 冒充 `RELEASE`（会让 `qty_on_hand` 虚增）。
+>
+> **实现差异（`T-P210`，已登记）**：§5 ⑩ 的 `partUsageVersion` 在 `part_usage` 表**没有对应列**，实现改为返回 `partUsage:[{partId,reservedQty,consumedQty,returnedQty}]`（累计汇总），不伪造版本号；详见 `docs/design/12-p2-contract-deltas.md §11`。
 > **契约口径（已裁决，`api-spec §11.1` ④）**：`CONFIRM_QUOTE` **不自动预留**，预留一律经本端点。理由：**`quote:confirm`（CS）不得隐含 `part:issue`（WH）的库存权限** —— 动作码只做一件可审计的事（改状态），库存动作只由持有库存权限的人显式发起；两条路径都预留会双计 `qty_reserved`。库存不足在预留时以 `4201` 暴露，**不反向影响**报价确认（客户已确认的价格不应因仓管备料失败而回退）。`09 §4.5` 的"30（随报价确认）/40"按**业务时机**读（确认后即可预留），不是"确认动作内部自动预留"。
 
 ---
