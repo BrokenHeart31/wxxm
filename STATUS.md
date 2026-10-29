@@ -83,7 +83,7 @@
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
 | R11 | 无状态 JWT 无法即时吊销 access token | 停用账号 ≤30 分钟窗口 | 首版接受；`/me` 实时 |
-| ~~R16~~ | ~~迁移以 root `ON *.*` 执行~~ | — | ✅ **已关闭**（`T-P113`/`ADR-0056`：`wxxm_migrator` 仅 8 项 schema 级权限，0 条全局授权） |
+| ~~R16~~ | ~~迁移以 root `ON *.*` 执行~~ | — | ✅ **迁移侧已关闭**（`T-P113`/`ADR-0056`：`wxxm_migrator` 仅 8 项 schema 级权限、0 条全局授权）。**应用侧未关**：`application.yml` 的 `WXXM_DB_USER` 仍默认 `root`（design 13 `R8`）；`wxxm_test` 既有触发器 `DEFINER` 仍是 root（`R6`） |
 | R18 | `V9` 用 `VALUES()`（8.0.44 弃用告警） | 未来版本可能移除 | 不改 `V9`；`V10+` 用行别名 |
 | R19 | `04-transaction-and-concurrency.sh` 直接改种子行 | 基线不可复现 | `T-P114`（风险接受） |
 | R20 | 后端默认连 `wxxm_test`（不是应用库 `wxxm`） | 与长期口径不同 | `ADR-0050`；等 `T-P113` 后再切 |

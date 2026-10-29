@@ -63,6 +63,14 @@ if [ -n "${WXXM_MIGRATOR_PASSWORD:-}" ]; then
     echo "[FAIL] 拒绝：占位口令不得用于真实账号。" >&2
     exit 1
   fi
+  # 只允许可打印 ASCII：换行/制表会把 DDL 拆成多语句（虽会 fail-loud，但没有理由接受）。
+  # 注意不能用 grep 判换行——grep 按行匹配，换行会被当成行分隔而"看不见"；用 bash 模式匹配整串。
+  case "${WXXM_MIGRATOR_PASSWORD}" in
+    *[![:print:]]*)
+      echo "[FAIL] 拒绝：口令只能包含可打印 ASCII 字符（不含换行/制表/非 ASCII）。" >&2
+      exit 1
+      ;;
+  esac
 fi
 
 if [ ! -x "${MYSQL_BIN}" ]; then
