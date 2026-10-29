@@ -46,6 +46,17 @@ const deliveredCount = computed(() => countOf(counts.value, 70));
 const leadTime = computed(() => averageLeadTimeDays(delivered.value));
 const risky = computed(() => risks.value.filter((risk) => riskLevel(risk) !== "ok"));
 
+/** 待处理调度队列：按"卡在谁手上"分三列，各取最近 3 条真实数据（不伪造"超时"等后端没给的指标）。 */
+const queue = ref<{ quote: OrderListItem[]; qc: OrderListItem[]; ready: OrderListItem[] }>({
+  quote: [],
+  qc: [],
+  ready: []
+});
+const waitingQuote = computed(() => countOf(counts.value, 30));
+const waitingQc = computed(() => countOf(counts.value, 50));
+const waitingReady = computed(() => countOf(counts.value, 60));
+const dispatchTotal = computed(() => waitingQuote.value + waitingQc.value + waitingReady.value);
+
 const chartData = computed(() =>
   statusChartData(counts.value).map((item) => {
     const meta = statusMeta(item.code);
@@ -58,13 +69,18 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const [countPages, recentPage, pendingPage, deliveredPage, partPage] = await Promise.all([
-      Promise.all(STATUS_CODES.map((code) => orderApi.list({ status: [code], size: 1 }))),
-      orderApi.list({ size: 6 }),
-      orderApi.list({ status: [20, 30, 50], size: 5 }),
-      orderApi.list({ status: [70], size: 100 }),
-      partApi.list({ size: 100 })
-    ]);
+    const [countPages, recentPage, pendingPage, deliveredPage, partPage, quoteQueue, qcQueue, readyQueue] =
+      await Promise.all([
+        Promise.all(STATUS_CODES.map((code) => orderApi.list({ status: [code], size: 1 }))),
+        orderApi.list({ size: 6 }),
+        orderApi.list({ status: [20, 30, 50], size: 5 }),
+        orderApi.list({ status: [70], size: 100 }),
+        partApi.list({ size: 100 }),
+        orderApi.list({ status: [30], size: 3 }),
+        orderApi.list({ status: [50], size: 3 }),
+        orderApi.list({ status: [60], size: 3 })
+      ]);
+    queue.value = { quote: quoteQueue.records, qc: qcQueue.records, ready: readyQueue.records };
 
     counts.value = countPages.map((page, index) => ({ code: STATUS_CODES[index], count: page.total }));
     recent.value = recentPage.records;
@@ -90,7 +106,7 @@ onMounted(load);
     <PageHeader
       eyebrow="运营"
       title="运营总览"
-      description="按工单状态、交付时效与配件可用量汇总当前运营面。所有数字来自实时接口，不缓存、不估算。"
+      description="先看待处理调度，再看整体面。所有数字来自实时接口，不缓存、不估算；后端没有的指标（如超时率）不在此虚构。"
     >
       <template #actions>
         <span v-if="refreshedAt" class="refresh-time">更新于 {{ refreshedAt.toLocaleTimeString("zh-CN", { hour12: false }) }}</span>
@@ -102,6 +118,67 @@ onMounted(load);
     <ErrorState v-else-if="error" :message="error" @retry="load" />
 
     <template v-else>
+      <section class="dispatch" aria-label="待处理调度">
+        <header class="dispatch__head">
+          <h2 class="dispatch__title">待处理调度</h2>
+          <p class="dispatch__hint">
+            共 <strong>{{ dispatchTotal }}</strong> 单卡在下一步：待客户确认 {{ waitingQuote }} · 待质检 {{ waitingQc }} · 待交付 {{ waitingReady }}
+          </p>
+        </header>
+        <div class="dispatch__cols">
+          <article class="dispatch__col">
+            <div class="dispatch__col-head">
+              <h3>待客户确认报价</h3>
+              <span class="dispatch__count">{{ waitingQuote }}</span>
+            </div>
+            <ul v-if="queue.quote.length > 0" class="dispatch__list">
+              <li v-for="order in queue.quote" :key="order.orderId">
+                <RouterLink :to="`/orders/${order.orderId}`" class="dispatch__link">
+                  <span class="mono">{{ order.orderNo }}</span>
+                  <span class="dispatch__meta">{{ order.customerName }} · {{ order.deviceModel }}</span>
+                </RouterLink>
+              </li>
+            </ul>
+            <p v-else class="dispatch__empty">没有待确认报价</p>
+            <RouterLink to="/orders?status=30" class="dispatch__all">查看全部 →</RouterLink>
+          </article>
+
+          <article class="dispatch__col">
+            <div class="dispatch__col-head">
+              <h3>待质检</h3>
+              <span class="dispatch__count">{{ waitingQc }}</span>
+            </div>
+            <ul v-if="queue.qc.length > 0" class="dispatch__list">
+              <li v-for="order in queue.qc" :key="order.orderId">
+                <RouterLink :to="`/orders/${order.orderId}`" class="dispatch__link">
+                  <span class="mono">{{ order.orderNo }}</span>
+                  <span class="dispatch__meta">{{ order.customerName }} · {{ order.deviceModel }}</span>
+                </RouterLink>
+              </li>
+            </ul>
+            <p v-else class="dispatch__empty">没有待质检工单</p>
+            <RouterLink to="/orders?status=50" class="dispatch__all">查看全部 →</RouterLink>
+          </article>
+
+          <article class="dispatch__col">
+            <div class="dispatch__col-head">
+              <h3>待交付</h3>
+              <span class="dispatch__count">{{ waitingReady }}</span>
+            </div>
+            <ul v-if="queue.ready.length > 0" class="dispatch__list">
+              <li v-for="order in queue.ready" :key="order.orderId">
+                <RouterLink :to="`/orders/${order.orderId}`" class="dispatch__link">
+                  <span class="mono">{{ order.orderNo }}</span>
+                  <span class="dispatch__meta">{{ order.customerName }} · {{ order.deviceModel }}</span>
+                </RouterLink>
+              </li>
+            </ul>
+            <p v-else class="dispatch__empty">没有待交付工单</p>
+            <RouterLink to="/orders?status=60" class="dispatch__all">查看全部 →</RouterLink>
+          </article>
+        </div>
+      </section>
+
       <section class="metrics" aria-label="关键指标">
         <StatCard label="全部工单" :value="total" hint="八态合计（实时 COUNT）" icon="orders" tone="neutral" />
         <StatCard label="待处理" :value="pending" hint="诊断中 / 待客户确认 / 待质检" icon="clock" tone="warning" />
@@ -225,6 +302,25 @@ onMounted(load);
 </template>
 
 <style scoped>
+.dispatch { display: flex; flex-direction: column; gap: var(--space-3); }
+.dispatch__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); }
+.dispatch__title { margin: 0; font-size: var(--text-md); font-weight: var(--weight-semibold); }
+.dispatch__hint { margin: 0; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+.dispatch__cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.dispatch__col { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.dispatch__col-head { display: flex; align-items: center; justify-content: space-between; }
+.dispatch__col-head h3 { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.dispatch__count { font-size: var(--text-lg); font-weight: var(--weight-semibold); color: var(--color-primary-text); }
+.dispatch__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.dispatch__link { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2); border-radius: var(--radius-sm); color: var(--color-text); text-decoration: none; }
+.dispatch__link:hover { background: var(--color-surface-sunken); }
+.dispatch__meta { color: var(--color-text-tertiary); font-size: var(--text-xs); }
+.dispatch__empty { margin: 0; padding: var(--space-3) 0; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+.dispatch__all { margin-top: auto; color: var(--color-primary-text); font-size: var(--text-xs); text-decoration: none; }
+.dispatch__all:hover { text-decoration: underline; }
+@media (max-width: 900px) {
+  .dispatch__cols { grid-template-columns: 1fr; }
+}
 .refresh-time { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-4); }
 @media (max-width: 1280px) { .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
