@@ -11,19 +11,10 @@
 > `0001→0020`（后端栈）· `0005`（不建 overview）· `0009→0028`（前端不并存双 UI 栈）· `0013`（临时 Git 身份）· `0014→0029`（3D）· `0015→0030`（小程序）· `0027→0032+0036`（报告快照）· `0002`/`0012`/`0026`/`0029`/`0030`（后置阶段，`T-P104` 归档）。**正文不再重复**；需要细节查归档文件。
 > `0010`（前端端口）/`0016`（凭据）/`0018`（后端端口）/`0019`（禁 `ai` 命名）/`0028`（UI 分阶段）/`0033`（表计数）：**已落地为事实或被长期规则覆盖**，2026-10-28 P2 前归档 → `docs/archive/decisions/deferred-0010-0016-0018-0019-0028-0033.md`。**状态仍为 Accepted**，仅移出正文省预算。
 
-## ADR-0003 · 状态机：继承机制，重设值域（禁止照搬 S10~S90）
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游 `SampleStatusTransition` 用三张 `EnumMap` 白名单 + 三个独立断言，被 14 项单测固化；但食品检验的 9 个阶段与售后维修不对应。
-- **Decision**: 保留"枚举 + `@EnumValue` 落 TINYINT + 正向/退回/回退三张独立白名单 + 终态无出边 + 统一 `append()` 流水 + 乐观条件 UPDATE"整套机制；**状态名、数量、边集全部重设**（草案见 `docs/design/02-domain-model.md`）。
-- **Consequences**: 非法迁移可被后端拒绝且可测；`event_type` 必须与 `from/to` 并存（`from/to` 无法区分"退回"与"回退"）。
-- **排除**: 单张流转表（会让 S60→S50 全局合法且单测无法区分意图）、状态存字符串（无法枚举校验）。
-
-## ADR-0004 · 规则判定：闭集白名单矩阵 + BigDecimal，禁止规则引擎
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游 `JudgeEngine` 零依赖、纯函数、`compareTo` 比较、闭集外一律 `pending + WARN`，34 项单测覆盖边界。
-- **Decision**: 保修资格/报价/质检一律用"代码里的有限矩阵 + 精确数值比较"实现；**禁止** Drools / Aviator / 表达式求值；判定逻辑必须是可脱离 Spring 单测的纯函数；严格区分"未录入 / 待判定 / 不合格"三态。
-- **Consequences**: 结论可回归、可解释、可审计；**代价**是新增规则要改代码发版（接受，因为规则变更属重大业务变更）。
-- **排除**: 规则配置化热更新（结论不可回归、责任不可追溯）、大模型裁决（违反 `AGENTS.md §7.3`）。
+## ADR-0003 · 状态机：继承机制，重设值域（**已落地，正文归档** `docs/archive/decisions/implemented-0003-0004.md`）
+- **Status**: Accepted · **Date**: 2026-10-27 · 实现：`OrderStateMachine`（13 码/17 边，`T-P214`）。
+## ADR-0004 · 规则判定：闭集白名单矩阵 + BigDecimal，禁止规则引擎（**已落地，正文归档** 同上）
+- **Status**: Accepted · **Date**: 2026-10-27 · 实现：`WarrantyEngine`（七组 `W-01`~`W-07`，`T-P106`）。
 
 ## ADR-0006 · 单一 DDL 真相：只保留迁移链
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -298,3 +289,11 @@
 - **Decision**: 新建 `wxxm_demo@localhost`，只授 18 条**表级**权限（14 表 SELECT/INSERT/DELETE；`part/branch/sys_user` 只读；`part_stock` SELECT/UPDATE），**不授** `ON *.*`/`GRANT OPTION`/`CREATE`/`DROP`/`ALTER`/`CREATE USER`；口令只读 `WXXM_DEMO_PASSWORD`。演示 SQL 的业务行全部 `INSERT ... SELECT ... WHERE NOT EXISTS`（业务键幂等），另有 3 条带守卫的 `part_stock` 余额推进 UPDATE；清理只删 `DM2026*/DM-SN-/DEMO:DM-SEED` 范围并恢复 `part_stock` 基线。
 - **Consequences**: 演示写入无 DDL/跨库能力，6 类越权实测全部被拒；连续两次运行 0 重复。代价：演示与 `-Pit` 共享 `wxxm_test`，必须互斥；已签发报告不可删（清理前检测并失败）。
 - **排除**: 复用 root/迁移账号；`GRANT ALL ON wxxm_test.*`；用 `TRUNCATE`/重建库实现"可重复"；把演示数据写进 `R__seed_reference.sql`（会打死迁移断言）。
+# 第十二轮：P3 写操作的前置补口（2026-10-29 `T-P302`）
+
+## ADR-0059 · 工单详情补 `qcRounds[].qcCheckId`（只读，不加端点）
+- **Status**: Accepted · **Date**: 2026-10-29
+- **Context**: `PASS_QC` / `QC_RETURN` 的 `payload` 必须带 `qcCheckId`，但 `GET /orders/{id}` 的 `qcRounds[]` 只给 `roundNo`。前端只能在"刚提交质检"的一次性返回值里拿到 id，**刷新即丢** —— 这是 `R37`「质检通过不可达」的真实根因（不是权限、不是缺状态机）。
+- **Decision**: 在详情响应的 `qcRounds[]` 增加 `qcCheckId`（`qc_check.id`，`long`）。**只增只读字段**：不加端点、不改状态机、不改权限码、不改错误码。契约 `endpoints-order.md §3 ⑩` 同步补字段并重算 LF 归一化哈希（`c7bcd4a3…` → `f045e0a8…`，357 行不变）。
+- **Consequences**: 前端可从详情直接构造质检判定载荷，`R37` 的"质检"部分关闭；"交付"部分仍受 `R43`（附件上传未实现）阻塞。代价：契约哈希变更一次，需在 `docs/api/README.md` 留痕。
+- **排除**: 新增 `GET /orders/{id}/qc` 端点（多一套分页/权限/契约行，收益仅"更 RESTful"）；前端缓存提交返回值（刷新即丢，不可靠）；把 `qcCheckId` 塞进 `allowedActions`（把 id 混进动作码，语义污染）。

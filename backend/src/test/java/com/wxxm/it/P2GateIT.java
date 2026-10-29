@@ -198,6 +198,43 @@ class P2GateIT extends AbstractOrderItSupport {
                 Long.class, orderId)).isEqualTo(quoteId);
     }
 
+    // ================================================================ ADR-0059 只读补口
+
+    @Test
+    @DisplayName("ADR-0059：详情 qcRounds 暴露 qcCheckId，且该 id 可直接用于 PASS_QC（R37 质检侧闭环）")
+    void shouldExposeQcCheckIdUsableByPassQc() throws Exception {
+        String admin = tokenOf(7, "ADMIN");
+        long orderId = orderAt(7, 50, 1, 3);
+
+        MvcResult qc = mvc.perform(postJson("/orders/" + orderId + "/qc", admin, newIdemKey(), """
+                        {"items":[
+                           {"checkCode":"APPEARANCE","checkName":"外观","conclusion":"PASS"},
+                           {"checkCode":"FUNCTION","checkName":"功能","conclusion":"PASS"},
+                           {"checkCode":"BATTERY","checkName":"电池","conclusion":"PASS"},
+                           {"checkCode":"SCREEN","checkName":"屏幕","conclusion":"PASS"}],
+                         "requestId":"req-gate-0059"}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long qcCheckId = ((Number) body(qc, "$.data.qcCheckId")).longValue();
+
+        // 关键：刷新详情后仍能拿到 id（此前只有 roundNo，刷新即丢）
+        MvcResult detail = mvc.perform(getJson("/orders/" + orderId, admin)).andReturn();
+        assertThat(((Number) body(detail, "$.data.qcRounds[0].qcCheckId")).longValue()).isEqualTo(qcCheckId);
+        assertThat(((Number) body(detail, "$.data.qcRounds[0].roundNo")).intValue()).isEqualTo(1);
+
+        // 用"从详情拿到的 id"直接过质检，证明这个字段真的可用而不是摆设
+        mvc.perform(postJson("/orders/" + orderId + "/actions", admin, newIdemKey(), """
+                        {"action":"PASS_QC","expectedVersion":%d,
+                         "payload":{"qcCheckId":%d},"requestId":"req-gate-0059b"}
+                        """.formatted(versionOf(orderId), qcCheckId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.statusCode").value(60));
+        assertThat(statusOf(orderId)).isEqualTo(60);
+    }
+
     // ================================================================ 报告终态
 
     @Test

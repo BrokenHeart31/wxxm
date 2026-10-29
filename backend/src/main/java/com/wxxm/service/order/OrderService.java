@@ -485,6 +485,7 @@ public class OrderService {
         List<OrderDetailVO.QcRoundView> qcViews = new ArrayList<>();
         for (QcRoundRow round : rounds) {
             OrderDetailVO.QcRoundView view = new OrderDetailVO.QcRoundView();
+            view.qcCheckId = round.id == null ? 0L : round.id;
             view.roundNo = round.roundNo == null ? 0 : round.roundNo;
             view.result = round.result == null ? 0 : round.result;
             view.inspector = round.inspector;

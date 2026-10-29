@@ -21,8 +21,10 @@
 > 另有 1 个**非契约只读端点** `GET /api/after-sales-cases/by-order/{orderId}`（工单详情页用，复用同一数据范围判定，**不计入 37**）。
 > **冻结身份（`v2.2` 重冻结，2026-10-28；`T-P111` 原值作废）**
 > 口径：**LF 归一化后的内容哈希** `tr -d '\r' < 文件 | sha1sum`（**不要用裸 `sha1sum` 或 `git hash-object`**：本仓 `core.autocrlf=true`，工作区是 CRLF、仓库内是 LF，同内容会算出不同 sha1；`git cat-file -p HEAD:<file> | sha1sum` 与 LF 归一化值相等，可作交叉校验）：
-> `api-spec e5a4fd91…`（643 行） / `endpoints-order c7bcd4a3…`（357 行） / `endpoints-quote-part d72d085e…`（**323 行**） / `endpoints-qc-report a56ddd1d…`（**254 行**）
-> **完整值**（供 QA 复核）：`api-spec e5a4fd916cb3818bc41b4d6e3a821898642efe36` / `endpoints-order c7bcd4a3bf5f1cbb41c46e12366fc8b72ea3c1be` / `endpoints-quote-part d72d085e7296773625ba68b70b5c7b1da2e65e66` / `endpoints-qc-report a56ddd1dad5532f8ccf8946840b7608315434664`。
+> `api-spec e5a4fd91…`（643 行） / `endpoints-order f045e0a8…`（357 行） / `endpoints-quote-part d72d085e…`（**323 行**） / `endpoints-qc-report a56ddd1d…`（**254 行**）
+> **完整值**（供 QA 复核）：`api-spec e5a4fd916cb3818bc41b4d6e3a821898642efe36` / `endpoints-order f045e0a8b201fca852b1dc36fd97c75dcea4256f` / `endpoints-quote-part d72d085e7296773625ba68b70b5c7b1da2e65e66` / `endpoints-qc-report a56ddd1dad5532f8ccf8946840b7608315434664`。
+> **2026-10-29 `T-P302` 字段补口**：`endpoints-order §3 ⑩` 的 `qcRounds[]` 增加 `qcCheckId`（`ADR-0059`），
+> 只增只读字段、不加端点、不改状态机与错误码；`endpoints-order` 哈希 `c7bcd4a3…` → `f045e0a8…`（357 行不变），其余三册不变。
 > **2026-10-29 `T-P211` 状态注记**：只改 `endpoints-qc-report` 的"实现状态"两行（售后 3 端点标记为已实现 + 登记 §8 ⑤ 表述缺陷），**不改端点/字段/错误码/权限码**；`api-spec`/`endpoints-order`/`endpoints-quote-part` 哈希不变，`endpoints-qc-report` 由 `83be6040…`（253 行）变为 `a56ddd1d…`（254 行）。
 > **2026-10-29 实现状态注记**：只改三册的"未实现"状态行与 `endpoints-quote-part` 的 `RELEASE` 入口说明，**不改端点/字段/错误码/权限码**；`api-spec` 哈希不变，三册重算如上。此前 `v2.2`（2026-10-28）因 `ADR-0052` 修改 `api-spec` 与 `endpoints-order`，当时 `quote-part`/`qc-report` 哈希不变；该历史结论仅在当时成立，现以本段新值为准。
 > **`v2.1`（`T-P111`）的改动**：§11.3 `N-2` 的"34 个 RBAC 码"订正为 **32 = 35 − 3 个 `*:self`**，并同步变更记录。

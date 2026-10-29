@@ -99,6 +99,13 @@ public class OrderDetailVO {
 
     /** 质检轮次片段（本段无质检端点，结构先留齐以免详情随 T-P205 变形）。 */
     public static class QcRoundView {
+        /**
+         * 质检轮次 id（`qc_check.id`）——`PASS_QC` / `QC_RETURN` 的 `payload.qcCheckId` 来源（`ADR-0059`）。
+         *
+         * <p>此前只有 `roundNo`，前端无法拼出动作载荷，只能靠"刚提交时的返回值"——刷新即丢，
+         * 导致"质检通过"在 UI 上不可达（`R37` 的真实根因）。
+         */
+        public long qcCheckId;
         public int roundNo;
         public int result;
         public String inspector;
