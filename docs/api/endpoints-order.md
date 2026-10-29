@@ -3,7 +3,7 @@
 > 上游：`docs/api/api-spec.md`（通用约定、错误语义、权限注册表、幂等、并发、动作码）。**本册不重复通用约定义务，只写端点差异**。
 > 列级权威：`db/migrations/V1~V8` 与 `docs/design/09-db-schema.md`。**凡本册出现 DDL 不存在的列名即为缺陷**。
 > 状态权威：`docs/design/07-domain-arch.md` §3（八态 + 17 条边 / 13 个 action 码）。
-> 全部端点 **未实现**（无 Controller/Service）。测试名仅为**契约要求的测试标识**，尚不存在。
+> 实现状态（2026-10-29）：**本册 11 个端点均已实现**（Controller/Service/Mapper 齐全），对应真库测试见 `docs/test/` 与 `backend/src/test/java/com/wxxm/it/`。测试名是契约要求的标识，不是"计划"。
 
 **本册 11 个端点**：`POST /orders`、`GET /orders`、`GET /orders/{id}`、`GET /orders/{id}/timeline`、`PATCH /orders/{id}`、`POST/GET /orders/{id}/diagnoses`、`POST /orders/{id}/warranty-evaluations`、`POST /orders/{id}/warranty-decisions`、`POST /orders/{id}/actions`、`POST /api/approvals`。
 

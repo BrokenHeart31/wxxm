@@ -27,7 +27,7 @@
 
 ## ADR-0006 · 单一 DDL 真相：只保留迁移链
 - **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游 `db/init` 与 `db/migrations` 双轨，导致 `sample_info.void_status` 只存在于 V8 而未回落 init（`docs/audit/03` D-1），走 init 建库会 `Unknown column`。
+- **Context**: 上游 `_reference/lims/db/init` 与 `_reference/lims/db/migrations` 双轨，导致 `sample_info.void_status` 只存在于 V8 而未回落 init（`docs/audit/03-data-and-test-audit.md` D-1），走 init 建库会 `Unknown column`。
 - **Decision**: 新项目只用 `db/migrations/V*.sql` 一条链，禁止并行"全量建表脚本"；每个迁移幂等 + 末尾 `SELECT ... should_be_N` 自检；关键前提用 `SIGNAL SQLSTATE '45000'` fail-loud。
 - **Consequences**: 不会再出现"两条建库路径不一致"；迁移文件会变多（用编号纪律管理）。
 - **排除**: init + migrations 双轨（已被证明必然腐化）。
@@ -41,26 +41,15 @@
 
 ## ADR-0008 · 记忆职责唯一 + 四类证据分级
 - **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游 376KB 治理文件、24 份交接堆叠、233 条无状态决策（`docs/audit/05` D1~D3）。
+- **Context**: 上游 376KB 治理文件、24 份交接堆叠、233 条无状态决策（`docs/audit/05-memory-system-audit.md` D1~D3）。
 - **Decision**: 每个关注点只有一个权威文件（见 `AGENTS.md §3.1`）；所有结论强制前缀 `【已核实】/【文档记载-未复验】/【推断】/【待确认】`；启动与收尾清单化并可命令验证；每文件有行数预算。
 - **Consequences**: 新 Agent 5 分钟可定位"上一轮停在哪"；写文档时更慢一点（必须标证据）。
 - **排除**: 单一巨型 STATUS（已被证明会自相矛盾）、纯向量检索做记忆（概率性，不可审计）。
 
-## ADR-0011 · 数据权限自建，不假设上游有通用框架
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游唯一行级范围是"检验员维度"，写在 Service 层；`dept_id` 只用于展示，**没有任何按部门/创建人的通用过滤**。
-- **Decision**: 新项目自建"网点/服务商/技师"三级数据范围，采用 Service 层 scope 对象（不可被前端伪造）+ 越权即 403 的回归测试；不引入复杂 SQL 改写拦截器作为首选。
-- **Consequences**: 每个查询需显式传 scope（易漏，靠测试兜）；无框架黑盒。
-- **排除**: 照搬上游"只有 R100 与非 R100"两级（售后场景必然多网点）。
-
-## ADR-0017 · 本地数据库：库名 `wxxm`，utf8mb4 / utf8mb4_0900_ai_ci
-- **Status**: Accepted（用户 2026-10-27 指定库名）· **Date**: 2026-10-27
-- **Context**: 本机 MySQL 8.0.44 已在跑（`0.0.0.0:3306`，PID 3060），已有 `lims` 库（utf8mb4_unicode_ci）。新项目需独立库，不得复用 `lims`。
-- **Decision**: 新建 `wxxm` 库，`DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci`（MySQL 8 默认排序规则）；不建物理外键；表用 InnoDB。
-- **Consequences**: 与 `lims` 完全隔离，可随时 `DROP DATABASE wxxm` 重建而不影响参考项目；`0900_ai_ci` 与 `unicode_ci` 在极少数重音排序上有差异，跨库比对时需注意。
-- **排除**: 复用 `lims` 库（污染参考基线、迁移脚本混跑）、`utf8mb4_general_ci`（排序不精确）、`utf8mb3`（emoji/生僻字丢失）。
-- **凭据**：root 口令只存在于本机初始化脚本（`D:\lims-tools\setup-mysql.bat`）与后续 gitignored 的 `application-dev.yml`，**不写入任何治理文档**。
-- **后续建议**：P1 建库后创建专用账号（最小权限，仅 `wxxm.*`），不长期用 root；该动作需用户授权。
+## ADR-0011 · 数据权限自建，不假设上游有通用框架（**已落地，正文归档** `docs/archive/decisions/implemented-0011-0017.md`）
+- **Status**: Accepted · **Date**: 2026-10-27 · 实现：`DataScope` / `DataScopeResolver` / `OrderAccessGuard`（`T-P107`）。
+## ADR-0017 · 本地数据库 `wxxm` / utf8mb4_0900_ai_ci（**已落地，正文归档** `docs/archive/decisions/implemented-0011-0017.md`）
+- **Status**: Accepted（用户指定库名）· **Date**: 2026-10-27 · 当前本地开发/测试库为 `wxxm_test`（`ADR-0050`）。
 
 ---
 
@@ -242,8 +231,8 @@
 
 ## ADR-0050 · 后端集成测试沿用 wxxm_test（不新建 wxxm_it）
 - **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: 任务书建议选 B（新建 `wxxm_it`）。但 `migrate.sh` 硬断言库名 `wxxm_test`（`db/README §6`），本轮 `db/**` 冻结且"唯一迁移入口"是 P0——选 B 只能改 `db/**` 或绕过脚本直调 `flyway:migrate`，两者都违规。
-- **Decision**: 选 **A**：集成测试连 `wxxm_test`；能回滚的一律 `@Transactional`；确需提交的夹具（真 socket 用例）用 `itlive_*` 前缀 + `@AfterEach` 显式清理；**禁止**与 `db/verify` 同时运行（窗口互斥沿用 `db/README §9-14`）。
+- **Context**: 任务书建议选 B（新建 `wxxm_it`）。但 `migrate.sh` 硬断言库名 `wxxm_test`（`db/README.md §6`），本轮 `db/**` 冻结且"唯一迁移入口"是 P0——选 B 只能改 `db/**` 或绕过脚本直调 `flyway:migrate`，两者都违规。
+- **Decision**: 选 **A**：集成测试连 `wxxm_test`；能回滚的一律 `@Transactional`；确需提交的夹具（真 socket 用例）用 `itlive_*` 前缀 + `@AfterEach` 显式清理；**禁止**与 `db/verify` 同时运行（窗口互斥沿用 `db/README.md §9-14`）。
 - **Consequences**: 与撞库风险共存，由"夹具自建 + 事务回滚 + 串行执行"三重约束兜住；`T-P113` 建专用账号后可升级为 B。
 - **排除**: 改 `migrate.sh` 支持任意库名（本轮冻结，且放宽断言会让误连 `lims` 成为可能）；`-Ddb.name=wxxm_it` 绕过脚本（P0 禁令）。
 
@@ -294,3 +283,18 @@
 - **Decision**: ① 新建 `wxxm_migrator@localhost`，只授 `SELECT,INSERT,UPDATE,DELETE,CREATE,CREATE TEMPORARY TABLES,INDEX,TRIGGER ON <目标库>.*`；**不授** `ON *.*`、`GRANT OPTION`、`SUPER`、`CREATE USER`、`DROP`、`ALTER`；只允许 `wxxm_test` 与一次性 `wxxm_t113`。② 置备走独立管理员脚本 `provision-migrator.sh`（含三条反向断言），`migrate.sh` 硬拒绝 `DB_USER=root` 并断言 `CURRENT_USER()=wxxm_migrator`、只读 `WXXM_MIGRATOR_PASSWORD`。③ 触发器权限**不给 SUPER**：改用实例级 `log_bin_trust_function_creators=1`（`SET PERSIST`），代价见 `R2`。
 - **Consequences**: 迁移不再具备删库/建号/跨库能力，15 条越权尝试全部被拒；隔离库证明 V1–V9 在新账号下结构等价（25 表/65 CHECK/86 索引/7 触发器）。代价：① 换机必须重设该服务器变量；② 触发器 `DEFINER` 落为 `wxxm_migrator`，**该账号不可删除**；③ 半成品 DDL 清理只能由 DBA 做。
 - **排除**: 给迁移账号 `SUPER`（把 R16 换个名字）；授 `ALL PRIVILEGES ON wxxm_test.*`（含 `DROP`/`ALTER`，超出真实 SQL）；继续用 root + 库名断言（无账号级边界）；为通过测试而预先授 `ALTER`（未来 `V10+` 需要时按 §6.1 单独扩权并留痕）。
+# 第十一轮：P3 前端与演示数据（2026-10-29）
+
+## ADR-0057 · P3 前端栈：Vue 3 + TS + Vite + Pinia + Router，自建令牌组件
+- **Status**: Accepted · **Date**: 2026-10-29
+- **Context**: 仓库此前**没有 frontend**（`T-P105` 长期挂起）；P3 要求正式设计系统与可运行页面，不能只交文档。
+- **Decision**: 采用 Vue 3.5 + TypeScript 5.9（strict）+ Vite 7 + Pinia 3 + Vue Router 4；自建 `tokens.css` 与 17 个 UI + 3 个业务组件；**不引入** Element Plus / Tailwind / 图表库。新增 devDependencies：Vitest、jsdom、@vue/test-utils、ESLint 9、typescript-eslint、playwright-core（仅截图 QA）；版本锁定在 `frontend/pnpm-lock.yaml`。
+- **Consequences**: 令牌/可访问性/包体完全可控（首屏 gzip ≈60KB）；代价是基础组件需自己维护。`playwright-core` 复用本机 Edge，不下载浏览器。
+- **排除**: Element Plus（无存量可复用，且覆盖设计令牌成本高）；Tailwind（多一层构建与类名治理）；ECharts（当前只有状态条形图）；无 ADR 直接加依赖。
+
+## ADR-0058 · 演示数据使用独立受限账号，逐表授权 + 业务键幂等
+- **Status**: Accepted · **Date**: 2026-10-29
+- **Context**: `T-P207` 需要可重复的业务数据，但迁移账号有 `CREATE/TRIGGER`、root 有全局权限；演示脚本一旦复用它们，等于把 DDL 能力带进日常数据灌入。
+- **Decision**: 新建 `wxxm_demo@localhost`，只授 18 条**表级**权限（14 表 SELECT/INSERT/DELETE；`part/branch/sys_user` 只读；`part_stock` SELECT/UPDATE），**不授** `ON *.*`/`GRANT OPTION`/`CREATE`/`DROP`/`ALTER`/`CREATE USER`；口令只读 `WXXM_DEMO_PASSWORD`。演示 SQL 全部 `INSERT ... SELECT ... WHERE NOT EXISTS`（业务键幂等），清理只删 `DM2026*/DM-SN-/DEMO:DM-SEED` 范围并恢复 `part_stock` 基线。
+- **Consequences**: 演示写入无 DDL/跨库能力，6 类越权实测全部被拒；连续两次运行 0 重复。代价：演示与 `-Pit` 共享 `wxxm_test`，必须互斥；已签发报告不可删（清理前检测并失败）。
+- **排除**: 复用 root/迁移账号；`GRANT ALL ON wxxm_test.*`；用 `TRUNCATE`/重建库实现"可重复"；把演示数据写进 `R__seed_reference.sql`（会打死迁移断言）。

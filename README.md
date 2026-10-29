@@ -1,66 +1,88 @@
 # wxxm · 数码设备售后维修与质保追溯平台
 
-> 本科毕业设计项目。目标不是"又一个维修工单系统"，而是在复用成熟工程机制（状态机 / 规则判定 / 权限 / 审计 / 测试）的基础上，
-> 把业务领域迁移到**数码设备售后维修、故障诊断、保修判定、维修协同、质检交付、质保追溯**，并叠加可落地的知识助手与现代化前端。
+> 本科毕业设计项目。不是"又一个维修工单系统"：在复用成熟工程机制（状态机 / 规则判定 / RBAC / 审计 / 测试）的基础上，
+> 把领域迁移到**数码设备售后维修、故障诊断、保修判定、维修协同、质检交付、质保追溯**，并叠加知识助手与现代前端。
 
-- **当前阶段**：**P0 完成，P1 未启动**（业务代码 0 行）
+- **当前阶段**：P1 已过门禁；P2 核心业务闭环已落地（售后事件 `T-P211` 与全链路门禁 `T-P215` 未完成，故 P2 未冻结）；P3 设计系统与首个垂直切片已落地（`T-P302`/`T-P303` 未完成）
 - **上一轮交接**：`HANDOFF.md`（先读这个）
 - **上游参考**：`_reference/lims`（食品检验 LIMS，**只读**，被 `.gitignore` 排除，禁入提交）
 
-## 快速开始（给新 Agent / 新同学）
+## 快速开始
 
 ```bash
-# 1) 环境自检（只读，不改文件）
+# 1) 环境自检（只读）
 bash scripts/preflight.sh
 
-# 2) 按顺序读（≤ 20 分钟）
-#    .workbuddy-ai/memory/INDEX.md   导航：我要做 X → 读哪几个文件
-#    STATUS.md                       现在什么状态、测试基线、风险
-#    HANDOFF.md                      上一轮停在哪、下一轮第一件事
-#    DECISIONS.md                    现行有效决策（只看 Accepted）
-#    TODO.md                         本轮任务号、依赖、涉及文件、验收标准
+# 2) 迁移数据库（唯一入口；账号 wxxm_migrator，root 会被拒绝）
+WXXM_MIGRATOR_PASSWORD=*** bash db/scripts/migrate.sh
+
+# 3) 演示数据（独立受限账号；先置备一次）
+DB_PASSWORD=*** WXXM_DEMO_PASSWORD=*** bash db/scripts/provision-demo.sh
+WXXM_DEMO_PASSWORD=*** bash scripts/reset-demo.sh
+
+# 4) 后端（dev profile 才会执行开发口令置备）
+cd backend && mvn -o -B -DskipTests package
+WXXM_DEV_PROVISION_ENABLED=true WXXM_DEV_USERS=admin WXXM_DEV_PASSWORD=*** WXXM_JWT_SECRET=*** \
+  java -jar target/wxxm-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=dev
+
+# 5) 前端（另一个终端）
+cd frontend && pnpm install && pnpm run dev
+# 打开 http://127.0.0.1:5174/login
 ```
 
-**动手前必须完成** `docs/governance/START-CHECKLIST.md` 第 1~5 项；收尾必须过 `docs/governance/END-CHECKLIST.md`。
+完整步骤、环境变量与排错见 `docs/design/19-local-runbook.md`。
 
-## 本地运行基线（唯一口径）
+## 运行基线
 
 | 项 | 值 |
 |---|---|
-| 数据库 | **`wxxm`** @ `127.0.0.1:3306`，`utf8mb4` / `utf8mb4_0900_ai_ci` |
-| 后端 | **`:8081`**，`server.servlet.context-path=/api` |
-| 前端 | **`:5174`**，dev 代理 `/api → http://127.0.0.1:8081` |
-| 凭据 | 只在 `backend/src/main/resources/application-dev.yml`（已 gitignore）与本机初始化脚本，**不进仓库** |
+| 应用库 | `wxxm`（目标，当前 0 表；本地开发/测试使用 `wxxm_test`） |
+| 后端 | `127.0.0.1:8081`，context-path `/api` |
+| 前端 | `127.0.0.1:5174`，dev 反代 `/api → 8081` |
+| 迁移账号 | `wxxm_migrator@localhost`（8 项 schema 级权限，无 DDL 扩权） |
+| 演示账号 | `wxxm_demo@localhost`（逐表 SELECT/INSERT/DELETE + `part_stock` UPDATE） |
+| 凭据 | 只从环境变量读取；仓库零明文（`DB_PASSWORD` / `WXXM_JWT_SECRET` / `WXXM_MIGRATOR_PASSWORD` / `WXXM_DEMO_PASSWORD` / `WXXM_DEV_PASSWORD`） |
 
-> 8080 上跑着另一个 LIMS 实例、5173 被别的项目占用，所以端口错开。**不要 kill 他人进程。**
-
-## 构建与测试（命令已在参考项目上验证，本项目尚无代码）
+## 构建与测试
 
 ```bash
-# 后端（注意：默认 JAVA_HOME 是 jdk-8，必须显式指定 17+）
-cd _reference/lims/backend
-JAVA_HOME="/d/lims-tools/jdk-21.0.12.1+1" mvn -o test     # 261/261 通过
+# 后端：纯单测 106 / 真库集成 154（2026-10-29 实测）
+cd backend
+mvn -o -B clean test
+mvn -o -B -Pit test
 
-# 前端
-cd _reference/lims/frontend
-npx vue-tsc --noEmit && npx vite build
+# 前端：typecheck / lint / 33 条单测 / 构建
+cd frontend
+pnpm run typecheck
+pnpm run lint
+pnpm test
+pnpm run build
+
+# 视觉验收（需前后端已启动 + 演示数据）
+WXXM_DEV_PASSWORD=*** pnpm run screenshots
 ```
 
-环境陷阱（JDK 不在 PATH、MySQL 不在 PATH、8080 被占）见 `docs/knowledge/2026-10-27-build-env.md`。
+> 演示数据与 `-Pit` 集成测试**共享** `wxxm_test`，必须互斥执行：先 `reset-demo.sh --clean` 再跑集成；演示前 `--reset`。
 
 ## 文档地图
 
 | 我想知道 | 去哪 |
 |---|---|
-| 上游到底怎么实现的（有 `文件:行号` 证据） | `docs/audit/01`~`05` |
-| 本轮做了什么、哪些旧结论被推翻 | `docs/audit/06-round-1-report.md` |
-| 哪些能复用、哪些必须重写 | `docs/design/01-reuse-matrix.md` |
-| 新业务的状态机/角色/实体/规则 | `docs/design/02-domain-model.md` |
-| 先做什么、后做什么、怎么验收 | `docs/design/03-roadmap.md` |
-| 知识助手 / RAG / 双模型怎么做 | `docs/design/04-knowledge-assistant-plan.md` |
-| UI 设计系统与 3D 边界 | `docs/design/05-ui-3d-plan.md` |
-| 小程序怎么接 | `docs/design/06-miniprogram-plan.md` |
-| 踩过的坑与可复用方法 | `docs/knowledge/`、`.agents/skills/` |
+| 现在什么状态、测试基线、风险 | `STATUS.md` |
+| 下一轮第一件事 / 前置条件 | `HANDOFF.md` |
+| 任务台账与依赖 | `TODO.md` |
+| 现行架构与安全决策 | `DECISIONS.md` |
+| 领域模型 / 状态机 / 架构 | `docs/design/07-domain-arch.md`、`docs/design/11-p2-core-loop-arch.md` |
+| 数据字典与数据库一致性 | `docs/design/09-db-schema.md`、`docs/design/08-db-consistency-review.md` |
+| 迁移账号最小权限 | `docs/design/13-db-migrator-least-privilege.md` |
+| 演示数据账号与安全边界 | `docs/design/14-demo-data-account.md` |
+| P3 UI 设计系统 | `docs/design/20-ui-design-system.md` |
+| P3 信息架构与 API 映射 | `docs/design/21-ui-information-architecture.md` |
+| 接口契约（唯一权威） | `docs/api/api-spec.md` + 三分册 |
+| 本地运行与排错 | `docs/design/19-local-runbook.md` |
+| 最新测试/验收证据 | `docs/test/2026-10-29-t-p204-t-p210-part-ledger.md`、`...-t-p207-demo-data.md`、`2026-10-29-p3-frontend.md` |
+| 每轮过程与踩坑 | `docs/journal/` |
+| 可复用知识与技能 | `docs/knowledge/`、`.agents/skills/` |
 
 ## 四条不可动摇的方向
 
@@ -74,11 +96,12 @@ npx vue-tsc --noEmit && npx vite build
 ```
 wxxm/
 ├── AGENTS.md  STATUS.md  TODO.md  HANDOFF.md  DECISIONS.md
-├── .workbuddy-ai/memory/INDEX.md   # 记忆入口（唯一）
-├── .agents/skills/                 # 可复用技能
-├── docs/{audit,design,api,governance,journal,knowledge,test,archive}/
-├── scripts/preflight.sh
-└── _reference/lims/                # 只读上游副本（gitignore，禁入提交）
+├── backend/     Spring Boot 4.1.2 + MyBatis-Plus（com.wxxm）
+├── frontend/    Vue 3 + TS + Vite + Pinia + Router（P3）
+├── db/          migrations / seed / verify / scripts（唯一 DDL 真相）
+├── docs/        audit / design / api / governance / journal / knowledge / test / review / archive
+├── scripts/     preflight、reset-demo 等本地工具
+└── _reference/lims/  只读上游副本（gitignore，禁入提交）
 ```
 
 ## 安全纪律
