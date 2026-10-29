@@ -36,7 +36,7 @@ P3 首个垂直切片已落地：**Vue 3 + TS + Vite 前端**，17 个 UI + 3 �
 |---|---|
 | 分支 | `feat/p1-exit-p2-core`（**无 upstream，从未推送**） |
 | 代码提交 | `7272423` 配件；`79437de` 演示数据；`309f86b` 前端 |
-| 治理文件 | 本文件、`STATUS.md`、`TODO.md`、`DECISIONS.md`、`README.md`、`db/README.md`、journal 随治理提交 |
+| 治理文件 | `7b66ac6`（STATUS/TODO/HANDOFF/DECISIONS/README/db README/journal + 契约状态注记） |
 | `wxxm` / `lims` | **未被写入**（`wxxm` 仍 0 表） |
 | `wxxm_test` | **当前为演示态（10 单）**；`--clean` 可回到种子基线；未清空/重建 |
 | `_logs/**`、`_reference/**` | gitignored，不入库 |
