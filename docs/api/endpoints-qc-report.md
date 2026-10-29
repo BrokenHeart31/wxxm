@@ -1,7 +1,8 @@
 # 端点册 · 质检 / 报告 / 售后 / 附件
 
 > 上游：`docs/api/api-spec.md`。列级权威：`db/migrations/V1~V8` + `docs/design/09-db-schema.md`；快照口径 `09 §1.7`；报告不变量 `07 §4.5`。
-> 实现状态（2026-10-29）：本册 9 个端点中 **5 个已实现**（质检 1 + 报告 4）；**售后事件 3 个与附件上传 1 个未实现**（`T-P211` / 附件能力归 `T-P302` 的后端补口）。未实现端点不得被前端伪造成功。
+> 实现状态（2026-10-29 `T-P211` 后）：本册 9 个端点中 **8 个已实现**（质检 1 + 报告 4 + **售后 3**）；**剩余附件上传 1 个未实现**（`POST /api/attachments`，归 `T-P302` 的前置后端补口）。未实现端点不得被前端伪造成功。
+> 售后事件的实现口径与已知边界见 `docs/test/2026-10-29-t-p211-after-sales-case.md §4`；其中 §8 ⑤「`CS`/`FIN` 全网点只读」与 §6 ③「`CS` 持 `after_sales:create/handle`（可写）」自相矛盾，实现按 `OrderAccessGuard` 统一口径（`CS` 本网点）并已登记。
 > **本册 9 个端点**：`POST /orders/{id}/qc`、`POST /orders/{id}/reports`、`POST .../reports/{vid}/issue`、`GET /api/reports/{id}`、`GET /api/reports/{id}/content`、`POST /api/after-sales-cases`、`POST /api/after-sales-cases/{id}/actions`、`GET /api/after-sales-cases`、`POST /api/attachments`。
 
 **出网枚举**：`qcResult` `ONGOING(0)/PASSED(1)/FAILED(2)`；`conclusion` `PASS(1)/FAIL(2)/PENDING(3)`；`reportStatus` `DRAFT(1)/ISSUED(2)/VOID(3)`；`caseType` `REWORK(1)/REFUND(2)/COMPLAINT(3)/DISPUTE(4)`；`caseStatus` `OPEN(1)/PROCESSING(2)/WAIT_CUSTOMER(3)/CLOSED(4)/REJECTED(5)`；`bizType`（附件）`DIAGNOSIS(1)/QC(2)/DELIVERY_SIGN(3)/AFTER_SALES(4)/CUSTOMER_ID(5)`。

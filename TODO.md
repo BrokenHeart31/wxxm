@@ -71,10 +71,10 @@
 | T-P208 | 运营看板 | — | `views/dashboard/`、`api/stat` | — | 🔵**P3 客户端版已落地**（8 态 COUNT + 4 个列表请求 + 3 个库存请求 = 15 个真实请求）；**无 `/stat/overview` 聚合端点**，数据量增大后转后端；证据 P3 报告 §3 |
 | T-P209 | **报价版本化与授权阈值** | T-P203 | `entity/Quote*`、`service/quote/` | CONFIRMED 后不可改；改价生成新版本；折扣超阈值需审批并留痕 | 🔵进行中（实现已落地：`uk_qv_active` + `supersedeOneShot` + 折扣审批；**"新建即取代旧版"无独立用例**，归 `T-P215`） |
 | T-P210 | **配件台账（预留/消耗/退回）** | T-P204 | `entity/Part*`、`service/part/` | 三段流水只追加；库存不为负；错件走退料单 | ✅完成(2026-10-29 预留/退回/释放 + `ReservationReleaser#releaseOne` 复用；`PartLedgerIT` 20 + `PartConcurrencyIT` 4；`ADR-0041`（七值流水）/`ADR-0035`（条件更新与幂等）；证据同 P204 报告) |
-| T-P211 | **售后事件 after_sales_case** | T-P206 | `entity/AfterSalesCase` | 返修/退款/投诉不改原单状态；退款需 `finance:refund` + 双人确认 | ⬜待办（**未开工**：表在库、Mapper 有读方法，无 Service / 无端点） |
+| T-P211 | **售后事件 after_sales_case** | T-P206 | `entity/AfterSalesCase`、`domain/aftersales/**`、`service/aftersales/**`、`controller/AfterSalesCaseController` | 返修/退款/投诉不改原单状态；退款需 `finance:refund` + 双人确认 | ✅完成(2026-10-29 3 端点 + 5 动作/7 边纯函数状态机；`AfterSalesCaseIT` 34 + `AfterSalesCaseConcurrencyIT` 3（真并发）+ `CaseStateMachineTest` 24；原单零写入与 `event_type=5` 为 0 已断言；退款双人闭环 ADMIN 建→FIN 批→ADMIN 关；证据 `docs/test/2026-10-29-t-p211-after-sales-case.md`) |
 | T-P212 | **报告版本快照与重打** | T-P205 | `service/report/`、`ReportSnapshotBuilder` | 生成后改原数据，报告内容不变；沿用既有 `report_version`；已签发只从快照读 | ✅完成(2026-10-29 `ReportSnapshotIT` 4：快照字节级不变 + `content_hash` 不变 + 重出版本 `version_no+1` + 客户读草稿 404) |
 | T-P213 | **诊断修订与自动退回** | T-P202、T-P203 | `service/diagnosis/` | 修订留原因；实质性变更同事务作废报价；非实质更正不改状态 | 🔵进行中（实现已落地：`MaterialChangeDetector` + `voidOneShot(...,2)` 同事务；**无真 HTTP 用例**，归 `T-P215`） |
-| **T-P215** | **P2 全链路验收门禁**（新增） | 上述全部（不含 `T-P208`） | `backend/src/test/java/**`、`docs/test/` | 一条真 HTTP 端到端；17 条边流水断言；非法迁移 400 全覆盖；保修七组；质检历史不覆盖；并发闩锁唯一成功；`S70/S80` 写入必 400；报告快照不随源数据变；**含 `T-P108b` 层 3 鉴权** | ⬜待办（**下一步验收门禁**；`A-01` NFF 六前置 与 `A-02` 拒报价已在本轮补齐，剩余项见 `docs/test/2026-10-29-p2-stabilization.md §6`） |
+| **T-P215** | **P2 全链路验收门禁**（新增） | 上述全部（不含 `T-P208`） | `backend/src/test/java/**`、`docs/test/` | 一条真 HTTP 端到端；17 条边流水断言；非法迁移 400 全覆盖；保修七组；质检历史不覆盖；并发闩锁唯一成功；`S70/S80` 写入必 400；报告快照不随源数据变；**含 `T-P108b` 层 3 鉴权** | 🔵进行中（`T-P211` 已完成；`A-01` NFF 六前置与 `A-02` 拒报价已补齐；剩余：`T-P209`/`T-P213` 独立用例、`T-P108b` 层 3、17 边流水断言、并列门禁） |
 
 ### P2 稳定化（2026-10-29，对应独立审查 `A-01`/`A-02`/`A-07`）
 
