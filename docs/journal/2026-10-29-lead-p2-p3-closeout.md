@@ -35,7 +35,7 @@
 2. **并发预留失败方返回 409 而非 4201**
    - 现象：`PartConcurrencyIT` 第一次运行，失败方 HTTP 409。
    - 根因：条件 UPDATE 0 行后用普通 SELECT 重读；REPEATABLE READ 快照看不到并发方刚提交的版本。
-   - 处理：重读改 `findByPartAndBranchForUpdate`（当前读）；3/3 并发用例通过。
+   - 处理：重读改 `findByPartAndBranchForUpdate`（当前读）；4/4 并发用例通过（含并发退回）。
 
 3. **事务测试里"整请求回滚"断言假绿**
    - 现象：失败请求的第一次写入在断言时仍可见。
@@ -57,7 +57,7 @@
 ## 4. 验证（真实命令）
 
 - `mvn -o -B clean test` → 106/106，exit 0。
-- `mvn -o -B -Pit test` → 154/154，exit 0（含 `PartLedgerIT` 19 + `PartConcurrencyIT` 3）。
+- `mvn -o -B -Pit test` → 156/156，exit 0（含 `PartLedgerIT` 20 + `PartConcurrencyIT` 4）。
 - `reset-demo.sh` 两次 → 29 项 diff 全等；`--clean` → 基线 10/0；`--reset` → 通过。
 - 演示快照哈希：3 报价 + 1 报告 `hash_match=True`。
 - 前端：typecheck 0；lint 0；Vitest 8 文件/33 条；build 0；首屏 gzip ≈60KB。
@@ -71,7 +71,17 @@
 4. 前端"未开放"必须落到页面可见文案 + 任务号，不能只藏在代码注释里。
 5. 独立 QA 应基于固定 commit；本轮先本地提交，再让 QA 只读复核。
 
-## 6. 未完成 / 交接
+## 6. 独立 QA 后的修复（2026-10-29 下午）
+
+独立 QA 在 `e18166b` 裁决 P0=0 / P1=1 / P2=8 / P3=6。已修复：
+- `P1-1`：clean 先删父行再子查询导致 14 行孤儿 `quote_item`；改为先存 id、删父、按 id 删子，`verify-clean` 增两行断言，实测 `quote_item=0/orphan=0`。
+- `P2-1`：退回重试仍用快照读；改 attempt==0 普通读、之后 `FOR UPDATE`，新增并发退回用例。
+- `P2-2`：幂等回放先于主体校验；`idempotency_record.created_by` 参与回放校验，新增跨账号 403 用例。
+- `P2-3`：reserve/consume 加锁顺序相反；统一 usage→stock，并加 `PessimisticLockingFailureException → 409/4202` 兜底。
+- `P2-4`：13 行硬编码色值全部迁入令牌。
+- 文档类 P2/P3：请求数 13→15、契约差异补登记、STATUS 契约口径、ADR 引用、`status[]`→重复 `status` 等。
+
+## 7. 未完成 / 交接
 
 - `T-P302`（报价编辑、质检提交、交付、库存写入口）、`T-P303`（axe/Lighthouse）、`T-P211`、`T-P215`（P2 全链路门禁）。
 - 应用运行账号仍为 root（`R16` 应用侧未关）。

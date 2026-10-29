@@ -7,7 +7,7 @@
 
 ## 0. 三十秒版
 
-`T-P204`/`T-P210` 已补齐：四条配件写端点（预留/消耗/退回/释放）实现并通过 **19 条真库用例 + 3 条真并发用例**；
+`T-P204`/`T-P210` 已补齐：四条配件写端点（预留/消耗/退回/释放）实现并通过 **20 条真库用例 + 4 条真并发用例**；
 `T-P207` 演示数据已落地：**`wxxm_demo@localhost` 逐表 18 条授权、零全局、无 DDL**，连续两次运行 29 项验收全等；
 P3 首个垂直切片已落地：**Vue 3 + TS + Vite 前端**，17 个 UI + 3 个业务组件，总览/工单列表/详情/配件/客户/设备；
 前端门禁 typecheck / lint / 33 单测 / build 全绿，13 张截图无 console error。
@@ -22,7 +22,7 @@ P3 首个垂直切片已落地：**Vue 3 + TS + Vite 前端**，17 个 UI + 3 �
 | # | 产出 | 位置 |
 |---|---|---|
 | 1 | 配件四条写端点 + 单一释放实现 | `backend/src/main/java/com/wxxm/service/part/**`、`controller/PartStockController.java` |
-| 2 | 配件接口 19 条 + 真并发 3 条 | `backend/src/test/java/com/wxxm/it/{PartLedgerIT,PartConcurrencyIT}.java` |
+| 2 | 配件接口 20 条 + 真并发 4 条 | `backend/src/test/java/com/wxxm/it/{PartLedgerIT,PartConcurrencyIT}.java` |
 | 3 | 演示数据生成器 / SQL / 验收 / 清理 / 账号置备 | `db/seed/demo/**`、`db/scripts/provision-demo.sh`、`scripts/reset-demo.sh` |
 | 4 | T-P207 账号与安全边界设计 | `docs/design/14-demo-data-account.md` |
 | 5 | P3 设计系统规范 + IA/API 映射 | `docs/design/20-ui-design-system.md`、`21-ui-information-architecture.md` |
@@ -35,7 +35,7 @@ P3 首个垂直切片已落地：**Vue 3 + TS + Vite 前端**，17 个 UI + 3 �
 | 项 | 状态 |
 |---|---|
 | 分支 | `feat/p1-exit-p2-core`（**无 upstream，从未推送**） |
-| 代码提交 | `7272423` 配件；`79437de` 演示数据；`309f86b` 前端 |
+| 代码提交 | `7272423` 配件；`79437de` 演示数据；`309f86b` 前端；`bc11104` QA 后端/清理修复；`db23003` QA 前端修复 |
 | 治理文件 | `7b66ac6`（STATUS/TODO/HANDOFF/DECISIONS/README/db README/journal + 契约状态注记） |
 | `wxxm` / `lims` | **未被写入**（`wxxm` 仍 0 表） |
 | `wxxm_test` | **当前为演示态（10 单）**；`--clean` 可回到种子基线；未清空/重建 |
@@ -46,13 +46,13 @@ P3 首个垂直切片已落地：**Vue 3 + TS + Vite 前端**，17 个 UI + 3 �
 | 项 | 结果 |
 |---|---|
 | 后端单测 | `mvn -o -B clean test` → **106/106**，exit 0 |
-| 后端集成 | `mvn -o -B -Pit test` → **154/154**，exit 0 |
-| 配件定向 | `PartLedgerIT` 19/19；`PartConcurrencyIT` 3/3 |
+| 后端集成 | `mvn -o -B -Pit test` → **156/156**，exit 0 |
+| 配件定向 | `PartLedgerIT` 20/20；`PartConcurrencyIT` 4/4 |
 | 前端类型检查 | `pnpm run typecheck` → exit 0 |
 | 前端 Lint | `pnpm run lint` → exit 0，0 warning |
 | 前端单测 | `pnpm test` → 8 文件 / 33 条 |
 | 前端构建 | `pnpm run build` → exit 0；首屏 gzip ≈60KB |
-| 截图 | 13 张（1440×900 / 1024×768 / 390×844），无 pageerror/console.error |
+| 截图 | 13 张（1440×900 / 1024×768 / 390×844；其中 1 张 fullPage 1440×1208），无 pageerror/console.error |
 | 演示二跑 | `orders=10/customers=8/stock_txns=7` 不变，29 项 diff 全等 |
 | 演示清理 | `--clean` 回 `part_stock` 10/0 |
 | 快照哈希 | 3 报价 + 1 报告 `hash_match=True` |
@@ -65,7 +65,7 @@ P3 首个垂直切片已落地：**Vue 3 + TS + Vite 前端**，17 个 UI + 3 �
 4. **`R16` 应用运行账号仍 root**：迁移侧已关，应用侧未关（`docs/design/13-db-migrator-least-privilege.md` §R8）。
 5. **`R36` 演示与 `-Pit` 共享 `wxxm_test`**：必须互斥；跑集成前 `--clean`。
 6. **`R37` 前端动作缺口**：`PASS_QC`/`QC_RETURN`/`DELIVER`/`NFF_CLOSE` 因缺 `qcCheckId`/附件/审批读能力未开放。
-7. **`R38`** UI 写操作无浏览器 E2E；**`R39`** 总览 13 个客户端请求。
+7. **`R38`** UI 写操作无浏览器 E2E；**`R39`** 总览 15 个客户端请求。
 8. **`R33`** 非回读语句锁超时仍可能 500（建议全局兜底）。
 9. **`R34/R35`** 触发器 `DEFINER=wxxm_migrator`、`log_bin_trust_function_creators=1` 实例级。
 
@@ -115,7 +115,7 @@ T-P302 → T-P303（P3 写操作页面与 a11y/性能门禁）
 | 1 | 工作区清洁 | `git status --short` 为空；HEAD = 治理提交 |
 | 2 | 演示互斥 | 跑 `-Pit` 前 `reset-demo.sh --clean`；演示前 `--reset` |
 | 3 | 后端单测 | `mvn -o -B clean test` **≥106** 全绿 |
-| 4 | 后端集成 | `mvn -o -B -Pit test` **≥154** 全绿 |
+| 4 | 后端集成 | `mvn -o -B -Pit test` **≥156** 全绿 |
 | 5 | 前端 | typecheck/lint/test/build 全绿 |
 | 6 | 迁移身份 | `migrate.sh` 输出 `CURRENT_USER() = wxxm_migrator@localhost` |
 

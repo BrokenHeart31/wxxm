@@ -46,7 +46,7 @@ cd frontend && pnpm install && pnpm run dev
 ## 构建与测试
 
 ```bash
-# 后端：纯单测 106 / 真库集成 154（2026-10-29 实测）
+# 后端：纯单测 106 / 真库集成 156（2026-10-29 实测）
 cd backend
 mvn -o -B clean test
 mvn -o -B -Pit test
