@@ -92,7 +92,7 @@
 |---|---|---|---|---|---|
 | T-P301 | 设计系统落地（令牌 + 组件） | T-P105 | `frontend/src/styles/tokens.css`、`frontend/src/components/ui/`、`docs/design/20-ui-design-system.md` | 零硬编码色值；对比度 ≥ 4.5:1；组件文档页 | ✅完成(2026-10-29 17 UI + 3 业务组件；对比度实测 4.72–16.84:1；规范 `docs/design/20-ui-design-system.md`；证据 P3 报告) |
 | T-P302 | 关键页面重构（工单/档案/质保/助手面板） | T-P301,T-P202 | `frontend/src/views/**`、`components/domain/` | 列表页四态齐全；详情页信息密度达标 | ✅完成(2026-10-29 **写操作主体落地**：报价（建/改/发/确认/拒）、质检（提交/通过/退回）、配件四动作、售后（建/流转）共 8 类；交付与 NFF 因 `R43`/无审批查询**显式未开放**；总览改调度中心；18 张截图；证据 `docs/test/2026-10-29-t-p302-t-p303-p3-write-and-gate.md`) |
-| T-P303 | 可访问性与性能门禁 | T-P302 | `scripts/`、CI 配置 | 键盘可达；`prefers-reduced-motion`；Lighthouse 预算达标 | 🔵进行中（typecheck/lint/33 单测/build/18 截图全绿；**axe、Lighthouse、写操作 E2E、键盘走查未执行**，不得记通过） |
+| T-P303 | 可访问性与性能门禁 | T-P302 | `frontend/e2e/**`、`docs/test/` | 键盘可达；`prefers-reduced-motion`；Lighthouse 预算达标 | 🔵进行中(2026-10-29 **axe 10 页严格模式全绿**（修复 1 条 serious 对比度）；**写操作 E2E 24 条**、**键盘焦点 7 条**、perf 1 条全绿；抓到并修复 3 个真实缺陷（ConfirmDialog 丢表单/配件响应异构/刷新整页骨架）；**Lighthouse 未运行**（chrome-launcher 起不来 Edge，有证据）+ 列表页 CLS 0.0419（`R48`）→ 不记 ✅；证据 `docs/test/2026-10-29-t-p303-quality-gate.md`) |
 
 ## P4 · RAG 知识库与评测
 

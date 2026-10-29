@@ -88,7 +88,8 @@ verify() {
   local tmp
   tmp="$(mktemp)"
   mysql_run -N -B < "$DEMO_DIR/verify-demo.sql" | tr -d '\r' > "$tmp"
-  if ! diff -u "$DEMO_DIR/verify-expected.tsv" "$tmp"; then
+  # expected 文件在 Windows 检出后是 CRLF，而 actual 已 tr -d '\r'；两边统一按 LF 比较
+  if ! diff -u <(tr -d '\r' < "$DEMO_DIR/verify-expected.tsv") "$tmp"; then
     rm -f "$tmp" || true
     fail "演示数据验收失败（上方为 expected/actual diff）"
   fi
@@ -110,7 +111,7 @@ clean() {
   local tmp
   tmp="$(mktemp)"
   mysql_run -N -B < "$DEMO_DIR/verify-clean.sql" | tr -d '\r' > "$tmp"
-  if ! diff -u "$DEMO_DIR/verify-clean-expected.tsv" "$tmp"; then
+  if ! diff -u <(tr -d '\r' < "$DEMO_DIR/verify-clean-expected.tsv") "$tmp"; then
     rm -f "$tmp" || true
     fail "清理后基线核对失败（上方为 expected/actual diff）"
   fi
