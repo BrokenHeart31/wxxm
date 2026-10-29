@@ -30,6 +30,8 @@ public record QuoteVersionVO(long versionId,
                              String discountPct,
                              String discountAmount,
                              Integer voidReason,
+                             /** `SHA-256` 小写 hex：`CONFIRM_QUOTE` 的 `payload.snapshotHash` 来源（`ADR-0059`）。 */
+                             String snapshotHash,
                              String sentAt,
                              String confirmedAt,
                              boolean isCurrent,

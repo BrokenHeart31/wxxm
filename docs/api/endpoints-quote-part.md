@@ -83,7 +83,7 @@ generatedBy, generatedAt
 | ⑦ | 涉及表与预期变更 | 只读 `quote_version`（`idx_qv_order`）+ `quote_item`。**零写入** |
 | ⑧ | 事务边界 | 只读 |
 | ⑨ | 幂等 / 并发 / 重试 | 无需幂等键 |
-| ⑩ | 返回结构 | `{records:[{versionId,versionNo,status,amountNet,taxAmount,amountGross,taxRate,discountPct,discountAmount,voidReason?,sentAt?,confirmedAt?,isCurrent,items:[...]}],total,current,size,pages}` |
+| ⑩ | 返回结构 | `{records:[{versionId,versionNo,status,amountNet,taxAmount,amountGross,taxRate,discountPct,discountAmount,voidReason?,snapshotHash,sentAt?,confirmedAt?,isCurrent,items:[...]}],total,current,size,pages}`。`snapshotHash` 是 `CONFIRM_QUOTE` 的 `payload.snapshotHash` 来源（`ADR-0059`，只读补口） |
 | ⑪ | HTTP + 业务码 | `200`/`0`；`404`/`403`/`401` |
 | ⑫ | 审计与日志 | 不写业务表 |
 | ⑬ | 自动化测试名 | `shouldListQuoteVersionsWithItems`、`shouldHideDraftAndVoidFromCustomer` |

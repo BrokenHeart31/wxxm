@@ -446,7 +446,8 @@ public class QuoteService {
                 AmountCalculator.money(version.amountNet), AmountCalculator.money(version.taxAmount),
                 AmountCalculator.money(version.amountGross), AmountCalculator.rate4(version.taxRate),
                 AmountCalculator.money(version.discountPct), AmountCalculator.money(version.discountAmount),
-                version.voidReason, TimeFormats.iso(version.sentAt), TimeFormats.iso(version.confirmedAt),
+                version.voidReason, version.snapshotHash,
+                TimeFormats.iso(version.sentAt), TimeFormats.iso(version.confirmedAt),
                 version.id.equals(currentVersionId), items);
     }
 
