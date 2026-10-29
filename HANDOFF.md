@@ -1,32 +1,35 @@
 # HANDOFF.md · 最近一次交接
 
 > **只保留最近一次交接**。历史交接移入 `docs/archive/handoff/`。
-> 规模预算 ≤ 150 行。上一轮次：**T-P211 售后事件（2026-10-29）**。
+> 规模预算 ≤ 150 行。上一轮次：**T-P215 门禁 + P3 写操作 + 厂商/3D 调研（2026-10-29）**。
 
 ---
 
 ## 0. 三十秒版
 
-`T-P211` 已落地：**3 个契约端点**（创建/流转/列表）+ 1 个非契约只读端点（按原单查），
-**5 动作 / 7 边纯函数状态机**，`REWORK` 的 `CLOSE` 同事务派生新单，`REFUND` 强制"审批通过 + 禁自审"。
-门禁：单测 **130/130**、集成 **193/193**（含售后 34 + 真并发 3），退出码全 0。
-**原单零写入**（`A-I1`）由 `shouldNotTouchOriginalOrder` 用 `status`/`version`/`updated_at`/流水条数四项证明。
+`T-P211` 售后事件已落地（3 端点 / 5 动作 / 7 边纯函数状态机）。
+`T-P215` 门禁**证据齐备**：单测 **130/130**、集成 **214/214**（连续两次）、`scripts/p2-demo.sh` 16 步到 `S70`；
+补了 **8 条零覆盖边**（B1~B5/R2/E3/E4）、**3 组并发**（双回退/双确认/同键）、`T-P108b` 层 3、`T-P209`/`T-P213` 独立用例。
+**判定：条件通过——独立复核未执行，P2 不宣布冻结。**
 
-**P2 仍未冻结**：功能已齐（`T-P201`~`T-P214` 除 `T-P208`），差 `T-P215` 全链路门禁。
-**P3 未完成**：`T-P302` 写操作页面、`T-P303` a11y/性能门禁。
+P3：`T-P302` 写操作主体完成（报价/质检/配件/售后 **8 类可用**，交付与 NFF **显式未开放**），总览改为调度中心；
+`T-P303` **部分完成**（typecheck/lint/33 单测/build/18 截图全绿；**axe / Lighthouse / 写操作 E2E / 键盘走查未执行**）。
+厂商调研（5 家）与 3D 路线（`ADR-0060`：2D 热点优先，无合法模型不做 3D）已交付文档。
 
-**下一轮唯一入口：`T-P215`（P2 全链路验收门禁）**。
+**下一轮唯一入口：`T-P303` 剩余四项**（冻结仍需 `T-P215` 独立复核）。
 
 ## 1. 本轮完成了什么
 
 | # | 产出 | 位置 |
 |---|---|---|
-| 1 | 售后域状态机（纯函数，7 边） | `domain/aftersales/{CaseStatus,CaseAction,CaseStateMachine}.java` |
-| 2 | 售后 Service / Controller / Mapper / VO | `service/aftersales/**`、`controller/AfterSalesCaseController.java`、`mapper/AfterSalesCaseMapper.java` |
-| 3 | 幂等 scope + 返修建单流水 + 附件绑定 | `OrderActionGuard`（`case:create`/`case:action`）、`OrderStatusLogWriter#writeCaseReworkCreated`、`AttachmentMapper#bindCaseAttachments` |
-| 4 | 售后接口验收 34 条 + 真并发 3 条 + 状态机 24 条 | `backend/src/test/java/com/wxxm/it/{AfterSalesCaseIT,AfterSalesCaseConcurrencyIT}.java`、`unit/CaseStateMachineTest.java` |
-| 5 | 实现与验收报告 / 日记 | `docs/test/2026-10-29-t-p211-after-sales-case.md`、`docs/journal/2026-10-29-lead-t-p211-after-sales.md` |
-| 6 | 契约实现状态注记 + 哈希重算 | `docs/api/endpoints-qc-report.md`、`docs/api/README.md` |
+| 1 | `T-P211` 售后事件（3 端点 + 纯函数状态机 + 派生新单） | `domain/aftersales/**`、`service/aftersales/**`、`controller/AfterSalesCaseController.java` |
+| 2 | `T-P215` 门禁：8 条零覆盖边 + 3 组并发 + 4 项缺口 | `it/P2TransitionCoverageIT`、`it/P2ConcurrencyIT`、`it/P2GateIT` |
+| 3 | 一键演示脚本（登录→S70，16 步） | `scripts/p2-demo.sh` |
+| 4 | `ADR-0059` 只读补口（`qcCheckId`、报价 `snapshotHash`） | `OrderDetailVO`、`QuoteVersionVO` + 契约两册哈希 |
+| 5 | P3 写操作工作台（4 个新面板 + `api/write.ts` + 详情 6 分区） | `frontend/src/components/domain/*`、`api/write.ts` |
+| 6 | 总览调度化（三列真实队列） | `views/DashboardView.vue` |
+| 7 | 厂商调研 + 3D 路线（`ADR-0060`） | `docs/design/22-*.md`、`23-*.md` |
+| 8 | 报告：门禁 / 写操作与门禁 | `docs/test/2026-10-29-t-p215-p2-gate.md`、`...-t-p302-t-p303-*.md` |
 
 ## 2. 工作区 vs 已提交
 
@@ -44,8 +47,10 @@
 | 项 | 结果 |
 |---|---|
 | 后端单测 | `mvn -o -B clean test` → **130/130**，exit 0 |
-| 后端集成 | `mvn -o -B -Pit test` → **193/193**，exit 0 |
-| 售后定向 | `AfterSalesCaseIT` 34/34；`AfterSalesCaseConcurrencyIT` 3/3；`CaseStateMachineTest` 24/24 |
+| 后端集成 | `mvn -o -B -Pit test` → **214/214**（连续两次），exit 0 |
+| 门禁定向 | `P2TransitionCoverageIT` 12/12；`P2ConcurrencyIT` 3/3；`P2GateIT` 7/7；`AfterSalesCaseIT` 34/34 |
+| P2 演示 | `bash scripts/p2-demo.sh` → 16 步全绿到 `S70`（`WX20261029000035`） |
+| 前端 | typecheck / lint / 33 单测 / build 全绿；首屏 gzip ≈52.7KB；18 张截图无 pageerror |
 | 契约端点 | **35/37 已实现**（剩附件上传、小程序登录） |
 | 前端（上一轮） | typecheck/lint/33 单测/build 全绿；13 张截图无 console error |
 
@@ -78,18 +83,16 @@
 ## 6. 下一轮从哪开始（唯一入口）
 
 ```
-T-P215 P2 全链路验收门禁
-   |  前置：T-P201~T-P214（除 T-P208）全部 ✅
-   |  必含：T-P209 报价版本化 / T-P213 诊断修订 的独立用例
-   |        T-P108b 层 3 鉴权（真实 /orders/{id}/actions 的业务鉴权）
-   |        17 条边流水断言、非法迁移 400 全覆盖、保修 7 组、
-   |        质检历史不覆盖、并发闩锁唯一成功、报告快照不变
-   |  产出：docs/test/2026-MM-DD-t-p215-p2-gate.md + scripts/p2-demo.sh
+T-P303 剩余四项（按此顺序，前两项可并行）
+   |  ① axe 自动化检查（引入 @axe-core/playwright 或 CDN 注入，跑工单详情/总览/列表三页）
+   |  ② Lighthouse 性能报告（附环境/命令/退出码/指标，不贴孤立分数）
+   |  ③ 写操作 E2E（报价提交→库内变化、质检提交→轮次+1、配件预留→reserved 变化、售后创建→事件可见）
+   |  ④ 键盘/焦点实际走查（Tab 顺序、Esc 关闭、焦点归还、抽屉与弹窗）
    v
-P2 冻结判定（独立 QA 在固定 commit 复核）
+T-P215 独立复核（P2 冻结的唯一缺口；复核清单见门禁报告 §10）
    |
    v
-T-P302 写操作页面 → T-P303 a11y/性能门禁
+T-P601 3D 层级一（自制 SVG 结构图 + 部件热点；先定型号×部件兼容清单，再决定是否建表）
 ```
 
 ### 6.1 启动前必读（按序，≤25 分钟）

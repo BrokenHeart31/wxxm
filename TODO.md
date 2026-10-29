@@ -74,7 +74,7 @@
 | T-P211 | **售后事件 after_sales_case** | T-P206 | `entity/AfterSalesCase`、`domain/aftersales/**`、`service/aftersales/**`、`controller/AfterSalesCaseController` | 返修/退款/投诉不改原单状态；退款需 `finance:refund` + 双人确认 | ✅完成(2026-10-29 3 端点 + 5 动作/7 边纯函数状态机；`AfterSalesCaseIT` 34 + `AfterSalesCaseConcurrencyIT` 3（真并发）+ `CaseStateMachineTest` 24；原单零写入与 `event_type=5` 为 0 已断言；退款双人闭环 ADMIN 建→FIN 批→ADMIN 关；证据 `docs/test/2026-10-29-t-p211-after-sales-case.md`) |
 | T-P212 | **报告版本快照与重打** | T-P205 | `service/report/`、`ReportSnapshotBuilder` | 生成后改原数据，报告内容不变；沿用既有 `report_version`；已签发只从快照读 | ✅完成(2026-10-29 `ReportSnapshotIT` 4：快照字节级不变 + `content_hash` 不变 + 重出版本 `version_no+1` + 客户读草稿 404) |
 | T-P213 | **诊断修订与自动退回** | T-P202、T-P203 | `service/diagnosis/` | 修订留原因；实质性变更同事务作废报价；非实质更正不改状态 | 🔵进行中（实现已落地：`MaterialChangeDetector` + `voidOneShot(...,2)` 同事务；**无真 HTTP 用例**，归 `T-P215`） |
-| **T-P215** | **P2 全链路验收门禁**（新增） | 上述全部（不含 `T-P208`） | `backend/src/test/java/**`、`docs/test/` | 一条真 HTTP 端到端；17 条边流水断言；非法迁移 400 全覆盖；保修七组；质检历史不覆盖；并发闩锁唯一成功；`S70/S80` 写入必 400；报告快照不随源数据变；**含 `T-P108b` 层 3 鉴权** | 🔵进行中（`T-P211` 已完成；`A-01` NFF 六前置与 `A-02` 拒报价已补齐；剩余：`T-P209`/`T-P213` 独立用例、`T-P108b` 层 3、17 边流水断言、并列门禁） |
+| **T-P215** | **P2 全链路验收门禁**（新增） | 上述全部（不含 `T-P208`） | `backend/src/test/java/**`、`docs/test/`、`scripts/p2-demo.sh` | 一条真 HTTP 端到端；17 条边流水断言；非法迁移 400 全覆盖；保修七组；质检历史不覆盖；并发闩锁唯一成功；`S70/S80` 写入必 400；报告快照不随源数据变；**含 `T-P108b` 层 3 鉴权** | 🔵进行中(2026-10-29 **条件通过**：单测 130/130、集成 214/214 二跑同结果、`p2-demo.sh` 16 步到 S70；补 8 条零覆盖边 + 3 组并发 + `T-P108b`/`T-P209`/`T-P213`；证据 `docs/test/2026-10-29-t-p215-p2-gate.md`。**独立复核未执行 → 不记 ✅、P2 不宣布冻结**；V1~V6/R1/E1/E2 九条边仅分类计数，非逐边断言) |
 
 ### P2 稳定化（2026-10-29，对应独立审查 `A-01`/`A-02`/`A-07`）
 
@@ -91,8 +91,8 @@
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
 | T-P301 | 设计系统落地（令牌 + 组件） | T-P105 | `frontend/src/styles/tokens.css`、`frontend/src/components/ui/`、`docs/design/20-ui-design-system.md` | 零硬编码色值；对比度 ≥ 4.5:1；组件文档页 | ✅完成(2026-10-29 17 UI + 3 业务组件；对比度实测 4.72–16.84:1；规范 `docs/design/20-ui-design-system.md`；证据 P3 报告) |
-| T-P302 | 关键页面重构（工单/档案/质保/助手面板） | T-P301,T-P202 | `frontend/src/views/**`、`components/domain/` | 列表页四态齐全；详情页信息密度达标 | 🔵进行中（总览/工单列表/详情/时间线/报价/报告/配件/客户/设备已落地；**写操作页面（报价编辑、质检提交、交付、库存写入口）未做**；依赖后端补 `qcCheckId`/附件/审批读能力） |
-| T-P303 | 可访问性与性能门禁 | T-P302 | `scripts/`、CI 配置 | 键盘可达；`prefers-reduced-motion`；Lighthouse 预算达标 | ⬜待办（当前仅手工检查 + 对比度计算；axe/Lighthouse 未跑） |
+| T-P302 | 关键页面重构（工单/档案/质保/助手面板） | T-P301,T-P202 | `frontend/src/views/**`、`components/domain/` | 列表页四态齐全；详情页信息密度达标 | ✅完成(2026-10-29 **写操作主体落地**：报价（建/改/发/确认/拒）、质检（提交/通过/退回）、配件四动作、售后（建/流转）共 8 类；交付与 NFF 因 `R43`/无审批查询**显式未开放**；总览改调度中心；18 张截图；证据 `docs/test/2026-10-29-t-p302-t-p303-p3-write-and-gate.md`) |
+| T-P303 | 可访问性与性能门禁 | T-P302 | `scripts/`、CI 配置 | 键盘可达；`prefers-reduced-motion`；Lighthouse 预算达标 | 🔵进行中（typecheck/lint/33 单测/build/18 截图全绿；**axe、Lighthouse、写操作 E2E、键盘走查未执行**，不得记通过） |
 
 ## P4 · RAG 知识库与评测
 

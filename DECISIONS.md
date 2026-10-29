@@ -23,19 +23,10 @@
 - **Consequences**: 不会再出现"两条建库路径不一致"；迁移文件会变多（用编号纪律管理）。
 - **排除**: init + migrations 双轨（已被证明必然腐化）。
 
-## ADR-0007 · 逻辑删除用 `deleted_at DATETIME NULL`，唯一键不含删除位
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游为避免"二次失效撞唯一键"，把 `deleted` 扩成 `BIGINT=行自身id`，代价是实体 `Integer` 与 DDL `BIGINT` 类型不一致、且**禁止使用 `baseMapper.delete()`** 这条隐性约束无法强制。
-- **Decision**: 统一 `deleted_at DATETIME(3) NULL`；查询条件显式 `deleted_at IS NULL`。**唯一键不直接含 `deleted_at`**（`NULL` 互不相等，联合唯一键不生效），改用 STORED 生成列 `active_flag = IF(deleted_at IS NULL,1,NULL)` 与业务键组联合唯一键（2026-10-27 `T-P102` 修订，详见 `ADR-0038`）。
-- **Consequences**: 类型一致、可用 MP 原生能力；"删除时刻"本身成为审计信息。
-- **排除**: `deleted TINYINT`（两态不够用）、物理删除（审计不允许）。
-
-## ADR-0008 · 记忆职责唯一 + 四类证据分级
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游 376KB 治理文件、24 份交接堆叠、233 条无状态决策（`docs/audit/05-memory-system-audit.md` D1~D3）。
-- **Decision**: 每个关注点只有一个权威文件（见 `AGENTS.md §3.1`）；所有结论强制前缀 `【已核实】/【文档记载-未复验】/【推断】/【待确认】`；启动与收尾清单化并可命令验证；每文件有行数预算。
-- **Consequences**: 新 Agent 5 分钟可定位"上一轮停在哪"；写文档时更慢一点（必须标证据）。
-- **排除**: 单一巨型 STATUS（已被证明会自相矛盾）、纯向量检索做记忆（概率性，不可审计）。
+## ADR-0007 · 逻辑删除用 `deleted_at DATETIME(3) NULL`（**已落地，正文归档** `docs/archive/decisions/implemented-0007-0008.md`）
+- **Status**: Accepted · **Date**: 2026-10-27 · 唯一键写法已由 `ADR-0038` 细化为 `active_flag` 生成列。
+## ADR-0008 · 记忆职责唯一 + 四类证据分级（**已落地，正文归档** 同上）
+- **Status**: Accepted · **Date**: 2026-10-27 · 现行条文化为 `AGENTS.md §3.1/§3.2`。
 
 ## ADR-0011 · 数据权限自建，不假设上游有通用框架（**已落地，正文归档** `docs/archive/decisions/implemented-0011-0017.md`）
 - **Status**: Accepted · **Date**: 2026-10-27 · 实现：`DataScope` / `DataScopeResolver` / `OrderAccessGuard`（`T-P107`）。
@@ -294,6 +285,15 @@
 ## ADR-0059 · 工单详情补 `qcRounds[].qcCheckId`（只读，不加端点）
 - **Status**: Accepted · **Date**: 2026-10-29
 - **Context**: `PASS_QC` / `QC_RETURN` 的 `payload` 必须带 `qcCheckId`，但 `GET /orders/{id}` 的 `qcRounds[]` 只给 `roundNo`。前端只能在"刚提交质检"的一次性返回值里拿到 id，**刷新即丢** —— 这是 `R37`「质检通过不可达」的真实根因（不是权限、不是缺状态机）。
-- **Decision**: 在详情响应的 `qcRounds[]` 增加 `qcCheckId`（`qc_check.id`，`long`）。**只增只读字段**：不加端点、不改状态机、不改权限码、不改错误码。契约 `endpoints-order.md §3 ⑩` 同步补字段并重算 LF 归一化哈希（`c7bcd4a3…` → `f045e0a8…`，357 行不变）。
-- **Consequences**: 前端可从详情直接构造质检判定载荷，`R37` 的"质检"部分关闭；"交付"部分仍受 `R43`（附件上传未实现）阻塞。代价：契约哈希变更一次，需在 `docs/api/README.md` 留痕。
+- **Decision**: **只增两个只读字段**，不加端点、不改状态机、不改权限码、不改错误码：① 详情 `qcRounds[]` 增 `qcCheckId`（`PASS_QC`/`QC_RETURN` 的载荷来源），契约 `endpoints-order.md §3 ⑩` 同步，哈希 `c7bcd4a3…` → `f045e0a8…`（357 行不变）；② 报价列表项增 `snapshotHash`（`CONFIRM_QUOTE` 的载荷来源，同理"刷新即丢"），契约 `endpoints-quote-part.md §2 ⑩` 同步，哈希 `d72d085e…` → `55c68124…`（323 行不变）。
+- **Consequences**: 前端的"质检判定""客户确认报价"两个动作从"只能靠刚提交的返回值"变为"刷新后仍可执行"，`R37` 的质检侧与报价确认侧关闭；"交付"仍受 `R43`（附件上传未实现）阻塞。代价：两册契约哈希各变更一次，已在 `docs/api/README.md` 留痕。
 - **排除**: 新增 `GET /orders/{id}/qc` 端点（多一套分页/权限/契约行，收益仅"更 RESTful"）；前端缓存提交返回值（刷新即丢，不可靠）；把 `qcCheckId` 塞进 `allowedActions`（把 id 混进动作码，语义污染）。
+
+# 第十三轮：3D 与技术选型的边界（2026-10-29 `T-P601` 前置评估）
+
+## ADR-0060 · 3D 走"2D 热点优先"，Three.js 只在"合法模型 + 节点可映射"同时成立时启用
+- **Status**: Accepted · **Date**: 2026-10-29
+- **Context**: `docs/design/05-ui-3d-plan.md`（P0）只给了方向，没有"什么条件下才允许引入 3D 引擎"。本轮核查五个厂商页面（`docs/design/22-oem-repair-ux-research.md`）：公开页面**均未提供可再分发的模型**；`asset` 侧一无所获，而 `mesh.name ↔ part.code` 的映射是"可点击 3D"能回答业务问题的唯一前提。
+- **Decision**: ① 本阶段只做**层级一（静态结构图 + 2D 热点）**，以 SVG 实现（可键盘/读屏、零包体、部件命中精确）；② 层级二若启动，**先 `<model-viewer>`**（属性驱动、包体可控、内置 AR），**只有**需要"按 mesh 选取 + 与诊断/库存联动"（层级三）时才引入 Three.js；③ Three.js 的引入必须**另立 ADR** 并附性能预算与降级方案；④ **禁止**从厂商页面抓取 `.glb/.gltf/.hdr/贴图`，非真实资产必须标注"示意模型"；⑤ 模型坐标/热点与"型号×部件兼容"**不写进 `part` 主表**，作为版本化展示元数据独立存放。
+- **Consequences**: 不会为"看起来高级"付出首屏与维护成本；代价是层级二/三被推迟，需先补齐资产来源与兼容清单（`T-P601`）。
+- **排除**: 现在就上 Three.js（无合法模型、无节点映射，只能做演示动画）；把 3D 塞进运营总览首屏（与高频动作无关）；用厂商截图/模型充当自有资产（著作权风险）；为 3D 直接改 `part` 表（展示资产污染业务事实）。
