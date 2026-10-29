@@ -16,6 +16,10 @@ import { defineConfig } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./e2e",
+  // 全局前置：把演示库的配件库存重置到种子基线（E2E 可重复的前提，见文件内注释）
+  globalSetup: "./e2e/global-setup.ts",
+  // 全局前置：把演示库的配件库存重置到种子基线（E2E 可重复的前提，见文件内注释）
+  globalSetup: "./e2e/global-setup.ts",
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

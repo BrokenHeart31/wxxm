@@ -88,19 +88,24 @@ function openAction(meta: ActionMeta): void {
   actionOpen.value = true;
 }
 
+/** 只取数据、不改页面加载态。 */
+async function fetchAll(): Promise<void> {
+  const [detailData, timelinePage, quotePage] = await Promise.all([
+    orderApi.detail(orderId.value),
+    orderApi.timeline(orderId.value, { current: 1, size: 100 }),
+    orderApi.quotes(orderId.value, { current: 1, size: 20 })
+  ]);
+  detail.value = detailData;
+  timeline.value = timelinePage.records;
+  quotes.value = quotePage.records;
+}
+
 async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
   forbidden.value = false;
   try {
-    const [detailData, timelinePage, quotePage] = await Promise.all([
-      orderApi.detail(orderId.value),
-      orderApi.timeline(orderId.value, { current: 1, size: 100 }),
-      orderApi.quotes(orderId.value, { current: 1, size: 20 })
-    ]);
-    detail.value = detailData;
-    timeline.value = timelinePage.records;
-    quotes.value = quotePage.records;
+    await fetchAll();
   } catch (ex) {
     if (ex instanceof ForbiddenError) {
       forbidden.value = true;
@@ -156,8 +161,19 @@ function onActionSubmitted(): void {
   void load();
 }
 
-function refreshDetail(): void {
-  void load();
+/**
+ * 写操作后的刷新：**不动全局 loading**。
+ *
+ * <p>若走 `load()` 会把整页切成骨架屏，各写操作面板随之卸载 —— 用户刚看到"已预留/已保存"的提示
+ * 会瞬间消失，表单里填了一半的内容也会丢。这是 `T-P303` E2E 抓到的真实体验缺陷。
+ * 刷新失败也不覆盖整页错误态：保留当前视图，用户可手动点"刷新"重试。
+ */
+async function refreshDetail(): Promise<void> {
+  try {
+    await fetchAll();
+  } catch {
+    // 静默失败：不把用户已经看到的页面替换成错误页
+  }
 }
 
 function voidReasonLabel(reason: number | null): string {

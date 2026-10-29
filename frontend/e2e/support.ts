@@ -46,7 +46,7 @@ export async function accessToken(page: Page): Promise<string> {
 export async function apiContext(page: Page): Promise<APIRequestContext> {
   const token = await accessToken(page);
   return request.newContext({
-    baseURL: `${new URL(page.url()).origin}/api`,
+    baseURL: new URL(page.url()).origin,
     extraHTTPHeaders: { Authorization: `Bearer ${token}` }
   });
 }
@@ -63,7 +63,7 @@ export interface CreatedOrder {
 
 /** 通过 API 建一张工单（E2E 的起点数据），返回真实 id。 */
 export async function createOrder(api: APIRequestContext, suffix: string): Promise<CreatedOrder> {
-  const response = await api.post("/orders", {
+  const response = await api.post("/api/orders", {
     headers: { "Idempotency-Key": `e2e-order-${suffix}` },
     data: {
       customer: { name: `E2E 客户 ${suffix}`, phone: `139${suffix.slice(0, 8)}`, type: 1 },
@@ -87,7 +87,7 @@ export async function createOrder(api: APIRequestContext, suffix: string): Promi
 
 /** 读工单详情（服务端事实）。 */
 export async function orderDetail(api: APIRequestContext, orderId: number): Promise<Record<string, unknown>> {
-  const response = await api.get(`/orders/${orderId}`);
+  const response = await api.get(`/api/orders/${orderId}`);
   expect(response.ok(), `读详情失败：${response.status()}`).toBeTruthy();
   const body = (await response.json()) as { code: number; data: Record<string, unknown> };
   expect(body.code).toBe(0);
@@ -98,7 +98,7 @@ export async function orderDetail(api: APIRequestContext, orderId: number): Prom
 export async function startDiagnosis(api: APIRequestContext, orderId: number, suffix: string): Promise<void> {
   const detail = await orderDetail(api, orderId);
   const version = detail.version as number;
-  const response = await api.post(`/orders/${orderId}/actions`, {
+  const response = await api.post(`/api/orders/${orderId}/actions`, {
     headers: { "Idempotency-Key": `e2e-start-${suffix}` },
     data: {
       action: "START_DIAGNOSIS",
@@ -110,4 +110,159 @@ export async function startDiagnosis(api: APIRequestContext, orderId: number, su
   expect(response.ok()).toBeTruthy();
   const body = (await response.json()) as { code: number };
   expect(body.code, "START_DIAGNOSIS 业务码").toBe(0);
+}
+
+// ============================================================ 业务前置推进
+// 说明：E2E 的"被测对象"是**前端的写操作交互**，不是后端状态机（后端已有 214 条集成测试）。
+// 因此前置状态用 API 快速推进，页面只做被测动作 —— 这样失败原因不会被前置步骤的噪音淹没。
+
+async function postAction(
+  api: APIRequestContext,
+  orderId: number,
+  action: string,
+  payload: Record<string, unknown>,
+  suffix: string
+): Promise<void> {
+  const detail = await orderDetail(api, orderId);
+  const response = await api.post(`/api/orders/${orderId}/actions`, {
+    headers: { "Idempotency-Key": `e2e-${action}-${suffix}` },
+    data: {
+      action,
+      expectedVersion: detail.version as number,
+      payload,
+      // requestId 上限 32 位：动作码可能很长（SUBMIT_DIAGNOSIS），必须截断
+      requestId: `req-${action.slice(0, 8).toLowerCase()}-${suffix.slice(-8)}`
+    }
+  });
+  const body = (await response.json()) as { code: number; msg: string };
+  expect(response.ok(), `${action} HTTP 失败：${body.msg}`).toBeTruthy();
+  expect(body.code, `${action} 业务码`).toBe(0);
+}
+
+/** 建单 → 诊断 → 保修裁决 → SUBMIT_DIAGNOSIS，停在 S30（待客户确认）。 */
+export async function advanceToQuoting(
+  api: APIRequestContext,
+  order: CreatedOrder,
+  suffix: string
+): Promise<{ quoteStatus: number }> {
+  await startDiagnosis(api, order.orderId, suffix);
+
+  const diagnosis = await api.post(`/api/orders/${order.orderId}/diagnoses`, {
+    headers: { "Idempotency-Key": `e2e-diag-${suffix}` },
+    data: {
+      faultType: "POWER",
+      result: "REPAIRABLE",
+      symptom: "E2E：按下电源无反应",
+      rootCause: "电源键微动开关断裂",
+      suggestedAction: "更换电源键组件",
+      qcRequired: true,
+      requestId: `req-e2e-diag-${suffix}`
+    }
+  });
+  const diagnosisBody = (await diagnosis.json()) as { code: number; data: { revisionId: number } };
+  expect(diagnosisBody.code, "提交诊断业务码").toBe(0);
+
+  const detail = await orderDetail(api, order.orderId);
+  const decision = await api.post(`/api/orders/${order.orderId}/warranty-decisions`, {
+    headers: { "Idempotency-Key": `e2e-warranty-${suffix}` },
+    data: {
+      decision: "IN_WARRANTY",
+      reason: "E2E：购机 2026-06-01，整机保修 24 个月，判定在保",
+      expectedVersion: detail.version as number,
+      requestId: `req-e2e-warranty-${suffix}`
+    }
+  });
+  const decisionBody = (await decision.json()) as { code: number };
+  expect(decisionBody.code, "保修裁决业务码").toBe(0);
+
+  await postAction(api, order.orderId, "SUBMIT_DIAGNOSIS",
+    { diagnosisRevisionId: diagnosisBody.data.revisionId }, suffix);
+  return { quoteStatus: 0 };
+}
+
+/** 在 S30 建报价并发送（页面测"发送/确认"时用它把状态备好）。 */
+export async function createAndSendQuote(
+  api: APIRequestContext,
+  order: CreatedOrder,
+  suffix: string
+): Promise<{ versionId: number; snapshotHash: string }> {
+  const detail = await orderDetail(api, order.orderId);
+  const created = await api.post(`/api/orders/${order.orderId}/quotes`, {
+    headers: { "Idempotency-Key": `e2e-quote-${suffix}` },
+    data: {
+      items: [{ itemType: 1, name: "更换电源键组件", unit: "个", unitPrice: "120.00", qty: "1.00" }],
+      taxRate: "0.13",
+      expectedVersion: detail.version as number,
+      requestId: `req-e2e-quote-${suffix}`
+    }
+  });
+  const createdBody = (await created.json()) as {
+    code: number;
+    data: { versionId: number; snapshotHash: string };
+  };
+  expect(createdBody.code, "建报价业务码").toBe(0);
+
+  const afterCreate = await orderDetail(api, order.orderId);
+  const sent = await api.post(`/api/orders/${order.orderId}/quotes/${createdBody.data.versionId}/send`, {
+    headers: { "Idempotency-Key": `e2e-send-${suffix}` },
+    data: { expectedVersion: afterCreate.version as number, requestId: `req-e2e-send-${suffix}` }
+  });
+  const sentBody = (await sent.json()) as { code: number };
+  expect(sentBody.code, "发送报价业务码").toBe(0);
+  return createdBody.data;
+}
+
+/** 推进到 S40（维修中）。调用方只需建单，本函数会自己补齐 S30 前置。 */
+export async function advanceToRepairing(
+  api: APIRequestContext,
+  order: CreatedOrder,
+  suffix: string
+): Promise<void> {
+  await advanceToQuoting(api, order, suffix);
+  const quote = await createAndSendQuote(api, order, suffix);
+  await postAction(api, order.orderId, "CONFIRM_QUOTE",
+    { quoteVersionId: quote.versionId, snapshotHash: quote.snapshotHash }, suffix);
+}
+
+/** 推进到 S50（待质检）。 */
+export async function advanceToQcPending(
+  api: APIRequestContext,
+  order: CreatedOrder,
+  suffix: string
+): Promise<void> {
+  await advanceToRepairing(api, order, suffix);
+  await postAction(api, order.orderId, "COMPLETE_REPAIR",
+    { repairNote: "E2E：更换电源键组件，通电测试正常" }, suffix);
+}
+
+/** 推进到 S80（已取消）—— 售后事件的合法载体之一。 */
+export async function advanceToCancelled(
+  api: APIRequestContext,
+  order: CreatedOrder,
+  suffix: string
+): Promise<void> {
+  await postAction(api, order.orderId, "CANCEL_EARLY",
+    { reason: "E2E：客户当场放弃维修", cancelReasonCode: 2, secondConfirm: true }, suffix);
+}
+
+/** 读某单的报价版本列表（服务端事实）。 */
+export async function listQuotes(
+  api: APIRequestContext,
+  orderId: number
+): Promise<Array<Record<string, unknown>>> {
+  const response = await api.get(`/api/orders/${orderId}/quotes`, { params: { current: 1, size: 20 } });
+  const body = (await response.json()) as { code: number; data: { records: Array<Record<string, unknown>> } };
+  expect(body.code).toBe(0);
+  return body.data.records;
+}
+
+/** 读某单的售后事件（服务端事实）。 */
+export async function listCases(
+  api: APIRequestContext,
+  orderId: number
+): Promise<Array<Record<string, unknown>>> {
+  const response = await api.get(`/api/after-sales-cases/by-order/${orderId}`);
+  const body = (await response.json()) as { code: number; data: Array<Record<string, unknown>> };
+  expect(body.code).toBe(0);
+  return body.data;
 }

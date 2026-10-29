@@ -117,10 +117,20 @@ async function move(kind: PartMovementKind): Promise<void> {
       },
       newIdempotencyKey()
     );
-    const usage = response.partUsage[0];
-    result.value = usage
-      ? `已${labelOf(kind)}：预留 ${usage.reservedQty} / 已耗 ${usage.consumedQty} / 已退 ${usage.returnedQty} / 未结 ${usage.outstandingQty}`
-      : `已${labelOf(kind)}`;
+    // 四个端点并不同构：只有 reserve/return 返回 partUsage；consume 返回 allReservedSettled；
+    // release 返回 outstanding。按动作分支取值，不做"一定存在"的假设。
+    const usage = response.partUsage?.[0];
+    let detail = "";
+    if (usage) {
+      detail = `：预留 ${usage.reservedQty} / 已耗 ${usage.consumedQty} / 已退 ${usage.returnedQty} / 未结 ${usage.outstandingQty}`;
+    } else if (kind === "consumptions" && typeof response.allReservedSettled === "boolean") {
+      detail = response.allReservedSettled ? "：该单预留已全部结清" : "：仍有未结预留";
+    } else if (kind === "releases" && Array.isArray(response.outstanding)) {
+      detail = response.outstanding.length === 0
+        ? "：已无未结预留"
+        : `：仍有 ${response.outstanding.length} 项未结预留`;
+    }
+    result.value = `已${labelOf(kind)}${detail}`;
     ui.pushToast("success", `配件${labelOf(kind)}成功`, result.value);
     emit("refresh");
   } catch (caught) {

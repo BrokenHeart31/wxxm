@@ -20,6 +20,12 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>();
 <template>
   <AppModal :open="open" :title="title" size="sm" :close-on-backdrop="!loading" @close="emit('cancel')">
     <p class="confirm-message">{{ message }}</p>
+    <!--
+      默认插槽：危险操作往往需要补充信息（拒绝原因、关闭结论、退款审批 id）。
+      没有这个插槽时，调用方传进来的表单会被静默丢弃 —— 用户只能看到一个"空确认框"，
+      点确认后因缺参数被后端拒绝，且不知道该怎么补。这是 T-P303 E2E 抓到的真实缺陷。
+    -->
+    <slot />
     <template #footer>
       <AppButton variant="secondary" :disabled="loading" @click="emit('cancel')">{{ cancelLabel }}</AppButton>
       <AppButton :variant="tone" :loading="loading" @click="emit('confirm')">{{ confirmLabel }}</AppButton>

@@ -147,14 +147,39 @@ export interface PartUsageSummary {
   outstandingQty: string;
 }
 
-/** 配件四条写端点的统一响应（字段名按动作不同，只能有一个非空）。 */
+/** 未结预留行（`RELEASE` 响应的 `outstanding`）。 */
+export interface PartOutstandingLine {
+  partId: number;
+  code: string;
+  name: string;
+  qty: string;
+}
+
+/**
+ * 配件四条写端点的响应。
+ *
+ * <p>**四个端点并不同构**（`T-P303` E2E 抓到的真实差异，此前前端统一按 `partUsage` 读，导致
+ * `consume`/`release` 直接抛 `Cannot read properties of undefined`）：
+ * <ul>
+ *   <li>`reservations` → `{reserved, partUsage}`</li>
+ *   <li>`consumptions` → `{consumed, allReservedSettled}` —— **无 partUsage**</li>
+ *   <li>`returns` → `{returned, partUsage}`</li>
+ *   <li>`releases` → `{released, outstanding}` —— **无 partUsage**</li>
+ * </ul>
+ * 因此这里把可选字段全部显式声明，消费方必须按动作分支，不能假设某个字段一定存在。
+ */
 export interface PartMovementResponse {
   orderId: number;
-  partUsage: PartUsageSummary[];
   reserved?: PartMovementLine[];
   consumed?: PartMovementLine[];
   returned?: PartMovementLine[];
   released?: PartMovementLine[];
+  /** 仅 `reservations` / `returns` 返回。 */
+  partUsage?: PartUsageSummary[];
+  /** 仅 `consumptions` 返回：该单的预留是否已全部结清。 */
+  allReservedSettled?: boolean;
+  /** 仅 `releases` 返回：释放后的未结预留。 */
+  outstanding?: PartOutstandingLine[];
 }
 
 /** 配件台账动作。 */
