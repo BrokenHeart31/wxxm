@@ -1,0 +1,29 @@
+customers	8
+devices	8
+orders	10
+status	10	1
+status	20	1
+status	30	2
+status	40	1
+status	50	1
+status	60	2
+status	70	1
+status	80	1
+diagnoses	9
+quotes	7
+quote_items	14
+qc_checks	2
+qc_items	8
+reports_draft	1
+approvals	1
+attachments	2
+stock_txns	7
+part_usage	4
+logs	42
+stock	1	10.00	1.00
+stock	2	9.00	0.00
+stock	3	9.00	0.00
+outstanding	DM20261021000004	1	1.00
+report_hash_len	64
+quote_hash_len	64	64
+last_log_matches_status	0

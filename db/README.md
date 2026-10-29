@@ -9,6 +9,7 @@ db/
 ├── pom.xml                      # 独立 Maven 工程，只配 flyway-maven-plugin:12.4.0（无口令）
 ├── migrations/                  # Vn__*.sql —— 9 个版本迁移，24 表 + 7 触发器（不可重跑）
 ├── seed/R__seed_reference.sql   # R__ 可重复迁移 —— 只造参考数据，不造业务单据
+├── seed/demo/                   # T-P207 演示数据（**不进 Flyway 链**；生成器 + SQL + 验收/清理）
 ├── scripts/
 │   ├── bootstrap-test-db.sh     # 只在 wxxm_test 不存在时建库
 │   ├── migrate.sh               # 库名硬断言 + info → migrate → info（脱敏输出）
@@ -172,6 +173,33 @@ bash db/scripts/migrate.sh     # 第二次
 | **生产排除** | 生产环境的 `locations` **只写** `filesystem:db/migrations`，**去掉** `filesystem:db/seed`（`09 §6.4`）——否则演示账号与示意配件价会被带上生产。RBAC 基础数据因此**不能**留在本文件（否则生产没有角色与权限点） |
 
 演示数据（答辩用）应放 `scripts/seed-demo-*.sql` **手动执行**，文件头标注「演示用，非迁移链」，**不得进入 `db/migrations` 或 `db/seed`**。
+
+---
+
+## 4.1 演示数据（`T-P207`，**不进 Flyway 链**）
+
+演示数据不是结构、不是参考数据，**禁止**写入 `db/migrations/**` 或 `db/seed/R__seed_reference.sql`（`ADR-0054`）：
+`R__` 末尾断言 `customer=0 / device=0 / repair_order=0 / part_stock_txn=0`，一旦把演示段放进去，下次迁移会被自己的断言打死。
+
+| 文件 | 作用 |
+|---|---|
+| `db/seed/demo/generate_demo_data.py` | 确定性生成器（含报价/报告快照的规范化哈希） |
+| `db/seed/demo/demo-data.sql` | 生成产物；全部 `INSERT ... WHERE NOT EXISTS`，二跑 0 行写入 |
+| `db/seed/demo/verify-demo.sql` + `verify-expected.tsv` | 29 项验收，逐行 diff |
+| `db/seed/demo/clean-demo.sql` + `verify-clean.sql` | 仅 `DM2026*` 范围清理并回种子基线 |
+| `db/scripts/provision-demo.sh` | 管理员置备 `wxxm_demo@localhost`（逐表授权，无 DDL） |
+| `scripts/reset-demo.sh` | 唯一入口：seed / --verify / --clean / --reset |
+
+运行（口令只从环境变量读取）：
+
+```bash
+DB_PASSWORD=*** WXXM_DEMO_PASSWORD=*** bash db/scripts/provision-demo.sh
+WXXM_DEMO_PASSWORD=*** bash scripts/reset-demo.sh
+```
+
+**与集成测试互斥**：演示数据与 `-Pit` 共用 `wxxm_test`；跑 `-Pit` 前先 `--clean`，演示前再 `--reset`。
+**风险**：演示会把 `part_stock` 从种子基线 10/0 推进到终态；`--clean` 会恢复。改 `R__` 前必须先清理演示数据。
+账号权限、隔离测试与限制见 `docs/design/14-demo-data-account.md`。
 
 ---
 
