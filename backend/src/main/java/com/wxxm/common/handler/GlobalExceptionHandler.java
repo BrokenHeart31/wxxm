@@ -4,10 +4,14 @@ import com.wxxm.common.ApiCode;
 import com.wxxm.common.R;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.BusinessException;
+import com.wxxm.common.exception.ConcurrentInsertConflictException;
 import com.wxxm.common.exception.ConflictException;
+import com.wxxm.common.exception.ForbiddenException;
 import com.wxxm.common.exception.IdempotencyInProgressException;
+import com.wxxm.common.exception.IllegalTransitionException;
 import com.wxxm.common.exception.KeyReusedException;
 import com.wxxm.common.exception.NotFoundException;
+import com.wxxm.common.exception.TerminalStateException;
 import com.wxxm.common.exception.UnauthorizedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -53,10 +57,42 @@ public class GlobalExceptionHandler {
         return ResponseEntity.ok(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
     }
 
+    /**
+     * 非法状态迁移（`/actions` 上的 `4101`）：**全仓唯一**把 `41xx` 映射成 HTTP 400 的地方之一。
+     *
+     * <p>`ADR-0052`：`(action, 当前 status)` 无匹配边 = 这个动作在当前状态**永远**不合法（改请求也没用），
+     * 属请求构造/流程错误，用真实 400。`data` 必须含 `currentStatus` 与 `allowedActions[]`，前端据此重渲染按钮。
+     * **禁止**把该 400 扩大到"业务异常一律 4xx"（`4103/4104/4105/4107/4108/4201` 仍是 200）。
+     */
+    @ExceptionHandler(IllegalTransitionException.class)
+    public ResponseEntity<R<Object>> handleIllegalTransition(IllegalTransitionException ex) {
+        return ResponseEntity.badRequest().body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+    }
+
+    /**
+     * 终态被写（`/actions` 上的 `4102`）：同样映射成**真实 HTTP 400**（`ADR-0052`）。
+     *
+     * <p>`data.terminal=true` 且 `allowedActions=[]`；非迁移路径（报告不可变、`PATCH` 终态）不走本 handler。
+     */
+    @ExceptionHandler(TerminalStateException.class)
+    public ResponseEntity<R<Object>> handleTerminalState(TerminalStateException ex) {
+        return ResponseEntity.badRequest().body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+    }
+
     /** 并发冲突：409。 */
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<R<Object>> handleConflict(ConflictException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(R.error(ex.getCode(), ex.getMessage(), null));
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+    }
+
+    /**
+     * 并发插入撞业务唯一键：**409** + `4202` + `data.reason=CONCURRENT_INSERT_CONFLICT`（可重试：先重读再决定）。
+     */
+    @ExceptionHandler(ConcurrentInsertConflictException.class)
+    public ResponseEntity<R<Object>> handleConcurrentInsert(ConcurrentInsertConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
     }
 
     /** 同键不同请求体：422（不可重试）。 */
@@ -76,7 +112,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<R<Object>> handleBadRequest(BadRequestException ex) {
-        return ResponseEntity.badRequest().body(R.error(ApiCode.BAD_REQUEST, ex.getMessage(), null));
+        return ResponseEntity.badRequest().body(R.error(ApiCode.BAD_REQUEST, ex.getMessage(), ex.getData()));
     }
 
     @ExceptionHandler(NotFoundException.class)
@@ -121,6 +157,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<R<Object>> handleAccessDenied(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(R.error(ApiCode.FORBIDDEN, "无权限访问该资源", null));
+    }
+
+    /**
+     * 数据范围越权（{@code DataScope.resolveBranch} 抛出）：同样走**真实 403**，与 {@link AccessDeniedException} 同出口口径。
+     *
+     * <p>刻意与 200 + code≠0 的业务拒绝分开：越权是 4xx，客户端与网关必须能凭状态码拦截（AGENTS 6.2）。
+     */
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<R<Object>> handleForbidden(ForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(R.error(ApiCode.FORBIDDEN, ex.getMessage(), null));
     }
 
     @ExceptionHandler(AuthenticationException.class)

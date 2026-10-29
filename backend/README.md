@@ -72,7 +72,9 @@ java -jar target/wxxm-backend-0.1.0-SNAPSHOT.jar
 | POST | `/api/auth/login` | 匿名 | `{username,password}` -> 双 token + user(roles/perms)；失败一律 401 同一文案 |
 | POST | `/api/auth/refresh` | 凭 refresh | 轮换新对（契约 §2.1）；typ 不符/过期 401 |
 | GET | `/api/auth/me` | access | 当前主体 + roles + **实时查库的 perms** |
-| POST | `/api/auth/logout` | access | 只记审计、**不吊销**（契约已知限制 3） |
+| POST | `/api/auth/logout` | access | 只记审计、**不吊销**（契约已知限制 3）；审计行含 `actor=STAFF:<id>`、`userId`、`jti`、`ip`（QA115-D01） |
+| GET | `/api/parts` | access + `part:read` | 配件主数据分页（T-P107 首个真实业务端点）；`size ≤ 100`、`keyword` 模糊匹配 code/name |
+| GET | `/api/parts/{id}/stock` | access + `part:read` | 网点库存余额；`branchId` 非本人网点且非 `MGR`/`ADMIN` → 真实 403；无行返回全 0 且 `stockInitialized=false` |
 | GET | `/api/health` | 匿名 | 运维端点（非 37 个业务端点之一）：恒 200，`data.status/database` 表达真实状态 |
 | GET | `/api/probe/diagnosis-write` | access + `diagnosis:write` | **非契约探针**，仅 `dev`/`test` profile；用于证明鉴权链路（层 2），B1 真实端点落地后删除 |
 
@@ -108,8 +110,8 @@ java -jar target/wxxm-backend-0.1.0-SNAPSHOT.jar \
 
 ```bash
 cd backend
-mvn -o test          # 37 条：单测 + Web 切片（不碰数据库）
-mvn -o -Pit test     # 23 条：集成（需 DB_PASSWORD；连 wxxm_test，**不要与 db/verify 同时跑**）
+mvn -o test          # 48 条：单测 + Web 切片（不碰数据库）
+mvn -o -Pit test     # 44 条：集成（需 DB_PASSWORD；连 wxxm_test，**不要与 db/verify 同时跑**）
 ```
 
 - 集成测试用 ```EnabledIfEnvironmentVariable(DB_PASSWORD)` 门控：没有口令就**跳过并写明原因**，不会假绿。
@@ -119,6 +121,8 @@ mvn -o -Pit test     # 23 条：集成（需 DB_PASSWORD；连 wxxm_test，**不
 
 1. 401/403 必须是真实 HTTP 状态码；业务拒绝才是 HTTP 200 + `code != 0`（`ADR-0044`/`ADR-0049`）。
 2. 权限只能来自服务端：不读客户端传来的 `role`/`perms`/`operator`/`userId`；登录体带未知字段直接 400。
-3. RBAC SQL **不得**追加 `sys_menu.status` / `sys_role.status` 过滤（`STATUS` R17）；反例测试 `shouldLoadPermsOfDisabledMenu` 守着这条。
+3. RBAC SQL（`ADR-0053`，T-P107 定稿）：**不过滤** `sys_menu.status`（菜单状态只管前端渲染）；
+   **必须** `JOIN sys_role r ON r.id = ur.role_id AND r.status = 1`（停用角色 = 授权整体失效）。
+   护栏：`AuthFlowIT.shouldStillLoadPermsOfDisabledMenuRow`（停用菜单仍加载）+ `DataScopeIT.shouldIgnorePermissionsOfDisabledRole`（停用角色 403）。
 4. `WXXM_JWT_SECRET` / `DB_PASSWORD` / `WXXM_DEV_PASSWORD` 一律环境变量；日志与审计经 `AuditSanitizer` 脱敏。
 5. 500 响应只含 traceId；堆栈只进服务端日志。

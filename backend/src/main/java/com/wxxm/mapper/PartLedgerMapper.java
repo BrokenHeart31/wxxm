@@ -1,0 +1,127 @@
+package com.wxxm.mapper;
+
+import com.wxxm.vo.OutstandingPartRow;
+import com.wxxm.vo.PartUsageRow;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * 配件台账的**聚合读 + 释放写**（`V5__inventory.sql`；`api-spec §6` 的 `C-11` 口径）。
+ *
+ * <p>**本接口只承担 `/actions` 的内部释放路径**（B2/B3/E4/NFF 的 `RELEASE` 副作用），
+ * 与 `T-P210` 将提供的 `POST /parts/releases` 端点共享同一 SQL 口径但**不重复实现业务**
+ * ——后者另需 `reasonNote`、内层 `biz_key` 幂等回放等端点级语义，由 `T-P210` 负责。
+ *
+ * <p>三条硬约束：
+ * <ol>
+ *   <li>`RELEASE` **只减 `qty_reserved`，绝不碰 `qty_on_hand`**（碰了就是虚增库存）；</li>
+ *   <li>释放量由**条件 UPDATE** 判定（`WHERE qty_reserved >= ?`），0 行即"超释放"，不先查后写；</li>
+ *   <li>`part_usage` **不写**（累计口径不含释放，`V9-3`）。</li>
+ * </ol>
+ */
+@Mapper
+public interface PartLedgerMapper {
+
+    /** 台账聚合表达式（`2` 预留 +`qty`；`3` 释放 −`qty`；`4` 消耗 −`qty`；其余不计）。 */
+    String OUTSTANDING_EXPR =
+            "SUM(CASE txn_type WHEN 2 THEN qty WHEN 3 THEN -qty WHEN 4 THEN -qty ELSE 0 END)";
+
+    /**
+     * 本单**未结预留**逐配件明细（`HAVING outstanding > 0`）。
+     *
+     * @param orderId 工单 id
+     * @return 明细行（空集 = 无未结预留）
+     */
+    @Select("SELECT part_id, " + OUTSTANDING_EXPR + " AS outstanding FROM part_stock_txn "
+            + "WHERE order_id = #{orderId} GROUP BY part_id HAVING outstanding > 0")
+    List<OutstandingPartRow> findOutstanding(@Param("orderId") Long orderId);
+
+    /**
+     * 本单**已消耗**总量（`part_usage.consumed_qty` 累计值，N5 / B3 用）。
+     *
+     * @param orderId 工单 id
+     * @return 累计消耗数量（无行返回 0）
+     */
+    @Select("SELECT COALESCE(SUM(consumed_qty), 0) FROM part_usage WHERE order_id = #{orderId}")
+    BigDecimal sumConsumed(@Param("orderId") Long orderId);
+
+    /**
+     * 本单**实际消耗**逐配件明细（报告快照"配件明细"要素，`07 §4.5 R-I2`）。
+     *
+     * <p>取 `part_usage.consumed_qty > 0` 的行并 join `part` 拿名称/单位：
+     * 报告是交付凭证，写"实际装进机器的件"，不写"客户同意换的件"（后者由 `partsPlanned` 承担）。
+     *
+     * @param orderId 工单 id
+     * @return 消耗明细（无消耗返回空集）
+     */
+    @Select("SELECT pu.part_id, p.name, p.unit, pu.consumed_qty FROM part_usage pu "
+            + "JOIN part p ON p.id = pu.part_id "
+            + "WHERE pu.order_id = #{orderId} AND pu.consumed_qty > 0 ORDER BY pu.part_id ASC")
+    List<PartUsageRow> findUsage(@Param("orderId") Long orderId);
+
+    /**
+     * 条件释放预留：`qty_reserved -= qty`（不碰 `qty_on_hand`）。
+     *
+     * @param partId   配件 id
+     * @param branchId 网点 id（取工单 `branch_id`）
+     * @param qty      释放量（正数）
+     * @param actor    操作者
+     * @return 受影响行数（0 = 预留量不足，调用方须整事务回滚）
+     */
+    @Update("""
+            UPDATE part_stock
+               SET qty_reserved = qty_reserved - #{qty},
+                   version = version + 1,
+                   updated_by = #{actor},
+                   updated_at = NOW(3)
+             WHERE part_id = #{partId}
+               AND branch_id = #{branchId}
+               AND qty_reserved >= #{qty}
+            """)
+    int releaseStock(@Param("partId") Long partId,
+                     @Param("branchId") Long branchId,
+                     @Param("qty") BigDecimal qty,
+                     @Param("actor") String actor);
+
+    /**
+     * 追加 `RELEASE(3)` 流水（`ck_pst_reason` 要求 `txn_type=3` 时 `reason_code` 非空）。
+     *
+     * @param row 流水行
+     * @return 影响行数
+     */
+    @Insert("""
+            INSERT INTO part_stock_txn (part_id, branch_id, order_id, txn_type, qty,
+                                        before_on_hand, after_on_hand, before_reserved, after_reserved,
+                                        reason_code, reason_note, biz_key, operator, operated_at,
+                                        created_by, created_at, updated_by, updated_at)
+            VALUES (#{partId}, #{branchId}, #{orderId}, 3, #{qty},
+                    #{beforeOnHand}, #{afterOnHand}, #{beforeReserved}, #{afterReserved},
+                    #{reasonCode}, #{reasonNote}, #{bizKey}, #{operator}, NOW(3),
+                    #{operator}, NOW(3), #{operator}, NOW(3))
+            """)
+    int insertReleaseTxn(ReleaseTxnRow row);
+
+    /**
+     * `RELEASE` 流水载体（只放 SQL 需要的字段，避免为一个内部副作用造一个完整实体）。
+     */
+    class ReleaseTxnRow {
+        public Long partId;
+        public Long branchId;
+        public Long orderId;
+        public BigDecimal qty;
+        public BigDecimal beforeOnHand;
+        public BigDecimal afterOnHand;
+        public BigDecimal beforeReserved;
+        public BigDecimal afterReserved;
+        public Integer reasonCode;
+        public String reasonNote;
+        public String bizKey;
+        public String operator;
+    }
+}

@@ -216,8 +216,8 @@ class AuthFlowIT {
     }
 
     @Test
-    @DisplayName("防误杀反例：sys_menu.status=0 的菜单权限码仍必须被加载（禁止 JOIN 加 status 过滤）")
-    void shouldLoadPermsOfDisabledMenu() throws Exception {
+    @DisplayName("正例（ADR-0053）：sys_menu.status=0 的权限码仍必须被加载（menu.status 只管前端渲染）")
+    void shouldStillLoadPermsOfDisabledMenuRow() throws Exception {
         createBcryptUser(9007L, "it_tech3", "TECH");
         jdbc.update("""
                 INSERT INTO sys_menu (id, parent_id, name, path, perm_code, menu_type, sort_no, status,
@@ -302,6 +302,54 @@ class AuthFlowIT {
         mvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"refreshToken\":\"" + access + "\"}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("过期 refresh -> 401（契约 §2.1 refresh ⑬ shouldRejectExpiredRefresh）")
+    void shouldRejectExpiredRefresh() throws Exception {
+        SecretKey key = Keys.hmacShaKeyFor(TEST_SECRET.getBytes(StandardCharsets.UTF_8));
+        String expiredRefresh = Jwts.builder()
+                .subject("9013").id(UUID.randomUUID().toString())
+                .claim("ptype", "STAFF").claim("roles", List.of("TECH"))
+                .claim("perms", List.of("diagnosis:write")).claim("branchId", 1).claim("typ", "refresh")
+                .issuedAt(new Date(System.currentTimeMillis() - 120_000L))
+                .expiration(new Date(System.currentTimeMillis() - 60_000L))
+                .signWith(key, Jwts.SIG.HS256).compact();
+
+        mvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + expiredRefresh + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+    }
+
+    @Test
+    @DisplayName("停用主体的 refresh -> 401（契约 §2.1 refresh ⑬ shouldRejectRefreshOfDisabledUser）")
+    void shouldRejectRefreshOfDisabledUser() throws Exception {
+        // 账号建出来就是 status=0（无法登录），因此按同一签发表手工签发一支合法 refresh
+        createUser(9014L, "it_refresh_disabled", encoder.encode(TEST_PASSWORD), "TECH", 0);
+        AuthPrincipal disabled = new AuthPrincipal(AuthPrincipal.PTYPE_STAFF, 9014L, "it_refresh_disabled", "IT",
+                1L, List.of("TECH"), Set.of("diagnosis:write"), null);
+        String refresh = jwtService.issueRefresh(disabled);
+
+        mvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refresh + "\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
+    }
+
+    @Test
+    @DisplayName("把 refresh 当 access 用 -> 401（反方向互换，QA115-D03）")
+    void shouldRejectRefreshAsAccess() throws Exception {
+        createBcryptUser(9015L, "it_cs6", "CS");
+        MvcResult loginResult = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"it_cs6\",\"password\":\"" + TEST_PASSWORD + "\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String body = loginResult.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String refresh = JsonPath.read(body, "$.data.refreshToken");
+
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + refresh))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(401));
     }
 
     @Test

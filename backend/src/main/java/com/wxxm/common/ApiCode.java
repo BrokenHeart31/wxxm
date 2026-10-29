@@ -3,7 +3,8 @@ package com.wxxm.common;
 /**
  * 业务码常量（契约唯一权威：docs/api/api-spec.md 第 3.2 节）。
  *
- * <p>纪律（ADR-0044）：4xx 只表达协议 / 身份 / 并发；业务规则拒绝一律 HTTP 200 + code != 0。
+ * <p>纪律（ADR-0044，由 ADR-0052 收窄）：4xx 只表达协议 / 身份 / **迁移入口上的非法状态迁移** / 并发；
+ * 其余业务规则拒绝一律 HTTP 200 + code != 0。
  * 本类不新增任何码——新增业务码必须先改契约。
  */
 public final class ApiCode {
@@ -21,9 +22,9 @@ public final class ApiCode {
     /** 未捕获异常（HTTP 500，不返回堆栈）。 */
     public static final int INTERNAL_ERROR = 500;
 
-    /** 非法状态迁移（HTTP 200）。 */
+    /** 非法状态迁移（HTTP 400，`ADR-0052`；仅在 `/actions` 迁移入口上，其它入口保持 200）。 */
     public static final int ILLEGAL_TRANSITION = 4101;
-    /** 终态 / 不可变对象被写（HTTP 200）。 */
+    /** 终态 / 不可变对象被写（HTTP 400，`ADR-0052`；`/actions` 上为 400，报告/`PATCH` 等非迁移路径仍 200）。 */
     public static final int TERMINAL_STATE = 4102;
     /** 业务前置不满足（HTTP 200）。 */
     public static final int PRECONDITION_FAILED = 4103;

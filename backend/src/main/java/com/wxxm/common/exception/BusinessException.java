@@ -1,11 +1,15 @@
 package com.wxxm.common.exception;
 
-import com.wxxm.common.ApiCode;
-
 /**
  * 业务规则拒绝：HTTP 200 + code != 0（ADR-0044 两层语义）。
  *
- * <p>用于终态、非法边、前置不满足、库存不足等"请求合法但业务不同意"的场景。
+ * <p>用于**业务前置不满足**（`4103`/`4104`/`4105`/`4107`/`4108`/`4201`/`4401`/`4402`）。
+ *
+ * <p>**刻意不再提供「把非法迁移包装成 HTTP 200」的静态工厂方法**（`docs/design/11-p2-core-loop-arch.md` §5.5）：
+ * 它把"非法状态迁移"包装成 HTTP 200 的响应，任何人 `import static` 一下就绕过了 `ADR-0052`。
+ * 非法迁移的唯一出口是
+ * {@link IllegalTransitionException}（`4101`）与 {@link TerminalStateException}（`4102`），
+ * 二者直接继承 {@link ApiException}，由 `GlobalExceptionHandler` 映射成**真实 HTTP 400**。
  */
 public class BusinessException extends ApiException {
 
@@ -27,9 +31,5 @@ public class BusinessException extends ApiException {
 
     public static BusinessException of(int code, String message) {
         return new BusinessException(code, message);
-    }
-
-    public static BusinessException illegalTransition(String message) {
-        return new BusinessException(ApiCode.ILLEGAL_TRANSITION, message);
     }
 }

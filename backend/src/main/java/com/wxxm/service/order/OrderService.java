@@ -1,0 +1,861 @@
+package com.wxxm.service.order;
+
+import com.wxxm.common.ApiCode;
+import com.wxxm.common.JsonBody;
+import com.wxxm.common.PageQuery;
+import com.wxxm.common.PhoneMasker;
+import com.wxxm.common.RequestIds;
+import com.wxxm.common.TimeFormats;
+import com.wxxm.common.audit.AuditActor;
+import com.wxxm.common.exception.BadRequestException;
+import com.wxxm.common.exception.BusinessException;
+import com.wxxm.common.exception.ConflictException;
+import com.wxxm.domain.order.OrderStateMachine;
+import com.wxxm.domain.order.OrderStatus;
+import com.wxxm.entity.Customer;
+import com.wxxm.entity.Device;
+import com.wxxm.entity.DiagnosisRevision;
+import com.wxxm.entity.OrderStatusLog;
+import com.wxxm.entity.QuoteVersion;
+import com.wxxm.entity.RepairOrder;
+import com.wxxm.mapper.AfterSalesCaseMapper;
+import com.wxxm.mapper.AttachmentMapper;
+import com.wxxm.mapper.CustomerMapper;
+import com.wxxm.mapper.DeviceMapper;
+import com.wxxm.mapper.DiagnosisRevisionMapper;
+import com.wxxm.mapper.OrderStatusLogMapper;
+import com.wxxm.mapper.QcCheckMapper;
+import com.wxxm.mapper.QuoteVersionMapper;
+import com.wxxm.mapper.RepairOrderMapper;
+import com.wxxm.mapper.ReportVersionMapper;
+import com.wxxm.dto.RepairOrderUpdate;
+import com.wxxm.security.AuthPrincipal;
+import com.wxxm.service.master.CustomerService;
+import com.wxxm.service.master.DeviceService;
+import com.wxxm.service.quote.AmountCalculator;
+import com.wxxm.vo.AfterSalesCaseRow;
+import com.wxxm.vo.CreateOrderResponse;
+import com.wxxm.vo.DiagnosisItem;
+import com.wxxm.vo.OrderDetailVO;
+import com.wxxm.vo.OrderListItem;
+import com.wxxm.vo.OrderListRow;
+import com.wxxm.vo.PageResult;
+import com.wxxm.vo.PatchOrderResponse;
+import com.wxxm.vo.QcRoundRow;
+import com.wxxm.vo.TimelineItem;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 工单主流程（`T-P202`）：建单 / 列表 / 详情 / 时间线 / `PATCH`。
+ *
+ * <p>契约来源：`docs/api/endpoints-order.md` §1~§5。
+ *
+ * <p>四条实现纪律：
+ * <ol>
+ *   <li>**建单是唯一无状态前置的写端点**，因此它是幂等 + 发号 + 三表落库 + 附件认领的"最厚"事务；</li>
+ *   <li>**不改 `repair_order.status` 的端点不得递增 `version`**（`api-spec §6.1` 原则）；
+ *       但 `PATCH` 会 `version+1`（它是本表写），冲突 → `409/4106`；</li>
+ *   <li>客户手机号**只在服务内存里出现**，出网一律 {@link PhoneMasker}；</li>
+ *   <li>列表排序固定 `created_at DESC, id DESC`；时间线是唯一的 `ASC` 例外。</li>
+ * </ol>
+ */
+@Service
+public class OrderService {
+
+    /** 附件数上限（`§1 ④`）。 */
+    private static final int MAX_ATTACHMENTS = 9;
+    /** 派单来源 24h 窗口（`§1 ⑤`）。 */
+    private static final long DERIVE_WINDOW_HOURS = 24L;
+
+    /** 建单请求允许的字段（其余一律 400，含契约禁止字段 `orderNo`/`status`/`branchId`/`deviceId`/`orderId`/`operator`）。 */
+    private static final Set<String> CREATE_ALLOWED = Set.of(
+            "customerId", "customer", "device", "faultDesc", "attachmentIds",
+            "sourceOrderId", "sourceCaseId", "requestId");
+    private static final Set<String> CUSTOMER_ALLOWED = Set.of("name", "phone", "type");
+    private static final Set<String> DEVICE_ALLOWED = Set.of(
+            "brand", "model", "sn", "purchaseDate", "purchaseChannel", "warrantyMonths");
+    /** `PATCH` 允许的字段（客户信息字段不存在 → 传了就是 400）。 */
+    private static final Set<String> PATCH_ALLOWED = Set.of(
+            "expectedVersion", "faultDesc", "device", "appendAttachmentIds", "requestId");
+
+    private final RepairOrderMapper repairOrderMapper;
+    private final OrderStatusLogMapper orderStatusLogMapper;
+    private final OrderStatusLogWriter logWriter;
+    private final OrderNoGenerator orderNoGenerator;
+    private final OrderActionGuard actionGuard;
+    private final OrderAccessGuard accessGuard;
+    private final CustomerService customerService;
+    private final DeviceService deviceService;
+    private final CustomerMapper customerMapper;
+    private final AttachmentMapper attachmentMapper;
+    private final DiagnosisRevisionMapper diagnosisRevisionMapper;
+    private final QuoteVersionMapper quoteVersionMapper;
+    private final QcCheckMapper qcCheckMapper;
+    private final ReportVersionMapper reportVersionMapper;
+    private final AfterSalesCaseMapper afterSalesCaseMapper;
+    private final DeviceMapper deviceMapper;
+
+    public OrderService(RepairOrderMapper repairOrderMapper,
+                        OrderStatusLogMapper orderStatusLogMapper,
+                        OrderStatusLogWriter logWriter,
+                        OrderNoGenerator orderNoGenerator,
+                        OrderActionGuard actionGuard,
+                        OrderAccessGuard accessGuard,
+                        CustomerService customerService,
+                        DeviceService deviceService,
+                        CustomerMapper customerMapper,
+                        AttachmentMapper attachmentMapper,
+                        DiagnosisRevisionMapper diagnosisRevisionMapper,
+                        QuoteVersionMapper quoteVersionMapper,
+                        QcCheckMapper qcCheckMapper,
+                        ReportVersionMapper reportVersionMapper,
+                        AfterSalesCaseMapper afterSalesCaseMapper,
+                        DeviceMapper deviceMapper) {
+        this.repairOrderMapper = repairOrderMapper;
+        this.orderStatusLogMapper = orderStatusLogMapper;
+        this.logWriter = logWriter;
+        this.orderNoGenerator = orderNoGenerator;
+        this.actionGuard = actionGuard;
+        this.accessGuard = accessGuard;
+        this.customerService = customerService;
+        this.deviceService = deviceService;
+        this.customerMapper = customerMapper;
+        this.attachmentMapper = attachmentMapper;
+        this.diagnosisRevisionMapper = diagnosisRevisionMapper;
+        this.quoteVersionMapper = quoteVersionMapper;
+        this.qcCheckMapper = qcCheckMapper;
+        this.reportVersionMapper = reportVersionMapper;
+        this.afterSalesCaseMapper = afterSalesCaseMapper;
+        this.deviceMapper = deviceMapper;
+    }
+
+    // ================================================================== 建单
+
+    /**
+     * 建单（`POST /api/orders`，`status=10`）。
+     *
+     * @param rawBody   原始请求体（幂等 `request_hash` 需要原文）
+     * @param idemKey   `Idempotency-Key` 头
+     * @param principal 已认证主体（`branch_id` 只从这里取）
+     * @return {@link CreateOrderResponse}，或幂等回放时的首次响应
+     */
+    @Transactional
+    public Object create(String rawBody, String idemKey, AuthPrincipal principal) {
+        OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_ORDER_CREATE, idemKey,
+                "POST", "/api/orders", rawBody, "repair_order");
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
+        JsonNode root = JsonBody.object(rawBody);
+        JsonBody.rejectUnknown(root, CREATE_ALLOWED, "请求体");
+        String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
+
+        // 客户：customerId 与 customer{} 二选一
+        Long customerId = JsonBody.longOrNull(root, "customerId");
+        JsonNode customerNode = JsonBody.child(root, "customer");
+        if (customerId != null && customerNode != null) {
+            throw new BadRequestException("customerId 与 customer 只能二选一");
+        }
+        if (customerId == null && customerNode == null) {
+            throw new BadRequestException("customerId 与 customer 必须提供其一");
+        }
+        Customer customer;
+        if (customerId != null) {
+            customer = customerService.requireActive(customerId);
+        } else {
+            JsonBody.rejectUnknown(customerNode, CUSTOMER_ALLOWED, "customer");
+            customer = customerService.resolveOrCreate(JsonBody.str(customerNode, "name"),
+                    JsonBody.str(customerNode, "phone"), JsonBody.intOrNull(customerNode, "type"));
+        }
+
+        // 设备：必填；sn 命中活跃设备则校验归属客户一致
+        JsonNode deviceNode = JsonBody.child(root, "device");
+        if (deviceNode == null) {
+            throw new BadRequestException("device 必填");
+        }
+        JsonBody.rejectUnknown(deviceNode, DEVICE_ALLOWED, "device");
+        Device device = deviceService.resolveOrCreate(customer.id,
+                JsonBody.str(deviceNode, "brand"),
+                JsonBody.str(deviceNode, "model"),
+                JsonBody.str(deviceNode, "sn"),
+                JsonBody.dateOrNull(deviceNode, "purchaseDate"),
+                JsonBody.str(deviceNode, "purchaseChannel"),
+                JsonBody.intOrNull(deviceNode, "warrantyMonths"));
+
+        String faultDesc = JsonBody.requiredStr(root, "faultDesc", 1000);
+
+        // 来源互斥 + 前置
+        Long sourceOrderId = JsonBody.longOrNull(root, "sourceOrderId");
+        Long sourceCaseId = JsonBody.longOrNull(root, "sourceCaseId");
+        if (sourceOrderId != null && sourceCaseId != null) {
+            throw new BadRequestException("sourceOrderId 与 sourceCaseId 只能二选一");
+        }
+        if (sourceOrderId != null) {
+            validateSourceOrder(sourceOrderId, customer.id);
+        }
+        if (sourceCaseId != null) {
+            validateSourceCase(sourceCaseId, customer.id);
+        }
+
+        List<Long> attachmentIds = readAttachmentIds(root, "attachmentIds");
+
+        // 发号 + 落库（同一事务；branch 行锁把并发发号串行化）
+        String actor = AuditActor.current();
+        Long branchId = principal.branchId() == null ? 1L : principal.branchId();
+        RepairOrder order = new RepairOrder();
+        order.orderNo = orderNoGenerator.nextOrderNo(branchId, actor);
+        order.customerId = customer.id;
+        order.deviceId = device.id;
+        order.branchId = branchId;
+        order.status = OrderStatus.RECEIVED.getCode();
+        order.faultDesc = faultDesc;
+        order.warrantyStatus = 0;
+        order.quoteStatus = 0;
+        order.nff = 0;
+        order.relatedOrderId = sourceOrderId;
+        order.sourceCaseId = sourceCaseId;
+        order.version = 0;
+        order.createdBy = actor;
+        repairOrderMapper.insert(order);
+
+        // 首条流水：event_type=1 / action=ORDER_CREATE / from_status=NULL / to_status=10
+        logWriter.writeOrderCreated(order.id, requestId);
+
+        // 附件认领：只能认领自己的暂存态（biz_id=0），影响行数≠请求数 → 403 + 整体回滚
+        claimAttachments(order.id, attachmentIds, actor);
+
+        CreateOrderResponse response = new CreateOrderResponse(order.id, order.orderNo,
+                OrderStatus.RECEIVED.getLabel(), OrderStatus.RECEIVED.getDisplayName(),
+                OrderStatus.RECEIVED.getCode(), order.version,
+                OrderStateMachine.allowedActionCodes(OrderStatus.RECEIVED));
+        actionGuard.succeed(ticket, response, "repair_order", order.id);
+        return response;
+    }
+
+    private void validateSourceOrder(Long sourceOrderId, Long customerId) {
+        RepairOrder source = repairOrderMapper.findById(sourceOrderId);
+        if (source == null) {
+            throw new BusinessException(ApiCode.PRECONDITION_FAILED, "来源订单不存在");
+        }
+        if (!Integer.valueOf(OrderStatus.CANCELLED.getCode()).equals(source.status)) {
+            throw new BusinessException(ApiCode.PRECONDITION_FAILED, "来源订单状态不是 80 已取消，不允许派生");
+        }
+        if (!customerId.equals(source.customerId)) {
+            throw new BusinessException(ApiCode.PRECONDITION_FAILED, "来源订单不属于同一客户");
+        }
+        LocalDateTime createdAt = source.createdAt;
+        if (createdAt == null || createdAt.isBefore(LocalDateTime.now().minusHours(DERIVE_WINDOW_HOURS))) {
+            throw new BusinessException(ApiCode.PRECONDITION_FAILED,
+                    "来源订单已超出 " + DERIVE_WINDOW_HOURS + " 小时派生窗口");
+        }
+        if (repairOrderMapper.countDerivedFrom(sourceOrderId) > 0) {
+            throw new BusinessException(ApiCode.PRECONDITION_FAILED, "来源订单已被派生，不能重复派生");
+        }
+    }
+
+    private void validateSourceCase(Long sourceCaseId, Long customerId) {
+        AfterSalesCaseRow sourceCase = afterSalesCaseMapper.findById(sourceCaseId);
+        if (sourceCase == null) {
+            throw new BusinessException(ApiCode.PRECONDITION_FAILED, "来源售后事件不存在");
+        }
+        if (!Integer.valueOf(4).equals(sourceCase.status) || !Integer.valueOf(1).equals(sourceCase.type)) {
+            throw new BusinessException(ApiCode.PRECONDITION_FAILED, "来源售后事件必须是已关闭的返修事件（type=1,status=4）");
+        }
+        RepairOrder original = repairOrderMapper.findById(sourceCase.orderId);
+        if (original == null || !customerId.equals(original.customerId)) {
+            throw new BusinessException(ApiCode.PRECONDITION_FAILED, "来源售后事件不属于同一客户");
+        }
+    }
+
+    private List<Long> readAttachmentIds(JsonNode root, String field) {
+        List<JsonNode> nodes = JsonBody.arrayOrEmpty(root, field);
+        if (nodes.size() > MAX_ATTACHMENTS) {
+            throw new BadRequestException(field + " 最多 " + MAX_ATTACHMENTS + " 个");
+        }
+        List<Long> ids = new ArrayList<>(nodes.size());
+        for (JsonNode node : nodes) {
+            if (!node.isNumber() || !node.canConvertToExactIntegral()) {
+                throw new BadRequestException(field + " 的元素必须是整数 id");
+            }
+            ids.add(node.asLong());
+        }
+        return ids;
+    }
+
+    private void claimAttachments(Long orderId, List<Long> ids, String actor) {
+        if (ids == null || ids.isEmpty()) {
+            return;
+        }
+        String uploader = AuditActor.current();
+        int affected = attachmentMapper.claimForOrder(ids, orderId, uploader, actor);
+        if (affected != ids.size()) {
+            // 非本人 / 已被他处认领 / 不是暂存态 → 403，且整单回滚（不留半个订单）
+            throw new com.wxxm.common.exception.ForbiddenException("附件不存在、已被认领或不属于当前用户");
+        }
+    }
+
+    // ================================================================== 列表
+
+    /**
+     * 工单分页列表（`GET /api/orders`）。
+     *
+     * @param current           页码（≥1）
+     * @param size              每页条数（1~100）
+     * @param statusCsv         `status` 多值（可空；元素可为 `10` 或 `10,20` 形态）
+     * @param customerId        客户过滤（仅 `customer:read` 持有者有效；`CUSTOMER` 主体被强制覆盖）
+     * @param deviceSn          设备序列号精确
+     * @param orderNo           单号精确
+     * @param createdFrom       创建时间下界（ISO-8601）
+     * @param createdTo         创建时间上界（ISO-8601）
+     * @param requestedBranchId 网点过滤（**仅 MGR/ADMIN**，其余传 → 403）
+     * @param principal         已认证主体
+     * @return 分页结果（手机号已脱敏）
+     */
+    public PageResult<OrderListItem> list(long current, long size, List<String> statusCsv, Long customerId,
+                                          String deviceSn, String orderNo, String createdFrom, String createdTo,
+                                          Long requestedBranchId, AuthPrincipal principal) {
+        PageQuery page = PageQuery.of(current, size);
+        List<Integer> statusList = parseStatuses(statusCsv);
+        LocalDateTime from = parseTime(createdFrom, "createdFrom");
+        LocalDateTime to = parseTime(createdTo, "createdTo");
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException("createdFrom 不得晚于 createdTo");
+        }
+        Long effectiveCustomerId = customerId;
+        Long branchFilter;
+        if (principal != null && !principal.isStaff()) {
+            // 小程序客户：服务端强制 customer_id = 令牌主体，忽略入参 customerId（§2 ③）
+            effectiveCustomerId = principal.id();
+            branchFilter = null;
+        } else {
+            branchFilter = accessGuard.listBranchFilter(requestedBranchId, principal);
+        }
+        // total 永远是真实 COUNT(*)：极端页码只让当前页为空（不谎报 total，QA115R2-D05 同源）
+        long total = repairOrderMapper.countPage(statusList, effectiveCustomerId, trimToNull(deviceSn),
+                trimToNull(orderNo), from, to, branchFilter);
+        if (total == 0) {
+            return PageResult.of(List.of(), 0L, current, size);
+        }
+        List<OrderListItem> records = repairOrderMapper
+                .findPage(statusList, effectiveCustomerId, trimToNull(deviceSn), trimToNull(orderNo), from, to,
+                        branchFilter, page.offset(), (int) size)
+                .stream()
+                .map(OrderService::toListItem)
+                .toList();
+        return PageResult.of(records, total, current, size);
+    }
+
+    private static OrderListItem toListItem(OrderListRow row) {
+        OrderStatus status = OrderStatus.ofNullable(row.status);
+        return new OrderListItem(row.orderId, row.orderNo,
+                status == null ? 0 : status.getCode(),
+                status == null ? null : status.getLabel(),
+                row.customerName, PhoneMasker.mask(row.customerPhone),
+                row.deviceBrand, row.deviceModel, row.deviceSn, row.branchId,
+                TimeFormats.iso(row.createdAt), TimeFormats.iso(row.deliveredAt), row.warrantyStatus);
+    }
+
+    private static List<Integer> parseStatuses(List<String> statusCsv) {
+        if (statusCsv == null || statusCsv.isEmpty()) {
+            return null;
+        }
+        List<Integer> result = new ArrayList<>();
+        for (String raw : statusCsv) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            for (String piece : raw.split(",")) {
+                String trimmed = piece.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                try {
+                    int code = Integer.parseInt(trimmed);
+                    // 八态闭集（多值过滤也不能传闭集外的值）
+                    OrderStatus.of(code);
+                    result.add(code);
+                } catch (RuntimeException ex) {
+                    throw new BadRequestException("status 含非法值：" + trimmed);
+                }
+            }
+        }
+        return result.isEmpty() ? null : result;
+    }
+
+    private static LocalDateTime parseTime(String text, String field) {
+        try {
+            return TimeFormats.parseDateTime(text, field);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException(ex.getMessage());
+        }
+    }
+
+    // ================================================================== 详情
+
+    /**
+     * 工单聚合详情（`GET /api/orders/{id}`）。
+     *
+     * @param orderId   工单 id
+     * @param principal 已认证主体（客户视图会裁字段）
+     * @return 详情
+     */
+    public OrderDetailVO detail(Long orderId, AuthPrincipal principal) {
+        RepairOrder order = accessGuard.requireExisting(orderId);
+        accessGuard.requireRead(order, principal);
+        boolean customerView = principal == null || !principal.isStaff();
+
+        OrderDetailVO vo = new OrderDetailVO();
+        vo.orderId = order.id;
+        vo.orderNo = order.orderNo;
+        vo.statusCode = order.status == null ? 0 : order.status;
+        OrderStatus status = OrderStatus.ofNullable(order.status);
+        vo.statusLabel = status == null ? null : status.getLabel();
+        vo.version = order.version == null ? 0 : order.version;
+        vo.quoteStatusCode = order.quoteStatus == null ? 0 : order.quoteStatus;
+        vo.nff = order.nff == null ? 0 : order.nff;
+        vo.faultDesc = order.faultDesc;
+        vo.inspectionFee = AmountCalculator.money(order.inspectionFee);
+        vo.paidAmount = order.paidAmount == null ? null : AmountCalculator.money(order.paidAmount);
+        vo.receiverName = order.receiverName;
+        vo.receiverPhoneMasked = PhoneMasker.mask(order.receiverPhone);
+        vo.deliveredAt = TimeFormats.iso(order.deliveredAt);
+        vo.warrantyStatus = order.warrantyStatus == null ? 0 : order.warrantyStatus;
+        vo.warrantyRuleCode = order.warrantyRuleCode;
+        vo.warrantyMonths = order.warrantyMonths;
+        vo.warrantyEndAt = TimeFormats.date(order.warrantyEndAt);
+        vo.warrantyBasis = order.warrantyBasis;
+        vo.allowedActions = OrderStateMachine.allowedActionCodes(status == null ? OrderStatus.RECEIVED : status);
+
+        Customer customer = customerMapper.findEntityById(order.customerId);
+        if (customer != null) {
+            OrderDetailVO.CustomerView view = new OrderDetailVO.CustomerView();
+            view.customerId = customer.id;
+            view.name = customer.name;
+            view.phoneMasked = PhoneMasker.mask(customer.phone);
+            view.type = customer.type;
+            vo.customer = view;
+        }
+        Device device = deviceMapper.findActiveById(order.deviceId);
+        if (device != null) {
+            OrderDetailVO.DeviceView view = new OrderDetailVO.DeviceView();
+            view.deviceId = device.id;
+            view.brand = device.brand;
+            view.model = device.model;
+            view.sn = device.sn;
+            view.purchaseDate = TimeFormats.date(device.purchaseDate);
+            view.purchaseChannel = device.purchaseChannel;
+            view.warrantyMonths = device.warrantyMonths;
+            vo.device = view;
+        }
+
+        if (order.currentDiagnosisRevisionId != null) {
+            DiagnosisRevision revision = diagnosisRevisionMapper.findById(order.currentDiagnosisRevisionId);
+            if (revision != null) {
+                vo.currentDiagnosis = toDiagnosisView(revision);
+            }
+        }
+        QuoteVersion currentQuote = order.currentQuoteVersionId == null
+                ? null : quoteVersionMapper.findById(order.currentQuoteVersionId);
+        if (currentQuote != null) {
+            OrderDetailVO.QuoteSummaryView summary = new OrderDetailVO.QuoteSummaryView();
+            summary.versionId = currentQuote.id;
+            summary.versionNo = currentQuote.versionNo;
+            summary.status = quoteStatusLabel(currentQuote.status);
+            summary.amountNet = AmountCalculator.money(currentQuote.amountNet);
+            summary.taxAmount = AmountCalculator.money(currentQuote.taxAmount);
+            summary.amountGross = AmountCalculator.money(currentQuote.amountGross);
+            summary.snapshotHash = currentQuote.snapshotHash;
+            summary.sentAt = TimeFormats.iso(currentQuote.sentAt);
+            summary.confirmedAt = TimeFormats.iso(currentQuote.confirmedAt);
+            vo.currentQuoteSummary = summary;
+        }
+
+        List<QcRoundRow> rounds = qcCheckMapper.findByOrder(order.id);
+        List<OrderDetailVO.QcRoundView> qcViews = new ArrayList<>();
+        for (QcRoundRow round : rounds) {
+            OrderDetailVO.QcRoundView view = new OrderDetailVO.QcRoundView();
+            view.roundNo = round.roundNo == null ? 0 : round.roundNo;
+            view.result = round.result == null ? 0 : round.result;
+            view.inspector = round.inspector;
+            view.checkedAt = TimeFormats.iso(round.checkedAt);
+            qcViews.add(view);
+        }
+        vo.qcRounds = qcViews;
+
+        vo.reports = reportVersionMapper.findByOrder(order.id).stream().map(row -> {
+            OrderDetailVO.ReportRefView view = new OrderDetailVO.ReportRefView();
+            view.reportVersionId = row.id;
+            view.reportNo = row.reportNo;
+            view.versionNo = row.versionNo == null ? 0 : row.versionNo;
+            view.status = row.status == null ? 0 : row.status;
+            view.contentHash = row.contentHash;
+            return view;
+        }).toList();
+
+        vo.receivableAmount = AmountCalculator.money(receivableOf(order));
+
+        if (customerView) {
+            // 客户视图裁剪（§3 ⑩）：成本、内部说明、阻塞原因一律不下发
+            vo.inspectionFee = null;
+            vo.paidAmount = null;
+            vo.receivableAmount = null;
+            vo.blockedReason = null;
+            vo.blockedSince = null;
+            vo.warrantyBasis = null;
+            vo.faultDesc = null;
+        } else {
+            vo.blockedReason = order.blockedReason;
+            vo.blockedSince = TimeFormats.iso(order.blockedSince);
+        }
+        return vo;
+    }
+
+    private static OrderDetailVO.DiagnosisView toDiagnosisView(DiagnosisRevision revision) {
+        OrderDetailVO.DiagnosisView view = new OrderDetailVO.DiagnosisView();
+        view.revisionId = revision.id;
+        view.revisionNo = revision.revisionNo == null ? 0 : revision.revisionNo;
+        view.faultType = revision.faultType;
+        view.result = resultLabel(revision.result);
+        view.suggestedAction = revision.suggestedAction;
+        view.materialChange = revision.materialChange == null ? 0 : revision.materialChange;
+        view.changeSummary = revision.changeSummary;
+        view.qcRequired = revision.qcRequired;
+        view.createdAt = TimeFormats.iso(revision.createdAt);
+        return view;
+    }
+
+    /**
+     * 应收金额（派生值不落库，`C-02`）：`warranty_status IN (1,3)` → 0，否则最近已确认报价 + 检测费。
+     *
+     * @param order 工单
+     * @return 应收
+     */
+    public BigDecimal receivableOf(RepairOrder order) {
+        if (order.warrantyStatus != null && (order.warrantyStatus == 1 || order.warrantyStatus == 3)) {
+            return BigDecimal.ZERO;
+        }
+        QuoteVersion confirmed = quoteVersionMapper.findLatestConfirmed(order.id);
+        BigDecimal gross = confirmed == null || confirmed.amountGross == null
+                ? BigDecimal.ZERO : confirmed.amountGross;
+        BigDecimal fee = order.inspectionFee == null ? BigDecimal.ZERO : order.inspectionFee;
+        return gross.add(fee);
+    }
+
+    /**
+     * 报价状态码 → 出网字符串码（`quote-part` 头部的 `quoteVersionStatus` 枚举）。
+     *
+     * @param status 1~6
+     * @return 字符串码
+     */
+    public static String quoteStatusLabel(Integer status) {
+        if (status == null) {
+            return null;
+        }
+        return switch (status) {
+            case 1 -> "DRAFT";
+            case 2 -> "SENT";
+            case 3 -> "CONFIRMED";
+            case 4 -> "REJECTED";
+            case 5 -> "VOID";
+            case 6 -> "SUPERSEDED";
+            default -> String.valueOf(status);
+        };
+    }
+
+    /**
+     * 诊断结论码 → 出网字符串码（`REPAIRABLE` / `NFF` / `UNREPAIRABLE`）。
+     *
+     * @param result 1/2/3
+     * @return 字符串码
+     */
+    public static String resultLabel(Integer result) {
+        if (result == null) {
+            return null;
+        }
+        return switch (result) {
+            case 1 -> "REPAIRABLE";
+            case 2 -> "NFF";
+            case 3 -> "UNREPAIRABLE";
+            default -> String.valueOf(result);
+        };
+    }
+
+    // ================================================================== 时间线
+
+    /**
+     * 状态流水（`GET /api/orders/{id}/timeline`，**唯一** `operated_at ASC, id ASC` 排序）。
+     *
+     * @param orderId    工单 id
+     * @param current    页码
+     * @param size       条数（1~100）
+     * @param eventTypes 可选 `eventType` 多值过滤
+     * @param principal  已认证主体
+     * @return 分页结果
+     */
+    public PageResult<TimelineItem> timeline(Long orderId, long current, long size, List<String> eventTypes,
+                                             AuthPrincipal principal) {
+        PageQuery page = PageQuery.of(current, size);
+        RepairOrder order = accessGuard.requireExisting(orderId);
+        accessGuard.requireRead(order, principal);
+        List<Integer> types = parseEventTypes(eventTypes);
+        long total = orderStatusLogMapper.countPage(orderId, types);
+        if (total == 0) {
+            return PageResult.of(List.of(), 0L, current, size);
+        }
+        List<TimelineItem> records = orderStatusLogMapper
+                .findPage(orderId, types, page.offset(), (int) size)
+                .stream()
+                .map(OrderService::toTimelineItem)
+                .toList();
+        return PageResult.of(records, total, current, size);
+    }
+
+    private static TimelineItem toTimelineItem(OrderStatusLog row) {
+        return new TimelineItem(row.id == null ? 0 : row.id,
+                row.eventType == null ? 0 : row.eventType,
+                eventTypeLabel(row.eventType),
+                row.action, row.fromStatus, row.toStatus, row.reason, row.operator,
+                TimeFormats.iso(row.operatedAt), row.requestId);
+    }
+
+    /**
+     * `event_type` 中文名（1 正向 / 2 退回 / 3 回退 / 4 异常 / 5 售后 / 6 字段变更）。
+     *
+     * @param eventType 事件类型
+     * @return 中文名
+     */
+    public static String eventTypeLabel(Integer eventType) {
+        if (eventType == null) {
+            return null;
+        }
+        return switch (eventType) {
+            case 1 -> "正向";
+            case 2 -> "退回";
+            case 3 -> "回退";
+            case 4 -> "异常结案";
+            case 5 -> "售后";
+            case 6 -> "字段变更";
+            default -> "未知";
+        };
+    }
+
+    private static List<Integer> parseEventTypes(List<String> eventTypes) {
+        if (eventTypes == null || eventTypes.isEmpty()) {
+            return null;
+        }
+        List<Integer> result = new ArrayList<>();
+        for (String raw : eventTypes) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            for (String piece : raw.split(",")) {
+                String trimmed = piece.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                try {
+                    int value = Integer.parseInt(trimmed);
+                    if (value < 1 || value > 6) {
+                        throw new BadRequestException("eventType 只能是 1~6");
+                    }
+                    result.add(value);
+                } catch (NumberFormatException ex) {
+                    throw new BadRequestException("eventType 含非法值：" + trimmed);
+                }
+            }
+        }
+        return result.isEmpty() ? null : result;
+    }
+
+    // ================================================================== PATCH
+
+    /**
+     * 改基础信息（`PATCH /api/orders/{id}`）：按 `07 §3.5` 白名单，**每改一个字段写 1 行 `event_type=6`**。
+     *
+     * <p>`PATCH` **不是迁移入口**，因此终态返回 `200` + `4102`（`ADR-0052` 不改变本行语义）。
+     *
+     * @param orderId   工单 id
+     * @param rawBody   原始请求体
+     * @param principal 已认证主体
+     * @return 变更结果
+     */
+    @Transactional
+    public PatchOrderResponse patch(Long orderId, String rawBody, AuthPrincipal principal) {
+        JsonNode root = JsonBody.object(rawBody);
+        JsonBody.rejectUnknown(root, PATCH_ALLOWED, "请求体");
+        Integer expectedVersion = JsonBody.intOrNull(root, "expectedVersion");
+        if (expectedVersion == null) {
+            throw new BadRequestException("expectedVersion 必填");
+        }
+        String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
+
+        RepairOrder order = accessGuard.requireExisting(orderId);
+        accessGuard.requireWrite(order, principal);
+        OrderStatus current = OrderStatus.of(order.status);
+        if (current.isTerminal()) {
+            throw new BusinessException(ApiCode.TERMINAL_STATE, "订单已处于终态，不允许修改基础信息");
+        }
+        if (current.getCode() >= OrderStatus.PENDING_APPROVAL.getCode()) {
+            throw new BusinessException(ApiCode.PRECONDITION_FAILED, "S30 及以上状态不允许修改基础信息");
+        }
+
+        String faultDesc = JsonBody.str(root, "faultDesc");
+        if (faultDesc != null && faultDesc.length() > 1000) {
+            throw new BadRequestException("faultDesc 长度不得超过 1000");
+        }
+        JsonNode deviceNode = JsonBody.child(root, "device");
+        List<Long> appendAttachmentIds = readAttachmentIds(root, "appendAttachmentIds");
+        if (faultDesc == null && deviceNode == null && appendAttachmentIds.isEmpty()) {
+            throw new BadRequestException("空 PATCH：没有可变更的字段");
+        }
+
+        // 状态白名单（S10 全开；S20 仅 faultDesc / appendAttachmentIds / device{sn,model}）
+        String brand = null;
+        String model = null;
+        String sn = null;
+        LocalDate purchaseDate = null;
+        String purchaseChannel = null;
+        Integer warrantyMonths = null;
+        if (deviceNode != null) {
+            JsonBody.rejectUnknown(deviceNode, DEVICE_ALLOWED, "device");
+            boolean s10 = current == OrderStatus.RECEIVED;
+            brand = s10 ? JsonBody.str(deviceNode, "brand") : null;
+            model = JsonBody.str(deviceNode, "model");
+            sn = JsonBody.str(deviceNode, "sn");
+            purchaseDate = s10 ? JsonBody.dateOrNull(deviceNode, "purchaseDate") : null;
+            purchaseChannel = s10 ? JsonBody.str(deviceNode, "purchaseChannel") : null;
+            warrantyMonths = s10 ? JsonBody.intOrNull(deviceNode, "warrantyMonths") : null;
+            if (!s10 && (JsonBody.has(deviceNode, "brand") || JsonBody.has(deviceNode, "purchaseDate")
+                    || JsonBody.has(deviceNode, "purchaseChannel") || JsonBody.has(deviceNode, "warrantyMonths"))) {
+                throw new BusinessException(ApiCode.PRECONDITION_FAILED,
+                        "S20 仅允许改 device.sn / device.model");
+            }
+            if (!s10) {
+                // S20 改设备必须持 device:write
+                requirePermission(principal, "device:write");
+            } else if (sn != null) {
+                requirePermission(principal, "device:write");
+            }
+        }
+
+        // 先把 repair_order 的条件更新做掉（拿版本锁，0 行 → 4106）
+        String actor = AuditActor.current();
+        List<String> changedFields = new ArrayList<>();
+        RepairOrderUpdate update = new RepairOrderUpdate();
+        update.id = orderId;
+        update.expectedVersion = expectedVersion;
+        update.actor = actor;
+        update.faultDesc = faultDesc;
+        int affected = repairOrderMapper.applyUpdate(update);
+        if (affected != 1) {
+            throw ConflictException.staleVersion(currentVersionOf(orderId));
+        }
+        int newVersion = expectedVersion + 1;
+        if (faultDesc != null) {
+            changedFields.add("faultDesc");
+            logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                    "faultDesc", null, faultDesc, requestId);
+        }
+
+        if (deviceNode != null) {
+            try {
+                deviceMapper.patchDevice(order.deviceId, brand, model, sn, purchaseDate, purchaseChannel,
+                        warrantyMonths, actor);
+            } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
+                // sn 撞 uk_device_sn → 4103（契约 §5 ⑤）
+                throw new BusinessException(ApiCode.PRECONDITION_FAILED, "设备序列号已被其它设备占用");
+            }
+            if (brand != null) {
+                changedFields.add("device.brand");
+                logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                        "device.brand", null, brand, requestId);
+            }
+            if (model != null) {
+                changedFields.add("device.model");
+                logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                        "device.model", null, model, requestId);
+            }
+            if (sn != null) {
+                changedFields.add("device.sn");
+                logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                        "device.sn", null, sn, requestId);
+            }
+            if (purchaseDate != null) {
+                changedFields.add("device.purchaseDate");
+                logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                        "device.purchaseDate", null, purchaseDate.toString(), requestId);
+            }
+            if (purchaseChannel != null) {
+                changedFields.add("device.purchaseChannel");
+                logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                        "device.purchaseChannel", null, purchaseChannel, requestId);
+            }
+            if (warrantyMonths != null) {
+                changedFields.add("device.warrantyMonths");
+                logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                        "device.warrantyMonths", null, warrantyMonths, requestId);
+            }
+        }
+
+        if (!appendAttachmentIds.isEmpty()) {
+            claimAttachments(orderId, appendAttachmentIds, actor);
+            for (Long id : appendAttachmentIds) {
+                changedFields.add("attachment." + id);
+                logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                        "attachment." + id, null, orderId, requestId);
+            }
+        }
+        return new PatchOrderResponse(orderId, newVersion, changedFields);
+    }
+
+    /** 读库内当前 `repair_order.version`（0 行更新的错误信封要带它）。 */
+    private int currentVersionOf(Long orderId) {
+        RepairOrder now = repairOrderMapper.findById(orderId);
+        return now == null || now.version == null ? 0 : now.version;
+    }
+
+    private static void requirePermission(AuthPrincipal principal, String permission) {
+        if (principal == null || principal.perms() == null || !principal.perms().contains(permission)) {
+            throw new com.wxxm.common.exception.ForbiddenException("缺少权限：" + permission);
+        }
+    }
+
+    /**
+     * 诊断版本列表（供 `DiagnosisService` 复用同一投影口径）。
+     *
+     * @param revisions 版本行
+     * @param currentRevisionId 当前生效版本 id
+     * @return 列表项
+     */
+    public List<DiagnosisItem> toDiagnosisItems(List<DiagnosisRevision> revisions, Long currentRevisionId) {
+        List<DiagnosisItem> items = new ArrayList<>(revisions.size());
+        for (DiagnosisRevision revision : revisions) {
+            long evidence = attachmentMapper.countEvidence(revision.id);
+            items.add(new DiagnosisItem(revision.id, revision.revisionNo == null ? 0 : revision.revisionNo,
+                    resultLabel(revision.result), revision.faultType, revision.suggestedAction,
+                    revision.materialChange == null ? 0 : revision.materialChange, revision.changeSummary,
+                    evidence, revision.id.equals(currentRevisionId), revision.createdBy,
+                    TimeFormats.iso(revision.createdAt)));
+        }
+        return items;
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+}

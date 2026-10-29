@@ -130,7 +130,10 @@ public class AuthService {
         String access = jwtService.issueAccess(principal);
         String refresh = jwtService.issueRefresh(principal);
         auditRecorder.record(new AuditEvent(user.getUsername(), "auth.refresh", user.getUsername(),
-                Map.of("oldJti", nullToDash(parsed.jti()), "ip", nullToDash(ip))));
+                Map.of("userId", orDash(user.getId()),
+                        "oldJti", nullToDash(parsed.jti()),
+                        "newJti", jtiOf(refresh),
+                        "ip", nullToDash(ip))));
         return new TokenPairResponse(access, refresh, jwtService.accessExpiresInSeconds());
     }
 
@@ -156,14 +159,33 @@ public class AuthService {
                 permissionService.loadPermCodes(user.getUsername()));
     }
 
-    /** 登出只记审计，服务端不吊销（api-spec 第 2 节已知限制 3）。 */
+    /**
+     * 登出只记审计，服务端不吊销（api-spec 第 2 节已知限制 3）。
+     *
+     * <p>审计口径按 api-spec §2.1 logout ⑫ 逐字落实：`userId`、`jti`、`ip`。
+     * `actor` 必须可识别主体 —— 令牌 claims 不含 username（`ADR-0048`），因此用
+     * `STAFF:<userId>` / `CUSTOMER:<id>` 作为主体标识（QA115-D01 的修复，**不**改 JwtService 的 claims 结构）。
+     */
     public void logout(AuthPrincipal principal, String ip) {
         if (principal == null) {
             return;
         }
-        auditRecorder.record(new AuditEvent(AuthPrincipal.PTYPE_STAFF.equals(principal.ptype())
-                ? principal.username() : "CUSTOMER:" + principal.id(),
-                "auth.logout", null, Map.of("jti", nullToDash(principal.jti()), "ip", nullToDash(ip))));
+        String actor = subjectLabel(principal);
+        auditRecorder.record(new AuditEvent(actor, "auth.logout", actor,
+                Map.of("userId", orDash(principal.id()),
+                        "jti", nullToDash(principal.jti()),
+                        "ip", nullToDash(ip))));
+    }
+
+    /**
+     * 主体标识串：`STAFF:<sys_user.id>` / `CUSTOMER:<customer.id>`。
+     *
+     * <p>用 id 而不是 username：令牌 claims 只带 `sub`（=id），username 不在 claims 表里（`ADR-0048`），
+     * 审计路径不应为拿 username 而额外查库（logout 契约要求"零读取"）。
+     */
+    private static String subjectLabel(AuthPrincipal principal) {
+        return (principal.isStaff() ? AuthPrincipal.PTYPE_STAFF : AuthPrincipal.PTYPE_CUSTOMER) + ":"
+                + orDash(principal.id());
     }
 
     private UnauthorizedException denied(String username, String reason, String ip) {
@@ -182,5 +204,24 @@ public class AuthService {
 
     private static String nullToDash(String s) {
         return s == null ? "-" : s;
+    }
+
+    /** 审计 detail 里的 userId：Map.of 不收 null 值，缺值时退化为 `-`（正常路径不会为空）。 */
+    private static Object orDash(Object value) {
+        return value == null ? "-" : value;
+    }
+
+    /**
+     * 读回刚签发的 refresh 的 jti（契约 §2.1 refresh ⑫ 要求记 `newJti`）。
+     *
+     * <p>claims 结构未变（`ADR-0048` 口径表不加字段），所以只能从令牌自身读回；
+     * 解析失败在正常路径不可达（令牌是本方法刚签发的），此时退化为 `-`，绝不因审计失败影响刷新成功。
+     */
+    private String jtiOf(String token) {
+        try {
+            return nullToDash(jwtService.parse(token, JwtService.TYP_REFRESH).jti());
+        } catch (JwtException | IllegalArgumentException ex) {
+            return "-";
+        }
     }
 }
