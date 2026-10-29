@@ -360,6 +360,6 @@ onMounted(load);
 .definitions { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-5); margin: 0; }
 .definitions dt { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .definitions dd { margin: var(--space-1) 0 0; color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.7; }
-code { background: var(--color-surface-sunken); padding: 1px 4px; border-radius: var(--radius-xs); font-size: 10px; }
+code { background: var(--color-surface-sunken); color: var(--color-text-secondary); padding: 1px 4px; border-radius: var(--radius-xs); font-size: 10px; }
 @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } }
 </style>

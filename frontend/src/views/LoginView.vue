@@ -145,7 +145,7 @@ async function submit(): Promise<void> {
 .password__toggle { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); border: none; background: transparent; color: var(--color-text-tertiary); font-size: var(--text-xs); padding: var(--space-1) var(--space-2); border-radius: var(--radius-xs); }
 .password__toggle:hover { background: var(--color-surface-sunken); color: var(--color-text); }
 .login__hint { color: var(--color-text-tertiary); font-size: var(--text-xs); line-height: 1.6; }
-.login__hint code { background: var(--color-surface-sunken); padding: 1px 4px; border-radius: var(--radius-xs); }
+.login__hint code { background: var(--color-surface-sunken); color: var(--color-text-secondary); padding: 1px 4px; border-radius: var(--radius-xs); }
 @media (max-width: 900px) {
   .login { grid-template-columns: 1fr; }
   .login__brand { display: none; }

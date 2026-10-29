@@ -325,5 +325,5 @@ function refreshOrder(): void {
 .control--readonly { background: var(--color-surface-sunken); color: var(--color-text-tertiary); font-family: var(--font-mono); font-size: var(--text-xs); }
 .checkbox { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
 .permission-note { color: var(--color-text-tertiary); font-size: var(--text-xs); }
-.permission-note code { background: var(--color-surface-sunken); padding: 1px 4px; border-radius: var(--radius-xs); }
+.permission-note code { background: var(--color-surface-sunken); color: var(--color-text-secondary); padding: 1px 4px; border-radius: var(--radius-xs); }
 </style>

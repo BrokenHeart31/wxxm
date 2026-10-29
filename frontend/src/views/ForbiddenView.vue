@@ -35,5 +35,5 @@ const auth = useAuthStore();
 .state__text { max-width: 56ch; color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.7; }
 .state__meta { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .state__actions { display: flex; gap: var(--space-3); margin-top: var(--space-4); flex-wrap: wrap; justify-content: center; }
-code { background: var(--color-surface-sunken); padding: 1px 4px; border-radius: var(--radius-xs); font-size: var(--text-xs); }
+code { background: var(--color-surface-sunken); color: var(--color-text-secondary); padding: 1px 4px; border-radius: var(--radius-xs); font-size: var(--text-xs); }
 </style>

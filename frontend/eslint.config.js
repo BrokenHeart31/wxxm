@@ -11,7 +11,7 @@ import globals from "globals";
  * - `@typescript-eslint/no-explicit-any` 为 error（AGENTS §8.1 禁止 any）。
  */
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**", "coverage/**"] },
+  { ignores: ["dist/**", "node_modules/**", "coverage/**", "e2e-report/**", "test-results/**", "playwright-report/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...vue.configs["flat/recommended"],
@@ -44,7 +44,7 @@ export default tseslint.config(
     }
   },
   {
-    files: ["tests/**/*.ts", "scripts/**/*.mjs", "*.config.ts", "eslint.config.js"],
+    files: ["tests/**/*.ts", "e2e/**/*.ts", "scripts/**/*.mjs", "*.config.ts", "eslint.config.js"],
     languageOptions: {
       globals: { ...globals.node, ...globals.browser }
     },

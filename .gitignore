@@ -72,3 +72,8 @@ Thumbs.db
 
 # ============ QA 临时证据（独立审计产物，非项目资产）============
 _qa115/
+
+# ============ 浏览器测试产物（T-P303）============
+frontend/e2e-report/
+frontend/test-results/
+frontend/playwright-report/
