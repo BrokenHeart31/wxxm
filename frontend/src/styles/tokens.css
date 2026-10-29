@@ -1,0 +1,142 @@
+/* =============================================================================
+   WXXM P3 设计令牌（唯一色值/间距来源；禁止在组件里写死颜色与像素）
+   - 视觉关键词：精密、克制、可追溯。深青主色来自"仪器指示灯"，不是装饰渐变。
+   - 语义色同时提供 bg/border/text 三档，状态标签必须"文字 + 色"双编码。
+   - 数据密集区不用玻璃/模糊/大阴影（可读性优先）。
+   ============================================================================= */
+:root {
+  /* ---- 基础色板 ---- */
+  --color-white: #ffffff;
+  --color-bg: #f5f7f8;
+  --color-bg-subtle: #eef2f3;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #f2f5f6;
+  --color-border: #e2e8ea;
+  --color-border-strong: #c7d2d6;
+  --color-text: #10201e;
+  --color-text-secondary: #47585c;
+  --color-text-tertiary: #5f7075; /* 5.17:1 on surface / 4.81:1 on bg（WCAG AA 正文） */
+  --color-text-inverse: #ffffff;
+
+  /* ---- 主色：深青（仪器/精密感） ---- */
+  --color-primary: #0b6b5f;
+  --color-primary-hover: #08584e;
+  --color-primary-active: #06463e;
+  --color-primary-soft: #e3f2ef;
+  --color-primary-soft-border: #b7ddd6;
+  --color-accent: #1f5fa8;
+  --color-accent-soft: #e7eff9;
+
+  /* ---- 语义状态 ---- */
+  --color-success: #0a7a4a;
+  --color-success-soft: #e6f5ec;
+  --color-success-border: #b7e2c8;
+  --color-warning: #a15c00;
+  --color-warning-soft: #fdf3e2;
+  --color-warning-border: #f0d19b;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-danger-border: #f3b8b2;
+  --color-info: #175cd3;
+  --color-info-soft: #e9f0fc;
+  --color-info-border: #bcd0f5;
+  --color-neutral: #475467;
+  --color-neutral-soft: #f0f2f5;
+  --color-neutral-border: #d8dee6;
+
+  /* ---- 图表色（顺序固定；图例同时给文字） ---- */
+  --chart-1: #0b6b5f;
+  --chart-2: #1f5fa8;
+  --chart-3: #a15c00;
+  --chart-4: #6d5bd0;
+  --chart-5: #0a7a4a;
+  --chart-6: #98a2b3;
+
+  /* ---- 侧边栏（深色工作区，与内容区分层） ---- */
+  --sidebar-bg: #0d1b1a;
+  --sidebar-bg-hover: #152826;
+  --sidebar-bg-active: #1c3532;
+  --sidebar-text: #c9d6d3;
+  --sidebar-text-muted: #8fa5a1;
+  --sidebar-border: #1d302e;
+  --sidebar-accent: #5fd0bd;
+
+  /* ---- 字体 ---- */
+  --font-sans: "Inter", "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-display: 34px;
+
+  --leading-tight: 1.25;
+  --leading-snug: 1.4;
+  --leading-normal: 1.6;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* ---- 间距（4px 网格） ---- */
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 20px;
+  --space-7: 24px;
+  --space-8: 32px;
+  --space-9: 40px;
+  --space-10: 48px;
+  --space-11: 64px;
+
+  /* ---- 圆角 ---- */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+
+  /* ---- 边框 ---- */
+  --border-width: 1px;
+  --border-default: var(--border-width) solid var(--color-border);
+  --border-strong: var(--border-width) solid var(--color-border-strong);
+
+  /* ---- 阴影（克制；数据区不用大阴影） ---- */
+  --shadow-xs: 0 1px 2px rgba(16, 32, 30, 0.04);
+  --shadow-sm: 0 1px 3px rgba(16, 32, 30, 0.08), 0 1px 2px rgba(16, 32, 30, 0.04);
+  --shadow-md: 0 4px 12px rgba(16, 32, 30, 0.08), 0 2px 4px rgba(16, 32, 30, 0.04);
+  --shadow-lg: 0 12px 32px rgba(16, 32, 30, 0.14);
+
+  /* ---- 层级 ---- */
+  --z-base: 0;
+  --z-sticky: 20;
+  --z-header: 30;
+  --z-drawer: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+
+  /* ---- 动效（<= 450ms；尊重 reduced-motion） ---- */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 260ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ---- 布局 ---- */
+  --layout-sidebar: 240px;
+  --layout-sidebar-collapsed: 64px;
+  --layout-topbar: 56px;
+  --layout-content-max: 1440px;
+  --table-row-height: 48px;
+  --focus-ring: 2px solid var(--color-primary);
+  --focus-offset: 2px;
+}

@@ -1,0 +1,183 @@
+import type { RouteRecordRaw } from "vue-router";
+import AppShell from "@/layouts/AppShell.vue";
+
+/** 导航分组（顺序即侧边栏顺序）。 */
+export type NavGroup = "运营" | "业务" | "知识" | "系统";
+
+export interface RouteMetaShape {
+  title: string;
+  /** 任一权限满足即可进入；空数组 = 不要求权限（仍要求登录）。 */
+  perms?: string[];
+  navGroup?: NavGroup;
+  icon?: string;
+  /** 不在侧边栏展示（详情页/错误页）。 */
+  hideInNav?: boolean;
+  /** 计划中模块：页面显式显示"未开放"而不是伪造数据。 */
+  planned?: boolean;
+  breadcrumb?: string;
+}
+
+/**
+ * 显式路由注册表（AGENTS §8.2：禁止 import.meta.glob 自动扫描）。
+ * 侧边栏菜单与权限判定**同源**读取本数组。
+ * catch-all 必须最后注册（AGENTS §8.3）。
+ */
+export const routes: RouteRecordRaw[] = [
+  {
+    path: "/login",
+    name: "login",
+    component: () => import("@/views/LoginView.vue"),
+    meta: { title: "登录", hideInNav: true, perms: [] } satisfies RouteMetaShape
+  },
+  {
+    path: "/",
+    component: AppShell,
+    children: [
+      {
+        path: "",
+        name: "dashboard",
+        component: () => import("@/views/DashboardView.vue"),
+        meta: {
+          title: "运营总览",
+          navGroup: "运营",
+          icon: "dashboard",
+          perms: ["order:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "orders",
+        name: "orders",
+        component: () => import("@/views/OrdersView.vue"),
+        meta: {
+          title: "维修工单",
+          navGroup: "业务",
+          icon: "orders",
+          perms: ["order:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "orders/:id",
+        name: "order-detail",
+        component: () => import("@/views/OrderDetailView.vue"),
+        meta: {
+          title: "工单详情",
+          hideInNav: true,
+          perms: ["order:read"],
+          breadcrumb: "维修工单"
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "parts",
+        name: "parts",
+        component: () => import("@/views/PartsView.vue"),
+        meta: {
+          title: "配件库存",
+          navGroup: "业务",
+          icon: "package",
+          perms: ["part:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "customers",
+        name: "customers",
+        component: () => import("@/views/CustomersView.vue"),
+        meta: {
+          title: "客户档案",
+          navGroup: "业务",
+          icon: "users",
+          perms: ["customer:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "devices",
+        name: "devices",
+        component: () => import("@/views/DevicesView.vue"),
+        meta: {
+          title: "设备档案",
+          navGroup: "业务",
+          icon: "device",
+          perms: ["device:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "knowledge",
+        name: "knowledge",
+        component: () => import("@/views/PlannedView.vue"),
+        props: {
+          title: "知识助手",
+          description:
+            "维修手册、历史案例、售后政策与内部 SOP 的检索与辅助分析。P4 才具备 knowledge_* 后端接口，当前不提供入口，避免伪造检索结果。",
+          plannedTask: "T-P401 ~ T-P405（P4）"
+        },
+        meta: {
+          title: "知识助手",
+          navGroup: "知识",
+          icon: "knowledge",
+          perms: [],
+          planned: true
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "system",
+        name: "system",
+        component: () => import("@/views/PlannedView.vue"),
+        props: {
+          title: "系统管理",
+          description:
+            "用户、角色与权限配置。当前 RBAC 只读数据由 V9 迁移维护，尚无用户/角色管理端点；本页不提供可点击的假动作。",
+          plannedTask: "P3 后续 / 未排期"
+        },
+        meta: {
+          title: "系统管理",
+          navGroup: "系统",
+          icon: "settings",
+          perms: [],
+          planned: true
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "403",
+        name: "forbidden",
+        component: () => import("@/views/ForbiddenView.vue"),
+        meta: { title: "无权限", hideInNav: true, perms: [] } satisfies RouteMetaShape
+      },
+      {
+        // catch-all 必须最后注册（AGENTS §8.3）
+        path: ":pathMatch(.*)*",
+        name: "not-found",
+        component: () => import("@/views/NotFoundView.vue"),
+        meta: { title: "页面不存在", hideInNav: true, perms: [] } satisfies RouteMetaShape
+      }
+    ]
+  }
+];
+
+export interface NavItem {
+  name: string;
+  path: string;
+  title: string;
+  icon: string;
+  group: NavGroup;
+  perms: string[];
+  planned: boolean;
+}
+
+/** 侧边栏数据**从路由表派生**，保证"菜单可见 = 路由存在"。 */
+export const navItems: NavItem[] = routes
+  .flatMap((route) => route.children ?? [])
+  .filter((route) => {
+    const meta = route.meta as RouteMetaShape | undefined;
+    return !!meta && !meta.hideInNav && !!meta.navGroup;
+  })
+  .map((route) => {
+    const meta = route.meta as RouteMetaShape;
+    return {
+      name: String(route.name),
+      path: "/" + route.path,
+      title: meta.title,
+      icon: meta.icon ?? "dot",
+      group: meta.navGroup as NavGroup,
+      perms: meta.perms ?? [],
+      planned: !!meta.planned
+    };
+  });

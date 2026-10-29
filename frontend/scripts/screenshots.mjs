@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+/**
+ * P3 视觉验收截图（Playwright Core + 本机 Edge/Chrome）。
+ *
+ * 前置（本机）：
+ *   1) 后端：java -jar backend/target/wxxm-backend-*.jar --spring.profiles.active=dev
+ *      （WXXM_DEV_PROVISION_ENABLED=true、WXXM_DEV_USERS=admin、WXXM_DEV_PASSWORD 已置备）
+ *   2) 前端：pnpm run dev（127.0.0.1:5174，/api 反代 8081）
+ *   3) 演示数据：bash scripts/reset-demo.sh
+ *
+ * 运行：WXXM_DEV_PASSWORD=*** pnpm run screenshots
+ * 产物：docs/test/screenshots/*.png（1440×900 / 1024×768 / 390×844）
+ *
+ * 纪律：截图来自真实 API + 真实登录；不注入假数据、不跳过鉴权。
+ */
+import { chromium } from "playwright-core";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const OUT_DIR = path.resolve(__dirname, "../../docs/test/screenshots");
+const BASE = process.env.WXXM_WEB_URL ?? "http://127.0.0.1:5174";
+const PASSWORD = process.env.WXXM_DEV_PASSWORD;
+const EXECUTABLE =
+  process.env.WXXM_BROWSER ??
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+
+if (!PASSWORD) {
+  console.error("[screenshots] 缺少 WXXM_DEV_PASSWORD（只从环境变量读取）");
+  process.exit(2);
+}
+
+const errors = [];
+
+async function main() {
+  await mkdir(OUT_DIR, { recursive: true });
+  const browser = await chromium.launch({ executablePath: EXECUTABLE, headless: true });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "zh-CN" });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(`console: ${message.text()}`);
+  });
+
+  async function shot(name, options = {}) {
+    await page.screenshot({ path: path.join(OUT_DIR, name), fullPage: false, ...options });
+    console.log(`[screenshots] ${name} @ ${page.viewportSize()?.width}x${page.viewportSize()?.height} ${page.url()}`);
+  }
+
+  // 1. 登录页
+  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "登录工作台" }).waitFor();
+  await shot("login-1440x900.png");
+
+  // 2. 真实登录
+  await page.locator("#login-username").fill("admin");
+  await page.locator("#login-password").fill(PASSWORD);
+  await Promise.all([page.waitForURL(`${BASE}/`), page.locator("button[type=submit]").click()]);
+  await page.getByRole("heading", { name: "运营总览" }).waitFor();
+  await page.getByText("工单状态分布").waitFor();
+  await page.waitForTimeout(5500); // 等登录 toast 自动消失，截图只保留页面本身
+  await shot("dashboard-1440x900.png");
+
+  // 3. 工单列表
+  await page.goto(`${BASE}/orders`, { waitUntil: "networkidle" });
+  await page.locator(".order-link").first().waitFor();
+  await shot("orders-1440x900.png");
+
+  // 4. 空状态（真实筛选，不伪造）
+  await page.goto(`${BASE}/orders?orderNo=NO-SUCH-ORDER`, { waitUntil: "networkidle" });
+  await page.getByText("没有匹配的工单").waitFor();
+  await shot("orders-empty-1440x900.png");
+
+  // 5. 工单详情（S40 维修中，含报价/诊断/动作）
+  await page.goto(`${BASE}/orders/8200004`, { waitUntil: "networkidle" });
+  await page.getByText("DM20261021000004").first().waitFor();
+  await page.getByText("报价摘要").waitFor();
+  await shot("order-detail-1440x900.png");
+  await shot("order-detail-full-1440x900.png", { fullPage: true });
+
+  // 6. 时间线
+  await page.getByRole("tab", { name: "时间线" }).click();
+  await page.getByText("操作时间线").waitFor();
+  await shot("order-timeline-1440x900.png");
+
+  // 7. 报告快照（已交付单的草稿报告）
+  await page.goto(`${BASE}/orders/8200007`, { waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "质检与报告" }).click();
+  await page.getByRole("button", { name: "查看报告" }).click();
+  await page.locator("iframe.report-frame").waitFor();
+  await page.waitForTimeout(800);
+  await shot("order-report-drawer-1440x900.png");
+  await page.keyboard.press("Escape");
+
+  // 8. 配件库存
+  await page.goto(`${BASE}/parts`, { waitUntil: "networkidle" });
+  await page.locator(".table-card tbody tr").first().waitFor();
+  await shot("parts-1440x900.png");
+
+  // 9. 平板
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "运营总览" }).waitFor();
+  await shot("dashboard-1024x768.png");
+  await page.goto(`${BASE}/orders`, { waitUntil: "networkidle" });
+  await page.locator(".order-link").first().waitFor();
+  await shot("orders-1024x768.png");
+  await page.goto(`${BASE}/orders/8200004`, { waitUntil: "networkidle" });
+  await page.getByText("报价摘要").waitFor();
+  await shot("order-detail-1024x768.png");
+
+  // 10. 移动宽度（导航折叠、表格横向滚动）
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "运营总览" }).waitFor();
+  await shot("dashboard-390x844.png");
+
+  await browser.close();
+
+  if (errors.length > 0) {
+    console.error("[screenshots] 浏览器错误：");
+    for (const error of errors) console.error(" -", error);
+    process.exit(1);
+  }
+  console.log("[screenshots] OK：13 张截图，无 pageerror / console.error");
+}
+
+main().catch((error) => {
+  console.error("[screenshots] FAILED:", error);
+  process.exit(1);
+});

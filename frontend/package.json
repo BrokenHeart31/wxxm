@@ -1,0 +1,38 @@
+{
+  "name": "wxxm-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "数码设备售后维修与质保追溯平台 · P3 前端（Vue 3 + TS + Vite）",
+  "scripts": {
+    "dev": "vite --port 5174 --strictPort",
+    "build": "vue-tsc --noEmit && vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "preview": "vite preview --port 5174 --strictPort",
+    "screenshots": "node scripts/screenshots.mjs"
+  },
+  "dependencies": {
+    "pinia": "3.0.4",
+    "vue": "3.5.44",
+    "vue-router": "4.6.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "^24.0.0",
+    "@vitejs/plugin-vue": "6.0.10",
+    "@vue/test-utils": "2.5.1",
+    "eslint": "9.39.5",
+    "eslint-plugin-vue": "10.12.0",
+    "globals": "^16.0.0",
+    "jsdom": "26.1.0",
+    "playwright-core": "^1.64.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.72.1",
+    "vite": "7.3.7",
+    "vitest": "3.2.7",
+    "vue-tsc": "3.3.13"
+  }
+}

@@ -1,0 +1,290 @@
+/**
+ * 与后端契约逐字对应的前端类型（字段名必须与 VO 一致）。
+ *
+ * 维护规则：后端改 VO → 本文件同步；不得在前端"猜"字段或把金额当 number。
+ * 金额/数量一律 string（后端以 `BigDecimal` 2 位小数字符串出网）。
+ */
+
+export interface ApiEnvelope<T> {
+  code: number;
+  msg: string;
+  data: T;
+}
+
+export interface PageResult<T> {
+  records: T[];
+  total: number;
+  current: number;
+  size: number;
+  pages: number;
+}
+
+export interface RoleItem {
+  code: string;
+  name: string;
+}
+
+export interface StaffUser {
+  ptype: "STAFF";
+  id: number;
+  username: string;
+  realName: string | null;
+  branchId: number | null;
+  roles: Array<string | RoleItem>;
+  perms: string[];
+}
+
+export interface CustomerUser {
+  ptype: "CUSTOMER";
+  customerId: number;
+  name: string;
+  phoneMasked: string;
+  perms: string[];
+}
+
+export type MeResponse = StaffUser | CustomerUser;
+
+export interface LoginUser {
+  id: number;
+  username: string;
+  realName: string | null;
+  branchId: number | null;
+  roles: string[];
+  perms: string[];
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  user: LoginUser;
+}
+
+export interface TokenPair {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+}
+
+export interface OrderListItem {
+  orderId: number;
+  orderNo: string;
+  statusCode: number;
+  statusLabel: string;
+  customerName: string;
+  customerPhoneMasked: string;
+  deviceBrand: string;
+  deviceModel: string;
+  deviceSn: string;
+  branchId: number | null;
+  createdAt: string;
+  deliveredAt: string | null;
+  warrantyStatus: number | null;
+}
+
+export interface CustomerView {
+  customerId: number;
+  name: string;
+  phoneMasked: string;
+  type: number | null;
+}
+
+export interface DeviceView {
+  deviceId: number;
+  brand: string;
+  model: string;
+  sn: string;
+  purchaseDate: string | null;
+  purchaseChannel: string | null;
+  warrantyMonths: number | null;
+}
+
+export interface DiagnosisView {
+  revisionId: number;
+  revisionNo: number;
+  faultType: string;
+  result: string;
+  suggestedAction: string;
+  materialChange: number;
+  changeSummary: string | null;
+  qcRequired: number | null;
+  createdAt: string;
+}
+
+export interface QuoteSummaryView {
+  versionId: number;
+  versionNo: number;
+  status: string;
+  amountNet: string;
+  taxAmount: string;
+  amountGross: string;
+  snapshotHash: string;
+  sentAt: string | null;
+  confirmedAt: string | null;
+}
+
+export interface QcRoundView {
+  roundNo: number;
+  result: number;
+  inspector: string | null;
+  checkedAt: string | null;
+}
+
+export interface ReportRefView {
+  reportVersionId: number;
+  reportNo: string;
+  versionNo: number;
+  status: number;
+  contentHash: string;
+}
+
+export interface OrderDetail {
+  orderId: number;
+  orderNo: string;
+  statusCode: number;
+  statusLabel: string;
+  version: number;
+  quoteStatusCode: number;
+  nff: number;
+  blockedReason: string | null;
+  faultDesc: string;
+  inspectionFee: string | null;
+  paidAmount: string | null;
+  receiverName: string | null;
+  receiverPhoneMasked: string | null;
+  deliveredAt: string | null;
+  warrantyStatus: number;
+  warrantyStatusLabel: string;
+  warrantyRuleCode: string | null;
+  warrantyBasis: string | null;
+  warrantyMonths: number | null;
+  warrantyEndAt: string | null;
+  receivableAmount: string | null;
+  customer: CustomerView;
+  device: DeviceView;
+  currentDiagnosis: DiagnosisView | null;
+  currentQuoteSummary: QuoteSummaryView | null;
+  qcRounds: QcRoundView[];
+  reports: ReportRefView[];
+  allowedActions: string[];
+  blockedSince: string | null;
+}
+
+export interface TimelineItem {
+  id: number;
+  eventType: number;
+  eventTypeLabel: string;
+  action: string;
+  fromStatus: number | null;
+  toStatus: number | null;
+  reason: string | null;
+  operator: string;
+  operatedAt: string;
+  requestId: string | null;
+}
+
+export interface QuoteItemView {
+  lineNo: number;
+  itemType: number;
+  partId: number | null;
+  name: string;
+  unit: string;
+  unitPrice: string;
+  qty: string;
+  amount: string;
+}
+
+export interface QuoteVersion {
+  versionId: number;
+  versionNo: number;
+  status: string;
+  amountNet: string;
+  taxAmount: string;
+  amountGross: string;
+  taxRate: string;
+  discountPct: string;
+  discountAmount: string;
+  voidReason: number | null;
+  sentAt: string | null;
+  confirmedAt: string | null;
+  isCurrent: boolean;
+  items: QuoteItemView[];
+}
+
+export interface PartItem {
+  partId: number;
+  code: string;
+  name: string;
+  unit: string;
+  refPrice: string;
+  status: number;
+}
+
+export interface PartStockView {
+  partId: number;
+  branchId: number;
+  qtyOnHand: string;
+  qtyReserved: string;
+  available: string;
+  version: number;
+  stockInitialized: boolean;
+  updatedAt: string | null;
+}
+
+export interface CustomerItem {
+  customerId: number;
+  name: string;
+  phoneMasked: string;
+  type: number | null;
+  createdAt: string;
+}
+
+export interface DeviceItem {
+  deviceId: number;
+  customerId: number;
+  brand: string;
+  model: string;
+  sn: string;
+  purchaseDate: string | null;
+  purchaseChannel: string | null;
+  warrantyMonths: number | null;
+}
+
+export interface ReportTraces {
+  diagnosisRevisionId: number | null;
+  quoteVersionId: number | null;
+  qcCheckId: number | null;
+}
+
+export interface ReportDetail {
+  reportId: number;
+  reportNo: string;
+  orderId: number;
+  versionNo: number;
+  status: number;
+  statusLabel: string;
+  templateCode: string;
+  templateVersion: string;
+  contentHash: string;
+  traces: ReportTraces;
+  supersedesVersionId: number | null;
+  generatedBy: string;
+  generatedAt: string;
+  issuedBy: string | null;
+  issuedAt: string | null;
+  voidReason: string | null;
+  snapshot: unknown;
+}
+
+export interface ActionPayloadMap {
+  [action: string]: Record<string, unknown>;
+}
+
+export interface ActionResponse {
+  orderId: number;
+  statusCode: number;
+  statusLabel: string;
+  version: number;
+  allowedActions: string[];
+  effects: Record<string, unknown>;
+}
