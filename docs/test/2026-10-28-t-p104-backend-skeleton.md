@@ -206,7 +206,7 @@ G05_PASS=4 G05_FAIL=0
 
 ```bash
 # 0) 环境（口令只在本会话）
-export JAVA_HOME=/d/lims-tools/jdk-21.0.12.1+1
+export JAVA_HOME='<你的 JDK 21 安装路径>'   # 原记录为作者本机路径，已改为占位以便他机复现
 export DB_PASSWORD='<本机口令>'
 
 # 1) 单测 / 切片（不碰库）

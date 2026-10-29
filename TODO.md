@@ -41,35 +41,48 @@
 | T-P102 | **数据库 DDL 与单一迁移链** | T-P101 | `db/migrations/V1..V8`、`db/seed/R__seed_reference.sql`、`db/pom.xml`、`db/scripts/*`、`db/verify/*`、`db/README.md` | 唯一迁移链；`wxxm_test` 首跑 9 条成功；二跑 `No migration necessary` 且指纹不变；61 条矩阵 55✅/3❌/3❌仅服务层 | ✅完成(2026-10-27 24表/7触发器/6生成列/65CHECK；`docs/test/2026-10-27-t-p102-mysql-verification.md`) |
 | T-P103 | **API 契约首批（认证/报修/工单）** | T-P102 | `docs/api/api-spec.md`、`docs/api/endpoints-{order,quote-part,qc-report}.md`、`docs/api/api-acceptance-matrix.md` | 每端点 14 项要素齐全（路径/职责/权限/请求字段/校验/状态前置/表与变更/事务/幂等并发/响应/错误码/审计/测试名/字段映射）；动作码唯一入口；幂等与并发协议可实施；报价/库存/报告/售后边界完整；HTTP 与业务码分层统一 | ✅完成(2026-10-27 `api-spec` 584 行 + 三册 357/319/253；37 端点=首批 36+后置 1；13 action/17 边；35 权限码；16 幂等 scope；QA 独立审计 `docs/test/2026-10-27-t-p103-contract-audit.md`、矩阵 `docs/api/api-acceptance-matrix.md`；冻结 sha1 见 `docs/api/README.md`) |
 | T-P104 | 后端工程骨架 | T-P016,T-P103,**T-P111** | `backend/pom.xml`、`common/R.java`、`handler/GlobalExceptionHandler.java`、`config/SecurityConfig.java` | 启动成功；`/api/auth/login` 可用（**第 0 步硬门禁见 `T-P112`**）；401/403 返回真状态码；`409`/`422` 与 `data.reason` 按 `ADR-0044` 落地；骨架单测 ≥ 3；**不得把 `T-P112` 写成前置任务**——它依赖骨架本身，加依赖边会成环（见 `HANDOFF §0`） | ✅完成(2026-10-28 37 单测 + 23 集成全绿；真 401/403/409/422；双入口 diff=0；证据 `docs/test/2026-10-28-t-p104-backend-skeleton.md`) |
-| T-P105 | 前端工程骨架（端口 5174） | T-P103 | `frontend/vite.config.ts`、`styles/tokens.css`、`utils/request.ts`、`router/` | `vue-tsc` 0 错；主包 gzip ≤ 500KB；401 单飞续期有单测 | ⬜待办 |
-| T-P106 | 确定性规则引擎（保修资格） | T-P101 | `service/rule/WarrantyEngine.java` + 测试 | 纯函数；闭集矩阵；三态区分；边界值用 `BigDecimal`；单测覆盖全分支 | ⬜待办 |
-| T-P107 | RBAC + 网点数据权限 | T-P104 | `security/`、`service/DataScope*.java` | 越权访问返回 403 而非空列表；有越权回归测试；**规格补充**：`sys_menu.status=0` 的语义未定义，V9 一律 `status=1`，拦截器**只查 `sys_role_menu` 关联、不过滤 `status`**，须在 `T-P107` 明确否则会出现"菜单隐藏但接口仍通" | ⬜待办 |
-| T-P108 | 链路集成测试基线 | T-P104,T-P102 | `backend/src/test/java/**`、`docs/test/` | 至少 1 条真库端到端（`-Pit` + `wxxm_test`）；`mvn test` 全绿并记录数字；**必须含 `shouldAllowTechSubmitDiagnosis` 接口层用例**（`T-P111` 只做到 DB 层断言，方法级/端到端鉴权在此关闭） | ⬜待办 |
+| T-P105 | 前端工程骨架（端口 5174） | T-P103 | `frontend/vite.config.ts`、`styles/tokens.css`、`utils/request.ts`、`router/` | `vue-tsc` 0 错；主包 gzip ≤ 500KB；401 单飞续期有单测 | ⏸**移出本轮范围**（P2 门禁只认"后端 HTTP + DB + 自动化测试"，前端页面顺延到本任务之后；见 `docs/design/11-p2-core-loop-arch.md §4.4`） |
+| T-P106 | 确定性规则引擎（保修资格） | T-P101 | `service/rule/WarrantyEngine.java` + 测试 | 纯函数；闭集矩阵；三态区分；边界值用 `BigDecimal`；单测覆盖全分支 | ✅完成(2026-10-29 `WarrantyEngine` 纯函数 + `WarrantyEngineTest` 10 条 + `WarrantyFlowIT` 七组 `W-01`~`W-07` 逐条真 HTTP) |
+| T-P107 | RBAC + 网点数据权限 | T-P104 | `security/`、`service/DataScope*.java` | 越权访问返回 403 而非空列表；有越权回归测试；**规格补充**：`sys_menu.status=0` 的语义未定义，V9 一律 `status=1`，拦截器**只查 `sys_role_menu` 关联、不过滤 `status`**，须在 `T-P107` 明确否则会出现"菜单隐藏但接口仍通" | ✅完成(2026-10-28 `ADR-0053` 定语义；`DataScope`/`DataScopeResolver`/`ForbiddenException` + `GET /parts`、`GET /parts/{id}/stock`；七角色正反例、跨网点真 403；独立 QA R2 §B 通过（附 7 条 P3）) |
+| T-P108 | 链路集成测试基线 | T-P104,T-P102 | `backend/src/test/java/**`、`docs/test/` | 至少 1 条真库端到端（`-Pit` + `wxxm_test`）；`mvn test` 全绿并记录数字；**必须含 `shouldAllowTechSubmitDiagnosis` 接口层用例**（`T-P111` 只做到 DB 层断言，方法级/端到端鉴权在此关闭） | **拆分为两段**：`T-P108a`（通用认证/授权集成基线）= ✅完成（`-Pit` 真库 23 条既有 + 本轮扩到 44 条，含真 socket HTTP）；`T-P108b`（`shouldAllowTechSubmitDiagnosis` **层 3**：真实 `/orders/{id}/actions` 端点的业务鉴权）= ⏸ 挂 `T-P215` 硬门禁（端点属 `T-P202`，本轮前不存在，**登记为未执行，不得记为已通过**） |
 | T-P109 | **技术栈 spike：Boot 4.1.2 + JDK 21(编译 17) + MP 3.5.18** | 无 | 仓库外 `D:\wxxm-spike\p109`（不入库） | 启动/分页/`@PreAuthorize`/事务 4 项 + 5 类关键依赖运行验证 | ✅完成(2026-10-27 13/13 通过，`docs/test/2026-10-27-t-p109-spike.md`) |
 | T-P110 | **命名迁移：去除自有 `ai` 标识** | 无 | 全仓文档与后续代码 | `grep` 无项目自有 `ai_*`/`Ai*`/`ai.` 标识（工具目录与上游路径除外） | ✅完成(2026-10-27 15 项迁移，自有 0 遗留；`docs/test/2026-10-27-t-p110-naming-migration.md`) |
 | T-P111 | **V9 权限收敛：RBAC 权限点补齐 + 角色授权纠正 + 附件/配件语义裁决** | T-P103 | `db/migrations/V9__rbac_reconcile.sql`、`db/seed/R__seed_reference.sql`、`db/verify/{01,05,06}*`、`db/README.md`、`docs/design/10-rbac-v9-design.md` | ① `sys_menu` 37 行（5 目录 + 32 权限行）、`sys_role_menu` 111 对，与 `api-spec §4.2` **逐码零差集**；② `TECH` 持 `diagnosis:write`=1、`FIN` 持 `quote:confirm`=0；③ 全新库与存量库（V1–V8+旧种子→V9）**逐码一致**；④ 二跑 `No migration necessary`、手工重跑 `V9` 全列 MD5 不变；⑤ `wxxm`/`lims` 前后快照 diff 空 | ✅完成(2026-10-28 `applied 10 migrations`；37/32/111；`run-verify` PASS=11/FAIL=0；QA P0=0/P1=0/P2=4（4 条已登记或修复）；证据 `docs/test/2026-10-28-t-p111-qa-audit.md`、`docs/journal/2026-10-28-qi-round8-t-p111.md`) |
 | T-P112 | **开发期口令置备与登录可达性** | T-P104 骨架可编译（**第 0 步，不得作为 `T-P104` 的前置任务**） | `backend/`（仅开发 profile）、`.gitignore` | ① 种子 `password_hash='CHANGE_ME'` **不得**被改成可用密文入库；② 提供环境变量/一次性脚本两种置备方式，文档写清；③ `POST /api/auth/login` 对占位口令返回 `401` 且不泄露差异；④ 单测覆盖"占位口令不可登录" | ✅完成(2026-10-28 七道闸门 + 只更新不建号；`CHANGE_ME` 恒真 401；二跑不重复；`ADR-0047`；证据同上 §5) |
-| T-P113 | **迁移专用数据库账号（最小权限）** | T-P111 | `db/scripts/*`、`db/README.md` | 建 `wxxm_migrator` 只授 `wxxm_test.*`；`migrate.sh` 默认用它；**来源**：`T-P111` QA `D-2`（当前 root `ON *.*`，隔离只靠脚本内库名断言） | ⬜待办 |
-| T-P114 | **验收脚本夹具与种子隔离（`04`）** | T-P111 | `db/verify/04-transaction-and-concurrency.sh` | `04` 改为自建夹具配件（`part_id ≥ 9900`）并在 `cleanup` 里 `DELETE`，**不再改种子行** `part_stock(3)`、不再让 `version` 漂移；**来源**：`T-P111` QA `D-16`（`06` 已在 `T-P111` 内按同一原则改完） | ⬜待办 |
-| T-P115 | **`T-P104` 独立 QA 复核** | T-P104 | `docs/test/`（只增）、必要时 `backend/**` | 冻结待审版本的 **LF 归一化内容哈希**（沿用 `docs/api/README.md` 口径）；QA 独立复跑 `mvn -o test` / `mvn -o -Pit test` 与 §7 的 G-05 步骤；**P0/P1 收敛到 0**；作者不得自任审核者。**来源**：`T-P104` 验收第 15 条（本轮单 Agent 未做，见 `docs/test/2026-10-28-t-p104-backend-skeleton.md` §9） | ⬜待办 |
+| T-P113 | **迁移专用数据库账号（最小权限）** | T-P111 | `db/scripts/*`、`db/README.md` | 建 `wxxm_migrator` 只授 `wxxm_test.*`；`migrate.sh` 默认用它；**来源**：`T-P111` QA `D-2`（当前 root `ON *.*`，隔离只靠脚本内库名断言） | ⏸**未开工——下一轮唯一入口**（2026-10-29 稳定化收口判定）。`T-P207` 演示数据脚本之前必须先做（脚本能删数据 + 迁移账号 root `ON *.*` 会放大误伤面） |
+| T-P114 | **验收脚本夹具与种子隔离（`04`）** | T-P111 | `db/verify/04-transaction-and-concurrency.sh` | `04` 改为自建夹具配件（`part_id ≥ 9900`）并在 `cleanup` 里 `DELETE`，**不再改种子行** `part_stock(3)`、不再让 `version` 漂移；**来源**：`T-P111` QA `D-16`（`06` 已在 `T-P111` 内按同一原则改完） | ⏸**风险接受**（P1 出口报告 §5.4）；只影响验收脚本可复现性，不影响 P2 门禁；`T-P207` 另建独立脚本、不复用 `04` |
+| T-P115 | **`T-P104` 独立 QA 复核** | T-P104 | `docs/test/`（只增）、必要时 `backend/**` | 冻结待审版本的 **LF 归一化内容哈希**（沿用 `docs/api/README.md` 口径）；QA 独立复跑 `mvn -o test` / `mvn -o -Pit test` 与 §7 的 G-05 步骤；**P0/P1 收敛到 0**；作者不得自任审核者。**来源**：`T-P104` 验收第 15 条（本轮单 Agent 未做，见 `docs/test/2026-10-28-t-p104-backend-skeleton.md` §9） | ✅完成(2026-10-28 两轮：R1 发现 `QA115-D01`(P1)→ 修复 → R2 独立复验 **P0=0/P1=0** 判定通过；证据 `docs/test/2026-10-28-t-p115-independent-qa.md`、`…-r2-independent-qa.md`、`2026-10-28-p1-exit-gate.md`) |
 
 ## P2 · 核心业务闭环
 
+> **P2 重划（2026-10-28，依据 `docs/design/11-p2-core-loop-arch.md §4`）**：编号**不重排、不复用**（`T-P201`~`T-P213` 语义一律保留）；补齐两个缺口 `T-P214`/`T-P215`；`T-P208` 移出 P2；`T-P106` 作为 P1 欠账并入 P2 关键路径。**任务号不代表执行顺序，以依赖列为准。**
+> **状态口径（2026-10-29 稳定化后）**：`✅完成` 必须有真 HTTP 测试证据；**实现已落地但缺独立验收用例**的记为 `🔵进行中`，不得记 `✅`（判据归 `T-P215`）。
+
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
-| T-P201 | 客户与设备档案 | T-P102 | `entity/Device*.java`、`views/device/` | 一机一档；序列号唯一；历史工单可回溯 | ⬜待办 |
-| T-P202 | 报修受理与诊断派单 | T-P201 | `service/RepairOrder*`、状态机接入 | 报修→接机→诊断可流转；非法流转 400 | ⬜待办 |
-| T-P203 | 保修判定与报价确认 | T-P106,T-P202 | `service/quote/`、`WarrantyEngine` | 判定结果可解释（命中哪条规则）；超保/待判定分支可测 | ⬜待办 |
-| T-P204 | 维修执行与配件消耗 | T-P203 | `service/repair/`、`entity/Part*` | 配件出库与工单绑定；库存不足阻断并留痕 | ⬜待办 |
-| T-P205 | 质检与退回 | T-P204 | `service/qc/`、退回白名单 | 质检不合格退回维修，留原因；终态限制可测 | ⬜待办 |
-| T-P206 | 交付与质保追溯 | T-P205 | `service/delivery/`、质保时间线 | 交付生成质保凭证；质保期内二次报修可关联原单 | ⬜待办 |
-| T-P207 | 可重复演示数据 | T-P102 | `db/seed/` | 一条命令重建；覆盖 8 态各至少 1 单；幂等 | ⬜待办 |
-| T-P208 | 运营看板 | T-P206 | `views/dashboard/`、`api/stat` | 指标口径写进文档且与 SQL 一致；空/错/无权限三态 | ⬜待办 |
-| T-P209 | **报价版本化与授权阈值** | T-P203 | `entity/Quote*`、`service/quote/` | CONFIRMED 后不可改；改价生成新版本；折扣超阈值需审批并留痕 | ⬜待办 |
-| T-P210 | **配件台账（预留/消耗/退回）** | T-P204 | `entity/Part*`、`service/part/` | 三段流水只追加；库存不为负；错件走退料单 | ⬜待办 |
-| T-P211 | **售后事件 after_sales_case** | T-P206 | `entity/AfterSalesCase` | 返修/退款/投诉不改原单状态；退款需 `finance:refund` + 双人确认 | ⬜待办 |
-| T-P212 | **报告版本快照与重打** | T-P205 | `entity/Report*`、`service/report/` | 生成后改原数据，报告内容不变；重打取快照 | ⬜待办 |
-| T-P213 | **诊断修订与自动退回** | T-P202 | `entity/DiagnosisRevision` | 修订留原因；触发 S30 重确认；原报价自动失效 | ⬜待办 |
+| **T-P214** | **业务骨架与统一状态机入口**（新增） | — | `domain/order/*`、`common/exception/{IllegalTransitionException,TerminalStateException}`、`service/order/OrderActionService` | 13 动作码/17 条边白名单；`event_type` 为 action 单值函数；**非法迁移=真实 HTTP 400**（`ADR-0052`）；`BusinessException.illegalTransition` **物理删除**；状态+流水+指针同事务；幂等接线 | ✅完成(2026-10-29 `OrderStateMachineTest` 13 码/17 边 + `OrderActionIT` 12 条真 400/4102；门禁 `grep illegalTransition`=0、Controller `badRequest()`=0) |
+| T-P201 | 客户与设备档案 | T-P214、T-P102 | `service/master/`、`entity/{Customer,Device}`、`GET /customers`、`GET /devices` | 一机一档；`sn` 活跃唯一；手机号/SN 复用不重建；历史工单可回溯 | ✅完成(2026-10-29 `OrderCreateIT` 11 + `PageAndQueryGuardIT` 4 + `GET /customers`/`/devices` 参数闸门；**"手机号/SN 复用不重建"仍无独立用例**，归 `T-P215`) |
+| T-P202 | 报修受理与诊断派单 | T-P214、T-P201 | `service/order/`、`controller/{Order,OrderAction,Diagnosis}Controller` | 建单→S10、`/actions` 跑通 V1/V2/R2/B1/B2/E3/E4；`GET /orders` 网点数据范围；非法流转 400 | ✅完成(2026-10-29 `OrderCreateIT` 11 + `OrderActionIT` 12 + `P2EndToEndIT` 建单段) |
+| T-P203 | 保修判定与报价确认 | T-P202、**T-P106** | `service/{rule,quote}/`、`WarrantyEngine` | 七组规则 `W-01`~`W-07` 可解释；报价版本+快照哈希；`CONFIRM_QUOTE` 单条 UPDATE 三列；拒修落检测费常量 | ✅完成(2026-10-29 `WarrantyFlowIT` 9（七组逐条）+ `QuoteFlowIT` 7 + `WarrantyEngineTest` 10) |
+| T-P204 | 维修执行与配件消耗 | T-P203 | `service/{repair,part}/`、`PartStockService` | 配件出库与工单绑定；条件 UPDATE 不为负；库存不足阻断并留痕 | ⬜待办（**未开工**；`COMPLETE_REPAIR` 的"未结预留=0"前置已落地） |
+| T-P205 | 质检与退回 | T-P204 | `service/qc/`、`QcResultDeriver` | 质检不合格退回维修，**原轮次不覆盖**（`uk_qc_order_round`）；终态限制可测 | ✅完成(2026-10-29 `QcRoundIT` 5：首轮不可改写 + 第二轮独立 + 必检覆盖度 + 权限) |
+| T-P206 | 交付与质保追溯 | T-P205、**T-P212** | `service/delivery/` | 交付前四项校验；`DELIVER` 单条 UPDATE 写六列 + 同事务生成报告草稿；质保期内二次报修可关联原单 | ✅完成(2026-10-29 `DeliverIT` 3 + `P2EndToEndIT` 1：8 列一次写完/质保 +3 月/草稿复用/终态 400-4102；**售后侧返修单属 `T-P211`，未做**) |
+| T-P207 | 可重复演示数据 | **T-P206** | `db/seed/demo/`、`scripts/reset-demo.sh` | 一条命令重建；覆盖 8 态各至少 1 单 + 双场景；只清演示夹具；库名断言 `wxxm_test` | ⬜待办（`ADR-0054` 已定"不进 Flyway 链"；**依赖 `T-P113` 先做**） |
+| T-P208 | 运营看板 | — | `views/dashboard/`、`api/stat` | — | ⏸**移出 P2，转 P3** |
+| T-P209 | **报价版本化与授权阈值** | T-P203 | `entity/Quote*`、`service/quote/` | CONFIRMED 后不可改；改价生成新版本；折扣超阈值需审批并留痕 | 🔵进行中（实现已落地：`uk_qv_active` + `supersedeOneShot` + 折扣审批；**"新建即取代旧版"无独立用例**，归 `T-P215`） |
+| T-P210 | **配件台账（预留/消耗/退回）** | T-P204 | `entity/Part*`、`service/part/` | 三段流水只追加；库存不为负；错件走退料单 | ⬜待办（**未开工**；既有 `ReservationReleaser` 只承担 `/actions` 的 RELEASE 副作用，`T-P210` 必须复用它、不得另写第二套释放 SQL） |
+| T-P211 | **售后事件 after_sales_case** | T-P206 | `entity/AfterSalesCase` | 返修/退款/投诉不改原单状态；退款需 `finance:refund` + 双人确认 | ⬜待办（**未开工**：表在库、Mapper 有读方法，无 Service / 无端点） |
+| T-P212 | **报告版本快照与重打** | T-P205 | `service/report/`、`ReportSnapshotBuilder` | 生成后改原数据，报告内容不变；沿用既有 `report_version`；已签发只从快照读 | ✅完成(2026-10-29 `ReportSnapshotIT` 4：快照字节级不变 + `content_hash` 不变 + 重出版本 `version_no+1` + 客户读草稿 404) |
+| T-P213 | **诊断修订与自动退回** | T-P202、T-P203 | `service/diagnosis/` | 修订留原因；实质性变更同事务作废报价；非实质更正不改状态 | 🔵进行中（实现已落地：`MaterialChangeDetector` + `voidOneShot(...,2)` 同事务；**无真 HTTP 用例**，归 `T-P215`） |
+| **T-P215** | **P2 全链路验收门禁**（新增） | 上述全部（不含 `T-P208`） | `backend/src/test/java/**`、`docs/test/` | 一条真 HTTP 端到端；17 条边流水断言；非法迁移 400 全覆盖；保修七组；质检历史不覆盖；并发闩锁唯一成功；`S70/S80` 写入必 400；报告快照不随源数据变；**含 `T-P108b` 层 3 鉴权** | ⬜待办（**下一步验收门禁**；`A-01` NFF 六前置 与 `A-02` 拒报价已在本轮补齐，剩余项见 `docs/test/2026-10-29-p2-stabilization.md §6`） |
+
+### P2 稳定化（2026-10-29，对应独立审查 `A-01`/`A-02`/`A-07`）
+
+| 审计项 | 缺陷 | 处置 | 证据 |
+|---|---|---|---|
+| `A-01` | `NFF_CLOSE` 六条前置零测试（仅 1 条 403 反例） | 新增 `NffCloseIT` **15 条**：1 正例（走真实 `POST /approvals` 建审批）+ 六前置逐条反例 + 审批三类反例 + 权限 2 + 状态 1 + 参数 1 | `docs/test/2026-10-29-p2-stabilization.md §3` |
+| `A-02` | `POST /orders/{id}/quotes/{vid}/reject` 零测试 | 新增 `QuoteRejectIT` **11 条**：客户本人/员工代拒/越权/串单/错状态/草稿/幂等重放/同键异体/版本冲突无部分修改/历史仍可查 | 同上 `§4` |
+| `A-07` | `uk_pst_biz_key` 冲突落 HTTP 500 | `ReservationReleaser` 按契约三分（同参跳过 / 异参 `422`+`BIZ_KEY_CONFLICT` / 并发 `409`）；新增 `BizKeyConflictException` + 唯一出口 handler；**未新增业务码** | 单测 `ReservationReleaserTest` 7 + 集成 `PartBizKeyConflictIT` 2 |
 
 ## P3 · 现代 UI 设计系统
 
@@ -127,10 +140,14 @@
 ## 依赖图（简版）
 
 ```
-T-P016(环境) ─┬─→ T-P101(领域/状态机) ─┬─→ T-P102(DDL) ─→ T-P201…
-              │                        ├─→ T-P103(契约) ─→ T-P104(后端骨架) ─→ T-P107
+T-P016(环境) ─┬─→ T-P101(领域/状态机) ─┬─→ T-P102(DDL) ─→ T-P401…（P4）
+              │                        ├─→ T-P103(契约) ─→ T-P104(骨架) ─→ T-P107
               │                        └─→ T-P106(规则引擎) ─→ T-P203
               └─→ T-P105(前端骨架) ─→ T-P301(设计系统) ─→ T-P302 ─→ T-P601(3D)
-T-P102 ─→ T-P401(知识采集) ─→ T-P402 ─→ T-P403 ─→ T-P404 ─→ T-P501(双模型)
-T-P202 ─→ T-P702(小程序报修)
+
+P2 主干（唯一根 = T-P214）：
+T-P214 → T-P201 → T-P202 → T-P203 → T-P204 → T-P205 → T-P212 → T-P206 → T-P215
+旁支：T-P106(—)→T-P203 ; T-P213(T-P202,T-P203) ; T-P209(T-P203) ; T-P210(T-P204)
+      T-P211(T-P206) ; T-P207(T-P206) ; T-P215(全部，不含 T-P208)
+T-P208 → ⏸ 移出 P2，转 P3
 ```
