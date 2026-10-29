@@ -1,12 +1,16 @@
 package com.wxxm.service.order;
 
 import com.wxxm.common.audit.AuditActor;
+import com.wxxm.common.exception.BizKeyConflictException;
 import com.wxxm.common.exception.BusinessException;
+import com.wxxm.common.exception.ConcurrentInsertConflictException;
 import com.wxxm.common.ApiCode;
 import com.wxxm.entity.PartStock;
 import com.wxxm.mapper.PartLedgerMapper;
 import com.wxxm.mapper.PartStockMapper;
 import com.wxxm.vo.OutstandingPartRow;
+import com.wxxm.vo.PartTxnKeyRow;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -29,6 +33,18 @@ import java.util.List;
  *
  * <p>与 `T-P210` 的关系：本类只服务"动作码的副作用"，`POST /parts/releases` 端点的入参校验、内层
  * `biz_key` 幂等回放、`reasonNote` 必填等由 `T-P210` 在端点层实现，**两者共享 SQL 口径但不重复实现**。
+ *
+ * <p><b>`uk_pst_biz_key` 冲突的三分语义</b>（`api-spec §3.2`；审计 `A-07` 修复点）：
+ * <ol>
+ *   <li>同键**同参**（同单/同件/同网点/同原因/同数量）→ 说明这次释放已经发生过，**跳过写入**即为幂等成功
+ *       ——绝不重复扣减 `qty_reserved`；</li>
+ *   <li>同键**异参** → `422` + `4202` + `data.reason=BIZ_KEY_CONFLICT`（客户端把一个 `requestId` 用在了
+ *       两次不同写入上，不可重试）；</li>
+ *   <li>并发撞键（另一事务刚提交同键行）→ `409` + `4202` + `CONCURRENT_INSERT_CONFLICT`（可重试）。
+ *       本事务已扣减预留，故**必须整体回滚**，不能在这里"吃掉"异常。</li>
+ * </ol>
+ * 此前第 2/3 类会以 `DataIntegrityViolationException` 冒到兜底处理器变成 `500`，库内虽无重复数据，
+ * 但客户端无法区分"该换 requestId"与"服务端炸了"。
  */
 @Component
 public class ReservationReleaser {
@@ -71,6 +87,17 @@ public class ReservationReleaser {
             if (qty.compareTo(BigDecimal.ZERO) <= 0) {
                 continue;
             }
+            // 业务键：orderId:partId:3:requestId（P-I2）。先查后写，避免"重复释放把预留扣两次"。
+            String bizKey = bizKeyOf(orderId, row.partId, requestId);
+            PartTxnKeyRow existing = partLedgerMapper.findTxnByBizKey(bizKey);
+            if (existing != null) {
+                if (sameRelease(existing, orderId, row.partId, branchId, reasonCode, qty)) {
+                    // 同键同参：本次释放**已经发生过**（客户端重试/上层重复调用），跳过写入即为幂等成功
+                    continue;
+                }
+                throw new BizKeyConflictException("业务键 " + bizKey + " 已被参数不同的释放流水占用，"
+                        + "请更换 requestId 后重试");
+            }
             PartStock stock = partStockMapper.findByPartAndBranch(row.partId, branchId);
             if (stock == null) {
                 // 有流水却无余额行：数据不一致，属于必须暴露的缺陷（不是静默跳过）
@@ -95,12 +122,49 @@ public class ReservationReleaser {
             txn.beforeReserved = beforeReserved;
             txn.afterReserved = beforeReserved.subtract(txn.qty);
             txn.reasonCode = reasonCode;
-            txn.bizKey = orderId + ":" + row.partId + ":3:" + requestId;
+            txn.bizKey = bizKey;
             txn.operator = actor;
-            partLedgerMapper.insertReleaseTxn(txn);
+            try {
+                partLedgerMapper.insertReleaseTxn(txn);
+            } catch (DataIntegrityViolationException conflict) {
+                // 并发：另一事务刚插了同键行（本事务已扣减预留 → 必须整体回滚，不在这里"吃掉"异常）
+                PartTxnKeyRow raced = partLedgerMapper.findTxnByBizKey(bizKey);
+                if (raced != null && sameRelease(raced, orderId, row.partId, branchId, reasonCode, qty)) {
+                    throw new ConcurrentInsertConflictException(
+                            "相同业务键的释放流水已由并发请求写入，请重新获取订单详情后重试");
+                }
+                throw new BizKeyConflictException("业务键 " + bizKey + " 已被参数不同的释放流水占用，"
+                        + "请更换 requestId 后重试");
+            }
             released.add(row.partId);
         }
         return List.copyOf(released);
+    }
+
+    /** 业务键口径（`orderId:partId:3:requestId`，与 `V5` 注释及 `api-spec §6` 一致）。 */
+    private static String bizKeyOf(Long orderId, Long partId, String requestId) {
+        return orderId + ":" + partId + ":3:" + requestId;
+    }
+
+    /**
+     * 已有流水与本次写入意图是否**完全同参**（决定"幂等跳过"还是"业务键冲突"）。
+     *
+     * @param existing   库内已有行
+     * @param orderId    工单 id
+     * @param partId     配件 id
+     * @param branchId   网点 id
+     * @param reasonCode 原因码
+     * @param qty        释放量
+     * @return true = 同键同参（可安全跳过）
+     */
+    private static boolean sameRelease(PartTxnKeyRow existing, Long orderId, Long partId, Long branchId,
+                                       int reasonCode, BigDecimal qty) {
+        return existing.txnType != null && existing.txnType == 3
+                && java.util.Objects.equals(existing.orderId, orderId)
+                && java.util.Objects.equals(existing.partId, partId)
+                && java.util.Objects.equals(existing.branchId, branchId)
+                && java.util.Objects.equals(existing.reasonCode, reasonCode)
+                && existing.qty != null && existing.qty.compareTo(qty) == 0;
     }
 
     private static BigDecimal nullSafe(BigDecimal value) {

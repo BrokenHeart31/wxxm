@@ -3,6 +3,7 @@ package com.wxxm.common.handler;
 import com.wxxm.common.ApiCode;
 import com.wxxm.common.R;
 import com.wxxm.common.exception.BadRequestException;
+import com.wxxm.common.exception.BizKeyConflictException;
 import com.wxxm.common.exception.BusinessException;
 import com.wxxm.common.exception.ConcurrentInsertConflictException;
 import com.wxxm.common.exception.ConflictException;
@@ -100,6 +101,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<R<Object>> handleKeyReused(KeyReusedException ex) {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
                 .body(R.error(ex.getCode(), ex.getMessage(), Map.of("reason", KeyReusedException.REASON)));
+    }
+
+    /**
+     * 业务唯一键已用于不同参数（如 `uk_pst_biz_key` 同 `requestId` 不同数量/原因）：**422** + `4202`
+     * + `data.reason=BIZ_KEY_CONFLICT`（`api-spec §3.2`）。
+     *
+     * <p>与 {@link KeyReusedException} 同为 422，但 `reason` 不同：前者是 `Idempotency-Key` 被复用到
+     * 不同请求体，后者是数据库业务键被复用到不同业务参数。**两者都不可重试**，靠 `reason` 区分。
+     */
+    @ExceptionHandler(BizKeyConflictException.class)
+    public ResponseEntity<R<Object>> handleBizKeyConflict(BizKeyConflictException ex) {
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(R.error(ex.getCode(), ex.getMessage(), Map.of("reason", BizKeyConflictException.REASON)));
     }
 
     /** 同键首次仍在处理：409 + Retry-After（可退避重试）。 */

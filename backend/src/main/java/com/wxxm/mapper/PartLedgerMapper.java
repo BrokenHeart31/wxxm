@@ -43,6 +43,19 @@ public interface PartLedgerMapper {
     List<OutstandingPartRow> findOutstanding(@Param("orderId") Long orderId);
 
     /**
+     * 按 `biz_key` 回读一条库存流水（`uk_pst_biz_key` 的冲突判定入口）。
+     *
+     * <p>契约 `api-spec §3.2`：`uk_pst_biz_key` 冲突时**先读已有流水**——
+     * 参数一致 → 幂等成功（调用方跳过写入）；不一致 → `422` + `4202` + `BIZ_KEY_CONFLICT`。
+     *
+     * @param bizKey 业务键（`orderId:partId:TYPE:requestId`）
+     * @return 流水关键列；不存在返回 null
+     */
+    @Select("SELECT id, part_id, branch_id, order_id, txn_type, qty, reason_code "
+            + "FROM part_stock_txn WHERE biz_key = #{bizKey}")
+    com.wxxm.vo.PartTxnKeyRow findTxnByBizKey(@Param("bizKey") String bizKey);
+
+    /**
      * 本单**已消耗**总量（`part_usage.consumed_qty` 累计值，N5 / B3 用）。
      *
      * @param orderId 工单 id

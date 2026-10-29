@@ -54,7 +54,7 @@ backend/src/test/java/com/wxxm/
 ## 4. 启动
 
 ```bash
-export JAVA_HOME=/d/lims-tools/jdk-21.0.12.1+1
+export JAVA_HOME='<你的 JDK 21 安装路径>'   # 本项目实测于 Temurin 21.0.12.1，路径因机而异
 export DB_PASSWORD='<本机口令>'
 export WXXM_JWT_SECRET='<>=32 字节随机串>'
 cd backend && mvn -o -DskipTests package
