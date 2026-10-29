@@ -3,7 +3,7 @@
 > **只放活任务与最近完成的任务**。完成任务细节进 `docs/journal/`，超 30 条批量移入 `docs/archive/todo/`。
 > 规则：编号一经分配**不得复用、不得重排**；每个任务必须有 **依赖 / 涉及文件 / 验收标准**，缺一项不得开工。
 > 状态机：`⬜待办` → `🔵进行中(Owner)` → `✅完成(日期 证据)` / `⏸阻塞(原因)` / `🚫取消(原因)` / `❓待决策(问题)`
-> 规模预算 ≤ 250 行。最后更新：2026-10-28。
+> 规模预算 ≤ 250 行。最后更新：2026-10-29（P2 稳定化收口）。
 
 ---
 
@@ -82,7 +82,7 @@
 |---|---|---|---|
 | `A-01` | `NFF_CLOSE` 六条前置零测试（仅 1 条 403 反例） | 新增 `NffCloseIT` **15 条**：1 正例（走真实 `POST /approvals` 建审批）+ 六前置逐条反例 + 审批三类反例 + 权限 2 + 状态 1 + 参数 1 | `docs/test/2026-10-29-p2-stabilization.md §3` |
 | `A-02` | `POST /orders/{id}/quotes/{vid}/reject` 零测试 | 新增 `QuoteRejectIT` **11 条**：客户本人/员工代拒/越权/串单/错状态/草稿/幂等重放/同键异体/版本冲突无部分修改/历史仍可查 | 同上 `§4` |
-| `A-07` | `uk_pst_biz_key` 冲突落 HTTP 500 | `ReservationReleaser` 按契约三分（同参跳过 / 异参 `422`+`BIZ_KEY_CONFLICT` / 并发 `409`）；新增 `BizKeyConflictException` + 唯一出口 handler；**未新增业务码** | 单测 `ReservationReleaserTest` 7 + 集成 `PartBizKeyConflictIT` 2 |
+| `A-07` | `uk_pst_biz_key` 冲突落 HTTP 500 | `ReservationReleaser` 按契约三分（同参跳过 / 异参 `422`+`BIZ_KEY_CONFLICT` / 并发 `409`）；新增 `BizKeyConflictException` + 唯一出口 handler；**未新增业务码** | 单测 `ReservationReleaserTest` 8 + 集成 `PartBizKeyConflictIT` 3（含真实 1062） |
 
 ## P3 · 现代 UI 设计系统
 
