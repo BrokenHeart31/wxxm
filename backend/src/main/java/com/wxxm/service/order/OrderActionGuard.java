@@ -69,6 +69,10 @@ public class OrderActionGuard {
     public static final String SCOPE_PART_RETURN = "part:return";
     /** `POST /orders/{id}/parts/releases` 的幂等域（`§12 ⑨`）。 */
     public static final String SCOPE_PART_RELEASE = "part:release";
+    /** `POST /after-sales-cases` 的幂等域（`endpoints-qc-report.md §6 ⑨`，`T-P211`）。 */
+    public static final String SCOPE_CASE_CREATE = "case:create";
+    /** `POST /after-sales-cases/{id}/actions` 的幂等域（`endpoints-qc-report.md §7 ⑨`）。 */
+    public static final String SCOPE_CASE_ACTION = "case:action";
 
     /** `Idempotency-Key`：长度 8~64，字符集 `[A-Za-z0-9_-]`（`api-spec §5.3`）。 */
     private static final Pattern KEY_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{8,64}$");

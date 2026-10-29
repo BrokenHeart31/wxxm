@@ -36,6 +36,8 @@ public class OrderStatusLogWriter {
     public static final String ACTION_FIELD_UPDATE = "FIELD_UPDATE";
     /** 保修人工裁决流水动作串（`warranty-decisions`）。 */
     public static final String ACTION_WARRANTY_DECISION = "WARRANTY_DECISION";
+    /** 售后返修派生新单的建单流水动作串（`endpoints-qc-report.md §7 ⑫`，`T-P211`）。 */
+    public static final String ACTION_CASE_REWORK_CREATE = "CASE_REWORK_CREATE";
 
     /** 1 正向。 */
     public static final int EVENT_VALID = 1;
@@ -67,6 +69,26 @@ public class OrderStatusLogWriter {
         OrderStatusLog row = base(orderId);
         row.eventType = EVENT_VALID;
         row.action = ACTION_ORDER_CREATE;
+        row.fromStatus = null;
+        row.toStatus = OrderStatus.RECEIVED.getCode();
+        row.requestId = requestId;
+        orderStatusLogMapper.insert(row);
+    }
+
+    /**
+     * 售后返修派生新单的建单流水：`event_type=1`、`action='CASE_REWORK_CREATE'`、`from_status=NULL`、
+     * `to_status=10`（`endpoints-qc-report.md §7 ⑫`）。
+     *
+     * <p>**只写新单**：售后事件本身不写原单流水（`A-I1`），此处 `orderId` 必须是 `REWORK` 派生出的新单 id，
+     * 传原单 id 就是数据污染。`requestId` 沿用触发派生的那次 `actions` 请求，便于两侧对齐。
+     *
+     * @param newOrderId 派生新单 id
+     * @param requestId  请求体 `requestId`（审计用）
+     */
+    public void writeCaseReworkCreated(Long newOrderId, String requestId) {
+        OrderStatusLog row = base(newOrderId);
+        row.eventType = EVENT_VALID;
+        row.action = ACTION_CASE_REWORK_CREATE;
         row.fromStatus = null;
         row.toStatus = OrderStatus.RECEIVED.getCode();
         row.requestId = requestId;

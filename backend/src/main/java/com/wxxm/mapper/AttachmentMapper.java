@@ -105,6 +105,35 @@ public interface AttachmentMapper {
                           @Param("actor") String actor);
 
     /**
+     * 创建售后事件时绑定证据：`biz_type=4 AND biz_id=0 AND uploaded_by=本人 → case.id`
+     * （`endpoints-qc-report.md §6 ⑦`）。
+     *
+     * <p>`biz_type=4` 与 `biz_type=2` 同理：售后图在事件尚未创建时只能先落 `biz_id=0` 由本人持有，
+     * 本方法把这种本人持有、尚未归属任何事件的图一次性收到本事件下。条件更新，0 行即 `403`。
+     *
+     * @param ids    附件 id 列表
+     * @param caseId 事件 id
+     * @param uploader 上传人（必须等于当前主体用户名）
+     * @param actor  更新人
+     * @return 受影响行数（必须等于 `ids.size()`，否则整体回滚 + 403）
+     */
+    @Update("""
+            <script>
+            UPDATE attachment
+               SET biz_id = #{caseId}, updated_by = #{actor}, updated_at = NOW(3)
+             WHERE id IN
+               <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+               AND biz_type = 4
+               AND biz_id = 0
+               AND uploaded_by = #{uploader}
+            </script>
+            """)
+    int bindCaseAttachments(@Param("ids") List<Long> ids,
+                            @Param("caseId") Long caseId,
+                            @Param("uploader") String uploader,
+                            @Param("actor") String actor);
+
+    /**
      * 某诊断版本的证据张数（NFF 的 N3：`attachment WHERE biz_type=1 AND biz_id = revision.id`）。
      *
      * <p>**只在"已改绑到本版 `revision.id`"后才计入**：仍在 `order.id` 池或 `biz_id=0` 暂存态的图**不计入**
