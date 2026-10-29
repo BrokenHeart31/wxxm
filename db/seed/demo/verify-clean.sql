@@ -4,7 +4,9 @@ SELECT 'devices', COUNT(*) FROM device WHERE sn LIKE 'DM-SN-%';
 SELECT 'orders', COUNT(*) FROM repair_order WHERE order_no LIKE 'DM2026%';
 SELECT 'quotes', COUNT(*) FROM quote_version
  WHERE order_id IN (SELECT id FROM repair_order WHERE order_no LIKE 'DM2026%');
-SELECT 'quote_items', COUNT(*) FROM quote_item;
+SELECT 'quote_items', COUNT(*) FROM quote_item
+ WHERE quote_version_id IN (SELECT id FROM quote_version
+                             WHERE order_id IN (SELECT id FROM repair_order WHERE order_no LIKE 'DM2026%'));
 SELECT 'quote_item_orphans', COUNT(*)
   FROM quote_item qi LEFT JOIN quote_version qv ON qv.id = qi.quote_version_id
  WHERE qv.id IS NULL;

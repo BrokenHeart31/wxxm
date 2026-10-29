@@ -89,10 +89,11 @@ verify() {
   tmp="$(mktemp)"
   mysql_run -N -B < "$DEMO_DIR/verify-demo.sql" | tr -d '\r' > "$tmp"
   if ! diff -u "$DEMO_DIR/verify-expected.tsv" "$tmp"; then
-    rm -f "$tmp"
+    rm -f "$tmp" || true
     fail "演示数据验收失败（上方为 expected/actual diff）"
   fi
-  rm -f "$tmp"
+  # 本机 safe-delete 包装会拒绝删除某些临时路径；临时文件删不掉不应让验收失败
+  rm -f "$tmp" || true
   log "verify OK: $(wc -l < "$DEMO_DIR/verify-expected.tsv" | tr -d ' ') checks"
 }
 
@@ -110,10 +111,11 @@ clean() {
   tmp="$(mktemp)"
   mysql_run -N -B < "$DEMO_DIR/verify-clean.sql" | tr -d '\r' > "$tmp"
   if ! diff -u "$DEMO_DIR/verify-clean-expected.tsv" "$tmp"; then
-    rm -f "$tmp"
+    rm -f "$tmp" || true
     fail "清理后基线核对失败（上方为 expected/actual diff）"
   fi
-  rm -f "$tmp"
+  # 同上：删除临时文件失败不改变"验收已通过"这一事实
+  rm -f "$tmp" || true
   log "clean OK（库存已回到种子基线 10/0）"
 }
 
