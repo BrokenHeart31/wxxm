@@ -50,12 +50,12 @@ const stateOf = (code: number): "done" | "current" | "upcoming" => {
   color: var(--color-text-tertiary);
   font-size: 10px;
 }
-.step--done .step__marker { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
+.step--done .step__marker { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-white); }
 .step--current .step__marker { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
 .step__label { font-size: 10px; color: var(--color-text-tertiary); white-space: nowrap; }
 .step--done .step__label, .step--current .step__label { color: var(--color-text); }
 .step--current .step__label { font-weight: var(--weight-semibold); }
-.step--cancelled .step__marker { border-color: var(--color-danger); background: var(--color-danger); color: #fff; }
+.step--cancelled .step__marker { border-color: var(--color-danger); background: var(--color-danger); color: var(--color-white); }
 .step--cancelled .step__label { color: var(--color-danger); font-weight: var(--weight-semibold); }
 .stepper--cancelled .step:not(.step--cancelled) { opacity: 0.45; }
 </style>

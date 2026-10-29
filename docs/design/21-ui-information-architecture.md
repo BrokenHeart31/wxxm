@@ -59,13 +59,13 @@
 | 交付时效 | `GET /api/orders?status=70&size=100` | `order:read` | `deliveredAt-createdAt` 自然日均值 |
 | 库存风险 | `GET /api/parts?size=100` + `GET /api/parts/{id}/stock` | `part:read` + 网点范围 | 可用量服务端计算 |
 
-**边界**：后端没有 `GET /stat/overview`。当前为客户端并行聚合（最多 13 个请求），已在页面"指标口径"卡片如实标注；数据量增大后应转后端聚合（见 `T-P208` 转 P3 的后续项）。
+**边界**：后端没有 `GET /stat/overview`。当前为客户端并行聚合（**最多 15 个请求** = 8 个状态 COUNT + 最近/待处理/已交付/配件 4 个列表 + 3 个库存），已在页面"指标口径"卡片如实标注；数据量增大后应转后端聚合（见 `T-P208` 转 P3 的后续项）。
 
 ### 3.2 维修工单列表 `/orders`
 
 | 交互 | API | 参数 |
 |---|---|---|
-| 筛选 | `GET /api/orders` | `status[]`、`orderNo`、`deviceSn`、`createdFrom`、`createdTo`、`current`、`size` |
+| 筛选 | `GET /api/orders` | 重复参数 `status=10&status=20`、`orderNo`、`deviceSn`、`createdFrom`、`createdTo`、`current`、`size`（**不是** `status[]`） |
 | 翻页 | 同上 | `current/size`（10/20/50） |
 | 进入详情 | `GET /api/orders/{id}` | 路径参数 |
 
@@ -143,7 +143,10 @@
 | 1 | `endpoints-quote-part §5 ⑩` 要求 `partUsageVersion`，但 `part_usage` 无 version 列 | 响应无法给出真实版本 | 后端返回 `partUsage` 累计汇总，差异记入 `docs/design/12-p2-contract-deltas.md`；不伪造 0 |
 | 2 | 详情 `qcRounds` 缺 `checkId` | 质检动作无法从 UI 提交 | 后端补字段（需契约变更评估）；页面标记未开放 |
 | 3 | 无 `GET /parts/{id}/txns` | 库存流水无法展示 | 新端点需先改契约/ADR；页面标记未开放 |
-| 4 | 无 `/stat/overview` | 总览需 13 个请求 | 首版接受；数据量增大后转后端聚合 |
+| 4 | 无 `/stat/overview` | 总览需 15 个请求 | 首版接受；数据量增大后转后端聚合 |
+| 7 | 并发同键 `1062` 返回 409 而非 200 回放 | 客户端需退避重试 | 已登记 `12 §11.4 B` |
+| 8 | 退回 `partUsage` 为数组 | 与 §7 ⑩ 单对象字面不一致 | 已登记 `12 §11.4 C` |
+| 9 | 条件更新 0 行后重读用 `FOR UPDATE` | 与 §5 ⑤ 字面不一致 | 已登记 `12 §11.4 D` |
 | 5 | 报告正文是 HTML 而非 JSON | 不能直接 `v-html` 注入主文档 | 已用 `sandbox=""` iframe；后端渲染器已转义 |
 | 6 | 客户/设备无"按客户查设备"联动 | 客户 360° 视图受限 | 后续页面任务 |
 

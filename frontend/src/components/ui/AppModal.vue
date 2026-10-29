@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .modal-layer { position: fixed; inset: 0; z-index: var(--z-modal); display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
-.modal-layer__backdrop { position: absolute; inset: 0; background: rgba(11, 26, 24, 0.45); }
+.modal-layer__backdrop { position: absolute; inset: 0; background: var(--overlay-backdrop-strong); }
 .modal {
   position: relative;
   width: 100%;

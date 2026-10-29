@@ -61,6 +61,14 @@
   --sidebar-text-muted: #8fa5a1;
   --sidebar-border: #1d302e;
   --sidebar-accent: #5fd0bd;
+  --sidebar-text-strong: #f4fbf9;
+  --sidebar-user-text: #e8f2f0;
+  --sidebar-lead-text: #b9cbc7;
+  --sidebar-point-text: #d5e5e1;
+  --login-grid-line: rgba(95, 208, 189, 0.06);
+  --overlay-backdrop: rgba(11, 26, 24, 0.4);
+  --overlay-backdrop-strong: rgba(11, 26, 24, 0.45);
+  --color-black: #000000;
 
   /* ---- 字体 ---- */
   --font-sans: "Inter", "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;

@@ -74,6 +74,9 @@
 | 主色悬停 | `--color-primary-hover` | `#08584e` | hover |
 | 主色浅 | `--color-primary-soft` | `#e3f2ef` | 选中/当前徽标 |
 | 侧栏 | `--sidebar-bg` | `#0d1b1a` | 深色工作区 |
+| 侧栏辅助 | `--sidebar-text-strong` / `--sidebar-user-text` / `--sidebar-lead-text` / `--sidebar-point-text` | `#f4fbf9` / `#e8f2f0` / `#b9cbc7` / `#d5e5e1` | 品牌/用户/登录页正文 |
+| 遮罩 | `--overlay-backdrop` / `--overlay-backdrop-strong` | `rgba(11,26,24,.40)` / `.45` | Modal/Drawer 背景 |
+| 登录网格 | `--login-grid-line` | `rgba(95,208,189,.06)` | 仅登录页背景网格 |
 
 ### 3.2 语义状态色
 

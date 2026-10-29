@@ -162,7 +162,7 @@ watch(
 .brand { display: flex; align-items: center; gap: var(--space-3); height: 64px; padding: 0 var(--space-5); border-bottom: 1px solid var(--sidebar-border); }
 .brand__mark { display: inline-flex; color: var(--sidebar-accent); flex: 0 0 auto; }
 .brand__text { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
-.brand__text strong { font-size: var(--text-md); color: #f4fbf9; letter-spacing: 0.02em; }
+.brand__text strong { font-size: var(--text-md); color: var(--sidebar-text-strong); letter-spacing: 0.02em; }
 .brand__text small { margin-top: 2px; font-size: 10px; color: var(--sidebar-text-muted); white-space: nowrap; }
 .brand__collapse { margin-left: auto; display: inline-flex; padding: var(--space-1); border: none; border-radius: var(--radius-xs); background: transparent; color: var(--sidebar-text-muted); }
 .brand__collapse:hover { background: var(--sidebar-bg-hover); color: var(--sidebar-text); }
@@ -170,18 +170,18 @@ watch(
 .nav__group + .nav__group { margin-top: var(--space-5); }
 .nav__group-title { padding: 0 var(--space-3) var(--space-2); color: var(--sidebar-text-muted); font-size: 10px; font-weight: var(--weight-semibold); letter-spacing: 0.14em; }
 .nav__link { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-sm); color: var(--sidebar-text); font-size: var(--text-sm); text-decoration: none; min-height: 38px; }
-.nav__link:hover { background: var(--sidebar-bg-hover); color: #ffffff; text-decoration: none; }
-.nav__link--active { background: var(--sidebar-bg-active); color: #ffffff; box-shadow: inset 2px 0 0 var(--sidebar-accent); }
+.nav__link:hover { background: var(--sidebar-bg-hover); color: var(--color-white); text-decoration: none; }
+.nav__link--active { background: var(--sidebar-bg-active); color: var(--color-white); box-shadow: inset 2px 0 0 var(--sidebar-accent); }
 .nav__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav__badge { margin-left: auto; padding: 0 6px; border: 1px solid var(--sidebar-border); border-radius: var(--radius-pill); color: var(--sidebar-text-muted); font-size: 10px; }
 .sidebar__footer { padding: var(--space-4); border-top: 1px solid var(--sidebar-border); }
 .user-card { display: flex; align-items: center; gap: var(--space-3); }
-.user-card__avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--sidebar-bg-active); color: #ffffff; font-weight: var(--weight-semibold); flex: 0 0 auto; }
+.user-card__avatar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--sidebar-bg-active); color: var(--color-white); font-weight: var(--weight-semibold); flex: 0 0 auto; }
 .user-card__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
-.user-card__text strong { font-size: var(--text-sm); color: #e8f2f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.user-card__text strong { font-size: var(--text-sm); color: var(--sidebar-user-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-card__text small { color: var(--sidebar-text-muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-card__logout { margin-left: auto; border: none; background: transparent; color: var(--sidebar-text-muted); padding: var(--space-1); border-radius: var(--radius-xs); }
-.user-card__logout:hover { background: var(--sidebar-bg-hover); color: #ffffff; }
+.user-card__logout:hover { background: var(--sidebar-bg-hover); color: var(--color-white); }
 .shell--collapsed .brand__text,
 .shell--collapsed .brand__collapse,
 .shell--collapsed .nav__group-title,
@@ -206,7 +206,7 @@ watch(
 .env-chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-3); border: 1px solid var(--color-success-border); border-radius: var(--radius-pill); background: var(--color-success-soft); color: var(--color-success); font-size: 10px; }
 .topbar__user { color: var(--color-text-secondary); font-size: var(--text-xs); }
 .content { flex: 1; outline: none; }
-.nav-backdrop { position: fixed; inset: 0; z-index: calc(var(--z-header) - 1); background: rgba(11, 26, 24, 0.4); }
+.nav-backdrop { position: fixed; inset: 0; z-index: calc(var(--z-header) - 1); background: var(--overlay-backdrop); }
 
 @media (max-width: 1024px) {
   .sidebar { transform: translateX(-100%); width: var(--layout-sidebar); }

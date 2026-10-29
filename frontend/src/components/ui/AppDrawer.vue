@@ -96,7 +96,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .drawer-layer { position: fixed; inset: 0; z-index: var(--z-drawer); display: flex; justify-content: flex-end; }
-.drawer-layer__backdrop { position: absolute; inset: 0; background: rgba(11, 26, 24, 0.4); }
+.drawer-layer__backdrop { position: absolute; inset: 0; background: var(--overlay-backdrop); }
 .drawer {
   position: relative;
   width: min(560px, 100%);

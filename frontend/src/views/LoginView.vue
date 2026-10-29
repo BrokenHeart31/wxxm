@@ -114,20 +114,20 @@ async function submit(): Promise<void> {
 
 <style scoped>
 .login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(420px, 0.95fr); background: var(--color-bg); }
-.login__brand { position: relative; overflow: hidden; background: #0d1b1a; color: #e8f2f0; display: flex; align-items: center; padding: var(--space-11); }
+.login__brand { position: relative; overflow: hidden; background: var(--sidebar-bg); color: var(--sidebar-user-text); display: flex; align-items: center; padding: var(--space-11); }
 .login__brand::before {
   content: "";
   position: absolute; inset: 0;
-  background-image: linear-gradient(rgba(95, 208, 189, 0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(95, 208, 189, 0.06) 1px, transparent 1px);
+  background-image: linear-gradient(var(--login-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--login-grid-line) 1px, transparent 1px);
   background-size: 32px 32px;
-  mask-image: radial-gradient(circle at 30% 30%, #000 0%, transparent 72%);
+  mask-image: radial-gradient(circle at 30% 30%, var(--color-black) 0%, transparent 72%);
 }
 .login__brand-inner { position: relative; max-width: 560px; }
 .login__mark { display: inline-flex; color: var(--sidebar-accent); margin-bottom: var(--space-7); }
 .login__eyebrow { color: var(--sidebar-text-muted); font-size: var(--text-xs); letter-spacing: 0.12em; }
 .login__headline { margin-top: var(--space-4); font-size: clamp(28px, 3.2vw, 42px); line-height: 1.18; letter-spacing: -0.015em; }
-.login__lead { margin-top: var(--space-5); color: #b9cbc7; font-size: var(--text-sm); line-height: 1.75; max-width: 52ch; }
-.login__points { margin-top: var(--space-8); display: flex; flex-direction: column; gap: var(--space-3); color: #d5e5e1; font-size: var(--text-sm); }
+.login__lead { margin-top: var(--space-5); color: var(--sidebar-lead-text); font-size: var(--text-sm); line-height: 1.75; max-width: 52ch; }
+.login__points { margin-top: var(--space-8); display: flex; flex-direction: column; gap: var(--space-3); color: var(--sidebar-point-text); font-size: var(--text-sm); }
 .login__points li { display: flex; align-items: center; gap: var(--space-3); }
 .login__points :deep(svg) { color: var(--sidebar-accent); }
 .login__footnote { margin-top: var(--space-9); color: var(--sidebar-text-muted); font-size: var(--text-xs); }

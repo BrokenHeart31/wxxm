@@ -419,7 +419,8 @@ watch(orderId, () => void load());
               <div class="report__actions">
                 <AppButton variant="secondary" size="sm" icon="file" @click="openReport(report)">查看报告</AppButton>
                 <AppButton
-                  v-if="report.status === 1 && auth.hasPerm('report:issue')"
+                  v-if="report.status === 1"
+                  v-permission="'report:issue'"
                   variant="primary"
                   size="sm"
                   @click="requestIssue(report)"
@@ -513,6 +514,6 @@ tbody td { padding: var(--space-3) var(--space-5); border-top: var(--border-defa
 .report:last-child { border-bottom: none; }
 .report__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .report__actions { display: flex; gap: var(--space-2); }
-.report-frame { width: 100%; height: 70vh; border: var(--border-default); border-radius: var(--radius-sm); background: #fff; }
+.report-frame { width: 100%; height: 70vh; border: var(--border-default); border-radius: var(--radius-sm); background: var(--color-surface); }
 @media (max-width: 1100px) { .detail-grid { grid-template-columns: 1fr; } }
 </style>
