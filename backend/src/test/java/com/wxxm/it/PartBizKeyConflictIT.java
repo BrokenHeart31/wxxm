@@ -29,6 +29,15 @@ class PartBizKeyConflictIT extends AbstractOrderItSupport {
     private static final long BASE_DEVICE = 9_472_300L;
     private static final long BASE_ORDER = 9_472_400L;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private javax.sql.DataSource dataSource;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.transaction.PlatformTransactionManager txManager;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.wxxm.service.order.ReservationReleaser reservationReleaser;
+
     /** 已预留 2.00 的 `S30` 单 + 独立配件（不碰种子 `part 1~3` 与它们的库存行）。 */
     private record Reserved(long orderId, long partId) {
     }
@@ -145,4 +154,86 @@ class PartBizKeyConflictIT extends AbstractOrderItSupport {
                 java.math.BigDecimal.class, f.partId())).isEqualByComparingTo("10.00");
     }
 
+    /**
+     * **真实 `1062` 路径**（审计 `A-07` 的核心验收；QA `P1-1`/`P2-1` 指出的缺口）。
+     *
+     * <p>为什么普通夹具造不出来：`releaseAll` 会先做一次快照读预检，只要冲突行在事务开始前已提交，
+     * 预检就命中，走不到 `INSERT`。要真正撞唯一键，必须让冲突行在**本事务取过快照之后**才由另一连接提交
+     * ——这样预检看不见它、`INSERT` 却会撞上，才落到 `catch (DataIntegrityViolationException)`。
+     *
+     * <p>本用例因此关掉测试托管事务（`NOT_SUPPORTED`），用 `TransactionTemplate` 手工开一个真事务，
+     * 并另开一条 autocommit 连接插入同键同参行。断言两点：
+     * ① 抛出的是 `ConcurrentInsertConflictException`（→ `409` + `4202`，**可重试**），不是 500，也不是 422；
+     * ② 事务整体回滚，`qty_reserved` 没有被扣第二次。
+     */
+    @Test
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    @DisplayName("真实 1062：并发同键同参 -> 409 + CONCURRENT_INSERT_CONFLICT，预留只扣一次")
+    void shouldSurfaceRealUniqueKeyConflictAs409() throws Exception {
+        Reserved f = reservedOrder(4);
+        String requestId = "req-pbc-000004";
+        String bizKey = f.orderId() + ":" + f.partId() + ":3:" + requestId;
+        org.springframework.transaction.support.TransactionTemplate tx =
+                new org.springframework.transaction.support.TransactionTemplate(txManager);
+
+        try {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> tx.executeWithoutResult(status -> {
+                // ① 先在事务内做一次一致读，建立 REPEATABLE READ 快照
+                jdbc.queryForObject("SELECT COUNT(*) FROM part_stock_txn WHERE order_id = ?", Integer.class,
+                        f.orderId());
+                // ② 另一条 autocommit 连接插入同键同参行并提交（此刻本事务快照里没有它）
+                insertCommittedRelease(f, bizKey, requestId);
+                // ③ 本事务继续：预检看不见 → 扣预留 → INSERT 撞 1062 → FOR UPDATE 回读 → 409
+                reservationReleaser.releaseAll(f.orderId(), 1L, 1, requestId);
+            })).isInstanceOf(com.wxxm.common.exception.ConcurrentInsertConflictException.class)
+                    .hasMessageContaining("并发");
+
+            // 服务事务已回滚：预留仍是 2.00（没有被扣第二次）
+            assertThat(jdbc.queryForObject(
+                    "SELECT qty_reserved FROM part_stock WHERE part_id = ? AND branch_id = 1",
+                    java.math.BigDecimal.class, f.partId())).isEqualByComparingTo("2.00");
+            // 台账：1 条 RESERVE + 1 条外部 RELEASE，没有第三条
+            assertThat(countOf("SELECT COUNT(*) FROM part_stock_txn WHERE order_id = ?", f.orderId()))
+                    .isEqualTo(2);
+        } finally {
+            cleanupCommitted(f, bizKey);
+        }
+    }
+
+    /** 用独立 autocommit 连接写入一条**已提交**的 RELEASE 流水（qty=2.00、reason=1，与本次释放同参）。 */
+    private void insertCommittedRelease(Reserved f, String bizKey, String requestId) {
+        try (java.sql.Connection conn = dataSource.getConnection()) {
+            conn.setAutoCommit(true);
+            try (java.sql.PreparedStatement ps = conn.prepareStatement("""
+                    INSERT INTO part_stock_txn (part_id, branch_id, order_id, txn_type, qty,
+                                                before_on_hand, after_on_hand, before_reserved, after_reserved,
+                                                reason_code, biz_key, operator, operated_at, created_by,
+                                                created_at, updated_by, updated_at)
+                    VALUES (?, 1, ?, 3, 2.00, 10.00, 10.00, 2.00, 0.00, 1, ?, 'it', NOW(3), 'it', NOW(3),
+                            'it', NOW(3))
+                    """)) {
+                ps.setLong(1, f.partId());
+                ps.setLong(2, f.orderId());
+                ps.setString(3, bizKey);
+                ps.executeUpdate();
+            }
+        } catch (java.sql.SQLException ex) {
+            throw new IllegalStateException("夹具写入失败：" + requestId, ex);
+        }
+    }
+
+    /** 清理本用例**已提交**的夹具（`NOT_SUPPORTED` 下不会自动回滚；库存表无删除触发器，可按 id 精确删）。 */
+    private void cleanupCommitted(Reserved f, String bizKey) {
+        long seq = f.orderId() - BASE_ORDER;
+        jdbc.update("DELETE FROM part_stock_txn WHERE biz_key = ?", bizKey);
+        jdbc.update("DELETE FROM part_stock_txn WHERE order_id = ?", f.orderId());
+        jdbc.update("DELETE FROM order_status_log WHERE order_id = ?", f.orderId());
+        jdbc.update("DELETE FROM idempotency_record WHERE scope = 'order:action'");
+        jdbc.update("DELETE FROM repair_order WHERE id = ?", f.orderId());
+        jdbc.update("DELETE FROM part_stock WHERE part_id = ?", f.partId());
+        jdbc.update("DELETE FROM part WHERE id = ?", f.partId());
+        jdbc.update("DELETE FROM device WHERE id = ?", BASE_DEVICE + seq);
+        jdbc.update("DELETE FROM customer WHERE id = ?", BASE_CUSTOMER + seq);
+    }
 }

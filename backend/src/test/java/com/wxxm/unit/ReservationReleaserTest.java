@@ -123,8 +123,9 @@ class ReservationReleaserTest {
     @Test
     @DisplayName("并发撞键且参数一致 -> 409/4202（ConcurrentInsertConflictException，可重试）")
     void shouldMapConcurrentDuplicateToConcurrentInsertConflict() {
-        // 首次读不到（本事务开始时还没有），插入时被并发方抢先 → 回读拿到同参行
-        when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null, existing(1, "2.00"));
+        // 快照读（预检）看不到并发行；插入撞 1062 后用**当前读**回读，才拿到同参行
+        when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
+        when(ledger.findTxnByBizKeyForUpdate(BIZ_KEY)).thenReturn(existing(1, "2.00"));
         when(stockMapper.findByPartAndBranch(PART_ID, BRANCH_ID)).thenReturn(stock());
         when(ledger.releaseStock(eq(PART_ID), eq(BRANCH_ID), any(), any())).thenReturn(1);
         when(ledger.insertReleaseTxn(any())).thenThrow(new DataIntegrityViolationException("uk_pst_biz_key"));
@@ -137,7 +138,8 @@ class ReservationReleaserTest {
     @Test
     @DisplayName("并发撞键但参数不一致 -> 仍为 422（BizKeyConflictException），不落 500")
     void shouldMapConcurrentMismatchToBizKeyConflict() {
-        when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null, existing(2, "2.00"));
+        when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
+        when(ledger.findTxnByBizKeyForUpdate(BIZ_KEY)).thenReturn(existing(2, "2.00"));
         when(stockMapper.findByPartAndBranch(PART_ID, BRANCH_ID)).thenReturn(stock());
         when(ledger.releaseStock(eq(PART_ID), eq(BRANCH_ID), any(), any())).thenReturn(1);
         when(ledger.insertReleaseTxn(any())).thenThrow(new DataIntegrityViolationException("uk_pst_biz_key"));

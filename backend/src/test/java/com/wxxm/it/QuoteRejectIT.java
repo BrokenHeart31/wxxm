@@ -352,6 +352,8 @@ class QuoteRejectIT extends AbstractOrderItSupport {
                             .andExpect(status().isConflict())
                             .andExpect(jsonPath("$.code").value(4106))
                             .andExpect(jsonPath("$.data.currentVersion").value(stale + 1));
+                    // 边界内断言：报价确实被写成了 4（证明后置断言看到的是"回滚"，而不是"从未写入"）
+                    assertThat(quoteStatusOf(f.quoteId())).isEqualTo(4);
                 } catch (Exception ex) {
                     throw new IllegalStateException(ex);
                 }

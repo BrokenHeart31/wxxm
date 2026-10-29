@@ -261,6 +261,11 @@ class NffCloseIT extends AbstractOrderItSupport {
         long orderId = orderAt(6);
         long revisionId = createDiagnosisRevision(BASE_REVISION + 6, orderId, 1, "NFF-CONSUMED", 2, false, "it_t6");
         createEvidence(BASE_EVIDENCE + 6, revisionId, "it_t6");
+        // 先建真实配件行，避免 part_usage 指向不存在的 part（无 FK 不报错，但属悬空引用）
+        jdbc.update("""
+                INSERT INTO part (id, code, name, unit, ref_price, status, created_by, updated_by)
+                VALUES (?, ?, 'IT NFF 配件', '件', 0.00, 1, 'it', 'it')
+                """, BASE_PART + 6, "IT-NFF-PART-" + 6);
         jdbc.update("""
                 INSERT INTO part_usage (order_id, part_id, branch_id, reserved_qty, consumed_qty, returned_qty,
                                         unit_price_snapshot, created_by, updated_by)

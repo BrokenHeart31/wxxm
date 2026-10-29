@@ -56,6 +56,24 @@ public interface PartLedgerMapper {
     com.wxxm.vo.PartTxnKeyRow findTxnByBizKey(@Param("bizKey") String bizKey);
 
     /**
+     * 按 `biz_key` **当前读**回读（`SELECT ... FOR UPDATE`，用于 `1062` 冲突后的分支判定）。
+     *
+     * <p><b>为什么不能用 {@link #findTxnByBizKey}</b>：普通 `SELECT` 在 `REPEATABLE READ` 下走一致性快照，
+     * 只能看到"本事务第一条读语句之前"已提交的数据。并发方是在本事务进行中才提交的，快照里根本没有它
+     * ——回读必然为 `null`，于是 `409`（可重试）会被永远误判成 `422`（不可重试），
+     * 契约 `api-spec §3.2` 的"并发撞键 → 409"就成了死代码。
+     *
+     * <p>`FOR UPDATE` 是**当前读**：绕过快照、读最新已提交版本并加行锁，才能看到刚被并发方插入的那一行。
+     * 调用点必须已在事务内（`OrderActionService#act` 的 `@Transactional`）。
+     *
+     * @param bizKey 业务键（`orderId:partId:TYPE:requestId`）
+     * @return 最新已提交的流水关键列；不存在返回 null
+     */
+    @Select("SELECT id, part_id, branch_id, order_id, txn_type, qty, reason_code "
+            + "FROM part_stock_txn WHERE biz_key = #{bizKey} FOR UPDATE")
+    com.wxxm.vo.PartTxnKeyRow findTxnByBizKeyForUpdate(@Param("bizKey") String bizKey);
+
+    /**
      * 本单**已消耗**总量（`part_usage.consumed_qty` 累计值，N5 / B3 用）。
      *
      * @param orderId 工单 id

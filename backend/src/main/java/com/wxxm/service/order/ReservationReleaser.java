@@ -127,8 +127,10 @@ public class ReservationReleaser {
             try {
                 partLedgerMapper.insertReleaseTxn(txn);
             } catch (DataIntegrityViolationException conflict) {
-                // 并发：另一事务刚插了同键行（本事务已扣减预留 → 必须整体回滚，不在这里"吃掉"异常）
-                PartTxnKeyRow raced = partLedgerMapper.findTxnByBizKey(bizKey);
+                // 并发：另一事务刚插了同键行（本事务已扣减预留 → 必须整体回滚，不在这里"吃掉"异常）。
+                // 回读必须走**当前读**（FOR UPDATE）：普通 SELECT 在 REPEATABLE READ 下是快照读，
+                // 看不到本事务开始后才提交的并发行，会把 409 永远误判成 422。
+                PartTxnKeyRow raced = partLedgerMapper.findTxnByBizKeyForUpdate(bizKey);
                 if (raced != null && sameRelease(raced, orderId, row.partId, branchId, reasonCode, qty)) {
                     throw new ConcurrentInsertConflictException(
                             "相同业务键的释放流水已由并发请求写入，请重新获取订单详情后重试");
