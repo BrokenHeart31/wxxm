@@ -170,6 +170,45 @@ export interface OrderDetail {
   reports: ReportRefView[];
   allowedActions: string[];
   blockedSince: string | null;
+  /** 本单可见附件（`ADR-0061` 只读补口）；客户视图为空数组。 */
+  attachments: AttachmentItem[];
+  /** NFF 通过审批；无则 null（客户视图恒为 null）。 */
+  nffApproval: NffApprovalView | null;
+}
+
+/** 附件元数据（出网视图不含 storageKey；下载只走 id）。 */
+export interface AttachmentItem {
+  attachmentId: number;
+  /** 1 诊断 / 2 质检 / 3 交付签名 / 4 售后 / 5 客户证件。 */
+  bizType: number;
+  bizId: number;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy: string;
+  createdAt: string | null;
+}
+
+/** NFF 结案的通过审批（`NFF_CLOSE` 的 `payload.approvalId` 来源）。 */
+export interface NffApprovalView {
+  approvalId: number;
+  approver: string;
+  approvedAt: string | null;
+  comment: string | null;
+}
+
+/** 上传响应（`POST /attachments`）。 */
+export interface AttachmentUploadResult {
+  attachmentId: number;
+  bizType: number;
+  bizId: number;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  sha256: string;
+  uploadedBy: string;
+  createdAt: string | null;
+  deduped: boolean;
 }
 
 export interface TimelineItem {

@@ -24,6 +24,9 @@ import QuoteComposer from "@/components/domain/QuoteComposer.vue";
 import QcSubmitPanel from "@/components/domain/QcSubmitPanel.vue";
 import PartLedgerPanel from "@/components/domain/PartLedgerPanel.vue";
 import AfterSalesPanel from "@/components/domain/AfterSalesPanel.vue";
+import AttachmentPanel from "@/components/domain/AttachmentPanel.vue";
+import DeliverDialog from "@/components/domain/DeliverDialog.vue";
+import NffCloseDialog from "@/components/domain/NffCloseDialog.vue";
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -36,10 +39,12 @@ const forbidden = ref(false);
 const detail = ref<OrderDetail | null>(null);
 const timeline = ref<TimelineItem[]>([]);
 const quotes = ref<QuoteVersion[]>([]);
-const tab = ref<"overview" | "timeline" | "quotes" | "quality" | "parts" | "aftersales">("overview");
+const tab = ref<"overview" | "timeline" | "quotes" | "quality" | "parts" | "attachments" | "aftersales">("overview");
 
 const actionOpen = ref(false);
 const selectedAction = ref<ActionMeta | null>(null);
+const deliverOpen = ref(false);
+const nffOpen = ref(false);
 const reportOpen = ref(false);
 const reportLoading = ref(false);
 const reportError = ref<string | null>(null);
@@ -67,8 +72,28 @@ const tabs = [
   { key: "quotes", label: "报价" },
   { key: "parts", label: "配件" },
   { key: "quality", label: "质检与报告" },
+  { key: "attachments", label: "附件" },
   { key: "aftersales", label: "售后" }
 ] as const;
+
+/** 交付签名件（`biz_type=3`）：只有这些能作为 `DELIVER` 的 `signatureAttachmentId`。 */
+const signatureAttachments = computed(() =>
+  (detail.value?.attachments ?? []).filter((item) => item.bizType === 3)
+);
+
+/** 故障证据（`biz_type=1`）：NFF 结案要求"已改绑到当前诊断版本"的证据 ≥ 1。 */
+const evidenceAttachments = computed(() =>
+  (detail.value?.attachments ?? []).filter((item) => item.bizType === 1)
+);
+
+/** NFF 前置所需的"当前版本证据"（后端 `countEvidence` 只认 `biz_id = revision.id`）。 */
+const revisionEvidence = computed(() => {
+  const revisionId = detail.value?.currentDiagnosis?.revisionId;
+  if (!revisionId) {
+    return [];
+  }
+  return evidenceAttachments.value.filter((item) => item.bizId === revisionId);
+});
 
 /** 写操作权限（后端仍会二次校验；这里只决定按钮是否出现与"无权限"说明）。 */
 const canQuoteWrite = computed(() => auth.hasPerm("quote:create"));
@@ -81,9 +106,19 @@ const canPartReturn = computed(() => auth.hasPerm("part:return"));
 const canCaseCreate = computed(() => auth.hasPerm("after_sales:create"));
 const canCaseHandle = computed(() => auth.hasPerm("after_sales:handle"));
 const canRefund = computed(() => auth.hasPerm("finance:refund"));
+const canUpload = computed(() => auth.hasPerm("attachment:upload"));
 const isTerminal = computed(() => detail.value?.statusCode === 70 || detail.value?.statusCode === 80);
 
 function openAction(meta: ActionMeta): void {
+  // 交付 / NFF 用专用弹窗：载荷里的签名件与审批 id 只能从服务端数据里选，不能手填
+  if (meta.dialog === "deliver") {
+    deliverOpen.value = true;
+    return;
+  }
+  if (meta.dialog === "nff") {
+    nffOpen.value = true;
+    return;
+  }
   selectedAction.value = meta;
   actionOpen.value = true;
 }
@@ -158,6 +193,13 @@ async function confirmIssue(): Promise<void> {
 function onActionSubmitted(): void {
   actionOpen.value = false;
   ui.pushToast("success", "操作已提交", "状态、流水与副作用已同事务落库。");
+  void load();
+}
+
+/** 交付 / NFF 成功后：整页重载（状态、报告、时间线、允许动作都可能变），并保留标签页位置。 */
+function onDialogSubmitted(): void {
+  deliverOpen.value = false;
+  nffOpen.value = false;
   void load();
 }
 
@@ -498,6 +540,41 @@ watch(orderId, () => void load());
         </section>
       </section>
 
+      <section v-else-if="tab === 'attachments'" role="tabpanel" aria-label="附件" class="stack">
+        <AttachmentPanel
+          :biz-type="1"
+          :owner-id="orderId"
+          :attachments="evidenceAttachments"
+          :can-upload="canUpload"
+          title="故障证据"
+          description="诊断照片、拆机照片、故障现象录像截图等。上传即归属本单证据池；提交诊断时由服务端改绑到当前诊断版本。"
+          empty-text="还没有上传故障证据"
+          @uploaded="refreshDetail"
+        />
+        <AttachmentPanel
+          :biz-type="3"
+          :owner-id="orderId"
+          :attachments="signatureAttachments"
+          :can-upload="canUpload"
+          title="交付签名"
+          description="客户签收凭证。交付（DELIVER）时必须选择其中一张；未绑定签名件的工单无法交付。"
+          empty-text="还没有上传交付签名"
+          @uploaded="refreshDetail"
+        />
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">附件规则</h2>
+          </div>
+          <div class="card-body">
+            <dl class="defs">
+              <div><dt>允许的格式</dt><dd>JPEG / PNG / WebP / PDF；单文件 ≤ 10MB。类型由服务端读取文件头判定，改扩展名无效。</dd></div>
+              <div><dt>访问控制</dt><dd>下载走 <code>GET /api/attachments/{id}</code>，服务端按附件所属工单校验网点范围；暂存件仅上传人可见。</dd></div>
+              <div><dt>存储键</dt><dd>服务端生成且从不出网；客户端只持有附件 id，无法通过猜路径读取他人文件。</dd></div>
+            </dl>
+          </div>
+        </section>
+      </section>
+
       <section v-else-if="tab === 'aftersales'" role="tabpanel" aria-label="售后" class="stack">
         <AfterSalesPanel
           :order-id="orderId"
@@ -518,6 +595,23 @@ watch(orderId, () => void load());
       @close="actionOpen = false"
       @submitted="onActionSubmitted"
       @refresh="refreshDetail"
+    />
+
+    <DeliverDialog
+      :open="deliverOpen"
+      :order="detail"
+      :signature-attachments="signatureAttachments"
+      @close="deliverOpen = false"
+      @submitted="onDialogSubmitted"
+      @refresh="refreshDetail"
+    />
+
+    <NffCloseDialog
+      :open="nffOpen"
+      :order="detail"
+      :evidence-attachments="revisionEvidence"
+      @close="nffOpen = false"
+      @submitted="onDialogSubmitted"
     />
 
     <AppDrawer

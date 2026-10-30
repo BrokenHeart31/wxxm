@@ -47,6 +47,14 @@ export interface ActionMeta {
   /** 为空且 unsupportedReason 有值 = 当前前端无法完成（后端缺可读字段）。 */
   fields: ActionField[];
   unsupportedReason?: string;
+  /**
+   * 非通用抽屉承载的动作：`deliver` / `nff` 使用专用弹窗。
+   *
+   * <p>理由不是"抽屉不好看"，而是这两条动作的载荷无法从纯文本字段可靠构造：
+   * 交付要选"已绑定本单的签名附件"并校验实收 ≥ 应收；NFF 要用**服务端下发的** `approvalId`。
+   * 强行塞进抽屉只会让用户手填 id —— 那是伪造凭据的入口。
+   */
+  dialog?: "deliver" | "nff";
 }
 
 const CANCEL_REASONS = [
@@ -179,7 +187,8 @@ export const ACTION_META: Record<string, ActionMeta> = {
     tone: "success",
     confirm: true,
     fields: [],
-    unsupportedReason: "交付需要签名附件 id，当前无附件列表接口；避免伪造签名，暂不开放交付按钮。"
+    // 交付需要"签名附件 + 实收金额 ≥ 应收"，表单由 DeliverDialog 承担（通用抽屉拼不出来）
+    dialog: "deliver"
   },
   NFF_CLOSE: {
     code: "NFF_CLOSE",
@@ -188,7 +197,8 @@ export const ACTION_META: Record<string, ActionMeta> = {
     tone: "warning",
     confirm: true,
     fields: [],
-    unsupportedReason: "NFF 结案需要审批记录 id（approvalId），当前无审批查询接口；暂不开放，避免绕过审批。"
+    // 需要 diagnosisRevisionId + approvalId，凭据来自详情只读补口（ADR-0061）
+    dialog: "nff"
   }
 };
 

@@ -1,6 +1,7 @@
-import { postPublic, request, type Query } from "./client";
+import { postPublic, request, requestBlob, type Query } from "./client";
 import type {
   ActionResponse,
+  AttachmentUploadResult,
   CustomerItem,
   DeviceItem,
   LoginResponse,
@@ -119,5 +120,26 @@ export const reportApi = {
       body: {},
       idempotencyKey
     });
+  }
+};
+
+/**
+ * 附件（`T-P310`）。
+ *
+ * <p>**下载不走 `<a href>`**：令牌在 `sessionStorage`，直连 URL 不带 `Authorization`，
+ * 而"把令牌拼进 URL"会把凭据写进历史与 Referer（明确禁止）。因此统一用 `requestBlob` 取回再触发保存。
+ */
+export const attachmentApi = {
+  upload(file: File, bizType: number, bizId?: number): Promise<AttachmentUploadResult> {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("bizType", String(bizType));
+    if (bizId !== undefined && bizId !== null) {
+      form.append("bizId", String(bizId));
+    }
+    return request<AttachmentUploadResult>("/attachments", { method: "POST", body: form });
+  },
+  fetch(attachmentId: number, inline = false): Promise<{ blob: Blob; fileName: string }> {
+    return requestBlob(`/attachments/${attachmentId}${inline ? "?inline=true" : ""}`);
   }
 };

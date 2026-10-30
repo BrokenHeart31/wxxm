@@ -95,7 +95,8 @@ async function send(path: string, options: RequestOptions, retrying: boolean): P
   if (!options.anonymous && tokens) {
     headers.set("Authorization", `Bearer ${tokens.accessToken}`);
   }
-  if (options.body !== undefined) {
+  const isFormData = options.body instanceof FormData;
+  if (options.body !== undefined && !isFormData) {
     headers.set("Content-Type", "application/json");
   }
   if (options.idempotencyKey) {
@@ -107,7 +108,8 @@ async function send(path: string, options: RequestOptions, retrying: boolean): P
     response = await fetch(buildUrl(path, options.query), {
       method: options.method ?? "GET",
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body)
+      // FormData 必须原样交给浏览器：手工设 Content-Type 会丢掉 multipart 的 boundary
+      body: options.body === undefined ? undefined : isFormData ? (options.body as FormData) : JSON.stringify(options.body)
     });
   } catch {
     throw new NetworkError();
@@ -177,4 +179,44 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 /** 公开端点（登录），不附带令牌、不触发续期。 */
 export function postPublic<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, { method: "POST", body, anonymous: true });
+}
+
+/**
+ * 取二进制响应（附件下载）。
+ *
+ * <p>**为什么不直接用 `<a href>`**：本项目令牌在 `sessionStorage`（`ADR-0048`），
+ * 不在 Cookie 里，`<a>` 不会带 `Authorization`，只能靠"URL 里塞令牌"绕过——
+ * 那会把令牌写进历史记录与 Referer，**明确禁止**。因此先带令牌取回 Blob，再交给
+ * `<a download>` / `URL.createObjectURL` 触发保存。
+ *
+ * @param path    相对路径（`/attachments/1?inline=true`）
+ * @param options 附加选项（`rawUrl` 表示 path 已含查询串）
+ * @returns 二进制内容与解析出的文件名
+ */
+export async function requestBlob(path: string, options: RequestOptions = {}): Promise<{ blob: Blob; fileName: string }> {
+  const response = await send(path, { ...options, rawText: true }, false);
+  if (!response.ok) {
+    let message = `下载失败（HTTP ${response.status}）`;
+    try {
+      const envelope = (await response.json()) as Envelope<unknown>;
+      if (envelope?.msg) {
+        message = envelope.msg;
+      }
+    } catch {
+      // 非 JSON 错误体：保留状态码文案
+    }
+    if (response.status === 403) {
+      throw new ForbiddenError(message, null);
+    }
+    if (response.status === 401) {
+      clearTokens();
+      notifySessionExpired();
+      throw new UnauthorizedError(message);
+    }
+    throw new ApiError(response.status, response.status, message, null);
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  const fileName = match ? decodeURIComponent(match[1]) : "attachment";
+  return { blob: await response.blob(), fileName };
 }
