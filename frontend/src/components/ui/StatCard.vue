@@ -8,13 +8,15 @@ withDefaults(
     hint?: string;
     icon?: string;
     tone?: "neutral" | "primary" | "warning" | "danger" | "success";
+    /** 紧凑版：用于"一屏内并排 6 个"的场景（高度固定，避免数据到达时跳变）。 */
+    compact?: boolean;
   }>(),
-  { hint: "", icon: "", tone: "neutral" }
+  { hint: "", icon: "", tone: "neutral", compact: false }
 );
 </script>
 
 <template>
-  <article class="stat" :class="`stat--${tone}`">
+  <article class="stat" :class="[`stat--${tone}`, { 'stat--compact': compact }]">
     <div class="stat__head">
       <span class="stat__label">{{ label }}</span>
       <span v-if="icon" class="stat__icon" aria-hidden="true"><AppIcon :name="icon" :size="16" /></span>
@@ -59,4 +61,10 @@ withDefaults(
   font-variant-numeric: tabular-nums;
 }
 .stat__hint { margin-top: var(--space-1); color: var(--color-text-tertiary); font-size: var(--text-xs); }
+/* 紧凑版：固定最小高度，指标到达前后不改变行高（T-P311 CLS 治理的一部分） */
+.stat--compact { display: flex; flex-direction: column; justify-content: center; min-height: 76px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); }
+.stat--compact .stat__label { font-size: var(--text-xs); }
+.stat--compact .stat__value { margin-top: 2px; font-size: var(--text-xl); }
+.stat--compact .stat__hint { margin-top: 0; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat--compact::before { height: 24px; }
 </style>
