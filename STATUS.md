@@ -20,7 +20,7 @@
 | RBAC 数据基线【已核实】 | `sys_role` 7 / `sys_menu` 37（5 目录 + 32 权限行）/ `sys_role_menu` 111 |
 | 数据库基线【已核实】 | 24 业务表 + `flyway_schema_history` = 25 表 / 7 触发器 / 65 `CHECK` / `flyway` 10 行（`success=1`） |
 | 演示数据【已核实】 | `wxxm_test` 当前为**历史 IT 残留态**（`repair_order` 306 / `qc_check` 33，跑测试不回退历史行）；`--clean` 后回到种子基线（part/part_stock 3/3，库存 10/0） |
-| 分支 / 提交 | `feat/p1-exit-p2-core`（**已推送，origin 与本地同 sha**）；本轮 `7e5468a`（QA 报告）→ `918db40` → `01a8e44` → `7034c08` → docs 提交 |
+| 分支 / 提交 | `feat/p1-exit-p2-core`；**远端同步（`ls-remote` 核实）：`feat` 与 `main` 均停在 `1c1194c`；`7e5468a` 之后的整改提交仅在本地**（`7e5468a` → `918db40` → `01a8e44` → `7034c08` → `16aff18` → 本轮收口提交）。冻结候选为本地 commit，未推送 |
 
 ## 2. 环境矩阵【已核实·2026-10-29】
 

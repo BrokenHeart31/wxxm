@@ -35,7 +35,7 @@
 
 | 项 | 状态 |
 |---|---|
-| 分支 | `feat/p1-exit-p2-core`（**已推送，origin 与本地同 sha**） |
+| 分支 | `feat/p1-exit-p2-core`；**远端 `feat`/`main` 均停在 `1c1194c`，`7e5468a` 之后的整改提交仅在本地**（`git ls-remote --heads origin` 核实，2026-10-30） |
 | 本轮提交 | `7e5468a`（QA 报告）→ `918db40`（17 边）→ `01a8e44`（篡改）→ `7034c08`（QC 触发器）→ docs |
 | 生产代码 | **零改动**（`git diff backend/src/main/java` 为空；两次突变均已恢复并校验） |
 | `wxxm` / `lims` | **未被写入**（`wxxm` 仍 0 表；`lims` 28 表未访问） |
