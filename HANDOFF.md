@@ -1,130 +1,130 @@
 # HANDOFF.md · 最近一次交接
 
 > **只保留最近一次交接**。历史交接移入 `docs/archive/handoff/`。
-> 规模预算 ≤ 150 行。上一轮次：**T-P215 门禁 + P3 写操作 + 厂商/3D 调研（2026-10-29）**。
+> 规模预算 ≤ 150 行。上一轮次：**T-P215 整改 + 第一轮独立复核响应（2026-10-30）**。
 
 ---
 
 ## 0. 三十秒版
 
-`T-P303` 四项门禁：**axe 10 页严格模式全绿**（修复 1 条 serious 对比度 4.31:1）、
-**写操作 E2E 24 条**（报价/质检/配件/售后）、**键盘焦点 7 条**、**性能采集 1 条**（生产构建）。
-E2E 抓到并修复 **3 个真实缺陷**：`ConfirmDialog` 无默认插槽（客户拒绝/质检退回/售后关闭的表单被丢弃）、
-配件四端点响应异构导致消耗/释放崩溃、写操作后整页骨架屏冲掉成功提示。
+第一轮独立复核在 `1c1194c` 上判**不通过**（3 项阻塞：9 条边只有分类计数、快照 hash 篡改无用例、
+`conclusion=3` 阻断 `PASS_QC` 无集成用例）。本轮全部闭环：
 
-**Lighthouse 未运行**：`chrome-launcher` 起不来 Edge（3 次尝试，日志为空），且令牌在 `sessionStorage` 使 Lighthouse 只能测登录页。
-改用 `PerformanceObserver` 采真实指标：总览 34 请求 / 23 KB / LCP 96–160 ms；列表页 CLS 0.0419（`R48`）。
+- 17 条边 **17/17 逐字段**（`P2TransitionCoverageIT` 21 条，含 `operator`/`operated_at`/`request_id`）；
+- 快照篡改 **2 条真实 DB 篡改**用例（走生产 `verifySnapshot`，三入口均 4102）；
+- 质检待判定 **2 条双层**用例（API 层 4103 + DB 触发器 `trg_qc_check_bu` 拒绝）。
 
-**`R44` 独立复核仍未执行 → P2 不冻结**（`T-P303` 通过不等于 P2 通过）。
+门禁：**单测 130/130、集成 228/228 ×2**，exit 0；跑前跑后库行数逐项相等。
+**两次突变实验**证明新断言能抓错（`from_status` 改 20 → 失败；移除 `verifySnapshot` → 失败）。
 
-**下一轮唯一入口：`T-P215` 独立复核**（或补 Lighthouse 环境后重跑性能项）。
+**`R44` 第二轮独立复核仍未执行 → P2 不冻结。**
+**下一轮唯一入口：第二轮独立复核**（复核清单见门禁报告 §10，含 2 个突变抽查）。
 
 ## 1. 本轮完成了什么
 
 | # | 产出 | 位置 |
 |---|---|---|
-| 1 | `T-P211` 售后事件（3 端点 + 纯函数状态机 + 派生新单） | `domain/aftersales/**`、`service/aftersales/**`、`controller/AfterSalesCaseController.java` |
-| 2 | `T-P215` 门禁：8 条零覆盖边 + 3 组并发 + 4 项缺口 | `it/P2TransitionCoverageIT`、`it/P2ConcurrencyIT`、`it/P2GateIT` |
-| 3 | 一键演示脚本（登录→S70，16 步） | `scripts/p2-demo.sh` |
-| 4 | `ADR-0059` 只读补口（`qcCheckId`、报价 `snapshotHash`） | `OrderDetailVO`、`QuoteVersionVO` + 契约两册哈希 |
-| 5 | P3 写操作工作台（4 个新面板 + `api/write.ts` + 详情 6 分区） | `frontend/src/components/domain/*`、`api/write.ts` |
-| 6 | 总览调度化（三列真实队列） | `views/DashboardView.vue` |
-| 7 | 厂商调研 + 3D 路线（`ADR-0060`） | `docs/design/22-*.md`、`23-*.md` |
-| 8 | 报告：门禁 / 写操作与门禁 | `docs/test/2026-10-29-t-p215-p2-gate.md`、`...-t-p302-t-p303-*.md` |
+| 1 | 17 边逐字段断言（补 9 条 + `assertLastLogFull`） | `it/P2TransitionCoverageIT.java` |
+| 2 | 报告快照篡改检测（2 条，真实 DB 篡改） | `it/ReportSnapshotIT.java` |
+| 3 | 质检待判定双层验证（API + 触发器） | `it/QcRoundIT.java` |
+| 4 | 门禁报告 3 处事实错误订正 + 统计更新 | `docs/test/2026-10-29-t-p215-p2-gate.md §1.1/§2.2/§3` |
+| 5 | 整改关闭矩阵（对 D-1~D-9 逐条响应） | `docs/test/2026-10-30-t-p215-remediation.md` |
+| 6 | 第一轮复核报告原样入库 | `docs/review/04-t-p215-independent-qa.md` |
 
 ## 2. 工作区 vs 已提交
 
 | 项 | 状态 |
 |---|---|
-| 分支 | `feat/p1-exit-p2-core`（**无 upstream，从未推送**） |
-| 代码提交 | `ae3ec9e`（T-P211 实现与测试） |
-| 上一轮 | `7272423` 配件；`79437de` 演示数据；`309f86b` 前端；`bc11104`/`db23003` QA 修复；`c229cd5` QA 注记 |
-| `wxxm` / `lims` | **未被写入**（`wxxm` 仍 0 表） |
-| `wxxm_test` | **当前为种子基线**（`orders=0`，跑 `-Pit` 前按 `R36` 执行过 `--clean`）；演示数据需 `--reset` 重建 |
-| `_logs/**`、`_reference/**` | gitignored，不入库 |
+| 分支 | `feat/p1-exit-p2-core`（**已推送，origin 与本地同 sha**） |
+| 本轮提交 | `7e5468a`（QA 报告）→ `918db40`（17 边）→ `01a8e44`（篡改）→ `7034c08`（QC 触发器）→ docs |
+| 生产代码 | **零改动**（`git diff backend/src/main/java` 为空；两次突变均已恢复并校验） |
+| `wxxm` / `lims` | **未被写入**（`wxxm` 仍 0 表；`lims` 28 表未访问） |
+| `wxxm_test` | `repair_order 306` / `report_version 3` / `qc_check 33` / `sys_user 5`，跑两遍不变 |
+| QA worktree | `D:/wxxm-qa-t215` 仍存在（detached `1c1194c`，只读审查用；可 `git worktree remove`） |
 
-## 3. 验证真实结果（2026-10-29 本机）
+## 3. 验证真实结果（2026-10-30 本机）
 
 | 项 | 结果 |
 |---|---|
 | 后端单测 | `mvn -o -B clean test` → **130/130**，exit 0 |
-| 后端集成 | `mvn -o -B -Pit test` → **214/214**（连续两次），exit 0 |
-| 门禁定向 | `P2TransitionCoverageIT` 12/12；`P2ConcurrencyIT` 3/3；`P2GateIT` 7/7；`AfterSalesCaseIT` 34/34 |
-| P2 演示 | `bash scripts/p2-demo.sh` → 16 步全绿到 `S70`（`WX20261029000035`） |
-| 前端 | typecheck / lint / 33 单测 / build 全绿；首屏 gzip ≈52.7KB；18 张截图无 pageerror |
-| 契约端点 | **35/37 已实现**（剩附件上传、小程序登录） |
-| 前端（上一轮） | typecheck/lint/33 单测/build 全绿；13 张截图无 console error |
+| 后端集成 | `mvn -o -B -Pit test` → **228/228**（连续两次），exit 0 |
+| 17 边定向 | `-Dtest=P2TransitionCoverageIT` → 21/21 |
+| 快照定向 | `-Dtest=ReportSnapshotIT` → 6/6 |
+| 质检定向 | `-Dtest=QcRoundIT` → 7/7 |
+| P2 演示 | 本轮**未重跑**（需 8081 后端）；脚本未改，沿用 `2026-10-29-t-p215-p2-gate.md §5` 真实输出 |
+| 前端 | 本轮零改动，未重跑 |
+
+**环境**：JDK `21.0.12.1+1` 必须显式 `JAVA_HOME`（PATH 默认仍是 JDK 8）；Maven 3.8.8；
+MySQL 8.0.44 @ 127.0.0.1:3306，`CURRENT_USER()=root@localhost`，测试库 `wxxm_test`。
 
 ## 4. 未解决问题与风险（按优先级）
 
-1. **`T-P215` 未执行**：P2 全链路门禁。必含 `T-P209`/`T-P213` 独立用例、`T-P108b` 层 3 鉴权、17 边流水断言、`scripts/p2-demo.sh`。
-2. **`R41` 契约 §8 ⑤ 表述缺陷**：售后列表"`CS`/`FIN` 全网点只读"与 `CS` 可写自相矛盾；实现按 `OrderAccessGuard`（`CS` 本网点），契约表述待修。
-3. **`R42` 审计主体是 `STAFF:{id}`**：令牌 claims 无 username，`created_by`/`uploaded_by` 形态与 DDL 注释"username"不符。改需单独立项。
-4. **`R43` 售后附件只能夹具写入**：`POST /attachments` 未实现，UI 无法上传售后证据（`T-P302` 前置）。
-5. **`R16` 应用运行账号仍 root**：迁移侧已关，应用侧未关。
-6. **`R36` 演示与 `-Pit` 共享 `wxxm_test`**：必须互斥；跑集成前 `--clean`。
-7. **`R37` 前端动作缺口**：`PASS_QC`/`QC_RETURN`/`DELIVER`/`NFF_CLOSE` 因缺 `qcCheckId`/附件/审批读能力未开放。
-8. **`R38`/`R39`**：UI 写操作无 E2E；总览 15 个客户端请求。
-9. **`R30`/`R31`/`R33`**：`sameRelease` 口径、1062 后死锁、锁超时映射（已映射 409，压测未做）。
-10. **`R34`/`R35`**：触发器 `DEFINER=wxxm_migrator`、`log_bin_trust_function_creators=1` 实例级。
+1. **`R44` 第二轮独立复核未执行**：P2 冻结的唯一缺口。**不得由本轮修复者自行判定通过。**
+2. **`R16` 应用账号仍 root**：`application.yml:16` `${WXXM_DB_USER:root}`；迁移侧已最小权限。P3 安全任务。
+3. **`R30`**：`sameRelease` 以服务端 outstanding 为参数，部分消耗后同键重试可能 422。
+4. **`R31`/`R33`**：1205/1213 已映射 409+4202，但**未压测**；频率未观察。
+5. **`T-P108b` 残留**：`/actions` 的"未认证 401"与"跨网点 403"无接口级用例（7 项中 5 项达标）。
+6. **`R36`/D-8**：演示与 `-Pit` 共享 `wxxm_test`，**无自动互斥锁**（仅人工约定 + 脚本 allowlist）。
+7. **`R46`**：总览请求数 `STATUS` 写 18、`T-P303` 报告写 34，口径未写明，需统一表述。
+8. **`R48`**：列表页 CLS 0.0419，未定位触发元素。
+9. **`T-P303` 残留**：Lighthouse 未运行、报告 iframe 自动化扫描、读屏实测。
+10. **`R41`/`R42`/`R43`**：契约 §8 ⑤ 表述矛盾、审计主体 `STAFF:{id}`、`POST /attachments` 未实现。
 
 ## 5. 明确没做的事
 
 | 没做 | 原因 |
 |---|---|
-| `T-P215` 全链路门禁 | 本轮先补 `T-P211` 功能缺口，门禁是下一步 |
-| 改 `V9` 角色矩阵 / 新增 `V10` | 授权矩阵是契约事实；退款闭环已可走通（ADMIN 建 + FIN 批），无需改 |
-| 把 username 放进令牌 claims | 全局审计口径变更，影响既有数据与 `/auth/me` |
-| `POST /attachments` | `T-P302` 的前置后端补口 |
-| 写操作页面 / axe / Lighthouse | `T-P302` / `T-P303` |
-| 改 `V1..V9` / `R__` | 历史迁移不可变 |
-| 清空/重建 `wxxm_test` | 任务明令禁止 |
+| 第二轮独立复核 | 本轮由修复者完成，不得自任 QA |
+| 改生产代码 | 三次排查均未发现生产缺陷，测试缺口已用测试关闭 |
+| `R30`/`R31` 压测 | 需独立压测脚本与时间窗；不属 `T-P215` 硬门槛 |
+| 统一 `R46` 口径 | 属 P3 文档，需先确认统计口径 |
+| `p2-demo.sh` / 前端重跑 | 本轮零改动；重跑需占 8081 且与 `-Pit` 互斥 |
+| 清空 `wxxm_test` | 任务明令禁止 |
 | `git push` / 改 `main` | 未授权 |
 
 ## 6. 下一轮从哪开始（唯一入口）
 
 ```
-T-P303 剩余四项（按此顺序，前两项可并行）
-   |  ① axe 自动化检查（引入 @axe-core/playwright 或 CDN 注入，跑工单详情/总览/列表三页）
-   |  ② Lighthouse 性能报告（附环境/命令/退出码/指标，不贴孤立分数）
-   |  ③ 写操作 E2E（报价提交→库内变化、质检提交→轮次+1、配件预留→reserved 变化、售后创建→事件可见）
-   |  ④ 键盘/焦点实际走查（Tab 顺序、Esc 关闭、焦点归还、抽屉与弹窗）
+第二轮独立复核（固定 commit = 本轮 docs 提交后的 HEAD）
+   |  ① 独立 worktree（不得复用修复者工作区）
+   |  ② 复核清单：docs/test/2026-10-29-t-p215-p2-gate.md §10（10 项，含 2 个突变抽查）
+   |  ③ 判定三档：通过 / 条件通过 / 不通过
    v
-T-P215 独立复核（P2 冻结的唯一缺口；复核清单见门禁报告 §10）
+复核通过 → 改 T-P215 为 ✅、写"P2 已冻结"
    |
    v
-T-P601 3D 层级一（自制 SVG 结构图 + 部件热点；先定型号×部件兼容清单，再决定是否建表）
+T-P601 2D SVG 热点 + 部件信息联动（不是三维模型）
 ```
 
-### 6.1 启动前必读（按序，≤25 分钟）
+### 6.1 启动前必读（按序，≤20 分钟）
 
-1. `STATUS.md` §1/§6（当前态与风险）。
-2. `docs/test/2026-10-29-t-p211-after-sales-case.md`（售后实现口径与 5 个判断 + 4 个坑）。
-3. `docs/test/2026-10-29-t-p204-t-p210-part-ledger.md`（配件并发坑）。
-4. `docs/test/2026-10-29-p2-stabilization.md §6`（`T-P215` 剩余项清单）。
-5. `DECISIONS.md`：`ADR-0052`/`ADR-0054`/`ADR-0057`/`ADR-0058`。
-6. `docs/journal/2026-10-29-lead-t-p211-after-sales.md`（本轮 4 个坑 + 4 条可复用结论）。
+1. `STATUS.md` §1/§3/§6（当前态、测试基线、风险）。
+2. `docs/review/04-t-p215-independent-qa.md`（第一轮问题原文）。
+3. `docs/test/2026-10-30-t-p215-remediation.md`（逐条闭环与突变证据）。
+4. `docs/test/2026-10-29-t-p215-p2-gate.md` §1.1/§2.2/§3（订正后的口径）。
+5. `DECISIONS.md`：`ADR-0052`（4101/4102 分层）、`ADR-0055`（质保 3 月）、`ADR-0059`（只读补口）。
+6. `docs/journal/2026-10-30-lead-t-p215-remediation.md`（本轮 3 个坑 + 4 条可复用结论）。
 
 ### 6.2 启动门禁
 
 | # | 门禁 | 判据 |
 |---|---|---|
-| 1 | 工作区清洁 | `git status --short` 为空；HEAD = 治理提交 |
-| 2 | 演示互斥 | 跑 `-Pit` 前 `reset-demo.sh --clean`；演示前 `--reset` |
-| 3 | 后端单测 | `mvn -o -B clean test` **≥130** 全绿 |
-| 4 | 后端集成 | `mvn -o -B -Pit test` **≥193** 全绿 |
-| 5 | 前端 | typecheck/lint/test/build 全绿 |
+| 1 | 工作区清洁 | `git status --short` 为空；HEAD = 本轮 docs 提交 |
+| 2 | 演示互斥 | 跑 `-Pit` 前确认无 `p2-demo.sh`/`db/verify` 在跑 |
+| 3 | 后端单测 | `mvn -o -B clean test` **=130** 全绿 |
+| 4 | 后端集成 | `mvn -o -B -Pit test` **=228** 全绿（不是"≥"） |
+| 5 | 数据无污染 | 跑前跑后 `repair_order/report_version/qc_check/sys_user` 行数相等 |
 | 6 | 迁移身份 | `migrate.sh` 输出 `CURRENT_USER() = wxxm_migrator@localhost` |
 
 ## 7. 下一轮开工前必须知道的约束
 
 1. **单一写入者**：同一时间只允许一个 Agent 改 `backend/**` 或 `frontend/**` 或 `db/**`。
-2. **迁移唯一入口** `db/scripts/migrate.sh`；root 硬拒绝。
+2. **迁移唯一入口** `db/scripts/migrate.sh`；root 硬拒绝；历史迁移不可变。
 3. **三套口令**：`DB_PASSWORD`（管理员/应用）、`WXXM_MIGRATOR_PASSWORD`、`WXXM_DEMO_PASSWORD`，互不相同；`_logs/env.sh` + `_logs/demo.env`（gitignored）。
-4. **`wxxm_test` 独占**：`-Pit` 与 `db/verify` 不得同时跑；演示与 `-Pit` 互斥。
+4. **`wxxm_test` 独占**：`-Pit` 与 `db/verify` 不得同时跑；演示与 `-Pit` 互斥（无自动锁）。
 5. **不要改冻结契约**：新增端点/字段先立 ADR + 改 `docs/api` 并重算 LF 归一化哈希。
-6. **前端动作以后端 `allowedActions` + 权限为准**；缺可读字段时显示"未开放"，不得伪造按钮。
-7. **不可变触发器**：`quote_version`/`quote_item`/`report_version`/`after_sales_case`（终态）的夹具只能按既有边界操作。
-8. **提交留在本地**，不推送；QA 基于固定 commit 只读复核。
-9. **本机 `reset-demo.sh` 会在退出前被 safe-delete 包装拦截**（临时文件 rm），数据清理**已生效**；判据看表计数，不看退出码。
-10. **`AuditActor.current()` 对员工返回 `STAFF:{id}`**（令牌无 username）；按 uploader/operator 匹配的夹具必须用这个形状。
+6. **不可变触发器**：`quote_version`/`quote_item`/`report_version`/`after_sales_case`（终态）的夹具只能按既有边界操作；**测试不得禁用触发器或改历史迁移**。
+7. **草稿态可改、已签发不可改**：`trg_report_version_bu` 只在 `OLD.status<>1` 时冻结内容——这是快照篡改测试能用真实 DB 篡改的前提。
+8. **`AuditActor.current()` 对员工返回 `STAFF:{id}`**（令牌无 username）；按 uploader/operator 匹配的夹具必须用这个形状。
+9. **`4102` 是业务码不是 HTTP 码**；数据库触发器抛的是 `DataAccessException`，两者不得混写。
+10. **提交留在本地**，不推送；QA 基于固定 commit 只读复核。
