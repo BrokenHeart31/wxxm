@@ -307,6 +307,108 @@ class ReportSnapshotIT extends AbstractOrderItSupport {
                 .andExpect(jsonPath("$.code").value(0));
     }
 
+    // ================================================================ 快照篡改检测（D-4）
+    // 独立复核确认：verifySnapshot 有实现，但全仓无任何用例真正触发它。
+    // 触发方式是**真实数据库篡改**（不是 mock）：报告草稿态（status=1）允许 UPDATE snapshot_json
+    // （trg_report_version_bu 只冻结 OLD.status<>1 的行），所以这里改的是库里的字节。
+
+    @Test
+    @DisplayName("快照被篡改（改 snapshot_json 不改 hash）-> 详情/正文/签发三入口均 4102 且不出网，数据不被静默修复")
+    void shouldDetectTamperedSnapshotJson() throws Exception {
+        String cs = tokenOf(10, "CS");
+        String qc = tokenOf(11, "QC");
+        long orderId = readyOrderAt(10);
+
+        MvcResult created = mvc.perform(postJson("/orders/" + orderId + "/reports", cs, newIdemKey(), """
+                        {"expectedVersion":%d,"requestId":"req-rs-000101"}
+                        """.formatted(versionOf(orderId))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long reportId = ((Number) body(created, "$.data.reportId")).longValue();
+
+        // ① 篡改前：正常快照必须能通过校验（否则下面的失败不说明任何问题）
+        mvc.perform(getJson("/reports/" + reportId, cs))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.snapshot.diagnosis.faultType").value("POWER"));
+
+        String snapshotBefore = jdbc.queryForObject(
+                "SELECT snapshot_json FROM report_version WHERE id = ?", String.class, reportId);
+        String hashBefore = jdbc.queryForObject(
+                "SELECT content_hash FROM report_version WHERE id = ?", String.class, reportId);
+
+        // ② 真实篡改：内容变了、hash 没变（等价于"有人直接改了库/备份还原错版本"）
+        String tampered = snapshotBefore.replace("\"POWER\"", "\"POWER-TAMPERED\"");
+        assertThat(tampered).as("篡改必须真的改变内容，否则本用例无效").isNotEqualTo(snapshotBefore);
+        jdbc.update("UPDATE report_version SET snapshot_json = ? WHERE id = ?", tampered, reportId);
+
+        // ③ 详情入口：4102 + 两个哈希都回给调用方（便于定位），且不得带出被篡改的 snapshot
+        mvc.perform(getJson("/reports/" + reportId, cs))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(4102))
+                .andExpect(jsonPath("$.msg").value(org.hamcrest.Matchers.containsString("篡改")))
+                .andExpect(jsonPath("$.data.expectedHash").value(hashBefore))
+                .andExpect(jsonPath("$.data.actualHash").value(
+                        com.wxxm.service.report.ReportSnapshotCanonicalizer.hashOf(tampered)))
+                .andExpect(jsonPath("$.data.snapshot").doesNotExist());
+
+        // ④ 正文入口：绝不渲染被污染的 HTML
+        MvcResult content = mvc.perform(getJson("/reports/" + reportId + "/content", cs))
+                .andExpect(status().isOk())
+                .andReturn();
+        String contentBody = content.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(contentBody).contains("4102");
+        assertThat(contentBody).as("不得返回任何报告正文").doesNotContain("维修报告").doesNotContain("POWER-TAMPERED");
+        assertThat(content.getResponse().getContentType()).as("错误响应不得是 HTML")
+                .contains("application/json");
+
+        // ⑤ 签发入口：篡改过的草稿不允许签发（否则等于给假内容背书）
+        mvc.perform(postJson("/orders/" + orderId + "/reports/" + reportId + "/issue", qc, newIdemKey(), ""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(4102));
+        assertThat(jdbc.queryForObject("SELECT status FROM report_version WHERE id = ?", Integer.class, reportId))
+                .as("被篡改的报告必须仍是草稿").isEqualTo(1);
+
+        // ⑥ 不得静默修复：服务只读，不能把 snapshot 写回原值、也不能顺手重算 hash
+        assertThat(jdbc.queryForObject("SELECT snapshot_json FROM report_version WHERE id = ?",
+                String.class, reportId)).isEqualTo(tampered);
+        assertThat(jdbc.queryForObject("SELECT content_hash FROM report_version WHERE id = ?",
+                String.class, reportId)).isEqualTo(hashBefore);
+    }
+
+    @Test
+    @DisplayName("哈希被替换（改 content_hash 不改快照）-> 4102，actualHash 为复算值")
+    void shouldDetectTamperedContentHash() throws Exception {
+        String cs = tokenOf(12, "CS");
+        long orderId = readyOrderAt(12);
+
+        MvcResult created = mvc.perform(postJson("/orders/" + orderId + "/reports", cs, newIdemKey(), """
+                        {"expectedVersion":%d,"requestId":"req-rs-000111"}
+                        """.formatted(versionOf(orderId))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        long reportId = ((Number) body(created, "$.data.reportId")).longValue();
+        String realHash = jdbc.queryForObject(
+                "SELECT content_hash FROM report_version WHERE id = ?", String.class, reportId);
+
+        // 只换 hash、内容不动：复算值仍等于原 hash，与库内假 hash 不等
+        String fakeHash = "0".repeat(64);
+        jdbc.update("UPDATE report_version SET content_hash = ? WHERE id = ?", fakeHash, reportId);
+
+        mvc.perform(getJson("/reports/" + reportId, cs))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(4102))
+                .andExpect(jsonPath("$.data.expectedHash").value(fakeHash))
+                .andExpect(jsonPath("$.data.actualHash").value(realHash));
+
+        // 内容入口同样拦截
+        mvc.perform(getJson("/reports/" + reportId + "/content", cs))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(4102));
+    }
+
     /** 便于在断言里比较金额（避免浮点）。 */
     @SuppressWarnings("unused")
     private static BigDecimal money(String value) {
