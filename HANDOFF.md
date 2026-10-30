@@ -33,7 +33,7 @@
 | 项 | 状态 |
 |---|---|
 | 分支 | `feat/p1-exit-p2-core` |
-| **远端（`ls-remote` 核实）** | `feat/p1-exit-p2-core` = `1c1194c`、`main` = `1c1194c`。**`7e5468a` 之后的整改与收口提交全部仅在本地** |
+| **远端（`ls-remote` 核实）** | **最后同步点 `1c1194c`**（`feat`/`main` 均在该点）；此后整改与收口提交**全部仅在本地**。数量不写死，用时以 `git rev-list --count origin/<branch>..HEAD` 现算 |
 | 本轮提交 | `57a4e4f`（QA 报告 05）→ `4e2977e`（D-10）→ `1be6f3b`（D-11）→ `86cba8a`（demo 证据）→ 治理文档 → 路线图 |
 | 生产代码 | **零改动**（`git diff 1c1194c..HEAD -- backend/src/main db/ scripts/` 为空） |
 | 测试代码 | **零改动**（本轮只改文档） |
