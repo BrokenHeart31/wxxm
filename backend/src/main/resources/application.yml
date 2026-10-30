@@ -7,6 +7,9 @@ server:
   port: ${WXXM_SERVER_PORT:8081}
   servlet:
     context-path: /api
+  tomcat:
+    # 超限请求要读完 body 才能回 400；默认 2MB 会直接断连，客户端只看到网络错误
+    max-swallow-size: 20MB
 
 spring:
   application:
@@ -27,6 +30,13 @@ spring:
   jackson:
     # 保持 {code,msg,data} 三段恒在（不用 non_null 省略 data，避免前端拿到 undefined）
     time-zone: Asia/Shanghai
+  servlet:
+    multipart:
+      # 附件上传（T-P310）：契约单文件上限 10MB（api-spec §1.1 / C-12）。
+      # 容器层必须 >= 服务层校验值，否则大文件会先被容器拦成 500 而不是 400。
+      max-file-size: 10MB
+      max-request-size: 12MB
+      file-size-threshold: 1MB
 
 mybatis-plus:
   configuration:
@@ -52,6 +62,9 @@ wxxm:
       # 默认关闭：只有显式设置 WXXM_DEV_PROVISION_ENABLED=true 或 --wxxm.dev.provision.enabled=true 才生效
       enabled: ${WXXM_DEV_PROVISION_ENABLED:false}
       expected-database: wxxm_test
+  attachment:
+    # 附件根目录（T-P310）：只存本地盘，键不存 URL。默认落 gitignored 的 _data/，不可写则启动失败。
+    root: ${WXXM_ATTACHMENT_ROOT:_data/attachments}
 
 logging:
   level:

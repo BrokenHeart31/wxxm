@@ -1,6 +1,9 @@
 package com.wxxm.mapper;
 
+import com.wxxm.entity.Attachment;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -154,4 +157,80 @@ public interface AttachmentMapper {
      */
     @Select("SELECT COUNT(*) FROM attachment WHERE biz_type = 3 AND biz_id = #{orderId} AND id = #{attachmentId}")
     long countSignature(@Param("orderId") Long orderId, @Param("attachmentId") Long attachmentId);
+
+    // ================================================================ 上传与读取（`T-P310`）
+
+    /**
+     * 插入一行附件元数据。
+     *
+     * @param attachment 元数据（`storage_key`/`sha256`/`content_type` 全部由服务端生成）
+     * @return 受影响行数（1）
+     */
+    @Insert("""
+            INSERT INTO attachment (biz_type, biz_id, file_name, content_type, size_bytes, sha256,
+                                    storage_key, uploaded_by, created_by, updated_by)
+            VALUES (#{bizType}, #{bizId}, #{fileName}, #{contentType}, #{sizeBytes}, #{sha256},
+                    #{storageKey}, #{uploadedBy}, #{createdBy}, #{updatedBy})
+            """)
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insert(Attachment attachment);
+
+    /**
+     * 按主键读取（下载与归属校验的唯一入口）。
+     *
+     * @param id 附件 id
+     * @return 元数据；不存在返回 null
+     */
+    @Select("SELECT id, biz_type, biz_id, file_name, content_type, size_bytes, sha256, storage_key, "
+            + "uploaded_by, created_by, created_at, updated_by, updated_at FROM attachment WHERE id = #{id}")
+    Attachment findById(@Param("id") Long id);
+
+    /**
+     * 去重查询：同一上传人、同一 `biz_type`、仍处暂存态（`biz_id=0`）的同内容附件。
+     *
+     * <p>**只对暂存态去重**：已归属某单的同内容图仍允许再传一份（业务上"同一张图分别挂两个单"
+     * 是合法诉求，去重会把两者绑成一行，后一个单的绑定必然失败）。这条边界与契约 §9 ⑨ 一致。
+     *
+     * @param uploader 上传人
+     * @param sha256   内容哈希
+     * @param bizType  业务类型
+     * @return 已存在的暂存附件；无则 null
+     */
+    @Select("SELECT id, biz_type, biz_id, file_name, content_type, size_bytes, sha256, storage_key, "
+            + "uploaded_by, created_by, created_at, updated_by, updated_at FROM attachment "
+            + "WHERE uploaded_by = #{uploader} AND sha256 = #{sha256} AND biz_type = #{bizType} "
+            + "AND biz_id = 0 ORDER BY id DESC LIMIT 1")
+    Attachment findStagedBySha(@Param("uploader") String uploader,
+                               @Param("sha256") String sha256,
+                               @Param("bizType") Integer bizType);
+
+    /**
+     * 本单可见附件（工单详情只读补口，`ADR-0061`）。
+     *
+     * <p>口径 = **本单证据池**（`biz_type=1 AND biz_id=order.id`）+ **已改绑到本单任一诊断版本**的证据
+     * （`biz_type=1 AND biz_id IN revisionIds`）+ **本单交付签名**（`biz_type=3 AND biz_id=order.id`）。
+     * 质检图（`biz_type=2`）不在工单详情里展开：它属于轮次维度，挂在详情上会让"哪张图属于哪一轮"失真。
+     *
+     * @param orderId     工单 id
+     * @param revisionIds 本单诊断版本 id（可为空集合，此时只查订单池与签名）
+     * @return 按创建时间升序
+     */
+    @Select("""
+            <script>
+            SELECT id, biz_type, biz_id, file_name, content_type, size_bytes, sha256, storage_key,
+                   uploaded_by, created_by, created_at, updated_by, updated_at
+              FROM attachment
+             WHERE (biz_type = 1 AND
+                    (biz_id = #{orderId}
+                     <if test="revisionIds != null and revisionIds.size() > 0">
+                     OR biz_id IN
+                       <foreach collection="revisionIds" item="rid" open="(" separator="," close=")">#{rid}</foreach>
+                     </if>
+                    ))
+                OR (biz_type = 3 AND biz_id = #{orderId})
+             ORDER BY id ASC
+            </script>
+            """)
+    List<Attachment> findByOrder(@Param("orderId") Long orderId,
+                                 @Param("revisionIds") List<Long> revisionIds);
 }

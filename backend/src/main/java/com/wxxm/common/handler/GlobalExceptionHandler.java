@@ -32,6 +32,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
@@ -176,6 +177,18 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException.class})
     public ResponseEntity<R<Object>> handleProtocol(Exception ex) {
         return ResponseEntity.badRequest().body(R.error(ApiCode.BAD_REQUEST, "请求格式或参数不合法", null));
+    }
+
+    /**
+     * 上传体积超限（`T-P310`）：容器在进入 Controller 前就抛，服务层拿不到文件。
+     *
+     * <p>**必须是 400 不是 500**：契约 §9 ⑪ 把"超 10MB"定义为 `400`。
+     * 这里不读 `ex.getMaxUploadSize()`（容器单位与契约口径不同，回给客户端只会造成歧义），
+     * 统一文案指向契约常量 10MB。
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<R<Object>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.badRequest().body(R.error(ApiCode.BAD_REQUEST, "文件超过 10MB 上限", null));
     }
 
     /** 静态资源 / 未知路径：返回 JSON 404 而不是 HTML。 */

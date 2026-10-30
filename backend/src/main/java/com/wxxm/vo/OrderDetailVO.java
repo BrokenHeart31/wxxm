@@ -120,4 +120,44 @@ public class OrderDetailVO {
         public int status;
         public String contentHash;
     }
+
+    /**
+     * 本单可见附件（只读补口，`ADR-0061`）。
+     *
+     * <p>**不含 `storageKey`**：下载只走 `GET /api/attachments/{id}`，由服务端反查归属并鉴权。
+     * `bizId` 出网是为了让前端能区分"本单证据池 / 诊断版本证据 / 交付签名"三类归属，
+     * 从而在交付时只列出 `bizType=3` 的签名件。
+     */
+    public static class AttachmentView {
+        public long attachmentId;
+        /** 1 诊断 / 2 质检 / 3 交付签名 / 4 售后 / 5 客户证件。 */
+        public int bizType;
+        /** 归属对象 id：`order.id` / `diagnosis_revision.id` / `0`（暂存）。 */
+        public long bizId;
+        public String fileName;
+        public String contentType;
+        public long sizeBytes;
+        public String uploadedBy;
+        public String createdAt;
+    }
+
+    /**
+     * NFF 结案的通过审批（只读补口，`ADR-0061`）。
+     *
+     * <p>`NFF_CLOSE` 的 `payload.approvalId` 必须来自**已存在的通过审批**。此前没有任何读取入口，
+     * 前端只能伪造或永久不开放该动作（`R37` 的最后一块）。这里只暴露"已通过的 `biz_type=1` 记录"，
+     * 没有记录时为 `null` —— **不返回 `decision=2`（驳回）**，否则前端会把驳回当成可结案凭据。
+     */
+    public static class ApprovalView {
+        public long approvalId;
+        public String approver;
+        public String approvedAt;
+        public String comment;
+    }
+
+    /** 附件列表（按上传顺序；`CUSTOMER` 视图不返回）。 */
+    public List<AttachmentView> attachments;
+
+    /** NFF 通过审批；无则 `null`（`CUSTOMER` 视图不返回）。 */
+    public ApprovalView nffApproval;
 }

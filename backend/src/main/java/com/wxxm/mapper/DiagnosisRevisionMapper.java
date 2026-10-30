@@ -95,4 +95,13 @@ public interface DiagnosisRevisionMapper {
      */
     @Select("SELECT COUNT(*) FROM diagnosis_revision WHERE order_id = #{orderId}")
     long countByOrder(@Param("orderId") Long orderId);
+
+    /**
+     * 本单全部诊断版本 id（附件归属聚合用；`biz_type=1` 的证据可挂在任一版本上）。
+     *
+     * @param orderId 工单 id
+     * @return 版本 id 列表（升序）
+     */
+    @Select("SELECT id FROM diagnosis_revision WHERE order_id = #{orderId} ORDER BY revision_no ASC")
+    List<Long> findIdsByOrder(@Param("orderId") Long orderId);
 }

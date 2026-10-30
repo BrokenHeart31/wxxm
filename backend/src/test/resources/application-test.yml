@@ -12,3 +12,6 @@ wxxm:
   security:
     # 测试专用公开密钥（非生产凭据；仅用于 -Pit 集成测试）
     jwt-secret: wxxm-integration-test-secret-key-0123456789abcdef
+  attachment:
+    # 测试期附件落 target/（随 mvn clean 清除，不污染工作区）
+    root: target/it-attachments

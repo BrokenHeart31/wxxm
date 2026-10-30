@@ -12,6 +12,7 @@ import com.wxxm.common.exception.BusinessException;
 import com.wxxm.common.exception.ConflictException;
 import com.wxxm.domain.order.OrderStateMachine;
 import com.wxxm.domain.order.OrderStatus;
+import com.wxxm.entity.ApprovalRecord;
 import com.wxxm.entity.Customer;
 import com.wxxm.entity.Device;
 import com.wxxm.entity.DiagnosisRevision;
@@ -19,6 +20,7 @@ import com.wxxm.entity.OrderStatusLog;
 import com.wxxm.entity.QuoteVersion;
 import com.wxxm.entity.RepairOrder;
 import com.wxxm.mapper.AfterSalesCaseMapper;
+import com.wxxm.mapper.ApprovalRecordMapper;
 import com.wxxm.mapper.AttachmentMapper;
 import com.wxxm.mapper.CustomerMapper;
 import com.wxxm.mapper.DeviceMapper;
@@ -32,7 +34,9 @@ import com.wxxm.dto.RepairOrderUpdate;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.master.CustomerService;
 import com.wxxm.service.master.DeviceService;
+import com.wxxm.service.attachment.AttachmentService;
 import com.wxxm.service.quote.AmountCalculator;
+import com.wxxm.vo.AttachmentVO;
 import com.wxxm.vo.AfterSalesCaseRow;
 import com.wxxm.vo.CreateOrderResponse;
 import com.wxxm.vo.DiagnosisItem;
@@ -105,6 +109,8 @@ public class OrderService {
     private final ReportVersionMapper reportVersionMapper;
     private final AfterSalesCaseMapper afterSalesCaseMapper;
     private final DeviceMapper deviceMapper;
+    private final ApprovalRecordMapper approvalRecordMapper;
+    private final AttachmentService attachmentService;
 
     public OrderService(RepairOrderMapper repairOrderMapper,
                         OrderStatusLogMapper orderStatusLogMapper,
@@ -121,7 +127,9 @@ public class OrderService {
                         QcCheckMapper qcCheckMapper,
                         ReportVersionMapper reportVersionMapper,
                         AfterSalesCaseMapper afterSalesCaseMapper,
-                        DeviceMapper deviceMapper) {
+                        DeviceMapper deviceMapper,
+                        ApprovalRecordMapper approvalRecordMapper,
+                        AttachmentService attachmentService) {
         this.repairOrderMapper = repairOrderMapper;
         this.orderStatusLogMapper = orderStatusLogMapper;
         this.logWriter = logWriter;
@@ -138,6 +146,8 @@ public class OrderService {
         this.reportVersionMapper = reportVersionMapper;
         this.afterSalesCaseMapper = afterSalesCaseMapper;
         this.deviceMapper = deviceMapper;
+        this.approvalRecordMapper = approvalRecordMapper;
+        this.attachmentService = attachmentService;
     }
 
     // ================================================================== 建单
@@ -515,11 +525,55 @@ public class OrderService {
             vo.blockedSince = null;
             vo.warrantyBasis = null;
             vo.faultDesc = null;
+            // 附件与审批同为内部信息（含网点内文件名、审批人）：客户视图不返回
+            vo.attachments = List.of();
+            vo.nffApproval = null;
         } else {
             vo.blockedReason = order.blockedReason;
             vo.blockedSince = TimeFormats.iso(order.blockedSince);
+            vo.attachments = attachmentService.listForOrder(order).stream().map(OrderService::toAttachmentView).toList();
+            // `repair_order.nff` 只在 NFF_CLOSE 落库时置 1，因此不能用它判断"本单是否 NFF 流程"；
+            // `biz_type=1` 的通过审批本身即信号：`ApprovalService` 只允许在"最新诊断=NFF 且 S30"时创建。
+            vo.nffApproval = toNffApproval(approvalRecordMapper.findLatestApproved(1, order.id));
         }
         return vo;
+    }
+
+    /**
+     * 附件只读视图转换（`ADR-0061`）。
+     *
+     * <p>**不透出 `storageKey`**：下载只走 `GET /attachments/{id}`，客户端不需要也不应该知道存储路径。
+     */
+    private static OrderDetailVO.AttachmentView toAttachmentView(AttachmentVO source) {
+        OrderDetailVO.AttachmentView view = new OrderDetailVO.AttachmentView();
+        view.attachmentId = source.attachmentId() == null ? 0L : source.attachmentId();
+        view.bizType = source.bizType() == null ? 0 : source.bizType();
+        view.bizId = source.bizId() == null ? 0L : source.bizId();
+        view.fileName = source.fileName();
+        view.contentType = source.contentType();
+        view.sizeBytes = source.sizeBytes() == null ? 0L : source.sizeBytes();
+        view.uploadedBy = source.uploadedBy();
+        view.createdAt = source.createdAt();
+        return view;
+    }
+
+    /**
+     * NFF 通过审批视图（`ADR-0061`）。只认 `decision=1`：驳回记录不得被前端当成结案凭据。
+     *
+     * <p>注意 `repair_order.nff` **不能**用来判断"本单是否走 NFF 流程"——它只在 `NFF_CLOSE` 落库时置 1，
+     * 结案前恒为 0。真正的信号是"存在 `biz_type=1` 的通过审批"（`ApprovalService` 只允许在
+     * 最新诊断=NFF 且 `S30` 时创建）。
+     */
+    private static OrderDetailVO.ApprovalView toNffApproval(ApprovalRecord record) {
+        if (record == null || record.decision == null || record.decision != 1) {
+            return null;
+        }
+        OrderDetailVO.ApprovalView view = new OrderDetailVO.ApprovalView();
+        view.approvalId = record.id == null ? 0L : record.id;
+        view.approver = record.approver;
+        view.approvedAt = TimeFormats.iso(record.approvedAt);
+        view.comment = record.comment;
+        return view;
     }
 
     private static OrderDetailVO.DiagnosisView toDiagnosisView(DiagnosisRevision revision) {

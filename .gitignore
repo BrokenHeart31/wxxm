@@ -77,3 +77,6 @@ _qa115/
 frontend/e2e-report/
 frontend/test-results/
 frontend/playwright-report/
+
+# ============ 本地附件存储（T-P310）============
+_data/
