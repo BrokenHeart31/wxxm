@@ -118,17 +118,29 @@ export function reportStatusLabel(status: number | null | undefined): string {
  * @param raw 服务端原始标识
  * @returns 可读标签；非 `TYPE:id` 形态原样返回
  */
-export function actorLabel(raw: string | null | undefined): string {
+export function actorLabel(
+  raw: string | null | undefined,
+  name?: string | null,
+  active?: boolean | null
+): string {
   if (raw === null || raw === undefined || raw === "") {
     return "—";
   }
   const staff = /^STAFF:(\d+)$/.exec(raw);
   if (staff) {
-    return `员工 #${staff[1]}`;
+    const id = staff[1];
+    // 有当前姓名就显示「姓名 (#id)」；没有就回退到稳定 ID（绝不臆造姓名）
+    if (name) {
+      return active === false ? `${name} (#${id}，已停用)` : `${name} (#${id})`;
+    }
+    return `员工 #${id}`;
   }
   const customer = /^CUSTOMER:(\d+)$/.exec(raw);
   if (customer) {
     return `客户 #${customer[1]}`;
+  }
+  if (raw === "system") {
+    return "系统";
   }
   return raw;
 }

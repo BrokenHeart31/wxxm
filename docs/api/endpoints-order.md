@@ -96,7 +96,7 @@
 | ⑦ | 涉及表与预期变更 | 只读 `order_status_log`（`idx_osl_order(order_id, id)`）。客户视图**不含** `field_diff`（内部字段变更）与 `operator` 实名 |
 | ⑧ | 事务边界 | 只读 |
 | ⑨ | 幂等 / 并发 / 重试 | 无需幂等键 |
-| ⑩ | 返回结构 | `{records:[{id,eventType,eventTypeLabel,action,fromStatus,toStatus,reason,operator,operatedAt}],total,current,size,pages}` |
+| ⑩ | 返回结构 | `{records:[{id,eventType,eventTypeLabel,action,fromStatus,toStatus,reason,operator,operatorName,operatorActive,operatedAt}],total,current,size,pages}`。**`operator` 是落库原值（`ptype:id`），永不替换**；`operatorName` 是该员工**当前**显示名（读取时关联 `sys_user.real_name` 优先、回落 `username`，查不到为 `null`），`operatorActive` 表示当前是否启用（`false`=停用/软删，`null`=非员工或查不到）。二者仅用于展示，**不是操作时快照**（见 `ADR-0065`/`T-P315`），客户端**不得**回写或用其替换 `operator` |
 | ⑪ | HTTP + 业务码 | `200`/`0`；`404`/`403`/`401` 同上 |
 | ⑫ | 审计与日志 | 不写业务表 |
 | ⑬ | 自动化测试名 | `shouldReturnTimelineInAscendingOrder`、`shouldHideFieldDiffFromCustomer` |

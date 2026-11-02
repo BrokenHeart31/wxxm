@@ -79,8 +79,10 @@ test.describe("可访问性树与动态反馈", () => {
     await page.getByRole("tab", { name: "时间线" }).click();
     const tree = await dump(page, "06-order-timeline");
     expect(tree).toContain("操作时间线");
-    // 操作人必须是可读标签（不是 STAFF:2 这种原始标识）
-    expect(tree).toContain("员工 #");
+    // 操作人必须是可读主体，且**不得**暴露 STAFF: 原始标识（T-P315 / ADR-0065）
+    // 有当前姓名时渲染为「姓名 (#id)」，查不到姓名时回退「员工 #id」——两种都必须可读
+    expect(tree).not.toContain("STAFF:");
+    expect(tree).toMatch(/员工 #\d+|\S+ \(#\d+\)/);
   });
 
   test("附件分区：上传状态是 live region，失败是 alert", async ({ page }) => {

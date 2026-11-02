@@ -35,6 +35,7 @@ import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.master.CustomerService;
 import com.wxxm.service.master.DeviceService;
 import com.wxxm.service.attachment.AttachmentService;
+import com.wxxm.service.staff.StaffDirectory;
 import com.wxxm.service.quote.AmountCalculator;
 import com.wxxm.vo.AttachmentVO;
 import com.wxxm.vo.AfterSalesCaseRow;
@@ -111,6 +112,7 @@ public class OrderService {
     private final DeviceMapper deviceMapper;
     private final ApprovalRecordMapper approvalRecordMapper;
     private final AttachmentService attachmentService;
+    private final StaffDirectory staffDirectory;
 
     public OrderService(RepairOrderMapper repairOrderMapper,
                         OrderStatusLogMapper orderStatusLogMapper,
@@ -129,7 +131,8 @@ public class OrderService {
                         AfterSalesCaseMapper afterSalesCaseMapper,
                         DeviceMapper deviceMapper,
                         ApprovalRecordMapper approvalRecordMapper,
-                        AttachmentService attachmentService) {
+                        AttachmentService attachmentService,
+                        StaffDirectory staffDirectory) {
         this.repairOrderMapper = repairOrderMapper;
         this.orderStatusLogMapper = orderStatusLogMapper;
         this.logWriter = logWriter;
@@ -148,6 +151,7 @@ public class OrderService {
         this.deviceMapper = deviceMapper;
         this.approvalRecordMapper = approvalRecordMapper;
         this.attachmentService = attachmentService;
+        this.staffDirectory = staffDirectory;
     }
 
     // ================================================================== 建单
@@ -668,19 +672,25 @@ public class OrderService {
         if (total == 0) {
             return PageResult.of(List.of(), 0L, current, size);
         }
-        List<TimelineItem> records = orderStatusLogMapper
-                .findPage(orderId, types, page.offset(), (int) size)
-                .stream()
-                .map(OrderService::toTimelineItem)
+        List<OrderStatusLog> rows = orderStatusLogMapper.findPage(orderId, types, page.offset(), (int) size);
+        // 一次 IN 查询解析整页的显示名（ADR-0065 / T-P315）：不做逐行查询，也不改写 operator 原值
+        Map<Long, StaffDirectory.StaffRef> staff =
+                staffDirectory.resolveByActors(rows.stream().map(r -> r.operator).toList());
+        List<TimelineItem> records = rows.stream()
+                .map(r -> toTimelineItem(r, staff))
                 .toList();
         return PageResult.of(records, total, current, size);
     }
 
-    private static TimelineItem toTimelineItem(OrderStatusLog row) {
+    private static TimelineItem toTimelineItem(OrderStatusLog row, Map<Long, StaffDirectory.StaffRef> staff) {
+        Long staffId = StaffDirectory.parseStaffId(row.operator);
+        StaffDirectory.StaffRef ref = staffId == null ? null : staff.get(staffId);
         return new TimelineItem(row.id == null ? 0 : row.id,
                 row.eventType == null ? 0 : row.eventType,
                 eventTypeLabel(row.eventType),
                 row.action, row.fromStatus, row.toStatus, row.reason, row.operator,
+                ref == null ? null : ref.displayName(),
+                ref == null ? null : ref.active(),
                 TimeFormats.iso(row.operatedAt), row.requestId);
     }
 

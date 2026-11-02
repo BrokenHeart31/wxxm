@@ -219,7 +219,12 @@ export interface TimelineItem {
   fromStatus: number | null;
   toStatus: number | null;
   reason: string | null;
+  /** 稳定主体（`ptype:id`），落库原值，永不被姓名替换 */
   operator: string;
+  /** 操作人**当前**显示名（读取时关联；查不到为 null）。不是操作时快照，见 ADR-0065 */
+  operatorName?: string | null;
+  /** 该员工当前是否启用；null=非员工或查不到 */
+  operatorActive?: boolean | null;
   operatedAt: string;
   requestId: string | null;
 }

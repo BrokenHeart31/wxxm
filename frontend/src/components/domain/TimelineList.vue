@@ -60,7 +60,12 @@ function actionLabel(action: string): string {
         </p>
         <p v-if="item.reason" class="timeline__reason">原因：{{ item.reason }}</p>
         <p class="timeline__meta">
-          操作人 <span class="mono">{{ actorLabel(item.operator) }}</span>
+          操作人
+          <span
+            class="mono"
+            :title="item.operatorName ? '当前名称（读取时关联，非操作时快照）' : item.operator"
+            data-testid="actor"
+          >{{ actorLabel(item.operator, item.operatorName, item.operatorActive) }}</span>
           <template v-if="item.requestId"> · 请求 <span class="mono" :title="item.requestId">{{ item.requestId }}</span></template>
         </p>
       </div>

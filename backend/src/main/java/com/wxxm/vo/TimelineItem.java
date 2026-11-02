@@ -13,7 +13,9 @@ package com.wxxm.vo;
  * @param fromStatus    变更前状态码（可空）
  * @param toStatus      变更后状态码
  * @param reason        原因（回退/退回/异常/取消必填）
- * @param operator      操作人
+ * @param operator      操作人稳定主体（`ptype:id`，**落库原值，永不被姓名替换**）
+ * @param operatorName  操作人**当前**显示名（`ADR-0065`：读取时关联，非历史快照；查不到为 null）
+ * @param operatorActive 该员工当前是否启用（false=已停用/已软删；null=非员工或查不到）
  * @param operatedAt    操作时间
  * @param requestId     请求关联标识
  */
@@ -25,6 +27,8 @@ public record TimelineItem(long id,
                            Integer toStatus,
                            String reason,
                            String operator,
+                           String operatorName,
+                           Boolean operatorActive,
                            String operatedAt,
                            String requestId) {
 }

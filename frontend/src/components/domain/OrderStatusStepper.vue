@@ -57,5 +57,9 @@ const stateOf = (code: number): "done" | "current" | "upcoming" => {
 .step--current .step__label { font-weight: var(--weight-semibold); }
 .step--cancelled .step__marker { border-color: var(--color-danger); background: var(--color-danger); color: var(--color-white); }
 .step--cancelled .step__label { color: var(--color-danger); font-weight: var(--weight-semibold); }
-.stepper--cancelled .step:not(.step--cancelled) { opacity: 0.45; }
+/* 已取消：**只淡化圆形标记**表达"这些步骤没走"，文字不得一起淡化。
+   原因：label 是 10px 小字，整块 opacity:0.45 会把 --color-text-tertiary(#5f7075)
+   折算成约 #b7bfc1，对白底对比度仅 1.86:1（WCAG AA 要求 4.5:1）——
+   实测由 a11y.spec「附件分区」在已取消工单上暴露。 */
+.stepper--cancelled .step:not(.step--cancelled) .step__marker { opacity: 0.45; }
 </style>
