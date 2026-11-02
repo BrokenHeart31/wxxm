@@ -16,8 +16,8 @@ spring:
     name: wxxm-backend
   datasource:
     url: jdbc:mysql://${WXXM_DB_HOST:127.0.0.1}:${WXXM_DB_PORT:3306}/${WXXM_DB_NAME:wxxm_test}?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
-    username: ${WXXM_DB_USER:root}
-    password: ${DB_PASSWORD}
+    username: ${WXXM_DB_USER:wxxm_app}
+    password: ${WXXM_DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 8
