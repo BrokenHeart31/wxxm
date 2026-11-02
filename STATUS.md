@@ -19,14 +19,14 @@
 | 契约版本【已核实】 | **`v2.3`**（`docs/api/api-spec.md`；LF 归一化 `sha1=9e4c98cd…`，645 行）；`endpoints-order d8bc2eef…`（362）/ `endpoints-qc-report 6144b0bf…`（283）/ `endpoints-quote-part 55c68124…`（323，未变） |
 | RBAC 数据基线【已核实】 | `sys_role` 7 / `sys_menu` 37（5 目录 + 32 权限行）/ `sys_role_menu` 111 / `sys_user` **5**（本轮仅置备口令，未建号） |
 | 数据库基线【已核实】 | 24 业务表 + `flyway_schema_history` = 25 表 / 7 触发器 / 65 `CHECK` / `flyway` 10 行（`success=1`）；**两轮均零迁移**（`db/` 未改） |
-| 演示数据【已核实】 | `wxxm_test` 共 **555 单**，其中 **544 单为客户名 `E2E 客户 *` 的测试残留**（截图与用例可复现），种子演示单**仅 11 张**；清理脚本已备（`T-P314`），**未执行删除** |
+| 演示数据【已核实】 | `wxxm_test` 共 **592 单**，其中 **581 单为客户名 `E2E 客户 *` 的测试残留**（截图与用例可复现），种子演示单**仅 11 张**；清理脚本已备（`T-P314`），**未执行删除** |
 | 分支 / 提交 | `feat/p3-frontend-experience`（从 `9423d41` 切出）；**远端最后同步点仍 = `1c1194c`**（`ls-remote` 核实）；此后提交**仅在本地**。未推送数量用 `git rev-list --count origin/<branch>..HEAD` 现算 |
 
 > **P2 冻结声明（2026-10-30，仍然有效）**
 > - **代码冻结点**：`9423db6`，已通过最终独立 QA 定点确认（`docs/review/06-t-p215-final-confirmation.md`）。
 > - 该点之后**不得**改 `db/`、`scripts/` 与 P2 业务测试；`backend/` 若要改必须记录“冻结后变更”并重跑门禁。
 > - **P3 已发生两次后端变更**：① 附件端点 + 详情只读补口（`ADR-0061`）；② 畸形 multipart 映射（`MultipartException → 400`）。
->   两次均已重跑门禁（139 单测 / 238 集成）；**状态机、白名单、业务码、幂等 scope、历史迁移一字未改**（`git diff 9423db6..HEAD -- db/` 为空）。
+>   两次均已重跑门禁（140 单测 / 238 集成）；**状态机、白名单、业务码、幂等 scope、历史迁移一字未改**（`git diff 9423db6..HEAD -- db/` 为空）。
 > - 冻结表示 **P2 业务闭环基线固定**，**不代表**整个项目完成或已上线。
 
 ## 2. 环境矩阵【已核实·2026-11-02】
@@ -60,7 +60,7 @@
 
 | 门禁 | 命令 | 结果 | 证据 |
 |---|---|---|---|
-| **后端单测** | `cd backend && mvn -o -B test` | ✅ **139/139** | `docs/test/2026-11-02-p3-round2.md §8` |
+| **后端单测** | `cd backend && mvn -o -B test` | ✅ **140/140** | `docs/test/2026-11-02-p3-round2.md §8` |
 | **后端集成（真库）** | `mvn -o -B -Pit test` | ✅ **238/238**（独立 QA 复跑一致） | 同上 |
 | 附件定向 | `-Dtest=AttachmentIT` | ✅ 10/10 | 同上 |
 | NFF 定向（集成） | `-Dtest=NffCloseIT` | ✅ 15/15 | QA 复跑记录 |
@@ -101,7 +101,7 @@
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
 | **R53** | 真人读屏未实测 | `T-P303` 无法收口 | 转 `T-P313`：需装有 NVDA 的机器；本轮已证明讲述人语音不可捕获 |
-| **R56** | E2E 残留占演示库 544/555 | 演示时会看到大量 `E2E 客户` 单 | `scripts/cleanup-e2e-data.sh`（dry-run 默认、双闸门、单事务）；**删除待授权** → `T-P314` |
+| **R56** | E2E 残留占演示库 581/592 | 演示时会看到大量 `E2E 客户` 单 | `scripts/cleanup-e2e-data.sh`（dry-run 默认、双闸门、单事务）；**删除待授权** → `T-P314` |
 | **R57** | `attachment.biz_id` 为多态外键（可指 order 或 revision，两表 id 同域） | 将来 id 重叠会误判归属 | 当前实测撞号 0 条；P3.5 建议加显式 `owner_type` 或复合校验 |
 | **R42** | 审计主体为 `STAFF:{id}` | **范围比原登记更大**：令牌 claims 无 `username`，`created_by/uploaded_by/approver/operator` 全部如此 | 本轮只做展示层可读化（`actorLabel`）；写入语义与历史回填归 P3.5 |
 | **R49** | 附件无病毒扫描；去重仅在服务层 | 恶意文件可被存储（下载侧已用 `nosniff`+`sandbox`+`attachment` 兜底） | 需引擎/沙箱；`ADR-0061` 明确“未做”，不得宣称“已安全上传” |

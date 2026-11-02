@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261102000215
-  - heading "E2E Model-8884082050" [level=1]
+  - paragraph: WX20261102000257
+  - heading "E2E Model-8971144024" [level=1]
   - text: 待交付 NFF
-  - paragraph: E2E 客户 8884082050 · SN E2E-SN-8884082050
-  - paragraph: 客户 E2E 客户 8884082050 · 139****0820 · 保修 超保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 8971144024 · SN E2E-SN-8971144024
+  - paragraph: 客户 E2E 客户 8971144024 · 139****1440 · 保修 超保 （MANUAL_DECISION）
   - button "刷新"
   - button "交付"
   - button "回退一步"
@@ -66,7 +66,7 @@
   - tabpanel "概览":
     - heading "故障与诊断" [level=2]
     - heading "客户描述" [level=3]
-    - paragraph: E2E 用例：屏幕闪烁（8884082050）
+    - paragraph: E2E 用例：屏幕闪烁（8971144024）
     - heading "诊断结论" [level=3]
     - term: 故障类型
     - definition: MAINBOARD_BURN
@@ -85,13 +85,13 @@
     - complementary:
       - heading "客户与设备" [level=2]
       - term: 客户
-      - definition: E2E 客户 8884082050（个人）
+      - definition: E2E 客户 8971144024（个人）
       - term: 联系电话
-      - definition: 139****0820
+      - definition: 139****1440
       - term: 设备
-      - definition: E2E Model-8884082050
+      - definition: E2E Model-8971144024
       - term: 序列号
-      - definition: E2E-SN-8884082050
+      - definition: E2E-SN-8971144024
       - term: 购买日期
       - definition: 2026-06-01
       - term: 购买渠道

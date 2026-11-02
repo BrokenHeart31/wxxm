@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-02T03:10:07.033Z",
+  "generatedAt": "2026-11-02T03:31:33.928Z",
   "scope": "POST /api/attachments + GET /api/attachments/{id}；跨网点由后端集成层覆盖",
   "rows": [
     {
@@ -118,7 +118,7 @@
       "id": "UP-DEDUPE",
       "case": "同人同内容重复上传（均暂存）",
       "expected": "第二次 deduped=true 且 id 相同",
-      "actual": "first=9970236 second=9970236 deduped=true",
+      "actual": "first=9970262 second=9970262 deduped=true",
       "pass": true
     },
     {
@@ -215,8 +215,8 @@
     {
       "id": "LC-REBIND",
       "case": "证据改绑到诊断版本后只有一个 owner",
-      "expected": "唯一一条且 bizId=9960263",
-      "actual": "条数=1 bizId=9960263",
+      "expected": "唯一一条且 bizId=9960299",
+      "actual": "条数=1 bizId=9960299",
       "pass": true
     },
     {

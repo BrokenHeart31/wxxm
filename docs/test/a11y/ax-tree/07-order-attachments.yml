@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261102000181
-  - heading "E2E Model-8776957829" [level=1]
+  - paragraph: WX20261102000254
+  - heading "E2E Model-8912463845" [level=1]
   - text: 维修中
-  - paragraph: E2E 客户 8776957829 · SN E2E-SN-8776957829
-  - paragraph: 客户 E2E 客户 8776957829 · 139****9578 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 8912463845 · SN E2E-SN-8912463845
+  - paragraph: 客户 E2E 客户 8912463845 · 139****4638 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "维修完成"
   - button "回退一步"
@@ -72,7 +72,7 @@
     - list:
       - listitem:
         - paragraph: a11y-证据.png
-        - paragraph: "70 B · 员工 #2 · 2026-11-02 11:08"
+        - paragraph: "70 B · 员工 #2 · 2026-11-02 11:29"
         - button "预览"
         - button "下载"
     - heading "交付签名" [level=2]

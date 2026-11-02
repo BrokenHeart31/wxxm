@@ -98,7 +98,7 @@
 | **T-P311** | **运营总览与 CLS 治理**（新增） | T-P302 | `views/DashboardView.vue`、`components/ui/{StatCard,DataTable}.vue`、`e2e/perf.spec.ts` | 首屏能看到"下一步做什么"；口径可解释；CLS ≤ 0.1 且有元素级定位 | ✅完成(2026-11-02 调度优先 + 6 紧凑指标 + 全宽最近工单 + 口径折叠；CLS 总览/列表/详情 **全 0**（各 4 次，生产构建）；`R48` 关闭；126/135 口径公式上屏；`ADR-0062`) |
 | **T-P312** | **报告 iframe 与读屏/键盘**（新增） | T-P310、T-P302 | `components/domain/ReportSummary.vue`、`views/OrderDetailView.vue`、`layouts/AppShell.vue`、`e2e/{a11y-tree,a11y,keyboard}.spec.ts` | 沙箱不放宽；读屏有等价文本；键盘可达 | 🔵进行中(2026-11-02 沙箱保留 + 同源 `ReportSummary`；标签方向键/漫游 tabindex；侧栏两个真实缺陷已修；**可访问性树走查 8 条 + 11 份 ARIA 快照**（`docs/test/a11y/ax-tree/`）。**真人读屏未做 → 不记 ✅**，转 `T-P313`) |
 | **T-P313** | **真人读屏实测（NVDA + Edge）**（新增） | T-P312、`T-P303` | 本报告 §3 的 11 个场景、`docs/test/a11y/ax-tree/` | 记录实际朗读文本；覆盖登录错误、导航、调度、列表、详情/时间线、附件上传与失败、交付与 NFF 弹窗、报告抽屉、toast | ⬜待办（**环境阻塞**：本机无 NVDA、无外网、讲述人语音不可捕获；需换机或在有网环境安装） |
-| **T-P314** | **E2E 数据清理与隔离**（新增） | 无 | `scripts/cleanup-e2e-data.sh`、`docs/test/2026-11-02-p3-round2.md §11 R56` | 清理前 dry-run 输出可核对；`--apply` 需显式确认；单事务；只删 `E2E 客户 *` 及其级联；清理后演示单占比恢复 | 🔵进行中(2026-11-02 脚本已就绪并 dry-run 过：544 单/544 客户/2534 流水等；**删除未执行**——属破坏性操作，需用户授权) |
+| **T-P314** | **E2E 数据清理与隔离**（新增） | 无 | `scripts/cleanup-e2e-data.sh`、`docs/test/2026-11-02-p3-round2.md §11 R56` | 清理前 dry-run 输出可核对；`--apply` 需显式确认；单事务；只删 `E2E 客户 *` 及其级联；清理后演示单占比恢复 | 🔵进行中(2026-11-02 脚本已就绪并 dry-run 过：581 单 / 581 客户 / 2698 流水 / 210 附件；**删除未执行**——属破坏性操作，需用户授权) |
 
 
 

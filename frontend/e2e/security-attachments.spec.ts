@@ -203,7 +203,11 @@ test.describe("附件安全与权限审计", () => {
         `HTTP ${response.status()} fileName=${JSON.stringify(body.data?.fileName)}`,
         body.code === 0 &&
           body.data?.fileName === expected &&
-          !/[\\/\u0000-\u001f\u202a-\u202e]/.test(body.data!.fileName)
+          // 不用正则的 \u0000-\u001f 范围（ESLint no-control-regex），逐个码位判断更直观
+          ![...body.data!.fileName].some((ch) => {
+            const code = ch.codePointAt(0) ?? 0;
+            return ch === "/" || ch === "\\" || code < 0x20 || (code >= 0x202a && code <= 0x202e);
+          })
       );
     }
 
