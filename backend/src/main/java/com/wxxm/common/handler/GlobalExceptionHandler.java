@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
@@ -177,6 +178,26 @@ public class GlobalExceptionHandler {
             MethodArgumentTypeMismatchException.class})
     public ResponseEntity<R<Object>> handleProtocol(Exception ex) {
         return ResponseEntity.badRequest().body(R.error(ApiCode.BAD_REQUEST, "请求格式或参数不合法", null));
+    }
+
+    /**
+     * 畸形 multipart（`T-P310` 审计发现）：**客户端输入问题**，不是系统故障。
+     *
+     * <p>典型触发：文件名含 `NUL`（`a\0b.png`）→ Tomcat 的 `InvalidFileNameException`
+     * → Spring 包成 `MultipartException: Failed to parse multipart servlet request`。
+     * 修复前该异常落到兜底 handler，返回 **500 + traceId**（对外是"系统异常"，对内是噪音告警）；
+     * 修复后为 **400**，与"超 10MB""类型不符"一致，都属于"这个请求本身不合法"。
+     *
+     * <p>**为什么不在服务层消毒**：请求在进入 Controller 之前就被容器拒绝，
+     * `FileSignature#sanitizeFileName` 根本没机会执行；能在这一层做的是**给出正确的状态码**。
+     *
+     * <p>`MaxUploadSizeExceededException` 是本类的子类，由更具体的 handler 处理，不会走到这里。
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<R<Object>> handleMalformedMultipart(MultipartException ex) {
+        log.warn("malformed multipart request rejected as 400: {}", ex.getMessage());
+        return ResponseEntity.badRequest()
+                .body(R.error(ApiCode.BAD_REQUEST, "上传请求格式不合法（文件名或分段异常）", null));
     }
 
     /**

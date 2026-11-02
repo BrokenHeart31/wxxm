@@ -1,0 +1,223 @@
+{
+  "generatedAt": "2026-11-02T02:39:38.330Z",
+  "scope": "POST /api/attachments + GET /api/attachments/{id}；跨网点由后端集成层覆盖",
+  "rows": [
+    {
+      "id": "UP-JPEG",
+      "case": "上传 JPEG",
+      "expected": "200 且 contentType 等于嗅探结果",
+      "actual": "HTTP 200 code=0 contentType=image/jpeg",
+      "pass": true
+    },
+    {
+      "id": "UP-PNG",
+      "case": "上传 PNG",
+      "expected": "200 且 contentType 等于嗅探结果",
+      "actual": "HTTP 200 code=0 contentType=image/png",
+      "pass": true
+    },
+    {
+      "id": "UP-WebP",
+      "case": "上传 WebP",
+      "expected": "200 且 contentType 等于嗅探结果",
+      "actual": "HTTP 200 code=0 contentType=image/webp",
+      "pass": true
+    },
+    {
+      "id": "UP-PDF",
+      "case": "上传 PDF",
+      "expected": "200 且 contentType 等于嗅探结果",
+      "actual": "HTTP 200 code=0 contentType=application/pdf",
+      "pass": true
+    },
+    {
+      "id": "UP-GIF",
+      "case": "上传 GIF（不在白名单）",
+      "expected": "400",
+      "actual": "HTTP 400",
+      "pass": true
+    },
+    {
+      "id": "UP-FORGE",
+      "case": "声明 PDF 实为 HTML",
+      "expected": "400 且提示仅支持四种格式",
+      "actual": "HTTP 400 code=400 msg=仅支持 JPG / PNG / WebP / PDF",
+      "pass": true
+    },
+    {
+      "id": "UP-MISMATCH",
+      "case": "PNG 内容但声明 image/jpeg",
+      "expected": "400（声明与内容不一致）",
+      "actual": "HTTP 400",
+      "pass": true
+    },
+    {
+      "id": "UP-EMPTY",
+      "case": "空文件",
+      "expected": "400",
+      "actual": "HTTP 400",
+      "pass": true
+    },
+    {
+      "id": "UP-TRUNC",
+      "case": "截断文件（2 字节）",
+      "expected": "400",
+      "actual": "HTTP 400",
+      "pass": true
+    },
+    {
+      "id": "UP-10MB",
+      "case": "恰好 10MB",
+      "expected": "200",
+      "actual": "HTTP 200",
+      "pass": true
+    },
+    {
+      "id": "UP-10MB+1",
+      "case": "10MB + 1 字节",
+      "expected": "400（不是 500）",
+      "actual": "HTTP 400 code=400",
+      "pass": true
+    },
+    {
+      "id": "UP-NAME-1",
+      "case": "文件名消毒：\"../../etc/passwd.png\"",
+      "expected": "200 且返回 passwd.png",
+      "actual": "HTTP 200 fileName=\"passwd.png\"",
+      "pass": true
+    },
+    {
+      "id": "UP-NAME-2",
+      "case": "文件名消毒：\"C:////Windows////win.png\"",
+      "expected": "200 且返回 win.png",
+      "actual": "HTTP 200 fileName=\"win.png\"",
+      "pass": true
+    },
+    {
+      "id": "UP-NAME-3",
+      "case": "文件名消毒：\"invoice‮txt.png\"",
+      "expected": "200 且返回 invoicetxt.png",
+      "actual": "HTTP 200 fileName=\"invoicetxt.png\"",
+      "pass": true
+    },
+    {
+      "id": "UP-NAME-NUL",
+      "case": "文件名含 NUL 字节",
+      "expected": "400（不是 500），且提示请求格式不合法",
+      "actual": "HTTP 400 code=400 msg=上传请求格式不合法（文件名或分段异常）",
+      "pass": true
+    },
+    {
+      "id": "UP-DEDUPE",
+      "case": "同人同内容重复上传（均暂存）",
+      "expected": "第二次 deduped=true 且 id 相同",
+      "actual": "first=9970155 second=9970155 deduped=true",
+      "pass": true
+    },
+    {
+      "id": "DL-OWNER",
+      "case": "上传人本人下载",
+      "expected": "200",
+      "actual": "HTTP 200",
+      "pass": true
+    },
+    {
+      "id": "DL-INTEGRITY",
+      "case": "下载内容与上传字节一致",
+      "expected": "sha256 相等",
+      "actual": "upload=c414cd0e204d download=c414cd0e204d",
+      "pass": true
+    },
+    {
+      "id": "DL-HEADERS",
+      "case": "安全响应头三件套",
+      "expected": "nosniff + CSP sandbox + attachment",
+      "actual": "nosniff=nosniff csp=sandbox; default-src 'none' cd=attachment; filename*=UTF-8''sign.png",
+      "pass": true
+    },
+    {
+      "id": "DL-INLINE-IMG",
+      "case": "图片 inline=true",
+      "expected": "Content-Disposition: inline",
+      "actual": "cd=inline; filename*=UTF-8''sign.png",
+      "pass": true
+    },
+    {
+      "id": "DL-INLINE-PDF",
+      "case": "PDF inline=true",
+      "expected": "仍为 attachment（不内联）",
+      "actual": "cd=attachment; filename*=UTF-8''doc.pdf",
+      "pass": true
+    },
+    {
+      "id": "DL-SAME-BRANCH",
+      "case": "同网点他人读取本单附件",
+      "expected": "200（工单级 ACL）",
+      "actual": "HTTP 200",
+      "pass": true
+    },
+    {
+      "id": "DL-ANON",
+      "case": "未携带令牌",
+      "expected": "401",
+      "actual": "HTTP 401",
+      "pass": true
+    },
+    {
+      "id": "DL-MISSING",
+      "case": "不存在的附件 id",
+      "expected": "404（不是 500）",
+      "actual": "HTTP 404",
+      "pass": true
+    },
+    {
+      "id": "DL-STAGED-OWNER",
+      "case": "本人读暂存件",
+      "expected": "200",
+      "actual": "HTTP 200",
+      "pass": true
+    },
+    {
+      "id": "DL-STAGED-OTHER",
+      "case": "同网点同事读暂存件",
+      "expected": "403",
+      "actual": "HTTP 403",
+      "pass": true
+    },
+    {
+      "id": "DL-ORPHAN",
+      "case": "文件被移走（模拟孤儿/丢失）",
+      "expected": "404 且消息不含磁盘路径",
+      "actual": "HTTP 404 msg=附件文件不可用",
+      "pass": true
+    },
+    {
+      "id": "DL-RESTORED",
+      "case": "文件恢复后再次读取",
+      "expected": "200",
+      "actual": "HTTP 200",
+      "pass": true
+    },
+    {
+      "id": "LC-STAGED",
+      "case": "暂存件不出现在工单详情里",
+      "expected": "0 张",
+      "actual": "0 张",
+      "pass": true
+    },
+    {
+      "id": "LC-REBIND",
+      "case": "证据改绑到诊断版本后只有一个 owner",
+      "expected": "唯一一条且 bizId=9960196",
+      "actual": "条数=1 bizId=9960196",
+      "pass": true
+    },
+    {
+      "id": "LC-NO-DUP",
+      "case": "改绑不产生重复记录",
+      "expected": "详情中该 id 只出现 1 次",
+      "actual": "1 次",
+      "pass": true
+    }
+  ]
+}
