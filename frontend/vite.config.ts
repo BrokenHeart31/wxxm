@@ -23,6 +23,16 @@ export default defineConfig({
       "/api": { target: "http://127.0.0.1:8081", changeOrigin: true }
     }
   },
+  // 生产式预览（T-P311）：Lighthouse 必须跑构建产物而不是 dev server（后者按模块加载，
+  // 体积与请求数都不可比）。预览同样需要 /api 反代，否则登录拿不到数据。
+  preview: {
+    host: "127.0.0.1",
+    port: 5174,
+    strictPort: true,
+    proxy: {
+      "/api": { target: "http://127.0.0.1:8081", changeOrigin: true }
+    }
+  },
   build: {
     target: "es2022",
     sourcemap: false,

@@ -148,6 +148,56 @@ async function main() {
   await page.getByRole("heading", { name: "运营总览" }).waitFor();
   await shot("dashboard-390x844.png");
 
+  // 11. 附件分区（T-P310）：真实列表 + 上传入口
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${BASE}/orders/8200004`, { waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "附件" }).click();
+  await page.getByRole("heading", { name: "故障证据", exact: true }).waitFor();
+  await shot("order-attachments-1440x900.png");
+
+  // 12. 交付弹窗（T-P310）：从 S60 样本进入，截图只拍弹窗本身
+  await page.goto(`${BASE}/orders?status=60`, { waitUntil: "networkidle" });
+  const deliverLink = page.locator(".order-link").first();
+  if ((await deliverLink.count()) > 0) {
+    await page.goto(`${BASE}${await deliverLink.getAttribute("href")}`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "交付", exact: true }).click();
+    await page.getByRole("heading", { name: "确认交付" }).waitFor();
+    await shot("order-deliver-dialog-1440x900.png");
+    await page.keyboard.press("Escape");
+  } else {
+    console.warn("[screenshots] 无 S60 样本，跳过交付弹窗截图（不伪造）");
+  }
+
+  // 13. 大屏 1920×1080：总览 / 列表 / 详情
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
+  await page.getByRole("heading", { name: "运营总览" }).waitFor();
+  await shot("dashboard-1920x1080.png");
+  await page.goto(`${BASE}/orders`, { waitUntil: "networkidle" });
+  await page.locator(".order-link").first().waitFor();
+  await shot("orders-1920x1080.png");
+  await page.goto(`${BASE}/orders/8200004`, { waitUntil: "networkidle" });
+  await page.getByText("报价摘要").waitFor();
+  await shot("order-detail-1920x1080.png");
+
+  // 14. 登录页 1920×1080（新上下文：避免已登录态被路由重定向）
+  const altoContext = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: "zh-CN" });
+  const altoPage = await altoContext.newPage();
+  await altoPage.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+  await altoPage.getByRole("heading", { name: "登录工作台" }).waitFor();
+  await altoPage.screenshot({ path: path.join(OUT_DIR, "login-1920x1080.png"), fullPage: false });
+  console.log("[screenshots] login-1920x1080.png @ 1920x1080");
+  await altoContext.close();
+
+  // 15. 移动宽度下的工单详情与附件（390×844）
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/orders/8200004`, { waitUntil: "networkidle" });
+  await page.getByText("报价摘要").waitFor();
+  await shot("order-detail-390x844.png");
+  await page.getByRole("tab", { name: "附件" }).click();
+  await page.getByRole("heading", { name: "故障证据", exact: true }).waitFor();
+  await shot("order-attachments-390x844.png");
+
   await browser.close();
 
   if (errors.length > 0) {
@@ -155,7 +205,7 @@ async function main() {
     for (const error of errors) console.error(" -", error);
     process.exit(1);
   }
-  console.log("[screenshots] OK：18 张截图，无 pageerror / console.error");
+  console.log("[screenshots] OK：截图完成，无 pageerror / console.error");
 }
 
 main().catch((error) => {

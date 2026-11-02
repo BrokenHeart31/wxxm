@@ -455,6 +455,10 @@ onMounted(load);
 .dash-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: var(--space-5); align-items: start; }
 .dash-grid__side { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
 .text-link { color: var(--color-primary); font-size: var(--text-xs); white-space: nowrap; }
+/* 预留"更新于 …"的宽度：文字出现时不推动右侧刷新按钮（CLS 唯一残留源） */
+.refresh-time { min-width: 104px; text-align: right; color: var(--color-text-tertiary); font-size: 10px; white-space: nowrap; }
+/* 预留"更新于 …"的宽度：文字出现时不推动右侧刷新按钮（CLS 唯一残留源） */
+.refresh-time { min-width: 104px; text-align: right; color: var(--color-text-tertiary); font-size: 10px; white-space: nowrap; }
 .table-wrap { overflow-x: auto; }
 .recent-table { width: 100%; border-collapse: collapse; }
 .recent-table thead th {

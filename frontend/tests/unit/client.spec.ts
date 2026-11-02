@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { request } from "@/api/client";
+import { request, requestBlob } from "@/api/client";
 import { ApiError, ForbiddenError, NetworkError, UnauthorizedError } from "@/api/errors";
 import { clearTokens, getTokens, setTokens } from "@/api/session";
 
@@ -134,5 +134,41 @@ describe("api client", () => {
     expect(inProgress.isIdempotencyInProgress).toBe(true);
     const reused = new ApiError(4202, 422, "键重复", { reason: "IDEMPOTENCY_KEY_REUSED" });
     expect(reused.isIdempotencyKeyReused).toBe(true);
+  });
+
+  it("FormData 上传不手写 Content-Type（否则 multipart boundary 丢失）", async () => {
+    setTokens({ accessToken: "access-1", refreshToken: "refresh-1" });
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      response(200, { code: 0, msg: "ok", data: { attachmentId: 9 } })
+    );
+    const form = new FormData();
+    form.append("file", new Blob(["x"], { type: "image/png" }), "a.png");
+    form.append("bizType", "1");
+
+    await request("/attachments", { method: "POST", body: form });
+
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    const headers = init.headers as Headers;
+    // 交给浏览器自动带 boundary；显式设置会破坏 multipart 解析
+    expect(headers.get("Content-Type")).toBeNull();
+    expect(init.body).toBeInstanceOf(FormData);
+  });
+
+  it("requestBlob 从 Content-Disposition 解析文件名，403 转 ForbiddenError", async () => {
+    setTokens({ accessToken: "access-1", refreshToken: "refresh-1" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "Content-Disposition": "attachment; filename*=UTF-8''%E7%AD%BE%E5%90%8D.png" }),
+      blob: async () => new Blob(["png"], { type: "image/png" })
+    } as unknown as Response);
+
+    const result = await requestBlob("/attachments/9");
+    expect(result.fileName).toBe("签名.png");
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      response(403, { code: 403, msg: "暂存附件仅上传人本人可见", data: null })
+    );
+    await expect(requestBlob("/attachments/9")).rejects.toBeInstanceOf(ForbiddenError);
   });
 });

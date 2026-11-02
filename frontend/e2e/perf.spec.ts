@@ -31,6 +31,8 @@ interface PerfSample {
   loadMs: number;
   lcpMs: number | null;
   cls: number;
+  /** 触发布局的元素摘要（`R48` 定位手段：只有数字没有元素，就无法修） */
+  largestShifts: Array<{ value: number; atMs: number; nodes: string[] }>;
   longTaskMs: number;
   requestCount: number;
   transferKB: number;
@@ -41,7 +43,7 @@ const samples: PerfSample[] = [];
 async function measure(page: import("@playwright/test").Page, url: string, label: string): Promise<void> {
   // 先装观察者，再导航（否则 LCP/CLS 观察不到首屏）
   await page.addInitScript(() => {
-    const store = { lcp: 0, cls: 0, longTask: 0 };
+    const store: { lcp: number; cls: number; longTask: number; shifts: Array<{ value: number; atMs: number; nodes: string[] }> } = { lcp: 0, cls: 0, longTask: 0, shifts: [] };
     (window as unknown as { __perf: typeof store }).__perf = store;
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
@@ -53,6 +55,19 @@ async function measure(page: import("@playwright/test").Page, url: string, label
         const shift = entry as PerformanceEntry & { value?: number; hadRecentInput?: boolean };
         if (!shift.hadRecentInput) {
           store.cls += shift.value ?? 0;
+          const sources = (entry as PerformanceEntry & { sources?: Array<{ node?: Node | null }> }).sources ?? [];
+          const nodes = sources.slice(0, 4).map((source) => {
+            const node = source.node as Element | null;
+            if (!node) {
+              return "(detached)";
+            }
+            const tag = node.nodeName.toLowerCase();
+            const cls = (node as Element).className;
+            const clsText = typeof cls === "string" && cls ? "." + cls.trim().split(/\s+/).slice(0, 2).join(".") : "";
+            const id = (node as Element).id ? "#" + (node as Element).id : "";
+            return tag + id + clsText;
+          });
+          store.shifts.push({ value: Number((shift.value ?? 0).toFixed(4)), atMs: Math.round(entry.startTime), nodes });
         }
       }
     }).observe({ type: "layout-shift", buffered: true });
@@ -70,13 +85,14 @@ async function measure(page: import("@playwright/test").Page, url: string, label
   const sample = await page.evaluate(() => {
     const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
-    const perf = (window as unknown as { __perf?: { lcp: number; cls: number; longTask: number } }).__perf;
+    const perf = (window as unknown as { __perf?: { lcp: number; cls: number; longTask: number; shifts: Array<{ value: number; atMs: number; nodes: string[] }> } }).__perf;
     return {
       ttfbMs: nav ? Math.round(nav.responseStart) : 0,
       domContentLoadedMs: nav ? Math.round(nav.domContentLoadedEventEnd) : 0,
       loadMs: nav ? Math.round(nav.loadEventEnd) : 0,
       lcpMs: perf && perf.lcp > 0 ? Math.round(perf.lcp) : null,
       cls: perf ? Number(perf.cls.toFixed(4)) : 0,
+      largestShifts: perf ? [...perf.shifts].sort((a, b) => b.value - a.value).slice(0, 5) : [],
       longTaskMs: perf ? Math.round(perf.longTask) : 0,
       requestCount: resources.length,
       transferKB: Math.round(resources.reduce((sum, item) => sum + (item.transferSize || 0), 0) / 1024)
@@ -114,9 +130,12 @@ test.describe("页面性能采集", () => {
           environment: {
             baseUrl: process.env.WXXM_WEB_URL ?? "http://127.0.0.1:5174",
             viewport: "1440x900",
-            browser: "msedge (channel)",
+            browser: "msedge (channel) / Playwright 1.64.1",
             node: process.version,
-            lighthouse: "未运行（chrome-launcher 无法拉起 Edge）",
+            build: "production（vite build + vite preview，非 dev server）",
+            lighthouse:
+              "登录页 3 次实测（perf/a11y/best-practices 均 100，CLS 0），原始报告见 docs/test/perf/lh-run-*；"
+              + "业务页无法用 Lighthouse 测：令牌存 sessionStorage（ADR-0048），Lighthouse 不能注入，故改用本文件的 PerformanceObserver 指标",
             runsPerPage: RUNS
           },
           summary,

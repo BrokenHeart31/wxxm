@@ -256,6 +256,7 @@ watch(
       :empty-title="hasFilters ? '没有匹配的工单' : '还没有工单'"
       :empty-description="hasFilters ? '尝试调整状态或时间范围；筛选条件会同步到地址栏。' : '工单由客服在受理入口创建；当前环境尚未导入演示数据时会为空。'"
       caption="维修工单列表"
+      :skeleton-rows="size"
       @retry="load"
     >
       <template #toolbar>
@@ -318,7 +319,8 @@ watch(
 </template>
 
 <style scoped>
-.result-count { color: var(--color-text-tertiary); font-size: var(--text-xs); }
+/* 固定最小宽度：总数从 0 变 306 时不会把右侧按钮挤走（R48 的位移源之一） */
+.result-count { min-width: 96px; text-align: right; color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .result-count strong { color: var(--color-text); }
 .status-filter { display: flex; flex-direction: column; gap: var(--space-2); flex-basis: 100%; }
 .status-filter__label { color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: var(--weight-medium); }

@@ -20,6 +20,8 @@ withDefaults(
     emptyDescription?: string;
     caption: string;
     minWidth?: string;
+    /** 骨架屏行数：默认 6。**列表页应传当前每页条数**，否则"6 行骨架 → 20 行数据"会把页脚顶走（CLS）。 */
+    skeletonRows?: number;
   }>(),
   {
     loading: false,
@@ -27,7 +29,8 @@ withDefaults(
     empty: false,
     emptyTitle: "暂无数据",
     emptyDescription: "当前筛选条件下没有记录。",
-    minWidth: "880px"
+    minWidth: "880px",
+    skeletonRows: 6
   }
 );
 defineEmits<{ retry: [] }>();
@@ -39,7 +42,7 @@ defineEmits<{ retry: [] }>();
       <slot name="toolbar" />
     </div>
 
-    <LoadingState v-if="loading" variant="table" :rows="6" />
+    <LoadingState v-if="loading" variant="table" :rows="skeletonRows" />
     <ErrorState v-else-if="error" :message="error" @retry="$emit('retry')" />
     <EmptyState v-else-if="empty" :title="emptyTitle" :description="emptyDescription">
       <slot name="empty-action" />
