@@ -1,0 +1,144 @@
+- link "跳到主要内容":
+  - /url: "#main-content"
+- complementary "侧边栏":
+  - strong: 维修台
+  - text: 售后维修 · 质保追溯
+  - button "收起导航" [expanded]
+  - navigation "主导航":
+    - paragraph: 运营
+    - link "运营总览":
+      - /url: /
+    - paragraph: 业务
+    - link "维修工单":
+      - /url: /orders
+    - link "配件库存":
+      - /url: /parts
+    - link "客户档案":
+      - /url: /customers
+    - link "设备档案":
+      - /url: /devices
+    - paragraph: 知识
+    - link "知识助手 规划中":
+      - /url: /knowledge
+    - paragraph: 系统
+    - link "系统管理 规划中":
+      - /url: /system
+  - strong: 演示经理
+  - text: 服务经理
+  - button "退出登录"
+- banner:
+  - navigation "面包屑":
+    - link "运营总览":
+      - /url: /
+    - link "维修工单":
+      - /url: /orders
+    - text: 工单详情
+  - text: 工作台 演示经理
+- main:
+  - link "← 返回工单列表":
+    - /url: /orders
+  - paragraph: WX20261102000105
+  - heading "E2E Model-8515095432" [level=1]
+  - text: 待交付 NFF
+  - paragraph: E2E 客户 8515095432 · SN E2E-SN-8515095432
+  - paragraph: 客户 E2E 客户 8515095432 · 139****0954 · 保修 超保 （MANUAL_DECISION）
+  - button "刷新"
+  - button "交付"
+  - button "回退一步"
+  - region "工单进度":
+    - list "工单进度":
+      - listitem: 已受理
+      - listitem: 诊断中
+      - listitem: 待客户确认
+      - listitem: 维修中
+      - listitem: 待质检
+      - listitem: 待交付 当前阶段
+      - listitem: 已交付
+    - paragraph: 质检通过/NFF 结案，等待客户取机
+  - tablist "工单信息分区":
+    - tab "概览" [selected]
+    - tab "时间线"
+    - tab "报价"
+    - tab "配件"
+    - tab "质检与报告"
+    - tab "附件"
+    - tab "售后"
+  - tabpanel "概览":
+    - heading "故障与诊断" [level=2]
+    - heading "客户描述" [level=3]
+    - paragraph: E2E 用例：屏幕闪烁（8515095432）
+    - heading "诊断结论" [level=3]
+    - term: 故障类型
+    - definition: MAINBOARD_BURN
+    - term: 结论
+    - definition: NFF
+    - term: 版本
+    - definition: "#1"
+    - term: 需质检
+    - definition: 否
+    - term: 建议处置
+    - definition: 判定不可修复，按 NFF 异常结案
+    - heading "报价摘要" [level=2]
+    - text: 无需报价
+    - heading "尚无报价" [level=3]
+    - paragraph: 待客户确认（S30）阶段创建报价；NFF 单无需报价。
+    - complementary:
+      - heading "客户与设备" [level=2]
+      - term: 客户
+      - definition: E2E 客户 8515095432（个人）
+      - term: 联系电话
+      - definition: 139****0954
+      - term: 设备
+      - definition: E2E Model-8515095432
+      - term: 序列号
+      - definition: E2E-SN-8515095432
+      - term: 购买日期
+      - definition: 2026-06-01
+      - term: 购买渠道
+      - definition: JD
+      - term: 出厂质保
+      - definition: 24 个月
+      - heading "保修判定" [level=2]
+      - term: 结论
+      - definition
+      - term: 规则码
+      - definition: MANUAL_DECISION
+      - term: 判定依据
+      - definition: E2E：购机超过 24 个月整机保修期，且进水属非保修范围
+- list
+- dialog "确认交付":
+  - banner:
+    - heading "确认交付" [level=2]
+    - paragraph: 交付会写入签收人、实收金额与质保期，并同事务生成报告草稿；完成后工单进入终态。
+    - button "关闭"
+  - region "交付前置条件":
+    - paragraph: 服务端前置条件
+    - list:
+      - listitem: 工单处于待交付（S60）
+      - listitem: 应收金额已由服务端算出
+      - listitem: 已绑定签名附件（0 张）
+    - paragraph: 以上是页面已能读到的条件；配件结清、质检轮次等其余前置仍由服务端在提交时校验，失败会返回明确原因，不会静默成功。
+  - text: 签收人姓名 必填
+  - textbox "签收人姓名 必填":
+    - /placeholder: 例如 张三
+  - text: 签收人电话 必填
+  - textbox "签收人电话 必填":
+    - /placeholder: 仅数字
+  - paragraph: 用于后续质保回访，出网一律脱敏显示
+  - text: 应收金额（只读）
+  - textbox "应收金额（只读）": ¥ 0.00
+  - paragraph: 服务端按「已确认报价 + 检测费」派生；在保/特批为 0
+  - text: 实收金额 必填
+  - textbox "实收金额 必填": "0.00"
+  - paragraph: 不得小于应收；多收请如实填写
+  - text: 签名附件 必填
+  - paragraph: 本单还没有签名附件，请先在上方上传一张。
+  - paragraph: 交付签名
+  - paragraph: 客户签收单/签字照片，单文件 ≤ 10MB，仅 JPG / PNG / WebP / PDF。
+  - button "上传"
+  - button "选择要上传的附件（交付签名）"
+  - heading "尚未上传签名" [level=3]
+  - paragraph: 上传后会显示在这里，可预览图片或下载原件。
+  - contentinfo:
+    - button "取消"
+    - button "确认交付" [disabled]

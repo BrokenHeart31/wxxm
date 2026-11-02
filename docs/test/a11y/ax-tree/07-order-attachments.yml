@@ -1,0 +1,99 @@
+- link "跳到主要内容":
+  - /url: "#main-content"
+- complementary "侧边栏":
+  - strong: 维修台
+  - text: 售后维修 · 质保追溯
+  - button "收起导航" [expanded]
+  - navigation "主导航":
+    - paragraph: 运营
+    - link "运营总览":
+      - /url: /
+    - paragraph: 业务
+    - link "维修工单":
+      - /url: /orders
+    - link "配件库存":
+      - /url: /parts
+    - link "客户档案":
+      - /url: /customers
+    - link "设备档案":
+      - /url: /devices
+    - paragraph: 知识
+    - link "知识助手 规划中":
+      - /url: /knowledge
+    - paragraph: 系统
+    - link "系统管理 规划中":
+      - /url: /system
+  - strong: 演示经理
+  - text: 服务经理
+  - button "退出登录"
+- banner:
+  - navigation "面包屑":
+    - link "运营总览":
+      - /url: /
+    - link "维修工单":
+      - /url: /orders
+    - text: 工单详情
+  - text: 工作台 演示经理
+- main:
+  - link "← 返回工单列表":
+    - /url: /orders
+  - paragraph: WX20261102000051
+  - heading "E2E Model-8307762551" [level=1]
+  - text: 维修中
+  - paragraph: E2E 客户 8307762551 · SN E2E-SN-8307762551
+  - paragraph: 客户 E2E 客户 8307762551 · 139****7625 · 保修 在保 （MANUAL_DECISION）
+  - button "刷新"
+  - button "维修完成"
+  - button "回退一步"
+  - region "工单进度":
+    - list "工单进度":
+      - listitem: 已受理
+      - listitem: 诊断中
+      - listitem: 待客户确认
+      - listitem: 维修中 当前阶段
+      - listitem: 待质检
+      - listitem: 待交付
+      - listitem: 已交付
+    - paragraph: 报价已确认，正在维修与备件更换
+  - tablist "工单信息分区":
+    - tab "概览"
+    - tab "时间线"
+    - tab "报价"
+    - tab "配件"
+    - tab "质检与报告"
+    - tab "附件" [selected]
+    - tab "售后"
+  - tabpanel "附件":
+    - heading "故障证据" [level=2]
+    - paragraph: 诊断照片、拆机照片、故障现象录像截图等。上传即归属本单证据池；提交诊断时由服务端改绑到当前诊断版本。
+    - button "上传附件"
+    - button "选择要上传的附件（故障证据）"
+    - status: 上传成功。
+    - list:
+      - listitem:
+        - paragraph: a11y-证据.png
+        - paragraph: "70 B · 员工 #2 · 2026-11-02 10:12"
+        - button "预览"
+        - button "下载"
+      - listitem:
+        - paragraph: a11y-证据.png
+        - paragraph: "70 B · 员工 #2 · 2026-11-02 10:12"
+        - button "预览"
+        - button "下载"
+    - heading "交付签名" [level=2]
+    - paragraph: 客户签收凭证。交付（DELIVER）时必须选择其中一张；未绑定签名件的工单无法交付。
+    - button "上传附件"
+    - button "选择要上传的附件（交付签名）"
+    - heading "还没有上传交付签名" [level=3]
+    - paragraph: 上传后会显示在这里，可预览图片或下载原件。
+    - heading "附件规则" [level=2]
+    - term: 允许的格式
+    - definition: JPEG / PNG / WebP / PDF；单文件 ≤ 10MB。类型由服务端读取文件头判定，改扩展名无效。
+    - term: 访问控制
+    - definition:
+      - text: 下载走
+      - code: "GET /api/attachments/{id}"
+      - text: ，服务端按附件所属工单校验网点范围；暂存件仅上传人可见。
+    - term: 存储键
+    - definition: 服务端生成且从不出网；客户端只持有附件 id，无法通过猜路径读取他人文件。
+- list

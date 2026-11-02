@@ -1,0 +1,25 @@
+- dialog "NFF 异常结案":
+  - banner:
+    - heading "NFF 异常结案" [level=2]
+    - paragraph: NFF = 无法修复。结案不收费、不质检，但必须有主管审批与故障证据；缺任一条都会在服务端被拒。
+    - button "关闭"
+  - region "NFF 结案前置条件":
+    - paragraph: 前置条件（页面可读部分）
+    - list:
+      - listitem: 当前诊断结论为 NFF MAINBOARD_BURN
+      - listitem: 诊断不要求质检（qc_required=false）
+      - listitem: 已绑定故障证据（≥ 1 张，且已改绑到当前诊断版本） 1 张
+      - listitem: 报价未生成或已作废（N6）
+      - listitem: 已存在通过的 NFF 审批（主管） STAFF:2
+  - term: 审批人
+  - definition: "员工 #2（STAFF:2）"
+  - term: 审批时间
+  - definition: 2026-11-02T10:27:52.562+08:00
+  - term: 审批意见
+  - definition: E2E 主管同意 NFF 结案
+  - term: 审批 id
+  - definition: "#9975090"
+  - paragraph: "未在此列出的两项前置（本单无已耗配件/未结预留、报价已作废）由服务端在提交时校验； 失败会返回 `4104` / `4105` 并写明原因，页面不会显示成功。"
+  - contentinfo:
+    - button "取消"
+    - button "确认 NFF 结案"

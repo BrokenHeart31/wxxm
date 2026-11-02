@@ -1,4 +1,6 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { apiFor, createOrder, loginAs, orderDetail, uniqueSuffix } from "./support";
 
 /**
@@ -212,6 +214,16 @@ test.describe("NFF_CLOSE 异常结案", () => {
     await page.getByRole("button", { name: "NFF 结案" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "NFF 异常结案" })).toBeVisible();
+    // 可访问性：弹窗必须自我声明为模态、名字来自标题，且焦点确实进入框内
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    await expect(dialog).toHaveAccessibleName("NFF 异常结案");
+    await expect
+      .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')))
+      .toBe(true);
+    // 留档：NFF 弹窗的可访问性树（读屏器消费的那棵树）
+    const axDir = path.resolve(process.cwd(), "../docs/test/a11y/ax-tree");
+    mkdirSync(axDir, { recursive: true });
+    writeFileSync(path.join(axDir, "11-nff-dialog.yml"), await dialog.ariaSnapshot(), "utf8");
 
     // 五项前置全部为"通过"（`.is-no` 一个都不该有）
     const checks = dialog.locator(".nff__check li");

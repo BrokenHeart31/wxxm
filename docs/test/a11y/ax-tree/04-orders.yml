@@ -1,0 +1,352 @@
+- link "跳到主要内容":
+  - /url: "#main-content"
+- complementary "侧边栏":
+  - strong: 维修台
+  - text: 售后维修 · 质保追溯
+  - button "收起导航" [expanded]
+  - navigation "主导航":
+    - paragraph: 运营
+    - link "运营总览":
+      - /url: /
+    - paragraph: 业务
+    - link "维修工单":
+      - /url: /orders
+    - link "配件库存":
+      - /url: /parts
+    - link "客户档案":
+      - /url: /customers
+    - link "设备档案":
+      - /url: /devices
+    - paragraph: 知识
+    - link "知识助手 规划中":
+      - /url: /knowledge
+    - paragraph: 系统
+    - link "系统管理 规划中":
+      - /url: /system
+  - strong: 演示经理
+  - text: 服务经理
+  - button "退出登录"
+- banner:
+  - navigation "面包屑":
+    - link "运营总览":
+      - /url: /
+    - text: 维修工单
+  - text: 工作台 演示经理
+- main:
+  - paragraph: 业务
+  - heading "维修工单" [level=1]
+  - paragraph: 按状态、单号、设备序列号与创建时间筛选。列表排序固定为创建时间倒序，排序参数不被接受。
+  - text: 共
+  - strong: "425"
+  - text: 单
+  - button "刷新"
+  - search "工单筛选":
+    - text: 状态
+    - group "按状态筛选":
+      - button "全部" [pressed]
+      - button "已受理"
+      - button "诊断中"
+      - button "待客户确认"
+      - button "维修中"
+      - button "待质检"
+      - button "待交付"
+      - button "已交付"
+      - button "已取消"
+    - text: 工单号
+    - textbox "工单号":
+      - /placeholder: 精确/模糊匹配 orderNo
+    - text: 设备序列号
+    - textbox "设备序列号":
+      - /placeholder: 设备 SN
+    - text: 创建时间起
+    - textbox "创建时间起"
+    - text: 创建时间止
+    - textbox "创建时间止"
+    - button "重置"
+    - button "查询"
+  - text: 未设置筛选条件
+  - region "数据表格（可横向滚动）":
+    - table "维修工单列表":
+      - caption: 维修工单列表
+      - rowgroup:
+        - row "工单号 状态 客户 设备 保修 创建时间 交付时间 操作":
+          - columnheader "工单号"
+          - columnheader "状态"
+          - columnheader "客户"
+          - columnheader "设备"
+          - columnheader "保修"
+          - columnheader "创建时间"
+          - columnheader "交付时间"
+          - columnheader "操作"
+      - rowgroup:
+        - row "WX20261102000105 待交付 E2E 客户 8515095432 139****0954 E2E Model-8515095432 E2E-SN-8515095432 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000105":
+            - link "WX20261102000105":
+              - /url: /orders/9990572
+          - cell "待交付"
+          - cell "E2E 客户 8515095432 139****0954"
+          - cell "E2E Model-8515095432 E2E-SN-8515095432"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990572
+        - row "WX20261102000104 待客户确认 E2E 客户 8515017758 139****0177 E2E Model-8515017758 E2E-SN-8515017758 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000104":
+            - link "WX20261102000104":
+              - /url: /orders/9990571
+          - cell "待客户确认"
+          - cell "E2E 客户 8515017758 139****0177"
+          - cell "E2E Model-8515017758 E2E-SN-8515017758"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990571
+        - row "WX20261102000103 待交付 E2E 客户 8514935249 139****9352 E2E Model-8514935249 E2E-SN-8514935249 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000103":
+            - link "WX20261102000103":
+              - /url: /orders/9990570
+          - cell "待交付"
+          - cell "E2E 客户 8514935249 139****9352"
+          - cell "E2E Model-8514935249 E2E-SN-8514935249"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990570
+        - row "WX20261102000102 诊断中 E2E 客户 8514914618 139****9146 E2E Model-8514914618 E2E-SN-8514914618 待判定 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000102":
+            - link "WX20261102000102":
+              - /url: /orders/9990569
+          - cell "诊断中"
+          - cell "E2E 客户 8514914618 139****9146"
+          - cell "E2E Model-8514914618 E2E-SN-8514914618"
+          - cell "待判定"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990569
+        - row "WX20261102000101 诊断中 E2E 客户 8514878015 139****8780 E2E Model-8514878015 E2E-SN-8514878015 待判定 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000101":
+            - link "WX20261102000101":
+              - /url: /orders/9990568
+          - cell "诊断中"
+          - cell "E2E 客户 8514878015 139****8780"
+          - cell "E2E Model-8514878015 E2E-SN-8514878015"
+          - cell "待判定"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990568
+        - row "WX20261102000100 待交付 E2E 客户 8514819154 139****8191 E2E Model-8514819154 E2E-SN-8514819154 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000100":
+            - link "WX20261102000100":
+              - /url: /orders/9990567
+          - cell "待交付"
+          - cell "E2E 客户 8514819154 139****8191"
+          - cell "E2E Model-8514819154 E2E-SN-8514819154"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990567
+        - row "WX20261102000099 待客户确认 E2E 客户 8514779555 139****7795 E2E Model-8514779555 E2E-SN-8514779555 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000099":
+            - link "WX20261102000099":
+              - /url: /orders/9990566
+          - cell "待客户确认"
+          - cell "E2E 客户 8514779555 139****7795"
+          - cell "E2E Model-8514779555 E2E-SN-8514779555"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990566
+        - row "WX20261102000098 待客户确认 E2E 客户 8514761992 139****7619 E2E Model-8514761992 E2E-SN-8514761992 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000098":
+            - link "WX20261102000098":
+              - /url: /orders/9990565
+          - cell "待客户确认"
+          - cell "E2E 客户 8514761992 139****7619"
+          - cell "E2E Model-8514761992 E2E-SN-8514761992"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990565
+        - row "WX20261102000097 待客户确认 E2E 客户 8514676250 139****6762 E2E Model-8514676250 E2E-SN-8514676250 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000097":
+            - link "WX20261102000097":
+              - /url: /orders/9990564
+          - cell "待客户确认"
+          - cell "E2E 客户 8514676250 139****6762"
+          - cell "E2E Model-8514676250 E2E-SN-8514676250"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990564
+        - row "WX20261102000096 待客户确认 E2E 客户 8514462696 139****4626 E2E Model-8514462696 E2E-SN-8514462696 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000096":
+            - link "WX20261102000096":
+              - /url: /orders/9990563
+          - cell "待客户确认"
+          - cell "E2E 客户 8514462696 139****4626"
+          - cell "E2E Model-8514462696 E2E-SN-8514462696"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990563
+        - row "WX20261102000095 待交付 E2E 客户 8514172653 139****1726 E2E Model-8514172653 E2E-SN-8514172653 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000095":
+            - link "WX20261102000095":
+              - /url: /orders/9990562
+          - cell "待交付"
+          - cell "E2E 客户 8514172653 139****1726"
+          - cell "E2E Model-8514172653 E2E-SN-8514172653"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990562
+        - row "WX20261102000094 待交付 E2E 客户 8511825116 139****8251 E2E Model-8511825116 E2E-SN-8511825116 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000094":
+            - link "WX20261102000094":
+              - /url: /orders/9990561
+          - cell "待交付"
+          - cell "E2E 客户 8511825116 139****8251"
+          - cell "E2E Model-8511825116 E2E-SN-8511825116"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990561
+        - row "WX20261102000093 待客户确认 E2E 客户 8511703880 139****7038 E2E Model-8511703880 E2E-SN-8511703880 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000093":
+            - link "WX20261102000093":
+              - /url: /orders/9990560
+          - cell "待客户确认"
+          - cell "E2E 客户 8511703880 139****7038"
+          - cell "E2E Model-8511703880 E2E-SN-8511703880"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990560
+        - row "WX20261102000092 待交付 E2E 客户 8511567288 139****5672 E2E Model-8511567288 E2E-SN-8511567288 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000092":
+            - link "WX20261102000092":
+              - /url: /orders/9990559
+          - cell "待交付"
+          - cell "E2E 客户 8511567288 139****5672"
+          - cell "E2E Model-8511567288 E2E-SN-8511567288"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990559
+        - row "WX20261102000091 诊断中 E2E 客户 8511540589 139****5405 E2E Model-8511540589 E2E-SN-8511540589 待判定 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000091":
+            - link "WX20261102000091":
+              - /url: /orders/9990558
+          - cell "诊断中"
+          - cell "E2E 客户 8511540589 139****5405"
+          - cell "E2E Model-8511540589 E2E-SN-8511540589"
+          - cell "待判定"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990558
+        - row "WX20261102000090 诊断中 E2E 客户 8511474331 139****4743 E2E Model-8511474331 E2E-SN-8511474331 待判定 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000090":
+            - link "WX20261102000090":
+              - /url: /orders/9990557
+          - cell "诊断中"
+          - cell "E2E 客户 8511474331 139****4743"
+          - cell "E2E Model-8511474331 E2E-SN-8511474331"
+          - cell "待判定"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990557
+        - row "WX20261102000089 待交付 E2E 客户 8511382211 139****3822 E2E Model-8511382211 E2E-SN-8511382211 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000089":
+            - link "WX20261102000089":
+              - /url: /orders/9990556
+          - cell "待交付"
+          - cell "E2E 客户 8511382211 139****3822"
+          - cell "E2E Model-8511382211 E2E-SN-8511382211"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990556
+        - row "WX20261102000088 待客户确认 E2E 客户 8511332393 139****3323 E2E Model-8511332393 E2E-SN-8511332393 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000088":
+            - link "WX20261102000088":
+              - /url: /orders/9990555
+          - cell "待客户确认"
+          - cell "E2E 客户 8511332393 139****3323"
+          - cell "E2E Model-8511332393 E2E-SN-8511332393"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990555
+        - row "WX20261102000087 待客户确认 E2E 客户 8511307758 139****3077 E2E Model-8511307758 E2E-SN-8511307758 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000087":
+            - link "WX20261102000087":
+              - /url: /orders/9990554
+          - cell "待客户确认"
+          - cell "E2E 客户 8511307758 139****3077"
+          - cell "E2E Model-8511307758 E2E-SN-8511307758"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990554
+        - row "WX20261102000086 待客户确认 E2E 客户 8511195442 139****1954 E2E Model-8511195442 E2E-SN-8511195442 超保 2026-11-02 10:05 — 查看":
+          - rowheader "WX20261102000086":
+            - link "WX20261102000086":
+              - /url: /orders/9990553
+          - cell "待客户确认"
+          - cell "E2E 客户 8511195442 139****1954"
+          - cell "E2E Model-8511195442 E2E-SN-8511195442"
+          - cell "超保"
+          - cell "2026-11-02 10:05"
+          - cell "—"
+          - cell "查看":
+            - link "查看":
+              - /url: /orders/9990553
+  - navigation "分页":
+    - paragraph: 第 1–20 条 / 共 425 条
+    - text: 每页
+    - combobox "每页":
+      - option "10"
+      - option "20" [selected]
+      - option "50"
+    - button "上一页" [disabled]
+    - text: 1 / 22
+    - button "下一页"
+- list
