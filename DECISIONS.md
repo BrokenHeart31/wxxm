@@ -38,15 +38,7 @@
 # 第二轮评审新增（2026-10-27）
 
 ## ADR-0020 · 后端基线升级到 Spring Boot 4.1.2（取代 ADR-0001）
-- **Status**: **Accepted**（2026-10-27 `T-P109` 实测通过，证据见 `docs/test/2026-10-27-t-p109-spike.md`）· **Date**: 2026-10-27
-- **Context**: 官方支持矩阵显示 3.3.x 的 OSS 支持于 **2025-06 结束**，3.5.x 于 **2026-06 结束**；当前受支持分支为 4.1.x（至 2027-07）。新项目从零开始不应选 EOL 分支。
-- **Decision**: 采用 Spring Boot **4.1.x** + JDK 21 + MyBatis-Plus **3.5.17**（`mybatis-plus-spring-boot4-starter`，自 3.5.13 提供、3.5.15+ 稳定）+ `mybatis-plus-jsqlparser`（分页自 3.5.9 拆出）。
-- **Consequences**: 安全支持覆盖答辩期；代价是第三方库（EasyExcel 等）兼容性需逐个验证。
-- **排除**: 3.3.2（EOL 16 个月）、3.5.16（亦已 EOL，仅作 fallback）。
-- **回退条件**: spike 半天内任一项不过（启动/分页/`@PreAuthorize`/事务）→ 切 3.5.16 + `spring-boot3-starter`，并回写本条为 Rejected。
-- **验证结果（2026-10-27）**: 13/13 测试通过——启动（Tomcat 11.0.27 真实监听 + HTTP 200）、MP 分页（7 条/每页 3 条，总页 3）、`@PreAuthorize`（无权限抛 `AccessDeniedException`）、`@Transactional`（插入后抛异常，复查 0 行）；另验证 jjwt 0.12.6、EasyExcel 3.3.4、Jsoup 1.18.3、MySQL 驱动 9.7.0、springdoc 3.2.0。**回退条件未触发。**
-- **已知限制（必须带入 P1）**: ① `jjwt-jackson` 带入 Jackson **2.21.7**，与 Boot 4 的 Jackson **3.1.7** 并存——业务 JSON 只用 Boot 注入的 Jackson 3，禁止共用同一个 `ObjectMapper`；② MySQL 驱动由 8.3.0 升为 **9.7.0**，需用真实 DDL 复验；③ Lombok 未在 spike 中验证。
-- **参考**: `spring.io/projects/spring-boot`、`baomidou.com/getting-started/install/`。
+- **Status**: **Accepted** · 2026-10-27 · **正文已归档**（`docs/archive/decisions/implemented-0020-0025.md`）· 现行约束：落地版为 Spring Boot **4.1.2** + JDK 21 + MyBatis-Plus **3.5.18**；`jjwt-jackson` 带入 Jackson 2.21.7 与 Boot 4 的 Jackson 3.1.7 并存，**禁止共用同一个 `ObjectMapper`**；MySQL 驱动 9.7.0。
 
 ## ADR-0021 · 状态机四张边表 + 售后事件外置（细化 ADR-0003）
 - **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：VALID / RETURN / ROLLBACK / EXCEPTION 四表分离；`S70/S80` 无正向出边、`S80` 无回退出边；交付后的问题走 `after_sales_case`，不复活工单。
@@ -61,10 +53,7 @@
 - **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：实质变更（`material_change=1`）生成新版本并**同事务作废当前报价**、不改订单状态；非实质更正在 S20/S30/S40 允许。
 
 ## ADR-0025 · 测试策略：单测离线 + 集成连本地 `wxxm_test`
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 本机无 Docker（`which docker` 失败），Testcontainers 不可执行；上游 261 项全是纯单测，零集成。
-- **Decision**: 默认 `mvn -o test` 只跑纯单测（不碰 DB，保持离线）；集成测试走 `-Pit` profile，连本地 MySQL 的独立库 `wxxm_test`，`@Transactional` 回滚；无 DB 时**跳过并打印原因**，标 `⏸ 未执行`。
-- **Consequences**: 本地开发不被 DB 阻塞；代价是"默认门禁不覆盖 SQL/事务"，必须显式跑 `-Pit`。
+- **Status**: Accepted · 2026-10-27 · **正文已归档**（`docs/archive/decisions/implemented-0020-0025.md`）· 现行约束：`mvn -o test` 只跑纯单测（不碰 DB）；集成走 `-Pit` 连 `wxxm_test` 并 `@Transactional` 回滚；无 DB 时跳过并打印原因。
 
 ## ADR-0031 · 状态机以"动作码"为唯一入口
 - **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：客户端只提交 `action`，每个 action 唯一映射 `(edgeSet, from, to)`；**禁止**传 `targetStatus`；终态判定先于权限判定。
@@ -86,11 +75,7 @@
 - **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：签发即冻结 `snapshot_json`/`content_hash`；改原数据不得影响已签发报告；更正只能新版本（`version_no+1`）。
 
 ## ADR-0037 · 已交付工单为绝对终态：删除 B6，REOPEN 降级为建单语义
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: `07 §3.1` 标 `S70` 为终态，同表又给"敏感回退→S60"且 `§3.2` 有 `B6 70→60`、`api-spec` 配了 `order:rollback:delivered`——与 `ADR-0021`「交付后走 `after_sales_case`，不复活工单」直接冲突。`S80` 写的 `REOPEN` 又不在四张边表任何一条里，违反 `ADR-0031`。
-- **Decision**: ① 删除 `B6`，`ROLLBACK` 降为 B1~B5，`S70` 无任何业务出边；② 删除权限 `order:rollback:delivered`；③ `REOPEN` 改为**建单语义**（`POST /api/orders` 带 `sourceOrderId`，原单须 `S80`、同客户、24h 内），**不属于** `/orders/{id}/actions`；④ 交付后纠错三档：返修→`after_sales_case.REWORK` 新单，退款→`REFUND`，纯录入错误→管理员直线修正 + 双人审批 + `approval_record` + 流水，**不进状态机、无 HTTP 动作**。
-- **Consequences**: `S70`/`S80` 的 `4102` 回到"绝对拒绝"；`07 §7` 合法边 12→11 条。代价："交付后发现签收人录错"只能走运维通道。
-- **排除**: 保留 `B6` + 双人确认（解决操作风险、不解决语义错误）；`REOPEN` 进 `EXCEPTION`（80→10 会摧毁 `S80` 终态性）；新建 `order_correction` 表（`approval_record` 已够）。
+- **Status**: Accepted · 2026-10-27 · **正文已归档**（`docs/archive/decisions/implemented-0037.md`）· 现行约束：`S70` 无任何业务出边（`4102` 绝对拒绝）；`order:rollback:delivered` 已删除；`REOPEN` 是**建单语义**（`POST /api/orders` 带 `sourceOrderId`，原单须 `S80`），不进 `/actions`；交付后纠错走 `after_sales_case` 或双人审批直改，不加状态边。
 
 ## ADR-0038 · 逻辑删除下的"活跃唯一"用 STORED 生成列表达
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -222,11 +207,7 @@
 - **排除**: 写进 `R__`（会打死迁移链，已由 `T-P207` 草案实测断言证明）；写成 `V10` 迁移（演示数据不是结构，且不可重复执行）；用 `id` 区间清理（不可预测）；全库 `TRUNCATE`（违反"不得操作 `wxxm`/`lims` 原有数据"且会清掉 RBAC 基线）。
 
 ## ADR-0055 · 交付质保期取"维修质保政策常量"，不取设备出厂质保
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: `repair_order.warranty_months` 注释是"本单质保月数（`DELIVER` 时落定）"，但全库**没有质保政策表**。两处候选来源给出完全不同的结果：① `device.warranty_months`（出厂/渠道质保，是 `T-P106` 保修**资格**判定的输入）；② 服务端常量。
-- **Decision**: 取 **②**，`WarrantyPeriodCalculator.REPAIR_WARRANTY_MONTHS = 3`，`warranty_end_at = deliveredAt.toLocalDate().plusMonths(3)`（日历月，月末安全：`01-31 → 04-30`）。**禁止**用 `device.warranty_months` 充当交付质保期——那是**厂商**质保，用它会把"换个屏幕保 3 个月"变成"跟着整机再保 24 个月"，语义错位。`payload` 不接受客户端传质保月数（传即 `400`）。
-- **Consequences**: `DeliverIT`/`P2EndToEndIT` 断言"交付日 + 3 月"；将来接入质保政策表时**只改这一个类**。代价：首版是写死的业务假设，答辩时须明示"无政策表，故用常量"。
-- **排除**: 用 `device.warranty_months`（语义错位，且"缺失退 0"会产生 `warranty_end_at = 交付日` 的荒谬结果）；让客户端传（等于让客服自行定价质保期）。
+- **Status**: Accepted · 2026-10-28 · **正文已归档**（`docs/archive/decisions/implemented-0055-0059.md`）· 现行约束：`WarrantyPeriodCalculator.REPAIR_WARRANTY_MONTHS = 3`（日历月）；**禁止**用 `device.warranty_months` 充当交付质保期；`payload` 不接受客户端传质保月数。
 
 # 第十轮：迁移账号最小权限化（2026-10-29 `T-P113`，设计与实测见 `docs/design/13-db-migrator-least-privilege.md`）
 
@@ -254,20 +235,12 @@
 # 第十二轮：P3 写操作的前置补口（2026-10-29 `T-P302`）
 
 ## ADR-0059 · 工单详情补 `qcRounds[].qcCheckId`（只读，不加端点）
-- **Status**: Accepted · **Date**: 2026-10-29
-- **Context**: `PASS_QC` / `QC_RETURN` 的 `payload` 必须带 `qcCheckId`，但 `GET /orders/{id}` 的 `qcRounds[]` 只给 `roundNo`。前端只能在"刚提交质检"的一次性返回值里拿到 id，**刷新即丢** —— 这是 `R37`「质检通过不可达」的真实根因（不是权限、不是缺状态机）。
-- **Decision**: **只增两个只读字段**，不加端点、不改状态机、不改权限码、不改错误码：① 详情 `qcRounds[]` 增 `qcCheckId`（`PASS_QC`/`QC_RETURN` 的载荷来源），契约 `endpoints-order.md §3 ⑩` 同步，哈希 `c7bcd4a3…` → `f045e0a8…`（357 行不变）；② 报价列表项增 `snapshotHash`（`CONFIRM_QUOTE` 的载荷来源，同理"刷新即丢"），契约 `endpoints-quote-part.md §2 ⑩` 同步，哈希 `d72d085e…` → `55c68124…`（323 行不变）。
-- **Consequences**: 前端的"质检判定""客户确认报价"两个动作从"只能靠刚提交的返回值"变为"刷新后仍可执行"，`R37` 的质检侧与报价确认侧关闭；"交付"仍受 `R43`（附件上传未实现）阻塞。代价：两册契约哈希各变更一次，已在 `docs/api/README.md` 留痕。
-- **排除**: 新增 `GET /orders/{id}/qc` 端点（多一套分页/权限/契约行，收益仅"更 RESTful"）；前端缓存提交返回值（刷新即丢，不可靠）；把 `qcCheckId` 塞进 `allowedActions`（把 id 混进动作码，语义污染）。
+- **Status**: Accepted · 2026-10-29 · **正文已归档**（`docs/archive/decisions/implemented-0055-0059.md`）· 现行约束：详情 `qcRounds[]` 含 `qcCheckId`、报价列表项含 `snapshotHash`；只增只读字段，不加端点、不改状态机/权限码/错误码。
 
 # 第十三轮：3D 与技术选型的边界（2026-10-29 `T-P601` 前置评估）
 
 ## ADR-0060 · 3D 走"2D 热点优先"，Three.js 只在"合法模型 + 节点可映射"同时成立时启用
-- **Status**: Accepted · **Date**: 2026-10-29
-- **Context**: `docs/design/05-ui-3d-plan.md`（P0）只给了方向，没有"什么条件下才允许引入 3D 引擎"。本轮核查五个厂商页面（`docs/design/22-oem-repair-ux-research.md`）：公开页面**均未提供可再分发的模型**；`asset` 侧一无所获，而 `mesh.name ↔ part.code` 的映射是"可点击 3D"能回答业务问题的唯一前提。
-- **Decision**: ① 本阶段只做**层级一（静态结构图 + 2D 热点）**，以 SVG 实现（可键盘/读屏、零包体、部件命中精确）；② 层级二若启动，**先 `<model-viewer>`**（属性驱动、包体可控、内置 AR），**只有**需要"按 mesh 选取 + 与诊断/库存联动"（层级三）时才引入 Three.js；③ Three.js 的引入必须**另立 ADR** 并附性能预算与降级方案；④ **禁止**从厂商页面抓取 `.glb/.gltf/.hdr/贴图`，非真实资产必须标注"示意模型"；⑤ 模型坐标/热点与"型号×部件兼容"**不写进 `part` 主表**，作为版本化展示元数据独立存放。
-- **Consequences**: 不会为"看起来高级"付出首屏与维护成本；代价是层级二/三被推迟，需先补齐资产来源与兼容清单（`T-P601`）。
-- **排除**: 现在就上 Three.js（无合法模型、无节点映射，只能做演示动画）；把 3D 塞进运营总览首屏（与高频动作无关）；用厂商截图/模型充当自有资产（著作权风险）；为 3D 直接改 `part` 表（展示资产污染业务事实）。
+- **Status**: Accepted · 2026-10-29 · **正文已归档**（`docs/archive/decisions/implemented-0060.md`）· 现行约束：本阶段只做 **2D SVG 热点**（`DeviceDiagram.vue`）；层级二先 `<model-viewer>`；**Three.js 必须另立 ADR** 并附性能预算与降级；**禁止**抓取厂商 `.glb/.gltf/贴图`；3D 元数据**不进 `part` 主表**。
 
 # 第十四轮：P3 前端收口（2026-11-02 `T-P310`/`T-P311`/`T-P312`）
 
@@ -296,3 +269,31 @@
   3. 性能采集脚本记录每次 `layout-shift` 的**元素摘要**（`largestShifts`），让下一次回归能直接指出是哪个节点在动。
 - **Consequences**: 列表页与总览 CLS 从 0.0419 / 0.0003 降到 **0**（各 4 次采样）；交付与 NFF 的失败原因可读且不会误报成功。代价：多了两个弹窗组件（+2 文件），动作入口从"一个抽屉"变成"抽屉 + 两个弹窗"，需要在 `ACTION_META.dialog` 上维持一致性（已有 E2E 覆盖两条路径）。
 - **排除**: 把所有动作都改成弹窗（收益低、回归面大）；用 `content-visibility`/`contain` 掩盖位移（只是把位移藏起来，不是修）；把"更新于…"整块延迟到渲染完成后插入（仍会推挤右侧按钮）。
+
+## ADR-0063 · 真人读屏改为**产品决策豁免**，自动化无障碍为默认门禁
+- **Status**: **Accepted**（产品负责人决定，2026-11-02）· **Date**: 2026-11-02
+- **Context**: `T-P313`（真人读屏）连续三轮无法取得真实读屏环境：本机未安装 NVDA/JAWS（注册表 0 命中）、全盘无离线安装包、`nvaccess.org`/GitHub/两个 GitHub 镜像/直连绕代理全部不可达；讲述人可启动但语音不可捕获。继续把 NVDA 实测作为 P3 完成门槛，会使项目**无限期阻塞**。同时存在反向风险：把"未执行"写成"已通过"会污染整条证据链。
+- **Decision**:
+  1. **默认验收不要求真人读屏**（NVDA / 讲述人 / 任何需外部读屏机器的测试）。`T-P313` 记为 **`🚫豁免（ADR-0063）`**，**不记为通过、不记为完成**。
+  2. 默认无障碍门禁改为四件套：**axe 严格模式（0 violations）+ 可访问性树快照 + 键盘与焦点走查 + 真实浏览器 E2E 中的 role/可访问名断言**。
+  3. 全仓文档统一表述为"**读屏未执行，按 `ADR-0063` 豁免**"；**禁止**出现"读屏已验证通过""无障碍已完全验证"。
+  4. 既有自动化无障碍资产（`e2e/a11y*.spec.ts`、`e2e/keyboard.spec.ts`、`docs/test/a11y/ax-tree/`、`axe-violations.json`）**不得删除**；将来若引入读屏测试，按**增强项**处理，不回归为门槛。
+  5. 本豁免**只覆盖"真人读屏"一项**，不豁免 `T-P303` 其他条目，也不使 `T-P303` 自动完成。
+- **Consequences**: P3 可收口，P3.5 可启动。代价是以下**仍未验证**，必须在交付说明中作为能力边界声明：实际播报语序、重复播报、标点停顿、表单错误与字段的关联播报、表格浏览模式下的行列播报、`aria-live` 的真实打断行为。答辩被问及时应回答"未做真人读屏，以 X/Y/Z 自动化替代，边界如下"，而非"无障碍已完全验证"。
+- **排除**: ① 用 AX 树快照或 axe 结果冒充读屏（会污染证据链，且无法与真实读屏区分）；② 用 SAPI 自造朗读器读 DOM（证明的是自制工具，不是读屏）；③ 继续阻塞等待外部环境（用户已明确不要求）。
+- **复查条件**: 若项目进入需要 WCAG 合规声明的场景（对外交付/第三方审计），本豁免自动失效，须重新评估。
+
+## ADR-0064 · 应用运行账号与应用测试账号分离（`R16`）
+- **Status**: Accepted · 2026-11-02 · 实测见 `docs/test/2026-11-02-p35-r16-account.md`
+- **Context**: `application.yml` 的 `username` 默认值是 `root`，应用直接持有 `ON *.* WITH GRANT OPTION` 的全局账号，隔离只靠库名断言。`ADR-0056` 只解决了**迁移**身份，运行身份未动。
+- **Decision**: 五类账号分离且互不复用：`root`（DBA/置备，仅 `tools/provision-app.sh` 使用）、`wxxm_migrator`（迁移，`ADR-0056`）、**`wxxm_app`**（应用运行，仅 `SELECT/INSERT/UPDATE/DELETE ON <schema>.*`）、**`wxxm_it`**（集成测试，同权限但独立口令）、`wxxm_demo`（演示，逐表授权）。`application.yml` 默认 `wxxm_app` + `${WXXM_DB_PASSWORD:}`；`application-test.yml` 用 `wxxm_it`。**不授** DDL/`CREATE USER`/`GRANT OPTION`/`SUPER`/`FILE`/`SHUTDOWN`，**不授**跨 schema。
+- **Consequences**: 越权 9 项全部被拒；140 单测 + 238 集成 + 73 E2E 在新账号下全绿。代价：换机需先跑置备脚本；口令变量由 `DB_PASSWORD`（管理员）改为 `WXXM_DB_PASSWORD`（应用），旧变量**故意不再生效**以强制 fail-fast。
+- **排除**: 保留 root + 库名断言（无账号级边界）；授 `ALL PRIVILEGES ON <schema>.*`（含 DROP/ALTER，超出真实 SQL）；测试与运行共用一个账号（测试夹具的破坏性操作会波及运行身份）。
+
+## ADR-0065 · 审计主体以稳定 `ptype:id` 为准，显示名不作为身份（`R42`）
+- **Status**: Accepted · 2026-11-02 · 分析见 `docs/design/26-audit-identity.md`
+- **Context**: `R42` 长期被描述为"JWT 缺 `username` 导致 actor 落成 `STAFF:{id}`"。读代码后须纠正：`AuditActor.current()` **已有 username 优先分支**，只是 `JwtService` 的 claims（`sub/ptype/roles/perms/branchId/jti/typ/exp`）不含 username，故恒回落 id。真正病根是 `V1` 把 `created_by/updated_by` 注释为"username（应用层填）"，**与实际写入不符**。
+- **Decision**: ① 审计主体**统一 `ptype:id`**（现状即正确），**不改**；② **不把 username 放进 JWT 当身份**——JWT 是授权载体，username 可改可复用；③ 显示名只在**读取时**按 id 关联 `sys_user`，UI 须能区分"当前名称"与"操作时名称"；④ 若需"操作时名称快照"，另立任务加列，不与本次混做；⑤ `db/migrations` 属 P2 冻结面，本轮**不改 DDL**，正确语义记入设计文档。
+- **Consequences**: 历史归属永久可追（id 不变），改名不污染历史；代价是审计页需多一次关联、当前 `员工 #N` 仍不含姓名（VO 增 `actorName` 属后续展示增强）。已知边界：员工软删后关联不到姓名，应显示"已停用员工 #id"而非空白。
+- **排除**: 把 `username` 补进 JWT 让 `AuditActor` 用它（把可变标识写进不可变历史）；只存 username 不存 id（无法反查）；现在加快照列（需迁移 + 回填，而当前**无用户改名 API**，风险低）；**把历史 `STAFF:{id}` 批量改写成当前用户名（明确禁止：会把"当时是谁"篡改成"现在叫什么"）**。
+

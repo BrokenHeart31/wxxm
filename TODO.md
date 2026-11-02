@@ -93,11 +93,11 @@
 |---|---|---|---|---|---|
 | T-P301 | 设计系统落地（令牌 + 组件） | T-P105 | `frontend/src/styles/tokens.css`、`frontend/src/components/ui/`、`docs/design/20-ui-design-system.md` | 零硬编码色值；对比度 ≥ 4.5:1；组件文档页 | ✅完成(2026-10-29 17 UI + 3 业务组件；对比度实测 4.72–16.84:1；规范 `docs/design/20-ui-design-system.md`；证据 P3 报告) |
 | T-P302 | 关键页面重构（工单/档案/质保/助手面板） | T-P301,T-P202 | `frontend/src/views/**`、`components/domain/` | 列表页四态齐全；详情页信息密度达标 | ✅完成(2026-10-29 **写操作主体落地**：报价（建/改/发/确认/拒）、质检（提交/通过/退回）、配件四动作、售后（建/流转）共 8 类；交付与 NFF 因 `R43`/无审批查询**显式未开放**；总览改调度中心；18 张截图；证据 `docs/test/2026-10-29-t-p302-t-p303-p3-write-and-gate.md`) |
-| T-P303 | 可访问性与性能门禁 | T-P302 | `frontend/e2e/**`、`docs/test/` | 键盘可达；`prefers-reduced-motion`；Lighthouse 预算达标 | 🔵进行中(2026-11-02 **第三轮：9/10 项有证据 + 1 项 0 证据**：axe 0 violations、E2E 73/73（未复跑）、键盘 9/9、CLS 三页 **各 3 次**全 0（已订正，原写 4 次）、Lighthouse 登录页 3×100、报告沙箱+文字版、NFF/交付/附件、独立 QA@`94b3819` 有条件通过；**真人读屏 0/11 → 不记 ✅**） |
+| T-P303 | 可访问性与性能门禁 | T-P302 | `frontend/e2e/**`、`docs/test/` | 键盘可达；`prefers-reduced-motion`；Lighthouse 预算达标 | ✅完成(2026-11-02 **P3 收口**：axe 0 violations、**E2E 73/73 本轮真实复跑**（`docs/test/e2e/r16-e2e.json`，0 failed/flaky/skip）、键盘 9/9、CLS 各 3 次全 0、Lighthouse 登录页 3×100、附件审计 30 项、NFF 9 条、独立 QA 通过；**真人读屏未执行，按 `ADR-0063` 产品决策豁免**，不记为通过) |
 | **T-P310** | **附件上传与交付闭环**（新增） | T-P302、`ADR-0046`/`ADR-0061` | `backend/service/attachment/**`、`controller/AttachmentController`、`frontend/components/domain/{AttachmentPanel,DeliverDialog,NffCloseDialog}.vue` | 上传（类型/大小/归属/去重）；下载按归属鉴权且 `storageKey` 不出网；交付四要素可从服务端数据构造；NFF 用服务端下发审批 | ✅完成(2026-11-02 `POST /attachments` + `GET /attachments/{id}` + 详情只读补口；`AttachmentIT` 10/10、E2E 4/4（真实 multipart → S70 + 报告草稿）；契约 `v2.3`、端点 37→38；`ADR-0061`) |
 | **T-P311** | **运营总览与 CLS 治理**（新增） | T-P302 | `views/DashboardView.vue`、`components/ui/{StatCard,DataTable}.vue`、`e2e/perf.spec.ts` | 首屏能看到"下一步做什么"；口径可解释；CLS ≤ 0.1 且有元素级定位 | ✅完成(2026-11-02 调度优先 + 6 紧凑指标 + 全宽最近工单 + 口径折叠；CLS 总览/列表/详情 **全 0**（各 **3** 次，生产构建；原写 4 次已订正）；`R48` 关闭；126/135 口径公式上屏；`ADR-0062`) |
-| **T-P312** | **报告 iframe 与读屏/键盘**（新增） | T-P310、T-P302 | `components/domain/ReportSummary.vue`、`views/OrderDetailView.vue`、`layouts/AppShell.vue`、`e2e/{a11y-tree,a11y,keyboard}.spec.ts` | 沙箱不放宽；读屏有等价文本；键盘可达 | 🔵进行中(2026-11-02 沙箱保留 + 同源 `ReportSummary`；标签方向键/漫游 tabindex；侧栏两个真实缺陷已修；**可访问性树走查 8 条 + 11 份 ARIA 快照**（`docs/test/a11y/ax-tree/`）。**真人读屏未做 → 不记 ✅**，转 `T-P313`) |
-| **T-P313** | **真人读屏实测（NVDA + Edge）**（新增） | T-P312、`T-P303` | `docs/test/2026-11-02-p3-round3.md §2.4`、`docs/test/a11y/ax-tree/` | 11 场景记录**实际朗读文本**；每场景回答"能否理解上下文/能否完成操作/能否知道结果" | 🔵进行中(2026-11-02 第三轮 **环境三重阻断**：未安装（注册表 0 命中）、无离线包（全盘搜）、7 条获取路径全断（官网/GitHub/2 镜像/2 国内源/绕代理）。**0 场景完成，未用 AX 树/axe/讲述人冒充**。已产出 11 场景执行包与三问验收口径；**需换机**） |
+| **T-P312** | **报告 iframe 与读屏/键盘**（新增） | T-P310、T-P302 | `components/domain/ReportSummary.vue`、`views/OrderDetailView.vue`、`layouts/AppShell.vue`、`e2e/{a11y-tree,a11y,keyboard}.spec.ts` | 沙箱不放宽；读屏有等价文本；键盘可达 | ✅完成(2026-11-02 沙箱保留 + 同源 `ReportSummary`；标签方向键/漫游 tabindex；侧栏两个真实缺陷已修；AX 树 8 条 + 11 份 ARIA 快照；**真人读屏按 `ADR-0063` 豁免**，四件套（axe/AX 树/键盘/E2E）为默认门禁) |
+| **T-P313** | **真人读屏实测（NVDA + Edge）**（新增） | T-P312、`T-P303` | `docs/test/2026-11-02-p3-round3.md §2.4`、`docs/test/a11y/ax-tree/` | ~~11 场景记录实际朗读文本~~ **已按产品决策豁免** | 🚫**豁免**(2026-11-02 **`ADR-0063`**：默认验收不要求真人读屏。本机三轮均无法取得环境——未安装/无离线包/7 条路径全断；**未执行，不记通过**。保留 axe+AX 树+键盘+E2E 四件套为默认门禁；11 场景执行包留档，将来作为**增强项**可选) |
 | **T-P314** | **E2E 数据清理与隔离**（新增） | 无 | `tools/cleanup-e2e-data.sh`、`docs/test/cleanup/**` | 清理前 dry-run 可核对；`--apply` 需显式确认；单事务；只删 `E2E 客户 *` 及其级联 | 🔵进行中(2026-11-02 第三轮 **只读审计完成**：清单 581 单/210 附件/9 保留/11 种子 + SHA256；**全库 0 外键**；发现 `R58` `quote_item` 303 孤儿、`R59` 3 个种子附件缺文件、6 暂存件漏删、`part_id=2` 流水归零；**删除仍未执行，待授权**) |
 
 ## P3.5 · 工程化与安全加固（按 `docs/design/24-p3-p8-roadmap.md §3`，勿按编号猜内容）
@@ -108,7 +108,7 @@
 
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
-| T-P304 | 应用运行账号最小权限（`R16`） | T-P305 | `application.yml` 默认值、`db/` 建号脚本、部署文档 | app 账号启动冒烟通过；`SHOW GRANTS` 无 `DROP`/跨库 | ⬜待办 |
+| T-P304 | 应用运行账号最小权限（`R16`） | T-P305 | `application.yml`、`application-test.yml`、`tools/provision-app.sh` | app 账号启动冒烟通过；`SHOW GRANTS` 无 `DROP`/跨库 | ✅完成(2026-11-02 **`wxxm_app` 仅 4 项 DML**；越权 **9/9 被拒**（含 CREATE/DROP/ALTER/CREATE USER/GRANT/跨库 lims/读 mysql.user/SHUTDOWN/TRUNCATE）；140 单测 + 238 集成（`wxxm_it`）+ 73 E2E（`wxxm_app`）+ 35 前端全绿；`ADR-0064`、`docs/test/2026-11-02-p35-r16-account.md`) |
 | T-P305 | 数据库隔离与备份恢复 | P2 冻结 | 三库职责表、备份脚本、恢复演练记录 | **真删一张表 → 恢复 → 行数与校验和一致** | ⬜待办 |
 | T-P306 | 并发与容量基线（`R30`/`R31`） | T-P305 | 压测脚本（库存/状态机/幂等三组） | P50/P95/错误率 + 死锁频率；`R30` 写进 ADR | ⬜待办 |
 | T-P307 | 可观测性与错误预算 | 无 | 结构化日志、慢查询清单、指标端点 | 一条 `requestId` 串起 HTTP→Service→SQL | ⬜待办 |
@@ -121,11 +121,11 @@
 
 | ID | 承接 | 任务 | 状态 |
 |---|---|---|---|
-| T-P315 | R42 | 稳定主体 ID + 可追溯显示身份（令牌加 `username`、`staff_identity` 映射；**不回填硬编码姓名**） | ⬜待办 |
-| T-P316 | R49 | 附件病毒扫描接入（引擎/云 API，拒绝留痕） | ⬜待办 |
-| T-P317 | R50 | `AttachmentStorage` 抽接口 + 对象存储实现（键规则复用，另立 ADR） | ⬜待办 |
-| T-P318 | R51 | 库↔盘双向对账（只报告）+ 定时清理 | ⬜待办 |
-| T-P319 | R57 | `attachment` 加 `owner_type` 或复合校验（迁移 219 行并兼容双语义） | ⬜待办 |
+| T-P315 | R42 | 审计主体稳定 ID + 可追溯显示身份（**不把 username 塞进 JWT**） | 🔵进行中(2026-11-02 **调查与决策完成**：`ADR-0065` + `docs/design/26-audit-identity.md`；纠正"缺 claim 即病根"的误判，真病根是 `V1` 列注释与实现不符；**未改代码/DDL**，展示层关联姓名待实施) |
+| T-P316 | R49 | 附件病毒扫描接入（ClamAV 优先，`ScanProvider` 抽象） | 🔵进行中(2026-11-02 **技术决策完成**：`docs/design/27-attachment-scan-and-storage.md`；fail-closed、EICAR 测试、扫描态列设计；**未实施**——缺引擎且需 `db/migrations` 解冻) |
+| T-P317 | R50 | `AttachmentStorage` 抽 `StorageProvider` + 对象存储 | 🔵进行中(2026-11-02 **技术决策完成**：同 `27-…md`；Local→MinIO→S3，键与契约不变；**未实施**，抽取属独立重构) |
+| T-P318 | R51 | 库↔盘双向对账（只报告，默认 dry-run） | ✅完成(2026-11-02 **`tools/verify-attachments.sh`** 落地：6 分类、脱敏、`--strict`/`--json`；实测 3 缺失 / 0 孤儿 / 0 大小或哈希不符 / 4 多重引用；`docs/test/cleanup/attachment-reconcile.json`) |
+| T-P319 | R57 | `attachment` 加 `owner_type` 或复合校验（兼容双语义） | 🔵进行中(2026-11-02 **定义核对完成**：R57 原文为"`biz_id` 多态外键，可指 order 或 revision，两表 id 同域"；本轮实测 **27 挂 order / 144 挂 revision / 6 暂存 / 0 孤儿、撞号 0**；与 R16/R42/R49/R50/R51 **不重复**；**未改模型**，迁移需解冻 `db/`) |
 
 
 

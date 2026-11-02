@@ -1,7 +1,7 @@
 # STATUS.md · 当前可验证状态
 
 > **只写“现在有效”的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-11-02 · 更新者：主理人 Agent（P3 第三轮）
+> 最后更新：2026-11-02 · 更新者：主理人 Agent（P3 收口 + P3.5 启动）
 > 规模预算 ≤ 150 行。
 
 ---
@@ -10,16 +10,16 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；**冻结面** `db/`+`scripts/` 变更 **0 文件**，`backend/` 的两次变更已登记于下）/ **P3 仍未收口**：`T-P301`/`T-P302`/`T-P310`/`T-P311` ✅；`T-P312`、`T-P303` 🔵 —— 两者**只剩“真人读屏”一项**（`T-P313`，环境三重阻断） |
-| 本轮交付（第三轮） | **T-P313 环境判定**（NVDA 三重阻断，未做假证）；**最终独立 QA @ `94b3819`**（worktree 内 140/140，P0=0）；**NUL→400 真实 HTTP 复现 + 零落库**；**T-P314 只读审计**（清单+SHA256+孤儿/外键/库存对账）；**P3.5 任务拆分** |
-| 仍未完成 | **`T-P313` 真人读屏 0/11 场景**（无 NVDA、无离线包、官网/GitHub/镜像全阻断）；**`T-P314` 删除未执行**（待授权）。`T-P303` 收口前 **P3 不得标完成** |
+| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；**冻结面** `db/`+`scripts/` 变更 **0 文件**）/ **P3 ✅ 已收口**（`T-P303`/`T-P312` 关闭；真人读屏按 `ADR-0063` **产品决策豁免**，未执行、不记为通过）/ **P3.5 进行中**：`T-P304`（R16）✅、`T-P318`（R51）✅，其余在决策/待实施 |
+| 本轮交付（第四轮） | **读屏正式豁免**（`ADR-0063`）；**P3 收口**（E2E **73/73 真实复跑**）；**R16 落地**（`wxxm_app` 4 项 DML、越权 9/9 拒、`ADR-0064`）；**R42 决策**（`ADR-0065`，纠正误判）；**R51 只读对账工具**；R49/R50 技术决策；R57 定义核对 |
+| 仍未完成 | `T-P315`（R42 展示层）、`T-P316`（扫描）、`T-P317`（存储抽象）、`T-P319`（`owner_type`）均**决策完成、未实施**；`T-P314` 清理**仍未授权**；触发器 `DEFINER` 仍 `root`（`R60`） |
 | 技术栈 | Spring Boot 4.1.2 + Java 17（JDK21 编译）+ MyBatis-Plus 3.5.18；Flyway 12.4.0；Spring Security 7.1.2；前端 Vue 3.5.44 + TS 5.9.3 + Vite 7.3.7 + Pinia 3.0.4 + Router 4.6.4（`ADR-0057`） |
 | 后端工程 | `backend/`；端口 8081，context-path `/api`；**37/38 契约端点已实现**（唯一未实现：`POST /api/mini/auth/login`，属 `T-P701`） |
 | 前端工程 | `frontend/`；端口 5174；17 UI + 6 业务组件（`AttachmentPanel`/`DeliverDialog`/`NffCloseDialog`/`ReportSummary` 等）；首屏 gzip ≈60KB |
 | 契约版本【已核实】 | **`v2.3`**（`docs/api/api-spec.md`；LF 归一化 `sha1=9e4c98cd…`，645 行）；`endpoints-order d8bc2eef…`（362）/ `endpoints-qc-report 6144b0bf…`（283）/ `endpoints-quote-part 55c68124…`（323，未变） |
 | RBAC 数据基线【已核实】 | `sys_role` 7 / `sys_menu` 37（5 目录 + 32 权限行）/ `sys_role_menu` 111 / `sys_user` **5**（本轮仅置备口令，未建号） |
 | 数据库基线【已核实】 | 24 业务表 + `flyway_schema_history` = 25 表 / 7 触发器 / 65 `CHECK` / `flyway` 10 行（`success=1`）；**两轮均零迁移**（`db/` 未改） |
-| 演示数据【已核实】 | `wxxm_test` **592 单**（581 为 `E2E 客户 *`）+ **219 附件**（210 待删 / 9 保留）+ 种子单 **11 张**；第三轮已出**只读审计**（`docs/test/cleanup/T-P314-AUDIT.md` + 6 份 TSV + `SHA256SUMS.txt`）；**仍未执行删除** |
+| 演示数据【已核实】 | `wxxm_test` **627 单**（616 为 `E2E 客户 *`）+ **238 附件**；种子单 **11 张**。**本轮 E2E 真实复跑新增 +35 单 / +19 附件**，全部在清理脚本 `E2E 客户 %` 范围内；`T-P314` **仍未执行删除**，旧清单需重跑 |
 | 分支 / 提交 | `feat/p3-frontend-experience`（从 `9423d41` 切出）；**远端最后同步点仍 = `1c1194c`**（`ls-remote` 核实）；此后提交**仅在本地**。未推送数量用 `git rev-list --count origin/<branch>..HEAD` 现算 |
 
 > **P2 冻结声明（2026-10-30，仍然有效）**
@@ -66,7 +66,7 @@
 | NFF 定向（集成） | `-Dtest=NffCloseIT` | ✅ 15/15 | QA 复跑记录 |
 | **前端类型检查 / Lint** | `vue-tsc --noEmit` / `eslint .` | ✅ 0 / 0 | — |
 | **前端单测** | `vitest run --reporter=json` | ✅ **35/35** | `docs/test/e2e/unit-frontend.json` |
-| **浏览器 E2E** | `A11Y_STRICT=1 playwright test`（生产预览） | ✅ **73/73**（12 spec，0 flaky/skip） | `docs/test/e2e/p3-round2.json` |
+| **浏览器 E2E** | `A11Y_STRICT=1 playwright test`（生产预览） | ✅ **73/73 本轮真实复跑**（0 failed / 0 flaky / 0 skip） | `docs/test/e2e/r16-e2e.json` |
 | 附件安全审计 | `e2e/security-attachments.spec.ts` | ✅ 9 组 / **30 项** | `docs/test/security/attachment-audit.json` |
 | 总览数据核对 | `e2e/dashboard-data.spec.ts` | ✅ 4/4 | 同上 |
 | axe 严格模式 | 12 用例 / 18 次扫描 | ✅ **0 violations** | `docs/test/a11y/axe-violations.json` |
@@ -113,7 +113,9 @@
 | **R46** | 总览仍是 8 次逐态 COUNT（生产共 33 请求） | 数据量增长后变慢 | 聚合端点归 `T-P208` 后续 |
 | **R47'** | 折扣场景 UI 未开放 | 开放前须重验金额预览 | 未变 |
 | **R41** | `T-P211` 契约 §8 ⑤ 与 §6 ③ 表述矛盾 | 契约表述待修 | 只改表述，不改端点 |
-| R16 | 应用运行账号仍默认 `root` | 权限过大 | `T-P304`（P3.5） |
+| ~~R16~~ | **已关闭**（2026-11-02 `T-P304`）：应用改用 `wxxm_app`，仅 `SELECT/INSERT/UPDATE/DELETE ON wxxm_test.*` | — | 越权 9/9 拒；`ADR-0064`；`docs/test/2026-11-02-p35-r16-account.md` |
+| **R60** | `wxxm_test` 的 7 个触发器 **`DEFINER` 仍是 `root@localhost`**（`ADR-0056` 只迁移了迁移账号） | root 改密/删除后触发器失效，业务写入报 `definer does not exist` | 需 `DROP/CREATE TRIGGER`（属 DDL + 冻结面）→ P3.5 后续；**本轮只登记不改** |
+| **R61** | 应用口令变量由 `DB_PASSWORD` 改为 `WXXM_DB_PASSWORD`，旧环境变量**故意失效** | 只配旧变量的环境启动会失败 | 已在 `_logs/env-local.sh` 与 R16 报告写明；失败信息可诊断（`SchemaReadinessChecker`） |
 | R30/R31 | `sameRelease` 口径；1205/1213 未压测 | 极端下 409 | `T-P306`（P3.5） |
 | R36 | 演示数据与 `-Pit` 共享 `wxxm_test` | 并发跑会污染 | 互斥执行；未变 |
 
@@ -124,7 +126,9 @@
 | **后端** | `backend/`（附件：`service/attachment/**`、`controller/AttachmentController`、`vo/AttachmentVO`；异常映射：`common/handler/GlobalExceptionHandler`） |
 | **契约** | `docs/api/api-spec.md`（`v2.3`）+ 三分册；`docs/api/README.md`（哈希 `9e4c98cd…`） |
 | **前端** | `frontend/src/**`（`AttachmentPanel`/`DeliverDialog`/`NffCloseDialog`/`ReportSummary`、`DashboardView`） |
-| **测试** | **`docs/test/2026-11-02-p3-round3.md`（第三轮）**、`2026-11-02-p3-round2.md`、`2026-11-02-p3-round1.md`、`docs/test/security/attachment-audit.json`、`docs/test/e2e/{p3-round2,unit-frontend}.json`、`docs/test/a11y/ax-tree/`（11 份）、`docs/test/perf/*`、`docs/test/screenshots/`（27 张） |
+| **测试** | **`docs/test/2026-11-02-p3-round3.md`**、`2026-11-02-p35-r16-account.md`、`2026-11-02-p3-round2.md`、`docs/test/e2e/{r16-e2e,p3-round2,unit-frontend}.json`、`docs/test/a11y/ax-tree/`、`docs/test/cleanup/` |
+| **设计决策** | `docs/design/26-audit-identity.md`（R42）、`docs/design/27-attachment-scan-and-storage.md`（R49/R50） |
+| **工具** | `tools/provision-app.sh`（账号置备 + 反向断言）、`tools/verify-attachments.sh`（只读对账）、`tools/cleanup-e2e-data.sh`（未授权执行） |
 | **清理审计** | `docs/test/cleanup/T-P314-AUDIT.md` + 6 份 TSV + `t-p314-disk-files.txt` + `SHA256SUMS.txt` |
 | **QA** | `docs/review/08-t-p303-final-qa-94b3819.md`（本轮）、`07-…-r2.md`（上轮，固定 `dd073c7`） |
 | 治理 | `DECISIONS.md`（`ADR-0061`/`ADR-0062`）、`TODO.md`、`HANDOFF.md`、`docs/journal/2026-11-02-lead-p3-round3.md`、**`tools/cleanup-e2e-data.sh`** |

@@ -1,105 +1,101 @@
 # HANDOFF.md · 最近一次交接
 
 > **只保留最近一次交接**。历史交接移入 `docs/archive/handoff/`。
-> 规模预算 ≤ 150 行。本轮：**P3 第三轮收口：读屏判定 + 最终 QA + 清理审计（2026-11-02）**。
+> 规模预算 ≤ 150 行。本轮：**P3 收口（读屏豁免）+ P3.5 启动：R16 落地 / R42 决策 / R51 工具（2026-11-02）**。
 
 ---
 
 ## 0. 三十秒版
 
-**P2 冻结面零改（`db/`+`scripts/` = 0 文件）。P3 仍只差「真人读屏」一件事；清理仍未执行。**
+**P3 已收口。真人读屏按产品决策豁免（未执行、不记为通过）。P3.5 的地基（R16）已落地。**
 
 | 项 | 值 |
 |---|---|
-| P2 冻结点 | **`9423db6`** —— `git diff 9423db6..HEAD -- db/ scripts/` **为空**；`backend/` 的两次变更已登记 |
-| 分支 / HEAD | `feat/p3-frontend-experience` / **`94b3819`**（本轮开工即此点，无产品代码变更） |
-| 远端 | 最后同步点仍 **`1c1194c`**（`ls-remote` 实测）；全部提交**仅在本地，未推送** |
-| 最终 QA | 固定 **`94b3819`**（新 worktree `D:/wxxm-qa-p3final`）；**140/140**；**P0=0**；有条件通过 |
-| 读屏 | **0/11 场景**。NVDA 未装、无离线包、7 条获取路径全阻断 → **不记 ✅** |
-| P3 状态 | `T-P301/302/310/311` ✅；`T-P303`、`T-P312` 🔵（唯一缺口=读屏）；`T-P313` 🔵（环境）；`T-P314` 🔵（审计完，待授权） |
+| P2 冻结点 | **`9423db6`** —— `git diff 9423db6..HEAD -- db/ scripts/` **仍为空** |
+| 分支 | `feat/p3-frontend-experience`（P3.5 增量仍在此分支，未新建） |
+| 远端 | `main`=`1c1194c`（`ls-remote` 实测）；**全部提交仅在本地，未推送** |
+| P3 状态 | **✅ 已收口**：`T-P303`/`T-P312` 关闭；读屏 `🚫豁免（ADR-0063）` |
+| P3.5 状态 | `T-P304`(R16) ✅、`T-P318`(R51) ✅；`T-P315`(R42)/`T-P316`(R49)/`T-P317`(R50)/`T-P319`(R57) **决策完成、未实施** |
+| 应用数据库身份 | **`wxxm_app`@`localhost`**，仅 `SELECT/INSERT/UPDATE/DELETE ON wxxm_test.*` |
 
-**下一轮唯一入口：在有 NVDA 的机器上按 `docs/test/2026-11-02-p3-round3.md §2.4` 跑 11 个场景。**
+**下一轮唯一入口：`T-P315`（R42 展示层）→ `T-P307`（可观测性）；扫描/存储需先解冻 `db/`。**
 
 ## 1. 本轮完成了什么
 
 | # | 产出 | 位置 |
 |---|---|---|
-| 1 | **读屏环境三重阻断的完整证据**（安装目录/注册表/全盘包/7 条网络路径/绕代理） | `docs/test/2026-11-02-p3-round3.md §2.2` |
-| 2 | **11 场景执行包**（每场景的操作、预期播报、三问验收口径） | 同上 §2.4 |
-| 3 | 最终独立 QA（固定 commit、独立 worktree、只读） | `docs/review/08-t-p303-final-qa-94b3819.md` |
-| 4 | **NUL→400 真 HTTP 复现 + 零落库**（本轮新增证据） | 同上 §3 |
-| 5 | T-P314 只读审计（外键/附件/库存/磁盘/orphan/备份方案） | `docs/test/cleanup/T-P314-AUDIT.md` |
-| 6 | 待删清单 581 单 / 210 附件 + 保留 9 / 种子 11 + SHA256 | `docs/test/cleanup/` |
-| 7 | 订正：CLS「各 4 次」→ **实际各 3 次**（产物 9 条） | `STATUS.md §3`、`TODO.md` |
+| 1 | **读屏豁免决策**（只覆盖"真人读屏"，不豁免其他项） | `ADR-0063`、`TODO.md` `T-P313` |
+| 2 | **P3 收口**：`T-P303`/`T-P312` 关闭 | `TODO.md`、本文件 §3 |
+| 3 | **R16 落地**：`wxxm_app`/`wxxm_it` 账号、4 项 DML、越权 9/9 拒 | `tools/provision-app.sh`、`ADR-0064`、`docs/test/2026-11-02-p35-r16-account.md` |
+| 4 | **R42 决策**：纠正"缺 claim 即病根"的误判 | `ADR-0065`、`docs/design/26-audit-identity.md` |
+| 5 | **R51 只读对账工具**：6 分类、脱敏、`--strict`/`--json` | `tools/verify-attachments.sh` |
+| 6 | **R49/R50 技术决策**：扫描 fail-closed、存储抽象 | `docs/design/27-attachment-scan-and-storage.md` |
+| 7 | **R57 定义核对**：确认为多态外键，撞号 0，与其他风险不重复 | `TODO.md` `T-P319` |
 
 ## 2. Git 状态
 
 | 项 | 值 |
 |---|---|
-| 分支 | `feat/p3-frontend-experience` |
-| **远端（`ls-remote`）** | `main`=`1c1194c`；`feat/p1-exit-p2-core`=`1c1194c`；`docs/p0-archaeology`=`f11bfee` |
-| 未推送数量 | **不写死**；`git rev-list --count origin/<branch>..HEAD` 现算 |
-| 冻结面 | `db/`、`scripts/` **0 变更**；`tools/cleanup-e2e-data.sh` 为新增（不属冻结面） |
-| `wxxm` / `lims` | **未被写入**（`wxxm` 库连业务表都没有；`lims` 是上游服务，跑在 8080） |
-| `wxxm_test` | **592 单 / 581 残留**；**219 附件**（210 待删 / 9 保留）；`sys_user` 5 行 |
+| 冻结面 | `db/`、`scripts/` **0 变更**（新脚本放 `tools/`，沿用 cleanup 先例） |
+| `wxxm` / `lims` | **未被写入**（`wxxm` 无业务表；`lims` 是上游，跑在 8080） |
+| `wxxm_test` | **627 单 / 616 为 E2E 残留**；**238 附件**；`sys_user` 5 行。本轮 E2E **+35 单 / +19 附件** |
+| 新增账号 | `wxxm_app`、`wxxm_it`（口令只在 gitignored `_logs/env-local.sh`） |
 
-## 3. 验证结果（本轮真跑 / 明确未跑）
+## 3. 验证结果（本轮真跑）
 
 | 项 | 结果 | 说明 |
 |---|---|---|
-| 后端单测（worktree @ `94b3819`） | ✅ **140/140 BUILD SUCCESS** | JDK21，`-o` 离线 |
-| 冻结面 | ✅ 0 文件 | `db/` + `scripts/` |
-| NUL→400 | ✅ **400 + 零落库**（219→219） | 真 HTTP，8081 |
-| 清理 dry-run | ✅ 581/2698/210 | 只读 |
-| 契约端点序号 | ✅ 最大 38 | `api-spec.md §8` |
-| **后端集成 238** | ⚠️ **本轮未跑** | `-Pit` 会写 `wxxm_test`，破坏刚审计的 581 基线（`R36`） |
-| **E2E 73 / 前端单测 35 / axe / CLS** | ⚠️ **本轮未复跑** | worktree 无 `node_modules`、无外网 |
-| CLS 历史结论 | 三页 **各 3 次**全 0 | 产物 `perf-samples.json` 仅 9 条 |
+| 后端单测 | ✅ **140/140** | `mvn -o -B test`（JDK21） |
+| 后端集成 | ✅ **238/238** | `-Pit`，用 **`wxxm_it`** 账号 |
+| 浏览器 E2E | ✅ **73/73**（0 failed/flaky/skip） | `A11Y_STRICT=1`，用 **`wxxm_app`**，`docs/test/e2e/r16-e2e.json` |
+| 前端单测 | ✅ **35/35** | `vitest run` |
+| 越权反向断言 | ✅ **9/9 被拒** | `tools/provision-app.sh --verify` |
+| 附件对账 | ✅ 3 缺失 / 0 孤儿 / 0 大小或哈希不符 | `tools/verify-attachments.sh`，`attachment-reconcile.json` |
+| 应用启动身份 | ✅ `wxxm_app`（`processlist` 实测） | `schema readiness OK, version=9` |
 
 ## 4. 未解决问题与风险（按优先级）
 
-1. **`T-P313` 读屏（R53）** —— `T-P303` 唯一硬性缺口。**不要**用 axe 全绿 / AX 树 / 讲述人启动代替。
-2. **`T-P314` 清理未执行（R56）** —— 破坏性，需**明确授权**。
-3. **R58 `quote_item` 303 孤儿** —— 清理脚本漏删；执行前必须补 SQL（插在删 `quote_version` 之前）。
-4. **R59 3 个种子附件磁盘文件缺失** —— 演示点下载会 **404**（既存缺陷，非清理引入）。
-5. **R42 审计主体 `STAFF:{id}`** —— 只做了展示层；底层写入与历史行未变。
-6. **R49 无病毒扫描 / R50 本地盘 / R51 孤儿 / R57 多态外键（撞号 0）**。
-7. **R16 应用账号仍 root**（`application.yml:19` 默认值）。
-8. **R46 总览 8 次逐态 COUNT**；**R41 契约表述矛盾**；**R47' 折扣 UI 未开放**。
+1. **`T-P315`（R42 未实施）** —— 决策已定：审计主体保持 `ptype:id`，**不把 username 塞进 JWT**；缺的是"显示层按 id 关联姓名"。
+2. **`R60` 触发器 `DEFINER` 仍是 `root@localhost`** —— root 改密/删除后业务写入会报 `definer does not exist`。修需 `DROP/CREATE TRIGGER`（DDL + 冻结面）。
+3. **`T-P314` 清理仍未授权** —— 现为 **627/616**（本轮 E2E 增量），旧清单/哈希**已失效需重跑**。
+4. **`R58` `quote_item` 303 孤儿** 仍在清理脚本上；执行前必须补 SQL。
+5. **`R59` 3 个种子附件缺文件**（`demo/8800007.png` 等）→ 演示下载 404。
+6. **`T-P316`(R49) / `T-P317`(R50) 未实施** —— 需引擎/基础设施，且加列要解冻 `db/`。
+7. **`R61` 口令变量改名** —— 只配 `DB_PASSWORD` 的环境会启动失败（**故意的 fail-fast**）。
+8. `R46` 总览 8 次 COUNT、`R41` 契约表述、`R47'` 折扣 UI 仍在。
 
 ## 5. 明确没做的事
 
 | 没做 | 原因 |
 |---|---|
 | `git push` | 未获授权 |
-| **真人读屏（0 场景）** | 环境三重阻断；**拒绝用 AX 树/axe/SAPI 自造朗读冒充** |
-| **E2E 数据清理执行** | 破坏性批量删除，未获授权 |
-| 跑 238 集成测试 | 会写 `wxxm_test`，破坏清理基线（`R36`） |
-| 跑 73 E2E / 35 前端单测 | worktree 无依赖、无外网 |
-| 修 `quote_item` / 脚本路径 / 显式 ROLLBACK | 属清理脚本变更，需与执行一并授权 |
-| 改 `db/` 与历史迁移 | P2 冻结基线不可动 |
+| **真人读屏** | 按 `ADR-0063` 产品决策豁免；**未执行、未记为通过** |
+| **E2E 数据清理执行** | 破坏性，未获授权 |
+| 病毒扫描 / 对象存储 | 缺引擎与基础设施；本轮只做决策 |
+| 改 `db/`（迁移、触发器 DEFINER） | P2 冻结面 |
+| 把 username 塞进 JWT | 会污染不可变历史（`ADR-0065` 明确排除） |
 
 ## 6. 下一轮从哪开始（唯一入口）
 
 ```
-P3 收口（仍 2 项，顺序不可换）
-   |  ① T-P313 真人读屏（硬门禁）
-   |     换一台装了 NVDA 的 Windows（或能访问 nvaccess.org 的网络）
-   |     按 docs/test/2026-11-02-p3-round3.md §2.4 的 11 个场景逐条走
-   |     开 NVDA 语音查看器（Speech Viewer），逐场景留存播报文本
-   |     每场景必答三问：能否理解上下文 / 能否完成操作 / 能否知道结果
-   |  ② T-P314 清理（需授权；先补 quote_item + 改路径提示 + 显式 ROLLBACK + 备份）
+P3.5 继续（依赖顺序）
+   |  ① T-P315 R42 展示层：actorLabel → 姓名（#N），标注"当前名称"
+   |     不改令牌、不改历史、不加列
+   |  ② T-P307 可观测性：一条 requestId 串 HTTP→Service→SQL
+   |  ③ T-P308 启动自检：缺变量即非零退出
+   |  ④ T-P305 备份恢复（真删真还原一次）
+   |  ⑤ R60 触发器 DEFINER 迁移（需解冻 db/，先立 ADR）
    v
-T-P303 / T-P312 标 ✅ → P3 收口 → P3.5（T-P305 先于 T-P304）
+P4 RAG（T-P401~T-P405）/ P5 双模型（T-P501~T-P504）
 ```
 
 ### 6.1 启动前必读（按序，≤15 分钟）
 
-1. `STATUS.md §1` + P2 冻结声明 + §6 风险（**R53/R56/R58/R59 是本轮新增/更新**）。
-2. `docs/test/2026-11-02-p3-round3.md`（§2 读屏判定、§4 T-P303 矩阵）。
-3. `docs/review/08-t-p303-final-qa-94b3819.md`（12 项逐条结论）。
-4. `docs/test/cleanup/T-P314-AUDIT.md`（执行前必读）。
-5. `docs/journal/2026-11-02-lead-p3-round3.md §踩坑`。
+1. `STATUS.md §1` + `§6` 风险（**R60/R61 是本轮新增**）。
+2. `docs/test/2026-11-02-p35-r16-account.md`（R16 全部证据）。
+3. `docs/design/26-audit-identity.md`（R42，含"禁止把历史 id 改写成用户名"）。
+4. `docs/design/27-attachment-scan-and-storage.md`（R49/R50）。
+5. `ADR-0063`（读屏豁免边界）、`ADR-0064`（账号分离）、`ADR-0065`（审计主体）。
 
 ### 6.2 启动门禁
 
@@ -108,23 +104,23 @@ T-P303 / T-P312 标 ✅ → P3 收口 → P3.5（T-P305 先于 T-P304）
 | 1 | 工作区清洁 | `git status --short` 为空 |
 | 2 | 冻结面未动 | `git diff 9423db6..HEAD -- db/ scripts/` 为空 |
 | 3 | 远端状态 | `git ls-remote --heads origin`（**不要**用 `git rev-parse origin/…`） |
-| 4 | 后端基线 | `mvn -o -B test` = 140（`-Pit` = 238，**跑前先想清楚要不要污染演示库**） |
+| 4 | 后端基线 | `mvn -o -B test` = 140；`-Pit` = 238（**跑前想清楚要不要污染演示库**） |
 | 5 | 前端基线 | `typecheck` / `lint` / `test`(35) / `build` 全绿 |
-| 6 | 端口 | 后端显式 `--server.port=8081`（**8080 是上游 lims**）；前端用 `vite preview` |
-| 7 | 演示互斥 | 跑 `-Pit` 前确认无 E2E / `p2-demo` / `db/verify` 在跑（无自动锁） |
-| 8 | E2E 产物 | 每次换 `--output=run-artifacts/<唯一>`（否则 `safe-delete` 拦批量清理） |
-| 9 | 环境 | `JAVA_HOME=D:/lims-tools/jdk-21.0.12.1+1`；`mysql` 用 `D:/lims-tools/mysql-8.0.44-winx64/bin/mysql.exe` |
+| 6 | 端口 | 后端显式 `--server.port=8081`（**8080 是上游 lims**）；前端 `vite preview` 5174 |
+| 7 | 账号 | `WXXM_DB_USER=wxxm_app` + `WXXM_DB_PASSWORD`；测试用 `WXXM_IT_*`；**`DB_PASSWORD` 只给置备脚本** |
+| 8 | E2E 前置 | 设 `MYSQL_BIN`（`D:/lims-tools/mysql-8.0.44-winx64/bin/mysql.exe`），否则 `global-setup` 会 `ENOENT` |
+| 9 | E2E 产物 | 每次换 `--output=run-artifacts/<唯一>`；JSON 会被 setup 日志行污染，需 `awk '/^\{/{p=1} p'` 清洗 |
 
 ## 7. 开工前必须知道的约束
 
-1. **P2 冻结基线不可改**；P3 后端变更必须记录并重跑 140/238。
+1. **P2 冻结基线不可改**（`db/`、`scripts/`）；新增运维脚本放 `tools/`。
 2. **单一写入者**：同一时间只允许一个 Agent 改 `backend/**` / `frontend/**` / `db/**`。
-3. **读屏证据不可替代**：AX 树 / axe / 讲述人启动 / 自造 SAPI 朗读，**都不能**记为"读屏通过"。
-4. **多角色 E2E 需两个真实主体**：NFF 要求"审批人 ≠ 申请人"。
-5. **MySQL 客户端必须 `--default-character-set=utf8mb4`**，否则中文 `LIKE` 命中 0（会误判"没残留"）。
-6. **附件安全四条**：类型只信魔术字节、路径只信 id、`storage_key` **不出网**、下载必带 `nosniff`+`CSP sandbox`。
-   > 注：`storage_key` **仍出现在 `AttachmentService:177` 的 error 日志**（上传成功日志已去除）。属 R51 邻域，P3.5 处理。
-7. **`wxxm_test` 无任何外键**：删错顺序不报错，只静默孤儿 → 删除类操作必须"前后逐表行数对账"。
+3. **读屏证据不可替代**；若被问及，答"未做，按 `ADR-0063` 豁免，边界如下"，不要说"无障碍已验证"。
+4. **审计主体永远是 `ptype:id`**；**禁止**把历史 `STAFF:{id}` 改写成用户名。
+5. **应用账号只有 4 项 DML**；任何"顺手授个 ALTER"都是回退 R16。
+6. **`wxxm_test` 无任何外键**：删错顺序不报错，只静默孤儿 → 删除类操作必须前后逐表对账。
+7. **附件安全四条**：类型只信魔术字节、路径只信 id、`storage_key` 不出网、下载必带 `nosniff`+`CSP sandbox`。
+   > 注：`AttachmentService:177` 的 **error** 日志仍打印 `storage_key`（上传成功日志已去除）。
 8. **契约冻结**：新增端点/字段先立 ADR + 改 `docs/api` 并重算 LF 归一化哈希。
-9. **E2E 断言用服务端事实**：同一个词可能同时出现在徽章/步进条/toast。
-10. **不要用 SQL 改库造业务前置**；不可达分支明确写"由集成层夹具覆盖"。
+9. **E2E 断言用服务端事实**；不要用 SQL 改库造业务前置。
+10. **不要用 `root` 跑应用**；也不要把 `DB_PASSWORD` 传给应用进程。
