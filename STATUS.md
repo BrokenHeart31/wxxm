@@ -10,9 +10,9 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；**冻结面** `db/`+`scripts/` 变更 **0 文件**）/ **P3 ✅ 已收口**（真人读屏按 `ADR-0063` 豁免，未执行、不记为通过）/ **P3.5 进行中**：`T-P304`(R16) ✅、`T-P318`(R51) ✅、`T-P315`(R42) 🔵（时间线已实现，附件/NFF 待做） |
-| 本轮交付（第四轮） | **读屏正式豁免**（`ADR-0063`）；**P3 收口**（E2E **73/73 真实复跑**）；**R16 落地**（`wxxm_app` 4 项 DML、越权 9/9 拒、`ADR-0064`）；**R42 决策**（`ADR-0065`，纠正误判）；**R51 只读对账工具**；R49/R50 技术决策；R57 定义核对 |
-| 仍未完成 | `T-P315` 附件/NFF 姓名展示；`T-P316`(R49)/`T-P317`(R50)/`T-P319`(R57) 决策完成待实施；**`T-P320`(R60) 待整改**（设计就绪，前置 `T-P305`+授权）；`T-P314` 清理未授权 |
+| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；**冻结面** `db/`+`scripts/` 变更 **0 文件**）/ **P3 ✅ 已收口** / **P3.5 进行中**：`T-P304`(R16) ✅、`T-P305`(备份恢复) ✅、`T-P315`(R42) ✅、`T-P318`(R51) ✅；`T-P320`(R60) 实验完成待授权 |
+| 本轮交付（第五轮） | **T-P305 备份恢复实证**（隔离库真删真还原，CHECKSUM 一致）；**R60 隔离实验**（权限阶梯实测、LOCK/改密/REVOKE/DROP/RENAME 行为矩阵、B/C 重新对比）；**T-P315 收尾**（附件 + NFF 姓名）；新增备份/恢复/实验 4 个工具 |
+| 仍未完成 | **`T-P320`(R60) 待授权整改**（方案已按实测修订）；`T-P316`(R49)/`T-P317`(R50)/`T-P319`(R57) 决策完成待实施；`T-P307`/`T-P308` 未开始；`T-P314` 清理未授权 |
 | 技术栈 | Spring Boot 4.1.2 + Java 17（JDK21 编译）+ MyBatis-Plus 3.5.18；Flyway 12.4.0；Spring Security 7.1.2；前端 Vue 3.5.44 + TS 5.9.3 + Vite 7.3.7 + Pinia 3.0.4 + Router 4.6.4（`ADR-0057`） |
 | 后端工程 | `backend/`；端口 8081，context-path `/api`；**37/38 契约端点已实现**（唯一未实现：`POST /api/mini/auth/login`，属 `T-P701`） |
 | 前端工程 | `frontend/`；端口 5174；17 UI + 6 业务组件（`AttachmentPanel`/`DeliverDialog`/`NffCloseDialog`/`ReportSummary` 等）；首屏 gzip ≈60KB |
@@ -114,10 +114,11 @@
 | **R47'** | 折扣场景 UI 未开放 | 开放前须重验金额预览 | 未变 |
 | **R41** | `T-P211` 契约 §8 ⑤ 与 §6 ③ 表述矛盾 | 契约表述待修 | 只改表述，不改端点 |
 | ~~R16~~ | **已关闭**（2026-11-02 `T-P304`）：应用改用 `wxxm_app`，仅 `SELECT/INSERT/UPDATE/DELETE ON wxxm_test.*` | — | 越权 9/9 拒；`ADR-0064`；`docs/test/2026-11-02-p35-r16-account.md` |
-| **R60** | `wxxm_test` 7 个守卫触发器 **`DEFINER` 仍 `root@localhost`**（`ON *.* WITH GRANT OPTION`）；实际只需 2 表 `SELECT`（`qc_item`/`quote_version`），body 全为只读守卫 | ①**权限倒挂**：只读守卫握着 `GRANT OPTION`，误改即 root 级写入；②`DROP USER root`/改名/锁定会让 7 个守卫**同时静默失效**（**改密不影响**，旧表述已纠正）；③新环境用 `migrate.sh` 落 `wxxm_migrator`，与存量库**不一致** | 审计+方案已出（`docs/audit/06`、`docs/design/28`）；整改任务 `T-P320`，**前置 `T-P305` + 用户授权**；本轮未执行任何 DDL |
+| **R60** | `wxxm_test` 7 个守卫触发器 **`DEFINER` 仍 `root@localhost`**；实测最小集为 `TRIGGER+SELECT(触发表)+SELECT(体内表)`（**不需写权限**） | ①权限倒挂（只读守卫握 `GRANT OPTION`）；②`DROP/RENAME USER` 在 8.0.44 **不被阻止**，之后触发器 `1449` **静默失效**；③新环境 `migrate.sh` 落 `wxxm_migrator`，与存量库不一致 | 隔离实验完成（`docs/test/2026-11-02-p35-r60-probe.md`）：`ACCOUNT LOCK`/改密**不影响**执行；方案 B 推荐（理由=失败可听见+单一真相）；**整改待授权** `T-P320` |
 | **R62** | `order_status_log.operator` 存在**两种历史格式**：`STAFF:{id}`（2414+278+169 条）与裸 `username`（`tech01` 20、`cs01` 19、`qc01` 2、`manager` 1） | 裸 username 无法关联员工资料，只能原样显示 | **不回填**（回填等于改写历史审计事实）；前端已两种都能显示 |
 | **R63** | 无障碍扫描结果**依赖所选样本状态**：`a11y.spec` 取"列表第一单"，只有该单已取消才走到 `opacity` 分支 | "某次全绿"≠"所有状态合规"；本轮因此才发现 1.86:1 对比度缺陷 | 已修（只淡化 marker）；后续应固定覆盖关键状态而非随机首单 |
 | **R64** | `write-aftersales.spec` 全量跑偶发 `售后` tab 超时（单跑 4/4 通过） | 串行执行下的时序/数据累积 flaky，**非功能缺陷** | 已核对 tab 为静态渲染；后续可加显式等待或固定样本 |
+| **R65** | **备份恢复会把触发器 `DEFINER` 原样带回**：从整改前 `db.sql` 恢复到新库，7 个仍是 `root@localhost` | R60 整改后若从旧备份恢复，整改会被**静默撤销** | 恢复后必须校验 DEFINER（已写入 `docs/test/2026-11-02-p35-t305-backup-restore.md §5`） |
 | **R61** | 应用口令变量由 `DB_PASSWORD` 改为 `WXXM_DB_PASSWORD`，旧环境变量**故意失效** | 只配旧变量的环境启动会失败 | 已在 `_logs/env-local.sh` 与 R16 报告写明；失败信息可诊断（`SchemaReadinessChecker`） |
 | R30/R31 | `sameRelease` 口径；1205/1213 未压测 | 极端下 409 | `T-P306`（P3.5） |
 | R36 | 演示数据与 `-Pit` 共享 `wxxm_test` | 并发跑会污染 | 互斥执行；未变 |

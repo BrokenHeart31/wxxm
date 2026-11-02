@@ -109,7 +109,7 @@
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
 | T-P304 | 应用运行账号最小权限（`R16`） | T-P305 | `application.yml`、`application-test.yml`、`tools/provision-app.sh` | app 账号启动冒烟通过；`SHOW GRANTS` 无 `DROP`/跨库 | ✅完成(2026-11-02 **`wxxm_app` 仅 4 项 DML**；越权 **9/9 被拒**（含 CREATE/DROP/ALTER/CREATE USER/GRANT/跨库 lims/读 mysql.user/SHUTDOWN/TRUNCATE）；140 单测 + 238 集成（`wxxm_it`）+ 73 E2E（`wxxm_app`）+ 35 前端全绿；`ADR-0064`、`docs/test/2026-11-02-p35-r16-account.md`) |
-| T-P305 | 数据库隔离与备份恢复 | P2 冻结 | 三库职责表、备份脚本、恢复演练记录 | **真删一张表 → 恢复 → 行数与校验和一致** | ⬜待办 |
+| T-P305 | 数据库隔离与备份恢复 | P2 冻结 | `tools/backup-app.sh`、`tools/restore-app.sh`、`docs/test/2026-11-02-p35-t305-backup-restore.md` | 真删一张表 → 恢复 → 行数与校验和一致 | ✅完成(2026-11-02 **隔离库实证**：备份含库+附件+清单+元信息；恢复到 `wxxm_restore_t305` 后 25 表行数全等、7 触发器含 DEFINER 一致、9 附件 sha256 一致；**DROP `branch` → 恢复 → 行数/CHECKSUM 1601757113/列/索引/结构 MD5 全一致**。演练在隔离库而非 `wxxm_test`，差异已显式声明) |
 | T-P306 | 并发与容量基线（`R30`/`R31`） | T-P305 | 压测脚本（库存/状态机/幂等三组） | P50/P95/错误率 + 死锁频率；`R30` 写进 ADR | ⬜待办 |
 | T-P307 | 可观测性与错误预算 | 无 | 结构化日志、慢查询清单、指标端点 | 一条 `requestId` 串起 HTTP→Service→SQL | ⬜待办 |
 | T-P308 | 配置与启动自检 | 无 | 启动校验器 | 缺任一变量即非零退出并说明缺哪个 | ⬜待办 |
@@ -121,12 +121,12 @@
 
 | ID | 承接 | 任务 | 状态 |
 |---|---|---|---|
-| T-P315 | R42 | 审计主体可读展示（当前姓名，非历史快照） | 🔵进行中(2026-11-02 **时间线已实现**：`StaffDirectory` 一次 IN 查询、`operatorName/operatorActive` 只读字段、前端 `姓名 (#id)` + 停用标注 + 回退 `员工 #id`；契约 `91a72849…`；后端 144/238、前端 42、E2E **73/73** 全绿。**未做**：附件面板与 NFF 弹窗仍用无姓名的 `actorLabel(raw)`) |
+| T-P315 | R42 | 审计主体可读展示（当前姓名，非历史快照） | ✅完成(2026-11-02 **全链路完成**：时间线 + 附件 + NFF 审批均显示 `姓名 (#id)`；`StaffDirectory` 批量解析（非 N+1）；`operator/uploadedBy/approver` 原值永不替换；契约 `7f249d49…`；144 单测 / 238 集成 / 42 前端 / **73 E2E** 全绿) |
 | T-P316 | R49 | 附件病毒扫描接入（ClamAV 优先，`ScanProvider` 抽象） | 🔵进行中(2026-11-02 **技术决策完成**：`docs/design/27-attachment-scan-and-storage.md`；fail-closed、EICAR 测试、扫描态列设计；**未实施**——缺引擎且需 `db/migrations` 解冻) |
 | T-P317 | R50 | `AttachmentStorage` 抽 `StorageProvider` + 对象存储 | 🔵进行中(2026-11-02 **技术决策完成**：同 `27-…md`；Local→MinIO→S3，键与契约不变；**未实施**，抽取属独立重构) |
 | T-P318 | R51 | 库↔盘双向对账（只报告，默认 dry-run） | ✅完成(2026-11-02 **`tools/verify-attachments.sh`** 落地：6 分类、脱敏、`--strict`/`--json`；实测 3 缺失 / 0 孤儿 / 0 大小或哈希不符 / 4 多重引用；`docs/test/cleanup/attachment-reconcile.json`) |
 | T-P319 | R57 | `attachment` 加 `owner_type` 或复合校验（兼容双语义） | 🔵进行中(2026-11-02 **定义核对完成**：R57 原文为"`biz_id` 多态外键，可指 order 或 revision，两表 id 同域"；本轮实测 **27 挂 order / 144 挂 revision / 6 暂存 / 0 孤儿、撞号 0**；与 R16/R42/R49/R50/R51 **不重复**；**未改模型**，迁移需解冻 `db/`) |
-| T-P320 | R60 | 重建 7 个守卫触发器，DEFINER 由 `root` 改为 `wxxm_migrator` | ⬜待办(**设计完成** `docs/design/28-r60-trigger-definer.md`：授权矩阵/重建步骤/回滚/巡检；**前置 `T-P305` 备份真恢复 + 用户授权**；本轮未执行任何 DROP/CREATE TRIGGER) |
+| T-P320 | R60 | 重建 7 个守卫触发器，DEFINER 由 `root` 改为 `wxxm_migrator` | 🔵进行中(**隔离实验完成**：实测最小集为 `TRIGGER+SELECT(触发表)+SELECT(体内表)`，不需写权限；`ACCOUNT LOCK`/改密不影响执行；`DROP/RENAME` 会致 `1449`；备份恢复会把 DEFINER 带回 root。方案 B 推荐但理由改为"失败可听见+单一真相"；**待授权**执行共享库 DDL) |
 
 
 

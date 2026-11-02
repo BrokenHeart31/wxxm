@@ -162,7 +162,7 @@ fg #b7bfc1 / bg #ffffff / 1.86:1（要求 4.5:1） / 10px 常规字重
 
 | 项 | 说明 |
 |---|---|
-| 附件面板 / NFF 弹窗 | 仍用 `actorLabel(raw)`（无姓名）。它们的数据源（`AttachmentVO.uploadedBy` / 审批 VO）未加姓名字段，**属下一步**；本轮只做时间线（审计记录最密集处，也是 N+1 风险点） |
+| ~~附件面板 / NFF 弹窗~~ | **2026-11-02 已补齐**：`AttachmentVO` 增 `uploadedByName/uploadedByActive`（`listForOrder` 批量解析）、`OrderDetailVO.ApprovalView` 增 `approverName/approverActive`；真实响应验证 `STAFF:4→演示技师`、`STAFF:2→演示经理`；E2E 73/73 |
 | 裸 username 历史值 | 原样显示，不回填（`R62`） |
 | "操作时姓名快照" | 未做，需加列（`ADR-0065` 明确：另立任务） |
 | 员工停用后的令牌 | 仍有效直到过期（`/auth/me` 未校验 `status`）—— 属 `T-P315` 邻域，未在本轮处理 |
