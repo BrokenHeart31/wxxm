@@ -37,12 +37,22 @@
 
 **不变式**：任何 DEFINER 都**不得**持有 `GRANT OPTION` / `SUPER` / `SET_USER_ID` / `CREATE USER` / `FILE` / `SHUTDOWN`。
 
-### 3.2 触发器实际需要 vs migrator 现有
+### 3.2 触发器实际需要 vs migrator 现有（**已由 8.0.44 实测修正**）
 
-| 触发器 | 最小需要 | migrator 有 | 超额部分 |
+> 原判断"只需 2 张表 `SELECT`"**是错的**。实测（`docs/test/2026-11-02-p35-r60-probe.md §3`）证明：
+> **`TRIGGER` 权限是执行必需**（撤掉即 `1142`），**`SELECT(触发表)` 也必需**（缺则 `1143`）。
+> 正确的最小集是：`TRIGGER(触发表) + SELECT(触发表) + SELECT(体内引用的表)`，**不需要写权限**。
+
+| 触发器 | 触发表 | 体内引用 | 实测最小集 |
 |---|---|---|---|
-| 4 个（只比 OLD/NEW） | 无 | 8 项 | 有，但**不用于写**（body 无写语句） |
-| 3 个（读 1 表） | `SELECT` on `qc_item` / `quote_version` | ✅ 有 | 同上 |
+| `trg_after_sales_case_bu` | `after_sales_case` | — | `TRIGGER+SELECT(after_sales_case)` |
+| `trg_qc_check_bu` | `qc_check` | `qc_item` | `TRIGGER+SELECT(qc_check)` + `SELECT(qc_item)` |
+| `trg_quote_item_bu` / `_bd` | `quote_item` | `quote_version` | `TRIGGER+SELECT(quote_item)` + `SELECT(quote_version)` |
+| `trg_quote_version_bu` | `quote_version` | — | `TRIGGER+SELECT(quote_version)` |
+| `trg_report_version_bu` / `_bd` | `report_version` | — | `TRIGGER+SELECT(report_version)` |
+
+合计：**5 张表 `TRIGGER+SELECT` + 1 张表 `SELECT`**。
+migrator 现有 8 项全 schema → 其中 `INSERT/UPDATE/DELETE` **触发器不需要**（但迁移需要），属 B 方案的固有超额。
 
 **残留风险（必须写明）**：migrator 仍有 `INSERT/UPDATE/DELETE`。若将来有人把写语句塞进触发器 body，它会以 migrator 身份执行。
 → **缓解**：① `V10+` 的触发器变更必须走 review（本文件的 §6 规范）；② `T-P307` 后加"触发器 body 不含写语句"的巡检（可做成 SQL 断言）。
@@ -172,3 +182,17 @@ DDL 无法事务回滚，**所以 §4.1 的"记录 SHOW CREATE 全文"是硬前�
 
 **仅完成审计与设计。未执行任何 `DROP TRIGGER` / `CREATE TRIGGER`。**
 下一步需用户显式授权，且 `T-P305` 必须先完成。
+
+---
+
+## 10. 实测补充（2026-11-02 隔离实验，见 `docs/test/2026-11-02-p35-r60-probe.md`）
+
+1. **权限矩阵已修正**（§3.2）：`TRIGGER` 与 `SELECT(触发表)` 均为执行必需，原"只需 2 表 SELECT"作废。
+2. **`ACCOUNT LOCK` 不影响触发器执行**（实测 rc=0），只拒绝登录（`3118`）→ 本方案"锁定 DEFINER"是安全的。
+3. **改密不影响触发器**（实测），DEFINER 按账户名匹配，与口令无关。
+4. **`DROP USER` / `RENAME USER` 在 8.0.44 上会成功执行**，随后触发器报 `1449 definer does not exist`。
+   → 这是**静默失效**：删账号时不报错，下次业务写入才炸。整改后必须把"DEFINER 账号不可删"写成硬约束。
+5. **备份恢复会把 DEFINER 带回来**：从整改前的 `db.sql` 恢复到新库，7 个触发器仍是 `root@localhost`。
+   → **恢复后必须校验 DEFINER**，否则一次回滚会把整改悄悄撤销。
+6. **B vs C 的最终取舍**：推荐仍为 B，但理由已改为"失败可听见 + 单一真相"，不再是"权限足够小"。
+   若将来触发器 DDL 能独立成唯一真相文件并有强制应用步骤，应重新评估 C。
