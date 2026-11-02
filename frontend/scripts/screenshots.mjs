@@ -38,6 +38,9 @@ async function main() {
   const browser = await chromium.launch({ executablePath: EXECUTABLE, headless: true });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "zh-CN" });
   const page = await context.newPage();
+  // 首次加载（预览服务刚起来、chunk 未预热）偶发超过默认 30s；统一放宽，避免把"慢"误报成"坏"
+  page.setDefaultTimeout(30_000);
+  page.setDefaultNavigationTimeout(45_000);
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(`console: ${message.text()}`);

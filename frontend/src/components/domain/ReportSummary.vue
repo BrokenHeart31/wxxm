@@ -126,13 +126,12 @@ const hasDelivery = computed(() => delivery.value !== null && Object.keys(delive
 .summary { padding: var(--space-4) var(--space-5); border: var(--border-default); border-radius: var(--radius-sm); background: var(--color-surface-sunken); }
 .summary__title { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text); }
 .summary__lead { margin-top: var(--space-1); color: var(--color-text-tertiary); font-size: 10px; }
-.summary__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-3) 0 0; }
+/* 单列：该组件只在 560px 宽的抽屉里出现，双列会让中文长句折成两三个字一行 */
+.summary__grid { display: grid; grid-template-columns: 1fr; gap: var(--space-2); margin: var(--space-3) 0 0; }
 .summary__grid dt { color: var(--color-text-tertiary); font-size: 10px; }
 .summary__grid dd { margin: 2px 0 0; color: var(--color-text); font-size: var(--text-xs); overflow-wrap: anywhere; }
-.summary__wide { grid-column: 1 / -1; }
 .summary__block { margin-top: var(--space-4); padding-top: var(--space-3); border-top: var(--border-default); }
 .summary__block h4 { font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
 .summary__list { margin-top: var(--space-2); display: flex; flex-direction: column; gap: 2px; color: var(--color-text); font-size: var(--text-xs); }
 .summary__line { margin-top: var(--space-2); color: var(--color-text); font-size: var(--text-xs); }
-@media (max-width: 720px) { .summary__grid { grid-template-columns: 1fr; } }
 </style>
