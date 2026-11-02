@@ -224,6 +224,16 @@ test.describe("NFF_CLOSE 异常结案", () => {
     const axDir = path.resolve(process.cwd(), "../docs/test/a11y/ax-tree");
     mkdirSync(axDir, { recursive: true });
     writeFileSync(path.join(axDir, "11-nff-dialog.yml"), await dialog.ariaSnapshot(), "utf8");
+    // 视觉留档：与 docs/test/screenshots 的其它截图同目录，便于与交付弹窗对照
+    await page.screenshot({
+      path: path.resolve(process.cwd(), "../docs/test/screenshots/order-nff-dialog-1440x900.png"),
+      fullPage: false
+    });
+    // 视觉留档：与 docs/test/screenshots 的其它截图同目录，便于与交付弹窗对照
+    await page.screenshot({
+      path: path.resolve(process.cwd(), "../docs/test/screenshots/order-nff-dialog-1440x900.png"),
+      fullPage: false
+    });
 
     // 五项前置全部为"通过"（`.is-no` 一个都不该有）
     const checks = dialog.locator(".nff__check li");
@@ -288,6 +298,10 @@ test.describe("NFF_CLOSE 异常结案", () => {
     expect(response.status(), "业务前置不满足应是 HTTP 200 + code").toBe(200);
     const body = (await response.json()) as { code: number; msg: string };
     expect(body.code, `无审批应 4107，实际 ${body.code}：${body.msg}`).toBe(4107);
+    // approvalId=0 命中"审批不存在"分支；文案必须说清是"缺少有效的通过审批"，而不是模糊的"没有权限"
+    expect(body.msg).toContain("缺少有效的通过审批");
+    // approvalId=0 命中"审批不存在"分支；文案必须说清是"缺少有效的通过审批"，而不是模糊的"没有权限"
+    expect(body.msg).toContain("缺少有效的通过审批");
 
     const after = await stateOf(mgr, fixture.orderId, fixture.revisionId);
     expect(after).toEqual(before);
@@ -380,13 +394,15 @@ test.describe("NFF_CLOSE 异常结案", () => {
     // 由集成层 `NffCloseIT#shouldRejectNffWithoutEvidence`（DB 夹具，明确标注为约束层）覆盖。
   });
 
-  test("反例：证据属于其他工单 → 4104（不跨单借用）", async () => {
+  test("反例：把 A 单的证据绑到 B 单的诊断 → 真实 403，且 A 的证据归属不变", async () => {
     const suffix = uniqueSuffix();
     const admin = await apiFor("admin");
     const tech = await apiFor("tech01");
     const mgr = await apiFor("manager");
 
-    // A 单：有 NFF 诊断但零证据（用 0 张证据构造不了 NFF 诊断，故先用 B 单的证据占位：A 的诊断后建）
+    // 说明：`NFF_CLOSE` 的 4104（当前版本无证据）**无法由正常 API 构造**——`POST /diagnoses`
+    // 在 result=NFF 时就强制要求 ≥1 张证据。本用例因此验证**真正的防线**：证据不能被跨单借用（403），
+    // 而不是假装能构造出 4104。该分支由集成层 `NffCloseIT`（DB 夹具）覆盖。
     const orderA = await createOrder(admin, suffix);
     const startA = await action(tech, orderA.orderId, "START_DIAGNOSIS", {}, suffix);
     expect(startA.ok()).toBeTruthy();

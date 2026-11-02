@@ -3,7 +3,7 @@
 > **只放活任务与最近完成的任务**。完成任务细节进 `docs/journal/`，超 30 条批量移入 `docs/archive/todo/`。
 > 规则：编号一经分配**不得复用、不得重排**；每个任务必须有 **依赖 / 涉及文件 / 验收标准**，缺一项不得开工。
 > 状态机：`⬜待办` → `🔵进行中(Owner)` → `✅完成(日期 证据)` / `⏸阻塞(原因)` / `🚫取消(原因)` / `❓待决策(问题)`
-> 规模预算 ≤ 250 行。最后更新：2026-11-02（P3 第一轮：`T-P310` 完成、`T-P311` 完成、`T-P312`/`T-P303` 进行中）。
+> 规模预算 ≤ 250 行。最后更新：2026-11-02（P3 第二轮：NFF E2E + 安全审计 + 数据核对 + 独立 QA；`T-P313`/`T-P314` 待办）。
 
 ---
 
@@ -86,17 +86,20 @@
 
 ## P3 · 现代 UI 设计系统
 
-> 2026-11-02：`T-P301`/`T-P302`/`T-P310`/`T-P311` 已完成；`T-P312` 与 `T-P303` 进行中（缺口见各自状态栏）。
+> 2026-11-02（第二轮）：`T-P301`/`T-P302`/`T-P310`/`T-P311` 已完成；`T-P312` 与 `T-P303` 仅剩**真人读屏**一项（转 `T-P313`）。
 > **P3 仍未收口**：`T-P303` 有 3 项缺口（真人读屏、`NFF_CLOSE` E2E、独立 QA），不得把 P3 描述为"已完成"。
 
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
 | T-P301 | 设计系统落地（令牌 + 组件） | T-P105 | `frontend/src/styles/tokens.css`、`frontend/src/components/ui/`、`docs/design/20-ui-design-system.md` | 零硬编码色值；对比度 ≥ 4.5:1；组件文档页 | ✅完成(2026-10-29 17 UI + 3 业务组件；对比度实测 4.72–16.84:1；规范 `docs/design/20-ui-design-system.md`；证据 P3 报告) |
 | T-P302 | 关键页面重构（工单/档案/质保/助手面板） | T-P301,T-P202 | `frontend/src/views/**`、`components/domain/` | 列表页四态齐全；详情页信息密度达标 | ✅完成(2026-10-29 **写操作主体落地**：报价（建/改/发/确认/拒）、质检（提交/通过/退回）、配件四动作、售后（建/流转）共 8 类；交付与 NFF 因 `R43`/无审批查询**显式未开放**；总览改调度中心；18 张截图；证据 `docs/test/2026-10-29-t-p302-t-p303-p3-write-and-gate.md`) |
-| T-P303 | 可访问性与性能门禁 | T-P302 | `frontend/e2e/**`、`docs/test/` | 键盘可达；`prefers-reduced-motion`；Lighthouse 预算达标 | 🔵进行中(2026-11-02 **9/12 项有证据，3 项缺口**：axe 12 用例/18 次扫描 **0 violations**、E2E **43/43**（生产预览 + 严格模式）、键盘 **9/9**、CLS 三页全 **0**（`R48` 关闭）、Lighthouse 登录页 **3×100**（匿名面；业务页令牌在 `sessionStorage` 无法注入，改用 PerformanceObserver）、报告沙箱保留 + 文字版要点；**未闭合**：真人读屏实测（无 NVDA/第二人）、`NFF_CLOSE` 浏览器 E2E、独立 QA。证据 `docs/test/2026-11-02-p3-round1.md §8`） |
+| T-P303 | 可访问性与性能门禁 | T-P302 | `frontend/e2e/**`、`docs/test/` | 键盘可达；`prefers-reduced-motion`；Lighthouse 预算达标 | 🔵进行中(2026-11-02 第二轮 **9/10 项有证据**：axe 12 用例/18 扫描 **0 violations**、E2E **73/73**（JSON 归档）、键盘 **9/9**、CLS 三页各 4 次 **全 0**、Lighthouse 登录页 **3×100**、报告沙箱+文字版、NFF/交付/附件核心场景、**独立 QA 有条件通过**；**唯一缺口：真人读屏**（本机无 NVDA、无外网、讲述人语音不可捕获）→ 不记 ✅，转 `T-P313`） |
 | **T-P310** | **附件上传与交付闭环**（新增） | T-P302、`ADR-0046`/`ADR-0061` | `backend/service/attachment/**`、`controller/AttachmentController`、`frontend/components/domain/{AttachmentPanel,DeliverDialog,NffCloseDialog}.vue` | 上传（类型/大小/归属/去重）；下载按归属鉴权且 `storageKey` 不出网；交付四要素可从服务端数据构造；NFF 用服务端下发审批 | ✅完成(2026-11-02 `POST /attachments` + `GET /attachments/{id}` + 详情只读补口；`AttachmentIT` 10/10、E2E 4/4（真实 multipart → S70 + 报告草稿）；契约 `v2.3`、端点 37→38；`ADR-0061`) |
 | **T-P311** | **运营总览与 CLS 治理**（新增） | T-P302 | `views/DashboardView.vue`、`components/ui/{StatCard,DataTable}.vue`、`e2e/perf.spec.ts` | 首屏能看到"下一步做什么"；口径可解释；CLS ≤ 0.1 且有元素级定位 | ✅完成(2026-11-02 调度优先 + 6 紧凑指标 + 全宽最近工单 + 口径折叠；CLS 总览/列表/详情 **全 0**（各 4 次，生产构建）；`R48` 关闭；126/135 口径公式上屏；`ADR-0062`) |
-| **T-P312** | **报告 iframe 与读屏/键盘**（新增） | T-P310、T-P302 | `components/domain/ReportSummary.vue`、`views/OrderDetailView.vue`、`layouts/AppShell.vue`、`e2e/{a11y,keyboard}.spec.ts` | 沙箱不放宽；读屏有等价文本；键盘可达 | 🔵进行中(2026-11-02 沙箱保留 + **文字版要点**（同源 snapshot）；标签方向键/漫游 tabindex/`aria-controls`；收起侧栏可访问名与"收起后无法展开"两个真实缺陷已修；**真人读屏实测未做** → 不记 ✅) |
+| **T-P312** | **报告 iframe 与读屏/键盘**（新增） | T-P310、T-P302 | `components/domain/ReportSummary.vue`、`views/OrderDetailView.vue`、`layouts/AppShell.vue`、`e2e/{a11y-tree,a11y,keyboard}.spec.ts` | 沙箱不放宽；读屏有等价文本；键盘可达 | 🔵进行中(2026-11-02 沙箱保留 + 同源 `ReportSummary`；标签方向键/漫游 tabindex；侧栏两个真实缺陷已修；**可访问性树走查 8 条 + 11 份 ARIA 快照**（`docs/test/a11y/ax-tree/`）。**真人读屏未做 → 不记 ✅**，转 `T-P313`) |
+| **T-P313** | **真人读屏实测（NVDA + Edge）**（新增） | T-P312、`T-P303` | 本报告 §3 的 11 个场景、`docs/test/a11y/ax-tree/` | 记录实际朗读文本；覆盖登录错误、导航、调度、列表、详情/时间线、附件上传与失败、交付与 NFF 弹窗、报告抽屉、toast | ⬜待办（**环境阻塞**：本机无 NVDA、无外网、讲述人语音不可捕获；需换机或在有网环境安装） |
+| **T-P314** | **E2E 数据清理与隔离**（新增） | 无 | `scripts/cleanup-e2e-data.sh`、`docs/test/2026-11-02-p3-round2.md §11 R56` | 清理前 dry-run 输出可核对；`--apply` 需显式确认；单事务；只删 `E2E 客户 *` 及其级联；清理后演示单占比恢复 | 🔵进行中(2026-11-02 脚本已就绪并 dry-run 过：544 单/544 客户/2534 流水等；**删除未执行**——属破坏性操作，需用户授权) |
+
 
 
 ## P4 · RAG 知识库与评测

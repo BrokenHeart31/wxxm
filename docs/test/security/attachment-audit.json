@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-02T02:39:38.330Z",
+  "generatedAt": "2026-11-02T03:10:07.033Z",
   "scope": "POST /api/attachments + GET /api/attachments/{id}；跨网点由后端集成层覆盖",
   "rows": [
     {
@@ -66,6 +66,13 @@
       "pass": true
     },
     {
+      "id": "UP-NO-WRITE",
+      "case": "伪造件绑定到本单后落库数不变",
+      "expected": "400 且附件数仍为 0",
+      "actual": "HTTP 400 附件数=0",
+      "pass": true
+    },
+    {
       "id": "UP-10MB",
       "case": "恰好 10MB",
       "expected": "200",
@@ -111,7 +118,7 @@
       "id": "UP-DEDUPE",
       "case": "同人同内容重复上传（均暂存）",
       "expected": "第二次 deduped=true 且 id 相同",
-      "actual": "first=9970155 second=9970155 deduped=true",
+      "actual": "first=9970236 second=9970236 deduped=true",
       "pass": true
     },
     {
@@ -208,8 +215,8 @@
     {
       "id": "LC-REBIND",
       "case": "证据改绑到诊断版本后只有一个 owner",
-      "expected": "唯一一条且 bizId=9960196",
-      "actual": "条数=1 bizId=9960196",
+      "expected": "唯一一条且 bizId=9960263",
+      "actual": "条数=1 bizId=9960263",
       "pass": true
     },
     {

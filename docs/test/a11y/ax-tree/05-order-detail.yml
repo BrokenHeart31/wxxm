@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261102000051
-  - heading "E2E Model-8307762551" [level=1]
+  - paragraph: WX20261102000181
+  - heading "E2E Model-8776957829" [level=1]
   - text: 维修中
-  - paragraph: E2E 客户 8307762551 · SN E2E-SN-8307762551
-  - paragraph: 客户 E2E 客户 8307762551 · 139****7625 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 8776957829 · SN E2E-SN-8776957829
+  - paragraph: 客户 E2E 客户 8776957829 · 139****9578 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "维修完成"
   - button "回退一步"
@@ -66,7 +66,7 @@
   - tabpanel "概览":
     - heading "故障与诊断" [level=2]
     - heading "客户描述" [level=3]
-    - paragraph: E2E 用例：屏幕闪烁（8307762551）
+    - paragraph: E2E 用例：屏幕闪烁（8776957829）
     - heading "诊断结论" [level=3]
     - term: 故障类型
     - definition: POWER
@@ -91,19 +91,19 @@
     - term: 应付总额
     - definition: ¥ 135.60
     - term: 发送时间
-    - definition: 2026-11-02 09:31
+    - definition: 2026-11-02 10:49
     - term: 快照哈希
-    - definition: 3d16de647eb5c56d64d8537f5f2458ca1b50af2c65fc793625be1297229ca299
+    - definition: 493b369df044015186574ae67bc00a2024efda12cd37c6b9c4a3ec3b2ea4140e
     - complementary:
       - heading "客户与设备" [level=2]
       - term: 客户
-      - definition: E2E 客户 8307762551（个人）
+      - definition: E2E 客户 8776957829（个人）
       - term: 联系电话
-      - definition: 139****7625
+      - definition: 139****9578
       - term: 设备
-      - definition: E2E Model-8307762551
+      - definition: E2E Model-8776957829
       - term: 序列号
-      - definition: E2E-SN-8307762551
+      - definition: E2E-SN-8776957829
       - term: 购买日期
       - definition: 2026-06-01
       - term: 购买渠道

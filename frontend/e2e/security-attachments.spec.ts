@@ -96,10 +96,25 @@ test.describe("附件安全与权限审计", () => {
     }
   });
 
-  test("上传：非白名单类型与伪造类型一律 400 且零落库", async () => {
+  test("上传：非白名单类型与伪造类型一律 400，且不产生可下载附件", async () => {
     const mgr = await apiFor("manager");
-    const before = await mgr.get("/api/orders?current=1&size=1");
-    expect(before.ok()).toBeTruthy();
+    const tech = await apiFor("tech01");
+    const admin = await apiFor("admin");
+    const suffix = uniqueSuffix();
+    const order = await createOrder(admin, suffix);
+    await tech.post(`/api/orders/${order.orderId}/actions`, {
+      headers: { "Idempotency-Key": `sec-nz-start-${suffix}` },
+      data: {
+        action: "START_DIAGNOSIS",
+        expectedVersion: ((await (await admin.get(`/api/orders/${order.orderId}`)).json()) as { data: { version: number } })
+          .data.version,
+        payload: {},
+        requestId: `req-nz-${suffix}`
+      }
+    });
+    const before = ((await (await admin.get(`/api/orders/${order.orderId}`)).json()) as {
+      data: { attachments: unknown[] };
+    }).data.attachments.length;
 
     const gif = await upload(mgr, { name: "a.gif", mimeType: "image/gif", buffer: GIF });
     record("UP-GIF", "上传 GIF（不在白名单）", "400", `HTTP ${gif.status()}`, gif.status() === 400);
@@ -128,6 +143,22 @@ test.describe("附件安全与权限审计", () => {
 
     const truncated = await upload(mgr, { name: "t.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50]) });
     record("UP-TRUNC", "截断文件（2 字节）", "400", `HTTP ${truncated.status()}`, truncated.status() === 400);
+
+    // 伪造件绑定到具体工单：失败后该单的附件数必须**一条都没变**（这才是"零落库"的可验证形式）
+    const boundForged = await upload(mgr, { name: "bound.pdf", mimeType: "application/pdf", buffer: HTML }, {
+      bizType: "1",
+      bizId: String(order.orderId)
+    });
+    const after = ((await (await admin.get(`/api/orders/${order.orderId}`)).json()) as {
+      data: { attachments: unknown[] };
+    }).data.attachments.length;
+    record(
+      "UP-NO-WRITE",
+      "伪造件绑定到本单后落库数不变",
+      `400 且附件数仍为 ${before}`,
+      `HTTP ${boundForged.status()} 附件数=${after}`,
+      boundForged.status() === 400 && after === before
+    );
   });
 
   test("上传：10MB 边界（等于通过、+1 拒绝）", async () => {

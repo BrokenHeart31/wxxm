@@ -6,6 +6,7 @@ import com.wxxm.common.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 
@@ -35,6 +36,21 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().code()).isEqualTo(ApiCode.BAD_REQUEST);
         assertThat(response.getBody().msg()).contains("上传请求格式不合法");
+    }
+
+    @Test
+    @DisplayName("Spring 的异常分派确实选到子类 handler（不是靠注释推理）")
+    void shouldResolveMostSpecificHandler() {
+        // 直接调用 handler 方法无法证明"运行时会不会被别的 handler 抢走"；
+        // 这里用 Spring 自己的解析器验证分派结果（与实际请求走的是同一套算法）。
+        ExceptionHandlerMethodResolver resolver = new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        assertThat(resolver.resolveMethod(new MaxUploadSizeExceededException(1024L)).getName())
+                .as("MaxUploadSizeExceededException 必须落到体积超限 handler")
+                .isEqualTo("handleUploadTooLarge");
+        assertThat(resolver.resolveMethod(new MultipartException("bad boundary")).getName())
+                .as("普通 MultipartException 必须落到畸形请求 handler")
+                .isEqualTo("handleMalformedMultipart");
     }
 
     @Test

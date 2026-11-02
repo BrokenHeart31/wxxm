@@ -147,7 +147,8 @@ public class AttachmentService {
             storage.write(key, new ByteArrayInputStream(bytes));
         } catch (IOException ex) {
             // 落盘失败：库行随事务回滚（不留下"有元数据没文件"的孤儿记录）
-            log.error("附件落盘失败 attachmentId={} key={} size={}", row.id, key, bytes.length, ex);
+            // 只记 attachmentId 与大小：storage_key 会进服务端日志的话，运维日志就等于一份可枚举路径清单
+            log.error("附件落盘失败 attachmentId={} size={}", row.id, bytes.length, ex);
             throw new IllegalStateException("附件写入失败", ex);
         }
         log.info("附件上传成功 attachmentId={} bizType={} bizId={} size={} sha256={}",
