@@ -80,3 +80,6 @@ frontend/playwright-report/
 
 # ============ 本地附件存储（T-P310）============
 _data/
+
+# Playwright 临时产物（按需指定 --output 时产生）
+frontend/run-artifacts/
