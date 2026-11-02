@@ -73,8 +73,8 @@
 | ⑩ | 返回结构 | `{orderId,orderNo,statusCode,statusLabel,version,quoteStatusCode,nff,blockedReason,blockedSince,faultDesc,inspectionFee,paidAmount,receiverName,receiverPhoneMasked,deliveredAt,warrantyStatus,warrantyRuleCode,warrantyBasis,warrantyMonths,warrantyEndAt,customer{...},device{...},currentDiagnosis?,currentQuoteSummary?,qcRounds[]{roundNo,qcCheckId,result,inspector,checkedAt},reports[],allowedActions[],attachments[],nffApproval?}`。`CUSTOMER` 视图**不返回**：`inspectionFee`、`paidAmount`、`receivableAmount`、`blockedReason`、审批信息、技师手机号、`warrantyBasis` 内部说明。**`receivableAmount` 是派生字段（不落库）**，公式见 §12 第 6 行 `DELIVER`（`C-02`）：`warranty_status IN (1,3)` 时恒为 `0`（在保/特批免收），否则 = 最近一个 `status=3` 报价的 `amount_gross` + `inspection_fee` |
 
 > **`attachments[]` / `nffApproval`（`ADR-0061`，2026-11-02 只读补口）**：
-> `attachments[]` = `{attachmentId,bizType,bizId,fileName,contentType,sizeBytes,uploadedBy,createdAt}`，口径为「本单证据池（`biz_type=1 AND biz_id=order.id`）∪ 已改绑到本单任一诊断版本的证据 ∪ 本单交付签名（`biz_type=3 AND biz_id=order.id`）」；**不含 `storageKey`**，下载只走 `GET /api/attachments/{id}`。
-> `nffApproval` = `{approvalId,approver,approvedAt,comment}`，仅当存在 `approval_record(biz_type=1, biz_id=order.id, decision=1)` 时返回，否则 `null`；它是 `NFF_CLOSE` 的 `payload.approvalId` 唯一合法来源（前端不得手填）。
+> `attachments[]` = `{attachmentId,bizType,bizId,fileName,contentType,sizeBytes,uploadedBy,uploadedByName,uploadedByActive,createdAt}`，口径为「本单证据池（`biz_type=1 AND biz_id=order.id`）∪ 已改绑到本单任一诊断版本的证据 ∪ 本单交付签名（`biz_type=3 AND biz_id=order.id`）」；**不含 `storageKey`**，下载只走 `GET /api/attachments/{id}`。
+> `nffApproval` = `{approvalId,approver,approverName,approverActive,approvedAt,comment}`，仅当存在 `approval_record(biz_type=1, biz_id=order.id, decision=1)` 时返回，否则 `null`；它是 `NFF_CLOSE` 的 `payload.approvalId` 唯一合法来源（前端不得手填）。
 > **`CUSTOMER` 视图不返回这两个字段**（`attachments` 为空数组、`nffApproval` 为 `null`），与既有裁剪口径一致。
 | ⑪ | HTTP + 业务码 | `200`/`0`；不存在/客户越权 `404`；员工跨网点 `403`；未认证 `401` |
 | ⑫ | 审计与日志 | 不写业务表。日志：`userId`、`orderId`（客户访问记 `ptype=CUSTOMER`，用于合规追溯） |

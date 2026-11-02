@@ -230,7 +230,7 @@ function closePreview(): void {
         <div class="att__main">
           <p class="att__name" :title="item.fileName">{{ item.fileName }}</p>
           <p class="att__meta">
-            {{ sizeText(item.sizeBytes) }} · {{ actorLabel(item.uploadedBy) }} · {{ formatDateTime(item.createdAt) }}
+            {{ sizeText(item.sizeBytes) }} · {{ actorLabel(item.uploadedBy, item.uploadedByName, item.uploadedByActive) }} · {{ formatDateTime(item.createdAt) }}
             <span v-if="item.bizId === 0" class="att__staged">暂存（未归属业务对象）</span>
           </p>
         </div>

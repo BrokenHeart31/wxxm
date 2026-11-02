@@ -557,6 +557,9 @@ public class OrderService {
         view.contentType = source.contentType();
         view.sizeBytes = source.sizeBytes() == null ? 0L : source.sizeBytes();
         view.uploadedBy = source.uploadedBy();
+        // 姓名由 listForOrder 批量解析后带出，这里只做透传（不额外查库）
+        view.uploadedByName = source.uploadedByName();
+        view.uploadedByActive = source.uploadedByActive();
         view.createdAt = source.createdAt();
         return view;
     }
@@ -568,13 +571,19 @@ public class OrderService {
      * 结案前恒为 0。真正的信号是"存在 `biz_type=1` 的通过审批"（`ApprovalService` 只允许在
      * 最新诊断=NFF 且 `S30` 时创建）。
      */
-    private static OrderDetailVO.ApprovalView toNffApproval(ApprovalRecord record) {
+    private OrderDetailVO.ApprovalView toNffApproval(ApprovalRecord record) {
         if (record == null || record.decision == null || record.decision != 1) {
             return null;
         }
         OrderDetailVO.ApprovalView view = new OrderDetailVO.ApprovalView();
         view.approvalId = record.id == null ? 0L : record.id;
         view.approver = record.approver;
+        // 单条审批：一次查询即可，无 N+1
+        StaffDirectory.StaffRef ref = staffDirectory
+                .resolveByActors(java.util.List.of(record.approver == null ? "" : record.approver))
+                .get(StaffDirectory.parseStaffId(record.approver));
+        view.approverName = ref == null ? null : ref.displayName();
+        view.approverActive = ref == null ? null : ref.active();
         view.approvedAt = TimeFormats.iso(record.approvedAt);
         view.comment = record.comment;
         return view;

@@ -11,6 +11,7 @@ import com.wxxm.entity.DiagnosisRevision;
 import com.wxxm.entity.QcCheck;
 import com.wxxm.entity.RepairOrder;
 import com.wxxm.mapper.AfterSalesCaseMapper;
+import com.wxxm.service.staff.StaffDirectory;
 import com.wxxm.mapper.AttachmentMapper;
 import com.wxxm.mapper.CustomerMapper;
 import com.wxxm.mapper.DiagnosisRevisionMapper;
@@ -32,6 +33,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 附件上传与读取（`endpoints-qc-report.md §9`，`T-P310`）。
@@ -73,6 +75,7 @@ public class AttachmentService {
     private final QcCheckMapper qcCheckMapper;
     private final AfterSalesCaseMapper afterSalesCaseMapper;
     private final CustomerMapper customerMapper;
+    private final StaffDirectory staffDirectory;
 
     public AttachmentService(AttachmentMapper attachmentMapper,
                              AttachmentStorage storage,
@@ -81,7 +84,8 @@ public class AttachmentService {
                              DiagnosisRevisionMapper diagnosisRevisionMapper,
                              QcCheckMapper qcCheckMapper,
                              AfterSalesCaseMapper afterSalesCaseMapper,
-                             CustomerMapper customerMapper) {
+                             CustomerMapper customerMapper,
+                             StaffDirectory staffDirectory) {
         this.attachmentMapper = attachmentMapper;
         this.storage = storage;
         this.accessGuard = accessGuard;
@@ -90,6 +94,7 @@ public class AttachmentService {
         this.qcCheckMapper = qcCheckMapper;
         this.afterSalesCaseMapper = afterSalesCaseMapper;
         this.customerMapper = customerMapper;
+        this.staffDirectory = staffDirectory;
     }
 
     /**
@@ -187,8 +192,12 @@ public class AttachmentService {
      */
     public List<AttachmentVO> listForOrder(RepairOrder order) {
         List<Long> revisionIds = diagnosisRevisionMapper.findIdsByOrder(order.id);
-        return attachmentMapper.findByOrder(order.id, revisionIds).stream()
-                .map(row -> toVO(row, false))
+        List<Attachment> rows = attachmentMapper.findByOrder(order.id, revisionIds);
+        // 一次 IN 查询解析整页上传人姓名（ADR-0065 / T-P315），不逐条查
+        Map<Long, StaffDirectory.StaffRef> staff =
+                staffDirectory.resolveByActors(rows.stream().map(r -> r.uploadedBy).toList());
+        return rows.stream()
+                .map(row -> toVO(row, false, staff))
                 .toList();
     }
 
@@ -292,10 +301,20 @@ public class AttachmentService {
         }
     }
 
-    private static AttachmentVO toVO(Attachment row, boolean deduped) {
+    private AttachmentVO toVO(Attachment row, boolean deduped) {
+        return toVO(row, deduped,
+                staffDirectory.resolveByActors(List.of(row.uploadedBy == null ? "" : row.uploadedBy)));
+    }
+
+    private static AttachmentVO toVO(Attachment row, boolean deduped, Map<Long, StaffDirectory.StaffRef> staff) {
+        Long staffId = StaffDirectory.parseStaffId(row.uploadedBy);
+        StaffDirectory.StaffRef ref = staffId == null ? null : staff.get(staffId);
         return new AttachmentVO(row.id, row.bizType, row.bizId == null ? 0L : row.bizId,
                 row.fileName, row.contentType, row.sizeBytes == null ? 0L : row.sizeBytes,
-                row.sha256, row.uploadedBy, row.createdAt == null ? null : row.createdAt.toString(), deduped);
+                row.sha256, row.uploadedBy,
+                ref == null ? null : ref.displayName(),
+                ref == null ? null : ref.active(),
+                row.createdAt == null ? null : row.createdAt.toString(), deduped);
     }
 
     /**

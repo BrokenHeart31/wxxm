@@ -138,6 +138,9 @@ public class OrderDetailVO {
         public String contentType;
         public long sizeBytes;
         public String uploadedBy;
+        /** 上传人**当前**显示名（读取时关联；非操作时快照，见 ADR-0065） */
+        public String uploadedByName;
+        public Boolean uploadedByActive;
         public String createdAt;
     }
 
@@ -151,6 +154,9 @@ public class OrderDetailVO {
     public static class ApprovalView {
         public long approvalId;
         public String approver;
+        /** 审批人**当前**显示名（读取时关联；非操作时快照，见 ADR-0065） */
+        public String approverName;
+        public Boolean approverActive;
         public String approvedAt;
         public String comment;
     }

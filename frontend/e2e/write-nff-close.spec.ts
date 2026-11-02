@@ -243,7 +243,8 @@ test.describe("NFF_CLOSE 异常结案", () => {
     await expect(checks.nth(4)).toContainText("已存在通过的 NFF 审批");
     // 审批信息来自服务端（不是页面自造）：展示层把 STAFF:{id} 转成「员工 #id」，原始值仍并列显示
     const approvalBlock = dialog.locator(".nff__approval");
-    await expect(approvalBlock).toContainText(/员工 #\d+/);
+    // T-P315：有当前姓名时渲染「姓名 (#id)」，查不到姓名才回退「员工 #id」
+    await expect(approvalBlock).toContainText(/(员工 #\d+|\S+ \(#\d+\))/);
     await expect(approvalBlock).toContainText("STAFF:");
     await expect(approvalBlock).toContainText("E2E 主管同意 NFF 结案");
 

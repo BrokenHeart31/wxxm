@@ -186,6 +186,9 @@ export interface AttachmentItem {
   contentType: string;
   sizeBytes: number;
   uploadedBy: string;
+  /** 上传人当前显示名（读取时关联；非历史快照，见 ADR-0065） */
+  uploadedByName?: string | null;
+  uploadedByActive?: boolean | null;
   createdAt: string | null;
 }
 
@@ -193,6 +196,9 @@ export interface AttachmentItem {
 export interface NffApprovalView {
   approvalId: number;
   approver: string;
+  /** 审批人当前显示名（读取时关联；非历史快照，见 ADR-0065） */
+  approverName?: string | null;
+  approverActive?: boolean | null;
   approvedAt: string | null;
   comment: string | null;
 }
@@ -207,6 +213,8 @@ export interface AttachmentUploadResult {
   sizeBytes: number;
   sha256: string;
   uploadedBy: string;
+  uploadedByName?: string | null;
+  uploadedByActive?: boolean | null;
   createdAt: string | null;
   deduped: boolean;
 }

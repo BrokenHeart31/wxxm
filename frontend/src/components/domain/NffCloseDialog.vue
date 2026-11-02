@@ -130,7 +130,7 @@ function close(): void {
       </section>
 
       <dl v-if="approval" class="nff__approval">
-        <div><dt>审批人</dt><dd>{{ actorLabel(approval.approver) }}<span class="nff__raw mono">（{{ approval.approver }}）</span></dd></div>
+        <div><dt>审批人</dt><dd>{{ actorLabel(approval.approver, approval.approverName, approval.approverActive) }}<span class="nff__raw mono">（{{ approval.approver }}）</span></dd></div>
         <div><dt>审批时间</dt><dd>{{ approval.approvedAt ?? "—" }}</dd></div>
         <div><dt>审批意见</dt><dd>{{ approval.comment || "（无）" }}</dd></div>
         <div><dt>审批 id</dt><dd class="mono">#{{ approval.approvalId }}</dd></div>
