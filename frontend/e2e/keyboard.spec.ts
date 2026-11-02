@@ -195,4 +195,53 @@ test.describe("键盘与焦点", () => {
       expect(accessibleName.length, `第 ${index + 1} 个输入缺少可访问名`).toBeGreaterThan(0);
     }
   });
+
+  test("工单分区标签：方向键切换、漫游 tabindex、面板与标签互相关联（T-P312）", async ({ page }) => {
+    await login(page);
+    await page.goto("/orders?status=40", { waitUntil: "networkidle" });
+    const link = page.locator(".order-link").first();
+    await expect(link).toHaveAttribute("href", /\/orders\/\d+/);
+    await page.goto((await link.getAttribute("href"))!, { waitUntil: "networkidle" });
+
+    const overview = page.getByRole("tab", { name: "概览", exact: true });
+    await overview.focus();
+    // 漫游 tabindex：当前标签是 0，其余是 -1（Tab 键不会逐个停留）
+    await expect(overview).toHaveAttribute("tabindex", "0");
+    await expect(page.getByRole("tab", { name: "时间线", exact: true })).toHaveAttribute("tabindex", "-1");
+
+    // 右箭头切到下一个标签，焦点跟随
+    await page.keyboard.press("ArrowRight");
+    const timeline = page.getByRole("tab", { name: "时间线", exact: true });
+    await expect(timeline).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? "")).toBe("tab-timeline");
+
+    // 面板与标签通过 aria-controls / aria-labelledby 双向关联
+    await expect(timeline).toHaveAttribute("aria-controls", "panel-timeline");
+    await expect(page.locator("#panel-timeline")).toHaveAttribute("aria-labelledby", "tab-timeline");
+
+    // End 跳到最后一个标签，Home 回到第一个
+    await page.keyboard.press("End");
+    await expect(page.getByRole("tab", { name: "售后", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Home");
+    await expect(overview).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("收起侧栏后导航链接仍有可访问名（T-P312）", async ({ page }) => {
+    await login(page);
+    await page.getByRole("button", { name: "收起导航" }).click();
+
+    // 文字标签被 display:none 后，链接的可访问名必须由 aria-label 提供，
+    // 否则读屏只能念出"链接"两个字（这是修复前的真实缺陷）。
+    const links = page.locator("nav[aria-label='主导航'] a.nav__link");
+    const count = await links.count();
+    expect(count).toBeGreaterThan(0);
+    for (let index = 0; index < count; index += 1) {
+      const name = (await links.nth(index).getAttribute("aria-label"))?.trim();
+      expect(name && name.length > 0, `第 ${index + 1} 个导航链接在收起态缺少可访问名`).toBeTruthy();
+    }
+
+    // 展开后恢复可见文字，同时不应残留 aria-label 覆盖（避免与可见文字不一致）
+    await page.getByRole("button", { name: "展开导航" }).click();
+    await expect(links.first()).not.toHaveAttribute("aria-label", /.+/);
+  });
 });

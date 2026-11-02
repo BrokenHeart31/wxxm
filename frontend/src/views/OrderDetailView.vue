@@ -27,6 +27,7 @@ import AfterSalesPanel from "@/components/domain/AfterSalesPanel.vue";
 import AttachmentPanel from "@/components/domain/AttachmentPanel.vue";
 import DeliverDialog from "@/components/domain/DeliverDialog.vue";
 import NffCloseDialog from "@/components/domain/NffCloseDialog.vue";
+import ReportSummary from "@/components/domain/ReportSummary.vue";
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -49,6 +50,8 @@ const reportOpen = ref(false);
 const reportLoading = ref(false);
 const reportError = ref<string | null>(null);
 const reportHtml = ref("");
+const reportSnapshot = ref<unknown>(null);
+const reportSummaryLoading = ref(false);
 const selectedReport = ref<ReportRefView | null>(null);
 const issueTarget = ref<ReportRefView | null>(null);
 const issueConfirmOpen = ref(false);
@@ -94,6 +97,32 @@ const revisionEvidence = computed(() => {
   }
   return evidenceAttachments.value.filter((item) => item.bizId === revisionId);
 });
+
+/**
+ * 标签页键盘导航（`WAI-ARIA` tabs 模式）：左右箭头切换、Home/End 跳到首尾。
+ *
+ * <p>只按 Tab 键会在 7 个标签间逐个停留，键盘用户要按 7 次才能到内容区；
+ * 业界通行做法是**漫游 tabindex**：只有当前标签可 Tab 聚焦，其余用箭头切换。
+ */
+function onTabKeydown(event: KeyboardEvent, index: number): void {
+  const keys = ["ArrowRight", "ArrowLeft", "Home", "End"];
+  if (!keys.includes(event.key)) {
+    return;
+  }
+  event.preventDefault();
+  let next = index;
+  if (event.key === "ArrowRight") {
+    next = (index + 1) % tabs.length;
+  } else if (event.key === "ArrowLeft") {
+    next = (index - 1 + tabs.length) % tabs.length;
+  } else if (event.key === "Home") {
+    next = 0;
+  } else if (event.key === "End") {
+    next = tabs.length - 1;
+  }
+  tab.value = tabs[next].key;
+  document.getElementById(`tab-${tabs[next].key}`)?.focus();
+}
 
 /** 写操作权限（后端仍会二次校验；这里只决定按钮是否出现与"无权限"说明）。 */
 const canQuoteWrite = computed(() => auth.hasPerm("quote:create"));
@@ -158,12 +187,27 @@ async function openReport(report: ReportRefView): Promise<void> {
   reportLoading.value = true;
   reportError.value = null;
   reportHtml.value = "";
+  reportSnapshot.value = null;
+  reportSummaryLoading.value = true;
   try {
-    reportHtml.value = await reportApi.content(report.reportVersionId);
+    // 正文与快照并行取：正文失败才算打开失败；快照失败只影响"文字版要点"，不挡住原件
+    const [html, detail] = await Promise.allSettled([
+      reportApi.content(report.reportVersionId),
+      reportApi.detail(report.reportVersionId)
+    ]);
+    if (html.status === "fulfilled") {
+      reportHtml.value = html.value;
+    } else {
+      throw html.reason;
+    }
+    if (detail.status === "fulfilled") {
+      reportSnapshot.value = detail.value.snapshot;
+    }
   } catch (ex) {
     reportError.value = errorMessage(ex);
   } finally {
     reportLoading.value = false;
+    reportSummaryLoading.value = false;
   }
 }
 
@@ -296,20 +340,24 @@ watch(orderId, () => void load());
 
       <div class="tabs" role="tablist" aria-label="工单信息分区">
         <button
-          v-for="item in tabs"
+          v-for="(item, index) in tabs"
+          :id="`tab-${item.key}`"
           :key="item.key"
           type="button"
           role="tab"
           class="tab"
           :class="{ 'tab--active': tab === item.key }"
           :aria-selected="tab === item.key"
+          :aria-controls="`panel-${item.key}`"
+          :tabindex="tab === item.key ? 0 : -1"
           @click="tab = item.key"
+          @keydown="onTabKeydown($event, index)"
         >
           {{ item.label }}
         </button>
       </div>
 
-      <section v-if="tab === 'overview'" role="tabpanel" aria-label="概览" class="detail-grid">
+      <section v-if="tab === 'overview'" :id="`panel-overview`" role="tabpanel" :aria-labelledby="`tab-overview`" class="detail-grid">
         <div class="detail-main">
           <section class="card">
             <div class="card-header"><h2 class="card-title">故障与诊断</h2></div>
@@ -397,7 +445,7 @@ watch(orderId, () => void load());
         </aside>
       </section>
 
-      <section v-else-if="tab === 'timeline'" role="tabpanel" aria-label="时间线" class="card">
+      <section v-else-if="tab === 'timeline'" :id="`panel-timeline`" role="tabpanel" :aria-labelledby="`tab-timeline`" class="card">
         <div class="card-header">
           <div>
             <h2 class="card-title">操作时间线</h2>
@@ -408,7 +456,7 @@ watch(orderId, () => void load());
         <div class="card-body"><TimelineList :items="timeline" /></div>
       </section>
 
-      <section v-else-if="tab === 'quotes'" role="tabpanel" aria-label="报价" class="stack">
+      <section v-else-if="tab === 'quotes'" :id="`panel-quotes`" role="tabpanel" :aria-labelledby="`tab-quotes`" class="stack">
         <QuoteComposer
           :order-id="orderId"
           :order-version="detail.version"
@@ -460,7 +508,7 @@ watch(orderId, () => void load());
         </template>
       </section>
 
-      <section v-else-if="tab === 'parts'" role="tabpanel" aria-label="配件" class="stack">
+      <section v-else-if="tab === 'parts'" :id="`panel-parts`" role="tabpanel" :aria-labelledby="`tab-parts`" class="stack">
         <PartLedgerPanel
           :order-id="orderId"
           :can-reserve="canPartIssue"
@@ -470,7 +518,7 @@ watch(orderId, () => void load());
         />
       </section>
 
-      <section v-else-if="tab === 'quality'" role="tabpanel" aria-label="质检与报告" class="stack">
+      <section v-else-if="tab === 'quality'" :id="`panel-quality`" role="tabpanel" :aria-labelledby="`tab-quality`" class="stack">
         <QcSubmitPanel
           :order-id="orderId"
           :order-version="detail.version"
@@ -540,7 +588,7 @@ watch(orderId, () => void load());
         </section>
       </section>
 
-      <section v-else-if="tab === 'attachments'" role="tabpanel" aria-label="附件" class="stack">
+      <section v-else-if="tab === 'attachments'" :id="`panel-attachments`" role="tabpanel" :aria-labelledby="`tab-attachments`" class="stack">
         <AttachmentPanel
           :biz-type="1"
           :owner-id="orderId"
@@ -575,7 +623,7 @@ watch(orderId, () => void load());
         </section>
       </section>
 
-      <section v-else-if="tab === 'aftersales'" role="tabpanel" aria-label="售后" class="stack">
+      <section v-else-if="tab === 'aftersales'" :id="`panel-aftersales`" role="tabpanel" :aria-labelledby="`tab-aftersales`" class="stack">
         <AfterSalesPanel
           :order-id="orderId"
           :can-create="canCaseCreate"
@@ -617,18 +665,35 @@ watch(orderId, () => void load());
     <AppDrawer
       :open="reportOpen"
       :title="selectedReport ? `${selectedReport.reportNo} · V${selectedReport.versionNo}` : '维修报告'"
-      description="仅用 report_version.snapshot_json 渲染；页面不实时聚合业务表。"
+      description="报告内容取自 report_version.snapshot_json 的不可变快照；页面不实时聚合业务表。"
       @close="reportOpen = false"
     >
       <LoadingState v-if="reportLoading" variant="detail" :rows="6" />
       <ErrorState v-else-if="reportError" :message="reportError" :retryable="false" />
-      <iframe
-        v-else
-        class="report-frame"
-        title="维修报告快照"
-        sandbox=""
-        :srcdoc="reportHtml"
-      />
+      <div v-else class="report-body">
+        <!--
+          读屏与自动化的文字替代：报告正文在 sandbox 隔离框里，读屏器不保证能进入。
+          这段与 iframe 同源（同一份 snapshot），不是另一套数据。
+        -->
+        <ReportSummary v-if="reportSnapshot" :snapshot="reportSnapshot" />
+        <p v-else-if="reportSummaryLoading" class="report-note" role="status">正在加载文字版要点…</p>
+        <p v-else class="report-note">文字版要点不可用（读取详情失败）；下方隔离框内仍为报告原件。</p>
+
+        <section class="report-frame-wrap" aria-labelledby="report-frame-title">
+          <h3 id="report-frame-title" class="report-frame__title">版式原件（隔离渲染）</h3>
+          <p class="report-note">
+            该区域是不带脚本、不带外链的隔离文档（<code>sandbox</code> 无任何放行能力），
+            因此无法被页面的无障碍工具扫描；键盘用户可 Tab 进入后用浏览器快捷键阅读或打印。
+          </p>
+          <iframe
+            class="report-frame"
+            title="维修报告快照（隔离渲染，无脚本）"
+            tabindex="0"
+            sandbox=""
+            :srcdoc="reportHtml"
+          />
+        </section>
+      </div>
     </AppDrawer>
 
     <ConfirmDialog
@@ -685,6 +750,11 @@ tbody td { padding: var(--space-3) var(--space-5); border-top: var(--border-defa
 .report:last-child { border-bottom: none; }
 .report__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .report__actions { display: flex; gap: var(--space-2); }
-.report-frame { width: 100%; height: 70vh; border: var(--border-default); border-radius: var(--radius-sm); background: var(--color-surface); }
+.report-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.report-frame-wrap { display: flex; flex-direction: column; gap: var(--space-2); }
+.report-frame__title { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text); }
+.report-note { color: var(--color-text-tertiary); font-size: 10px; line-height: 1.6; }
+.report-frame { width: 100%; height: 60vh; border: var(--border-default); border-radius: var(--radius-sm); background: var(--color-surface); }
+.report-frame:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 @media (max-width: 1100px) { .detail-grid { grid-template-columns: 1fr; } }
 </style>

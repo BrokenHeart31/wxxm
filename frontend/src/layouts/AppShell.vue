@@ -64,7 +64,7 @@ watch(
 
 <template>
   <div class="shell" :class="{ 'shell--collapsed': ui.sidebarCollapsed }">
-    <aside class="sidebar" :class="{ 'sidebar--open': ui.mobileNavOpen }" aria-label="主导航">
+    <aside class="sidebar" :class="{ 'sidebar--open': ui.mobileNavOpen }" aria-label="侧边栏">
       <div class="brand">
         <span class="brand__mark" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -82,7 +82,7 @@ watch(
         </button>
       </div>
 
-      <nav class="nav">
+      <nav class="nav" aria-label="主导航">
         <div v-for="group in groups" :key="group.name" class="nav__group">
           <p class="nav__group-title">{{ group.name }}</p>
           <RouterLink
@@ -91,6 +91,8 @@ watch(
             :to="item.path"
             class="nav__link"
             :class="{ 'nav__link--active': route.path === item.path || (item.name === 'orders' && route.name === 'order-detail') }"
+            :aria-label="ui.sidebarCollapsed ? item.title : undefined"
+            :aria-current="route.path === item.path || (item.name === 'orders' && route.name === 'order-detail') ? 'page' : undefined"
             :title="ui.sidebarCollapsed ? item.title : undefined"
           >
             <AppIcon :name="item.icon" :size="18" />
@@ -183,13 +185,14 @@ watch(
 .user-card__logout { margin-left: auto; border: none; background: transparent; color: var(--sidebar-text-muted); padding: var(--space-1); border-radius: var(--radius-xs); }
 .user-card__logout:hover { background: var(--sidebar-bg-hover); color: var(--color-white); }
 .shell--collapsed .brand__text,
-.shell--collapsed .brand__collapse,
 .shell--collapsed .nav__group-title,
 .shell--collapsed .nav__label,
 .shell--collapsed .nav__badge,
 .shell--collapsed .user-card__text,
 .shell--collapsed .user-card__logout { display: none; }
-.shell--collapsed .brand { justify-content: center; padding: 0; }
+/* 收起态必须仍能展开：折叠按钮留在品牌区，与图标竖排（否则收起后只有一个图标，无法恢复） */
+.shell--collapsed .brand { flex-direction: column; justify-content: center; gap: 2px; padding: 0; }
+.shell--collapsed .brand__collapse { margin-left: 0; }
 .shell--collapsed .nav__link { justify-content: center; padding: var(--space-3) 0; }
 .shell--collapsed .sidebar__footer { padding: var(--space-3) 0; }
 .shell--collapsed .user-card { justify-content: center; }

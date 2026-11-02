@@ -177,13 +177,43 @@ test.describe("axe 无障碍扫描", () => {
     await scan(page, "工单详情-售后创建表单");
   });
 
+  test("附件分区（T-P310）", async ({ page }) => {
+    await login(page);
+    // 不依赖固定单号：任意一单都有附件分区（空态也要可扫）
+    await page.goto("/orders", { waitUntil: "networkidle" });
+    const href = await page.locator(".order-link").first().getAttribute("href");
+    await page.goto(href!, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "附件" }).click();
+    await expect(page.getByRole("heading", { name: "故障证据", exact: true })).toBeVisible();
+    await scan(page, "工单详情-附件分区");
+  });
+
+  test("交付弹窗（T-P310）", async ({ page }) => {
+    await login(page);
+    await page.goto("/orders?status=60", { waitUntil: "networkidle" });
+    if ((await page.locator(".order-link").count()) === 0) {
+      test.info().annotations.push({
+        type: "未覆盖",
+        description: "库内没有 S60 样本，交付弹窗未扫描（不是通过）"
+      });
+      return;
+    }
+    const href = await page.locator(".order-link").first().getAttribute("href");
+    await page.goto(href!, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "交付", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "确认交付" })).toBeVisible();
+    await scan(page, "工单详情-交付弹窗");
+    await page.keyboard.press("Escape");
+  });
+
   test("报告抽屉（iframe 只读快照）", async ({ page }) => {
     await login(page);
     await page.goto("/orders/8200007", { waitUntil: "networkidle" });
     await page.getByRole("tab", { name: "质检与报告" }).click();
     await page.getByRole("button", { name: "查看报告" }).click();
     await expect(page.locator("iframe.report-frame")).toBeVisible();
-    // sandbox="" 的 iframe 内文档不可访问，axe 注入会挂起；只扫抽屉外壳，iframe 内容单独说明
+    // sandbox="" 的 iframe 内文档不可访问，axe 注入会挂起；只扫抽屉外壳，内容由
+    // ReportSummary 的"文字版要点"承担可读性（T-P312），iframe 本身保持最小权限。
     await scan(page, "工单详情-报告抽屉", ["iframe.report-frame"]);
   });
 

@@ -67,7 +67,7 @@ async function submit(): Promise<void> {
       </div>
     </section>
 
-    <section class="login__panel" aria-labelledby="login-title">
+    <main id="main-content" class="login__panel" aria-labelledby="login-title">
       <form class="login__form" novalidate @submit.prevent="submit">
         <header class="login__header">
           <p class="login__eyebrow">WXXM · 维修台</p>
@@ -108,7 +108,7 @@ async function submit(): Promise<void> {
           仓库与页面均不保存口令。
         </p>
       </form>
-    </section>
+    </main>
   </div>
 </template>
 
