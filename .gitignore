@@ -83,3 +83,6 @@ _data/
 
 # Playwright 临时产物（按需指定 --output 时产生）
 frontend/run-artifacts/
+
+# T-P305 备份产物（含数据与附件，禁止入库）
+_backup/
