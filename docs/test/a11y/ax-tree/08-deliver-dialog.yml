@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261102000257
-  - heading "E2E Model-8971144024" [level=1]
-  - text: 待交付 NFF
-  - paragraph: E2E 客户 8971144024 · SN E2E-SN-8971144024
-  - paragraph: 客户 E2E 客户 8971144024 · 139****1440 · 保修 超保 （MANUAL_DECISION）
+  - paragraph: WX20261102000295
+  - heading "E2E Model-9040002536" [level=1]
+  - text: 待交付
+  - paragraph: E2E 客户 9040002536 · SN E2E-SN-9040002536
+  - paragraph: 客户 E2E 客户 9040002536 · 139****0025 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "交付"
   - button "回退一步"
@@ -66,32 +66,44 @@
   - tabpanel "概览":
     - heading "故障与诊断" [level=2]
     - heading "客户描述" [level=3]
-    - paragraph: E2E 用例：屏幕闪烁（8971144024）
+    - paragraph: E2E 用例：屏幕闪烁（9040002536）
     - heading "诊断结论" [level=3]
     - term: 故障类型
-    - definition: MAINBOARD_BURN
+    - definition: POWER
     - term: 结论
-    - definition: NFF
+    - definition: REPAIRABLE
     - term: 版本
     - definition: "#1"
     - term: 需质检
-    - definition: 否
+    - definition: 是
     - term: 建议处置
-    - definition: 判定不可修复，按 NFF 异常结案
+    - definition: 更换电源键组件
     - heading "报价摘要" [level=2]
-    - text: 无需报价
-    - heading "尚无报价" [level=3]
-    - paragraph: 待客户确认（S30）阶段创建报价；NFF 单无需报价。
+    - text: 已确认
+    - term: 版本
+    - definition: "#1"
+    - term: 状态
+    - definition: CONFIRMED
+    - term: 折后净额
+    - definition: ¥ 120.00
+    - term: 税额
+    - definition: ¥ 15.60
+    - term: 应付总额
+    - definition: ¥ 135.60
+    - term: 发送时间
+    - definition: 2026-11-02 11:33
+    - term: 快照哈希
+    - definition: 9c1a9eac75a460115817d9c54f205fc272ea0966ede499c1954791188e6605f1
     - complementary:
       - heading "客户与设备" [level=2]
       - term: 客户
-      - definition: E2E 客户 8971144024（个人）
+      - definition: E2E 客户 9040002536（个人）
       - term: 联系电话
-      - definition: 139****1440
+      - definition: 139****0025
       - term: 设备
-      - definition: E2E Model-8971144024
+      - definition: E2E Model-9040002536
       - term: 序列号
-      - definition: E2E-SN-8971144024
+      - definition: E2E-SN-9040002536
       - term: 购买日期
       - definition: 2026-06-01
       - term: 购买渠道
@@ -104,7 +116,7 @@
       - term: 规则码
       - definition: MANUAL_DECISION
       - term: 判定依据
-      - definition: E2E：购机超过 24 个月整机保修期，且进水属非保修范围
+      - definition: E2E：购机 2026-06-01，整机保修 24 个月，判定在保
 - list
 - dialog "确认交付":
   - banner:

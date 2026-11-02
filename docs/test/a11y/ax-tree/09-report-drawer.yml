@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261102000229
-  - heading "E2E Model-8903482257" [level=1]
+  - paragraph: WX20261102000276
+  - heading "E2E Model-9032335678" [level=1]
   - text: 已交付
-  - paragraph: E2E 客户 8903482257 · SN E2E-SN-8903482257
-  - paragraph: 客户 E2E 客户 8903482257 · 139****4822 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 9032335678 · SN E2E-SN-9032335678
+  - paragraph: 客户 E2E 客户 9032335678 · 139****3356 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - region "工单进度":
     - list "工单进度":
@@ -64,7 +64,7 @@
   - tabpanel "质检与报告":
     - region "质检写操作":
       - heading "质检" [level=2]
-      - paragraph: 最新第 1 轮：通过 · 2026-11-02 11:10
+      - paragraph: 最新第 1 轮：通过 · 2026-11-02 11:32
       - button "提交质检轮次"
     - heading "质检轮次" [level=2]
     - paragraph: 退回后新开轮次（round_no+1），历史轮次不覆盖。
@@ -76,42 +76,42 @@
           - columnheader "质检员"
           - columnheader "完成时间"
       - rowgroup:
-        - row "#1 通过 STAFF:1 2026-11-02 11:10":
+        - row "#1 通过 STAFF:1 2026-11-02 11:32":
           - cell "#1"
           - cell "通过"
           - cell "STAFF:1"
-          - cell "2026-11-02 11:10"
+          - cell "2026-11-02 11:32"
     - heading "维修报告" [level=2]
     - paragraph: 报告只读快照；签发后内容冻结，更正必须生成新版本。
     - list:
       - listitem:
-        - strong: WG20261102000230
-        - text: 版本 V1 · 草稿 833fe2dd2f32ed8b…
+        - strong: WG20261102000277
+        - text: 版本 V1 · 草稿 8fcd908de4fb2878…
         - button "查看报告"
         - button "签发"
 - list
-- dialog "WG20261102000230 · V1":
+- dialog "WG20261102000277 · V1":
   - banner:
-    - heading "WG20261102000230 · V1" [level=2]
+    - heading "WG20261102000277 · V1" [level=2]
     - paragraph: 报告内容取自 report_version.snapshot_json 的不可变快照；页面不实时聚合业务表。
     - button "关闭"
   - region "报告要点（文字版）":
     - heading "报告要点（文字版）" [level=3]
     - paragraph: 与下方版式原件同源（同一份快照），供读屏与小屏阅读；版式差异以原件为准。
     - term: 报告号
-    - definition: WG20261102000230
+    - definition: WG20261102000277
     - term: 版本
     - definition: V1
     - term: 模板
     - definition: NORMAL / v1
     - term: 生成时间
-    - definition: 2026-11-02T11:10:38.041+08:00
+    - definition: 2026-11-02T11:32:07.637+08:00
     - term: 工单号
-    - definition: WX20261102000229
+    - definition: WX20261102000276
     - term: 设备
-    - definition: E2E Model-8903482257
+    - definition: E2E Model-9032335678
     - term: 序列号
-    - definition: E2E-SN-8903482257
+    - definition: E2E-SN-9032335678
     - term: 维修说明
     - definition: E2E：更换电源键组件，通电测试正常
     - heading "诊断" [level=4]
@@ -141,7 +141,7 @@
       - listitem: 屏幕检查：PASS
     - heading "交付" [level=4]
     - term: 交付时间
-    - definition: 2026-11-02T11:10:38.039+08:00
+    - definition: 2026-11-02T11:32:07.635+08:00
     - term: 签收人
     - definition: E2E 签收人
     - term: 实收
