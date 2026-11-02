@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261102000301
-  - heading "E2E Model-9043644910" [level=1]
+  - paragraph: WX20261102000484
+  - heading "E2E Model-1078756499" [level=1]
   - text: 维修中
-  - paragraph: E2E 客户 9043644910 · SN E2E-SN-9043644910
-  - paragraph: 客户 E2E 客户 9043644910 · 139****6449 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 1078756499 · SN E2E-SN-1078756499
+  - paragraph: 客户 E2E 客户 1078756499 · 139****7564 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "维修完成"
   - button "回退一步"
@@ -66,7 +66,7 @@
   - tabpanel "概览":
     - heading "故障与诊断" [level=2]
     - heading "客户描述" [level=3]
-    - paragraph: E2E 用例：屏幕闪烁（9043644910）
+    - paragraph: E2E 用例：屏幕闪烁（1078756499）
     - heading "诊断结论" [level=3]
     - term: 故障类型
     - definition: POWER
@@ -91,19 +91,19 @@
     - term: 应付总额
     - definition: ¥ 135.60
     - term: 发送时间
-    - definition: 2026-11-02 11:33
+    - definition: 2026-11-02 17:13
     - term: 快照哈希
-    - definition: 6b8716421d3faa512a63e5d6ecefdf8437c0e8b687285140af8e3fbec0757c6f
+    - definition: d3128908e0df8d9b34ac5f60250c7992e830290a97c53df6f0868871054393cf
     - complementary:
       - heading "客户与设备" [level=2]
       - term: 客户
-      - definition: E2E 客户 9043644910（个人）
+      - definition: E2E 客户 1078756499（个人）
       - term: 联系电话
-      - definition: 139****6449
+      - definition: 139****7564
       - term: 设备
-      - definition: E2E Model-9043644910
+      - definition: E2E Model-1078756499
       - term: 序列号
-      - definition: E2E-SN-9043644910
+      - definition: E2E-SN-1078756499
       - term: 购买日期
       - definition: 2026-06-01
       - term: 购买渠道

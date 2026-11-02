@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261102000295
-  - heading "E2E Model-9040002536" [level=1]
+  - paragraph: WX20261102000478
+  - heading "E2E Model-1075731065" [level=1]
   - text: 待交付
-  - paragraph: E2E 客户 9040002536 · SN E2E-SN-9040002536
-  - paragraph: 客户 E2E 客户 9040002536 · 139****0025 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 1075731065 · SN E2E-SN-1075731065
+  - paragraph: 客户 E2E 客户 1075731065 · 139****7310 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "交付"
   - button "回退一步"
@@ -66,7 +66,7 @@
   - tabpanel "概览":
     - heading "故障与诊断" [level=2]
     - heading "客户描述" [level=3]
-    - paragraph: E2E 用例：屏幕闪烁（9040002536）
+    - paragraph: E2E 用例：屏幕闪烁（1075731065）
     - heading "诊断结论" [level=3]
     - term: 故障类型
     - definition: POWER
@@ -91,19 +91,19 @@
     - term: 应付总额
     - definition: ¥ 135.60
     - term: 发送时间
-    - definition: 2026-11-02 11:33
+    - definition: 2026-11-02 17:12
     - term: 快照哈希
-    - definition: 9c1a9eac75a460115817d9c54f205fc272ea0966ede499c1954791188e6605f1
+    - definition: 7df35b72ac597ee1b809121aef87d28a97ed746dcdba5155601534355d70377e
     - complementary:
       - heading "客户与设备" [level=2]
       - term: 客户
-      - definition: E2E 客户 9040002536（个人）
+      - definition: E2E 客户 1075731065（个人）
       - term: 联系电话
-      - definition: 139****0025
+      - definition: 139****7310
       - term: 设备
-      - definition: E2E Model-9040002536
+      - definition: E2E Model-1075731065
       - term: 序列号
-      - definition: E2E-SN-9040002536
+      - definition: E2E-SN-1075731065
       - term: 购买日期
       - definition: 2026-06-01
       - term: 购买渠道
