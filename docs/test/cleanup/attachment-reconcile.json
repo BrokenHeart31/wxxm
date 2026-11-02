@@ -1,0 +1,14 @@
+{
+  "generatedAt": "2026-11-02T16:00:42+08:00",
+  "database": "wxxm_test",
+  "root": "backend/_data/attachments",
+  "counts": {
+    "missingFile": 3,
+    "orphanFile": 0,
+    "sizeMismatch": 0,
+    "hashMismatch": 0,
+    "stagedStale": 0,
+    "multiRef": 4
+  },
+  "anomalyTotal": 3
+}
