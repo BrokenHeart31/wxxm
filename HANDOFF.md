@@ -31,7 +31,7 @@
 | 4 | 总览数据口径 4 条（UI 数字全部由 API 复算） | `frontend/e2e/dashboard-data.spec.ts` |
 | 5 | 可访问性树 8 条 + 11 份 ARIA 快照（**非读屏实测**） | `frontend/e2e/a11y-tree.spec.ts`、`docs/test/a11y/ax-tree/` |
 | 6 | 审计主体展示可读化 `STAFF:3` → `员工 #3` | `utils/format.ts#actorLabel` |
-| 7 | E2E 数据清理脚本（dry-run 默认、双闸门、单事务） | `scripts/cleanup-e2e-data.sh` |
+| 7 | E2E 数据清理脚本（dry-run 默认、双闸门、单事务） | `tools/cleanup-e2e-data.sh` |
 | 8 | 独立 QA（独立 worktree 只读复核） | `D:\wxxm-qa-r2\QA-REPORT.md`（未入库） |
 
 ## 2. Git 状态
@@ -41,7 +41,7 @@
 | 分支 | `feat/p3-frontend-experience` |
 | **远端（`ls-remote` 核实）** | 最后同步点 `1c1194c`；此后提交**仅在本地** |
 | 未推送数量 | **不写死**；`git rev-list --count origin/<branch>..HEAD` 现算 |
-| `db/` / `scripts/` | P2 冻结面零改动（`scripts/cleanup-e2e-data.sh` 是**新增**文件，不属于冻结面） |
+| `db/` / `scripts/` | P2 冻结面零改动（`tools/cleanup-e2e-data.sh` 是**新增**文件，不属于冻结面） |
 | `wxxm` / `lims` | 未被写入 |
 | `wxxm_test` | **592 单 / 581 为 E2E 残留**；`sys_user` 5 行（仅置备口令） |
 
@@ -91,7 +91,7 @@ P3 收口（2 项）
    |     docs/test/a11y/ax-tree/ 的 11 个场景逐屏走查，记录朗读文本
    |     （登录错误 / 导航收起 / 调度 / 列表 / 详情时间线 / 附件上传与失败 /
    |      交付弹窗 / NFF 弹窗 / 报告抽屉 / toast）
-   |  ② T-P314 清理：bash scripts/cleanup-e2e-data.sh 看 dry-run → 获授权后 --apply
+   |  ② T-P314 清理：bash tools/cleanup-e2e-data.sh 看 dry-run → 获授权后 --apply
    v
 T-P303 标 ✅ → P3 收口 → P3.5 工程化（T-P304~T-P309，承接 R16/R42/R49/R50/R51/R57）
 ```

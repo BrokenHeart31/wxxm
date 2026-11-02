@@ -53,7 +53,7 @@
 | 后端启动 | `java -jar target/*.jar --spring.profiles.active=dev --server.port=8081`（需 `DB_PASSWORD`+`WXXM_JWT_SECRET`+`WXXM_DEV_*`） |
 | 前端启动 | 开发 `pnpm run dev`；**生产式预览** `pnpm run build && pnpm run preview`（Lighthouse / 性能 / E2E 用它） |
 | 附件存储 | `wxxm.attachment.root`，默认 `_data/attachments`（gitignored；不可写则启动失败） |
-| E2E 数据清理 | `bash scripts/cleanup-e2e-data.sh`（默认 dry-run）→ 确认后 `WXXM_CONFIRM_CLEANUP=yes … --apply` |
+| E2E 数据清理 | `bash tools/cleanup-e2e-data.sh`（默认 dry-run）→ 确认后 `WXXM_CONFIRM_CLEANUP=yes … --apply` |
 | 凭据 | 只在环境变量或 gitignored `_logs/`；仓库 grep 零命中 |
 
 ## 3. 测试基线（只写真实跑过的）
@@ -94,14 +94,14 @@
 
 | 任务 | Owner | 占用文件 | 说明 |
 |---|---|---|---|
-| `T-P313` / `T-P314` / `T-P303` | 主理人 Agent | `frontend/e2e/**`、`docs/test/**`、`scripts/cleanup-e2e-data.sh` | 下一轮开工前先声明 `frontend/**` / `backend/**` 所有权 |
+| `T-P313` / `T-P314` / `T-P303` | 主理人 Agent | `frontend/e2e/**`、`docs/test/**`、`tools/cleanup-e2e-data.sh` | 下一轮开工前先声明 `frontend/**` / `backend/**` 所有权 |
 
 ## 6. 未决与风险
 
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
 | **R53** | 真人读屏未实测 | `T-P303` 无法收口 | 转 `T-P313`：需装有 NVDA 的机器；本轮已证明讲述人语音不可捕获 |
-| **R56** | E2E 残留占演示库 581/592 | 演示时会看到大量 `E2E 客户` 单 | `scripts/cleanup-e2e-data.sh`（dry-run 默认、双闸门、单事务）；**删除待授权** → `T-P314` |
+| **R56** | E2E 残留占演示库 581/592 | 演示时会看到大量 `E2E 客户` 单 | `tools/cleanup-e2e-data.sh`（dry-run 默认、双闸门、单事务）；**删除待授权** → `T-P314` |
 | **R57** | `attachment.biz_id` 为多态外键（可指 order 或 revision，两表 id 同域） | 将来 id 重叠会误判归属 | 当前实测撞号 0 条；P3.5 建议加显式 `owner_type` 或复合校验 |
 | **R42** | 审计主体为 `STAFF:{id}` | **范围比原登记更大**：令牌 claims 无 `username`，`created_by/uploaded_by/approver/operator` 全部如此 | 本轮只做展示层可读化（`actorLabel`）；写入语义与历史回填归 P3.5 |
 | **R49** | 附件无病毒扫描；去重仅在服务层 | 恶意文件可被存储（下载侧已用 `nosniff`+`sandbox`+`attachment` 兜底） | 需引擎/沙箱；`ADR-0061` 明确“未做”，不得宣称“已安全上传” |
@@ -124,4 +124,4 @@
 | **契约** | `docs/api/api-spec.md`（`v2.3`）+ 三分册；`docs/api/README.md`（哈希 `9e4c98cd…`） |
 | **前端** | `frontend/src/**`（`AttachmentPanel`/`DeliverDialog`/`NffCloseDialog`/`ReportSummary`、`DashboardView`） |
 | **测试** | **`docs/test/2026-11-02-p3-round2.md`**、`2026-11-02-p3-round1.md`、`docs/test/security/attachment-audit.json`、`docs/test/e2e/{p3-round2,unit-frontend}.json`、`docs/test/a11y/ax-tree/`（11 份）、`docs/test/perf/*`、`docs/test/screenshots/`（27 张） |
-| 治理 | `DECISIONS.md`（`ADR-0061`/`ADR-0062`）、`TODO.md`（+`T-P313`/`T-P314`）、`HANDOFF.md`、`docs/journal/`、**`scripts/cleanup-e2e-data.sh`** |
+| 治理 | `DECISIONS.md`（`ADR-0061`/`ADR-0062`）、`TODO.md`（+`T-P313`/`T-P314`）、`HANDOFF.md`、`docs/journal/`、**`tools/cleanup-e2e-data.sh`** |
