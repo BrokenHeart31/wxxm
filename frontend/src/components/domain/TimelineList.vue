@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TimelineItem } from "@/api/types";
+import { actorLabel } from "@/utils/format";
 import { formatDateTime } from "@/utils/format";
 import { statusMeta } from "@/utils/orderStatus";
 import EmptyState from "@/components/ui/EmptyState.vue";
@@ -59,7 +60,7 @@ function actionLabel(action: string): string {
         </p>
         <p v-if="item.reason" class="timeline__reason">原因：{{ item.reason }}</p>
         <p class="timeline__meta">
-          操作人 <span class="mono">{{ item.operator }}</span>
+          操作人 <span class="mono">{{ actorLabel(item.operator) }}</span>
           <template v-if="item.requestId"> · 请求 <span class="mono" :title="item.requestId">{{ item.requestId }}</span></template>
         </p>
       </div>

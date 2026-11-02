@@ -28,6 +28,46 @@ export async function login(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "运营总览" })).toBeVisible({ timeout: 20_000 });
 }
 
+/**
+ * 以指定账号在浏览器里真实登录（多角色场景用）。
+ *
+ * <p>**为什么需要它**：`NFF_CLOSE` 的审批要求"审批人 ≠ 申请人"，两个角色必须是两个真实主体；
+ * 用同一个 `admin` 会话既当申请人又当审批人，会被服务端 `4107`（自审）正确拒绝——
+ * 那不是绕过，而是被测规则本身。
+ */
+export async function loginAs(page: Page, username: string): Promise<void> {
+  await page.goto("/login", { waitUntil: "domcontentloaded" });
+  await page.locator("#login-username").fill(username);
+  await page.locator("#login-password").fill(PASSWORD!);
+  await page.locator("button[type=submit]").click();
+  await expect(page.getByRole("heading", { name: "运营总览" })).toBeVisible({ timeout: 20_000 });
+}
+
+/**
+ * 以指定账号取一个**独立**的 API 上下文（走真实 `/auth/login`，不注入 token）。
+ *
+ * <p>与 {@link apiContext} 的区别：后者复用页面会话的令牌（单角色）；本函数用于"另一个主体"
+ * 在后台完成其职责（技师提诊断、主管批审批），全部经真接口与真权限，不做数据库直改。
+ */
+export async function apiFor(username: string): Promise<APIRequestContext> {
+  const base = process.env.WXXM_WEB_URL ?? "http://127.0.0.1:5174";
+  const context = await request.newContext({ baseURL: base });
+  const response = await context.post("/api/auth/login", {
+    data: { username, password: PASSWORD }
+  });
+  if (!response.ok()) {
+    throw new Error(`账号 ${username} 登录失败：HTTP ${response.status()}`);
+  }
+  const body = (await response.json()) as { code: number; data?: { accessToken?: string } };
+  if (body.code !== 0 || !body.data?.accessToken) {
+    throw new Error(`账号 ${username} 登录业务码异常：${body.code}`);
+  }
+  return request.newContext({
+    baseURL: base,
+    extraHTTPHeaders: { Authorization: `Bearer ${body.data.accessToken}` }
+  });
+}
+
 /** 从 sessionStorage 取当前 access token，用于独立 API 断言。 */
 export async function accessToken(page: Page): Promise<string> {
   const token = await page.evaluate(() => window.sessionStorage.getItem("wxxm.access_token"));

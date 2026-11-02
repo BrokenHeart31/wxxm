@@ -106,3 +106,29 @@ export function reportStatusLabel(status: number | null | undefined): string {
     default: return "未知";
   }
 }
+
+/**
+ * 审计主体标识的可读化（**只影响展示，不改存储值**）。
+ *
+ * <p>背景：令牌 claims 不含 `username`，`AuditActor` 因此把主体落成 `STAFF:{id}` / `CUSTOMER:{id}`
+ * （`R42` 的完整影响面：`created_by`/`uploaded_by`/`approver`/`operator` 全部如此）。
+ * 在数据库里改语义属 P3.5（要连带决定历史数据是否回填）；这里只把界面上生硬的 `STAFF:2`
+ * 显示成 `员工 #2`，避免运营人员看到一串英文冒号数字。
+ *
+ * @param raw 服务端原始标识
+ * @returns 可读标签；非 `TYPE:id` 形态原样返回
+ */
+export function actorLabel(raw: string | null | undefined): string {
+  if (raw === null || raw === undefined || raw === "") {
+    return "—";
+  }
+  const staff = /^STAFF:(\d+)$/.exec(raw);
+  if (staff) {
+    return `员工 #${staff[1]}`;
+  }
+  const customer = /^CUSTOMER:(\d+)$/.exec(raw);
+  if (customer) {
+    return `客户 #${customer[1]}`;
+  }
+  return raw;
+}

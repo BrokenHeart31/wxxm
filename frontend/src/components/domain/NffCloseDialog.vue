@@ -4,6 +4,7 @@ import { orderApi } from "@/api/endpoints";
 import { errorMessage } from "@/api/errors";
 import type { AttachmentItem, OrderDetail } from "@/api/types";
 import { newIdempotencyKey } from "@/utils/ids";
+import { actorLabel } from "@/utils/format";
 import { useUiStore } from "@/stores/ui";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppIcon from "@/components/ui/AppIcon.vue";
@@ -129,7 +130,7 @@ function close(): void {
       </section>
 
       <dl v-if="approval" class="nff__approval">
-        <div><dt>审批人</dt><dd>{{ approval.approver }}</dd></div>
+        <div><dt>审批人</dt><dd>{{ actorLabel(approval.approver) }}<span class="nff__raw mono">（{{ approval.approver }}）</span></dd></div>
         <div><dt>审批时间</dt><dd>{{ approval.approvedAt ?? "—" }}</dd></div>
         <div><dt>审批意见</dt><dd>{{ approval.comment || "（无）" }}</dd></div>
         <div><dt>审批 id</dt><dd class="mono">#{{ approval.approvalId }}</dd></div>
@@ -168,6 +169,7 @@ function close(): void {
 .nff__approval { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
 .nff__approval dt { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .nff__approval dd { margin: var(--space-1) 0 0; color: var(--color-text); font-size: var(--text-sm); }
+.nff__raw { color: var(--color-text-tertiary); font-size: 10px; }
 .nff__note { color: var(--color-text-tertiary); font-size: 10px; line-height: 1.6; }
 .nff__error { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-danger-border); border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: var(--text-sm); }
 @media (max-width: 720px) { .nff__approval { grid-template-columns: 1fr; } }
