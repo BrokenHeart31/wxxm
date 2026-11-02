@@ -6,23 +6,24 @@
 
 | 文件 | 内容 | 状态 | 负责任务 |
 |---|---|---|---|
-| `api-spec.md` | 通用约定 / 认证与主体 / 错误语义（HTTP 分层 + 业务码）/ 权限码注册表与角色矩阵 / 幂等协议 / 并发协议 / 动作码指针 / 端点总览（**37**，含 1 个后置）/ 首批顺序 / 未决与 V9 候选 | ✅ `v2.2`（`ADR-0052` 收窄非法状态迁移 HTTP 语义；**643 行**） | `T-P103` / `T-P111` / `ADR-0052` |
-| `endpoints-order.md` | 报修单 CRUD、时间线、诊断、保修评估/裁决、`/actions` 动作码总表与副作用、审批（11 个端点） | ✅ `T-P103`（357 行） | `T-P103` |
+| `api-spec.md` | 通用约定 / 认证与主体 / 错误语义（HTTP 分层 + 业务码）/ 权限码注册表与角色矩阵 / 幂等协议 / 并发协议 / 动作码指针 / 端点总览（**38**，含 1 个后置）/ 首批顺序 / 未决与 V9 候选 | ✅ `v2.3`（`ADR-0061` 增附件下载；**645 行**） | `T-P103` / `T-P111` / `ADR-0052` / `ADR-0061` |
+| `endpoints-order.md` | 报修单 CRUD、时间线、诊断、保修评估/裁决、`/actions` 动作码总表与副作用、审批（11 个端点） | ✅ `T-P103` + `ADR-0061` 只读补口（**362 行**） | `T-P103` |
 | `endpoints-quote-part.md` | 报价（建/查/发/拒）、配件（预留/消耗/退回/**释放**）、主数据查询（配件/库存/客户/设备）（**12** 个端点） | ✅ `T-P103`（**323 行**，2026-10-29 补实现状态注记） | `T-P103` |
-| `endpoints-qc-report.md` | 质检、报告（生成/签发/查/下载）、售后事件、附件上传（9 个端点） | ✅ `T-P103`（253 行） | `T-P103` |
+| `endpoints-qc-report.md` | 质检、报告（生成/签发/查/下载）、售后事件、附件上传/下载（**10** 个端点） | ✅ `T-P103` + `T-P310`（**283 行**） | `T-P103` / `T-P310` |
 | **`api-acceptance-matrix.md`** | **逐端点验收矩阵（QA 维护）**：角色/状态/参数/幂等/并发/审计/DB 表/测试名 | ✅ `T-P103`（QA 独立编写） | `T-P103` |
 | `mini-auth.md` | 小程序登录与身份绑定、客户可见字段白名单 | ⬜ 待创建 | `T-P701` |
 
-> **实现进度（2026-10-29 `T-P211` 后核对）**：本目录只描述契约。`backend/` 已实现 **35 个契约端点**
-> （认证 4 / 工单 5 / 动作 1 / 诊断 2 / 报价 4 / 质检 1 / 报告 4 / **售后 3** / **配件 6**（读 2 + 写 4）/ 主数据 2 / 保修 2 / 审批 1），
+> **实现进度（2026-11-02 `T-P310` 后核对）**：本目录只描述契约。`backend/` 已实现 **37 个契约端点**
+> （认证 4 / 工单 5 / 动作 1 / 诊断 2 / 报价 4 / 质检 1 / 报告 4 / **售后 3** / **配件 6**（读 2 + 写 4）/ 主数据 2 / 保修 2 / 审批 1 / **附件 2**（上传 + 下载）），
 > 另有 `/api/health` 与 dev/test 探针各 1（**不计入契约端点**，探针生产 profile 不存在）。
-> 契约 **37 个**中未实现的 **2 个**：附件上传 1（`T-P302` 的前置后端补口）、小程序登录 1（`T-P701`）；
+> 契约 **38 个**中未实现的 **1 个**：小程序登录 1（`T-P701`）；
 > 逐项列在 `TODO.md`，**不得**据"契约已冻结"推断已实现。
-> 另有 1 个**非契约只读端点** `GET /api/after-sales-cases/by-order/{orderId}`（工单详情页用，复用同一数据范围判定，**不计入 37**）。
-> **冻结身份（`v2.2` 重冻结，2026-10-28；`T-P111` 原值作废）**
-> 口径：**LF 归一化后的内容哈希** `tr -d '\r' < 文件 | sha1sum`（**不要用裸 `sha1sum` 或 `git hash-object`**：本仓 `core.autocrlf=true`，工作区是 CRLF、仓库内是 LF，同内容会算出不同 sha1；`git cat-file -p HEAD:<file> | sha1sum` 与 LF 归一化值相等，可作交叉校验）：
-> `api-spec e5a4fd91…`（643 行） / `endpoints-order f045e0a8…`（357 行） / `endpoints-quote-part 55c68124…`（**323 行**） / `endpoints-qc-report a56ddd1d…`（**254 行**）
-> **完整值**（供 QA 复核）：`api-spec e5a4fd916cb3818bc41b4d6e3a821898642efe36` / `endpoints-order f045e0a8b201fca852b1dc36fd97c75dcea4256f` / `endpoints-quote-part 55c681245e8ebf7995fd3874198d0fa5b1beaad9` / `endpoints-qc-report a56ddd1dad5532f8ccf8946840b7608315434664`。
+> 另有 1 个**非契约只读端点** `GET /api/after-sales-cases/by-order/{orderId}`（工单详情页用，复用同一数据范围判定，**不计入 38**）。
+> **冻结身份（`v2.3`，2026-11-02；`ADR-0061` 增 `GET /api/attachments/{id}` 与工单详情两个只读字段）**
+> `api-spec 77a41db9…`（645 行） / `endpoints-order d8bc2eef…`（362 行） / `endpoints-quote-part 55c68124…`（323 行，未变） / `endpoints-qc-report 6144b0bf…`（283 行）
+> **完整值**：`api-spec 77a41db91e04cd78ed8d8e1853afda659be250d8` / `endpoints-order d8bc2eef30530c4a0e0cd7b72ef642acdf580383` / `endpoints-quote-part 55c681245e8ebf7995fd3874198d0fa5b1beaad9` / `endpoints-qc-report 6144b0bfa2c5f639a0cc3dd878d4e7cf1a2b3e35`。
+>
+> **历史值（`v2.2`，2026-10-28，已被本节新值取代）**：`api-spec e5a4fd91…`（643）/ `endpoints-order f045e0a8…`（357）/ `endpoints-quote-part 55c68124…`（323）/ `endpoints-qc-report a56ddd1d…`（254）。
 > **2026-10-29 `T-P302` 字段补口**：`endpoints-order §3 ⑩` 的 `qcRounds[]` 增加 `qcCheckId`（`ADR-0059`），
 > 只增只读字段（`qcCheckId`、报价 `snapshotHash`）、不加端点、不改状态机与错误码；
 > `endpoints-order` 哈希 `c7bcd4a3…` → `f045e0a8…`（357 行）、`endpoints-quote-part` `d72d085e…` → `55c68124…`（323 行），其余两册不变。

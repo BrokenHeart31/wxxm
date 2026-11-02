@@ -1,9 +1,10 @@
 # 端点册 · 质检 / 报告 / 售后 / 附件
 
 > 上游：`docs/api/api-spec.md`。列级权威：`db/migrations/V1~V8` + `docs/design/09-db-schema.md`；快照口径 `09 §1.7`；报告不变量 `07 §4.5`。
-> 实现状态（2026-10-29 `T-P211` 后）：本册 9 个端点中 **8 个已实现**（质检 1 + 报告 4 + **售后 3**）；**剩余附件上传 1 个未实现**（`POST /api/attachments`，归 `T-P302` 的前置后端补口）。未实现端点不得被前端伪造成功。
+> 实现状态（2026-11-02 `T-P310` 后）：本册 **10 个端点全部已实现**（质检 1 + 报告 4 + 售后 3 + **附件上传 1 + 附件下载 1**）。
+> 附件两条端点的安全边界见 `ADR-0061`：上传按魔术字节判类型、下载按归属反查工单鉴权、`storage_key` 永不出网。
 > 售后事件的实现口径与已知边界见 `docs/test/2026-10-29-t-p211-after-sales-case.md §4`；其中 §8 ⑤「`CS`/`FIN` 全网点只读」与 §6 ③「`CS` 持 `after_sales:create/handle`（可写）」自相矛盾，实现按 `OrderAccessGuard` 统一口径（`CS` 本网点）并已登记。
-> **本册 9 个端点**：`POST /orders/{id}/qc`、`POST /orders/{id}/reports`、`POST .../reports/{vid}/issue`、`GET /api/reports/{id}`、`GET /api/reports/{id}/content`、`POST /api/after-sales-cases`、`POST /api/after-sales-cases/{id}/actions`、`GET /api/after-sales-cases`、`POST /api/attachments`。
+> **本册 10 个端点**：`POST /orders/{id}/qc`、`POST /orders/{id}/reports`、`POST .../reports/{vid}/issue`、`GET /api/reports/{id}`、`GET /api/reports/{id}/content`、`POST /api/after-sales-cases`、`POST /api/after-sales-cases/{id}/actions`、`GET /api/after-sales-cases`、`POST /api/attachments`、`GET /api/attachments/{id}`。
 
 **出网枚举**：`qcResult` `ONGOING(0)/PASSED(1)/FAILED(2)`；`conclusion` `PASS(1)/FAIL(2)/PENDING(3)`；`reportStatus` `DRAFT(1)/ISSUED(2)/VOID(3)`；`caseType` `REWORK(1)/REFUND(2)/COMPLAINT(3)/DISPUTE(4)`；`caseStatus` `OPEN(1)/PROCESSING(2)/WAIT_CUSTOMER(3)/CLOSED(4)/REJECTED(5)`；`bizType`（附件）`DIAGNOSIS(1)/QC(2)/DELIVERY_SIGN(3)/AFTER_SALES(4)/CUSTOMER_ID(5)`。
 
@@ -209,7 +210,7 @@ generatedBy, generatedAt
 
 ---
 
-## 9. `POST /api/attachments` 上传附件（`C7`）
+## 9. `POST /api/attachments` 上传附件（`C7`；2026-11-02 已实现）
 
 | # | 项 | 内容 |
 |---|---|---|
@@ -239,6 +240,34 @@ generatedBy, generatedAt
 | 5 | 客户证件 | `customer.id` |
 
 > **技术债（`C7`）**：`attachment.biz_id NOT NULL` 逼出 `biz_id=0` 暂存约定（`0` 不是合法业务 id，靠约定识别）。`V9` 若允许 `biz_id NULL` 可取消该约定，届时需数据迁移把 `biz_id=0` 置 NULL。
+
+---
+
+## 9.1 `GET /api/attachments/{id}` 下载/预览附件（`ADR-0061`）
+
+| # | 项 | 内容 |
+|---|---|---|
+| ① | 方法与路径 | `GET /api/attachments/{id}`（可选 `inline=true`；**无幂等键**，只读） |
+| ② | 职责 | 按 `attachment.id` 取回文件字节与元数据；**不按路径取文件**，`storage_key` 从不出网 |
+| ③ | 认证与权限 | 登录即可（`@PreAuthorize("isAuthenticated()")`），**数据范围按附件归属判定**：<br>· `biz_type=1/2/3/4` → 反查所属工单，复用 `OrderAccessGuard#requireRead`（跨网点 `403`，客户看他人单 `404`）；<br>· `biz_id=0` 暂存件 → **仅上传人本人**（同网点同事也 `403`）；<br>· `biz_type=5` 客户证件 → 仅 `ADMIN`/`MGR` |
+| ④ | 请求字段 | 仅有 `id`（路径）与 `inline`（查询，默认 `false`）。**不接受** `storageKey`、`path`、`fileName` 等任何定位参数 |
+| ⑤ | 服务端业务校验 | 附件行必须存在（否则 `404`）；`storage_key` 解析后必须仍在存储根目录内（防 `../` 与符号链接逃逸，`AttachmentStorage#resolve`）；文件缺失 → `404`（不是 `500`，避免泄露内部路径） |
+| ⑥ | 状态与动作前置 | 无（只读）。已交付单的签名件、终态单的证据件都可读 |
+| ⑦ | 涉及表与预期变更 | 只读 `attachment`（+ 反查 `repair_order`/`diagnosis_revision`/`qc_check`/`after_sales_case`）。**零写库** |
+| ⑧ | 事务边界 | 无事务（单次读 + 一次文件读） |
+| ⑨ | 幂等 / 并发 / 重试 | GET 天然幂等；响应 `Cache-Control: private, no-store`，避免共享缓存缓存他人文件 |
+| ⑩ | 返回结构 | **二进制**（不是 `{code,msg,data}` 信封）；`Content-Type` = 入库时嗅探出的 MIME；`Content-Disposition` 默认 `attachment`，仅当 `inline=true` 且类型为 JPEG/PNG/WebP 时改 `inline`（PDF 永不下发 `inline`） |
+| ⑪ | HTTP + 业务码 | `200`；`401`；`403`（越权/暂存件非本人）；`404`（不存在或文件缺失）。**无业务码**（不返回信封） |
+| ⑫ | 审计与日志 | 读取不写审计表（只读高频，写流水会把 `order_status_log` 淹没）；失败（越权/缺失）记 `ERROR` 日志带 `attachmentId`，**不记文件内容** |
+| ⑬ | 自动化测试名 | `shouldEnforceDownloadOwnershipAndHeaders`、`shouldHideStagedAttachmentFromOthers` |
+| ⑭ | 字段映射 | `id→attachment.id`；`file_name`→`Content-Disposition` 的 `filename*=UTF-8''…`（RFC 5987 编码）；`content_type→Content-Type`；`storage_key→` 仅服务端解析路径 |
+
+**安全响应头（三件套，缺一不可）**：`X-Content-Type-Options: nosniff`（禁止浏览器把内容猜成 HTML/JS）、
+`Content-Security-Policy: sandbox; default-src 'none'`（即便被内联也禁止脚本与外链）、
+`Content-Disposition: attachment`（默认下载而非渲染）。
+
+> **为什么不做"签名 URL"**：本项目是单体 + 本地盘存储，签名 URL 需要一个公网可达的静态服务与密钥轮换，
+> 收益是"少一次鉴权查询"，代价是新增一条可绕过业务权限的访问路径。首版明确不做，见 `ADR-0061` 排除项。
 
 ---
 

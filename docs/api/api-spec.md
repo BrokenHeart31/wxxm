@@ -15,6 +15,7 @@
 | **`v2.1`（`T-P111`）** | 唯一改动：§11.3 `N-2` 的算术错误（写"34 个 RBAC 码 / 第 35 个 `quote:reject:self` 不进 `sys_menu`"）订正为 **32 = 35 − 3 个 `*:self`**，与 §4.1 注、§4.2 注一致；同步把 `V9` 责任方从 `T-P104` 更正为 `T-P111`。**权限语义、注册表、角色矩阵、端点契约零改动**（`C-31` 的残留同类项，`T-P103` 只修了 §4.2 注未修 §11.3） |
 | **`v2.2`（`ADR-0052`，2026-10-28）** | **仅收窄「非法状态迁移」的 HTTP 语义**：`POST /api/orders/{id}/actions` 上的 `4101`/`4102` 由 `HTTP 200` 改为**真实 `HTTP 400`**，`400` 响应 `data` 必须含 `currentStatus` 与 `allowedActions[]`（终态另有 `terminal=true`）。**其余语义一字未动**：业务前置不满足（`4103/4104/4105/4107/4108/4201/4401/4402`）仍 `HTTP 200 + code`；`409`（`4106`、`4202`+`IDEMPOTENCY_IN_PROGRESS`）与 `422`（`4202`+`IDEMPOTENCY_KEY_REUSED`/`BIZ_KEY_CONFLICT`）不变；`401/403/404/500` 不变；权限码注册表（35 个）与角色矩阵零改动。改动范围仅 §1 一行、§3.1、§3.2 |
 
+| **`v2.3`（`ADR-0061`，2026-11-02）** | **只增不改**：① 新增 `GET /api/attachments/{id}`（附件下载/预览，`attachment:upload` 持有者可读，按附件归属反查工单复用 `OrderAccessGuard` 读权限；暂存件仅上传人可见）；端点总数 **37 → 38**（附件 1 → 2，仍属 `B6`）；② `GET /api/orders/{id}` 增两个**只读**字段 `attachments[]` 与 `nffApproval`（`delivery`/`NFF_CLOSE` 的载荷来源，与 `ADR-0059` 同型）。**未改**：权限码（35 个）、业务码、状态机、13 动作/17 边、幂等 scope、DDL。 |
 ---
 ## 1. 通用约定
 
@@ -509,7 +510,7 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 
 > 状态动作的唯一入口是 `POST /api/orders/{id}/actions`，其 **13 个 action / 17 条边**的逐条规格（边、最小权限、payload、服务端前置、失败码、审计、`ROLLBACK_STEP` 五条边、`QC_RETURN` 与 `B4` 的区分、NFF 六条前置）**全部在 `endpoints-order.md §12`**，本文件不再重复（`AGENTS §3.1` 职责唯一）。
 > 客户端的硬约束只有两条：**只传 `action` + `payload`**（禁 `fromStatus`/`toStatus`/`targetStatus`），**服务端按当前状态唯一确定起点**。
-## 8. 端点总览（**37 个**，逐行数出；含批次标记）
+## 8. 端点总览（**38 个**，逐行数出；含批次标记）
 
 | 批 | # | 方法 | 路径 | 最小权限 | 幂等 scope | 端点册 |
 |---:|---:|---|---|---|---|---|
@@ -548,11 +549,12 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 | **B8** | 33 | POST | `/api/after-sales-cases/{id}/actions` | `after_sales:handle` | `case:action` | `qc-report §7` |
 | **B8** | 34 | GET | `/api/after-sales-cases` | `after_sales:read` | 无 | `qc-report §8` |
 | **B6** | 35 | POST | `/api/attachments` | `attachment:upload` | 无（`sha256` 去重） | `qc-report §9` |
+| **B6** | 38 | GET | `/api/attachments/{id}` | 登录即可（按归属复用工单读权限） | 无 | `qc-report §9.1` |
 | **B6** | 36 | POST | `/api/orders/{id}/parts/releases` | `part:issue` | `part:release` | `quote-part §12` |
 | 后置 | 37 | POST | `/api/mini/auth/login` | — | 无 | 本节 §2（`T-P701`） |
 
-> **计数口径（按上表逐行数出）**：合计 **37** 行 = 认证 5（`B1` 4 + `T-P701` 1）+ 主数据 4 + 报修单 5 + 诊断 2 + 保修 2 + 审批 1 + `actions` 1 + 报价 4 + 配件 **4**（含 `parts/releases`）+ 质检 1 + 报告 4 + 售后 3 + 附件 1。
-> **首批（`B1`~`B8`）= 36 个**；`POST /api/mini/auth/login` 属 `T-P701` **后置**。分册对应：本文件 5（4 认证 + 1 后置）/ `endpoints-order.md` 11 / `endpoints-quote-part.md` **12** / `endpoints-qc-report.md` 9。
+> **计数口径（按上表逐行数出）**：合计 **38** 行 = 认证 5（`B1` 4 + `T-P701` 1）+ 主数据 4 + 报修单 5 + 诊断 2 + 保修 2 + 审批 1 + `actions` 1 + 报价 4 + 配件 **4**（含 `parts/releases`）+ 质检 1 + 报告 4 + 售后 3 + 附件 **2**（上传 + 下载）。
+> **首批（`B1`~`B8`）= 37 个**；`POST /api/mini/auth/login` 属 `T-P701` **后置**。分册对应：本文件 5（4 认证 + 1 后置）/ `endpoints-order.md` 11 / `endpoints-quote-part.md` **12** / `endpoints-qc-report.md` **10**（9 + 附件下载）。
 
 ---
 ## 9. 首批实施顺序与完成条件

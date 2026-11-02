@@ -49,29 +49,16 @@
 - **参考**: `spring.io/projects/spring-boot`、`baomidou.com/getting-started/install/`。
 
 ## ADR-0021 · 状态机四张边表 + 售后事件外置（细化 ADR-0003）
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: v1 把"取消"塞进 `VALID`，且 NFF 快通道 `S30→S60` 在白名单里没有边——方案自相矛盾（评审 §2.2）。
-- **Decision**: 边表拆为 **VALID / RETURN / ROLLBACK / EXCEPTION** 四张；`EXCEPTION` 只含"异常结案"（NFF 直交、拒修取消、撤单）；`S70/S80` 无正向出边，`S80` 无回退出边；已交付后的问题走 `after_sales_case`，**不复活工单**。
-- **Consequences**: 异常路径有独立权限与审计；代价是多一张表与一组测试。
-- **排除**: 取消并入 VALID（任何新代码都能跳步）、为 NFF 增设状态（状态数膨胀）。
+- **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：VALID / RETURN / ROLLBACK / EXCEPTION 四表分离；`S70/S80` 无正向出边、`S80` 无回退出边；交付后的问题走 `after_sales_case`，不复活工单。
 
 ## ADR-0022 · 报价版本化 + 快照 + 授权阈值
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 单一 `total` 无法支撑"客户确认后被改价"的追溯（评审 §2.4）。
-- **Decision**: `quote_version` + `quote_item`（+ 订单 `current_quote_version_id` 指针），**不建 `quote` 父表**（`ADR-0039` 收窄本条）；`CONFIRMED` 不可改，只能新版本；单价/名称冗余快照；折扣超阈值必须 `approval_by`；金额见 `ADR-0042`（行级 `DECIMAL(12,2)`、汇总级 `DECIMAL(14,2)`）/ `BigDecimal`。
-- **Consequences**: 纠纷可追溯；代价是确认后改价需要新版本 + 重新确认。
-- **排除**: 直接改行 + 只留 `updated_by`（无法回答"客户当时同意的是哪个价"）。
+- **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：`quote_version` + `quote_item` + `current_quote_version_id`，不建父表；`CONFIRMED` 不可改，只能新版本；折扣超阈值必须审批。
 
 ## ADR-0023 · 配件台账：预留-消耗-退回三态流水
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Decision**: `part` / `part_stock`（余额）/ `part_stock_txn`（只追加，**七值闭集** `IN/RESERVE/RELEASE/CONSUME/RETURN/SCRAP/ADJUST`，见 `ADR-0041`）/ `part_usage`（工单绑定，`(order_id, part_id)` 唯一，**无批次/序列号列**——`T-P111` 实测 `V5` 无 `batch_no`/`serial_no`，本条原文"含批次或序列号"为笔误，已订正）；预留发生在报价确认，消耗在维修完成，退回在换件失败/错件。
-- **Consequences**: 库存可信、可审计；代价是并发控制（乐观锁 + 余额非负约束）。
-- **排除**: 只记"消耗数量"（无法对账、无法退料）、由模型决定扣减（红线）。
+- **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：`part` / `part_stock` / `part_stock_txn`（只追加、七值闭集）/ `part_usage`；`(order_id, part_id)` 唯一；无批次/序列号列。
 
 ## ADR-0024 · 诊断修订而非覆盖
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Decision**: `diagnosis_revision` 保留当前有效版本；**实质性修改**（`material_change=1`）生成修订并**同事务作废当前报价**（`void_reason`），**不自动改订单状态**；非实质性更正在 S20/S30/S40 允许且不改状态（`ADR-0042` 收窄本条，与 `07 §4.1` 同口径）。状态回退仍走 `REASON`/`ROLLBACK` 动作码。
-- **Consequences**: 报价依据可追溯；代价是修订会打断流程（业务上合理）。
+- **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：实质变更（`material_change=1`）生成新版本并**同事务作废当前报价**、不改订单状态；非实质更正在 S20/S30/S40 允许。
 
 ## ADR-0025 · 测试策略：单测离线 + 集成连本地 `wxxm_test`
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -80,18 +67,10 @@
 - **Consequences**: 本地开发不被 DB 阻塞；代价是"默认门禁不覆盖 SQL/事务"，必须显式跑 `-Pit`。
 
 ## ADR-0031 · 状态机以"动作码"为唯一入口
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: `(S50→S40)` 同时是「质检退回」与「回退」、`(S30→S20)` 同时是「补充诊断」与「回退」；只按起终点无法区分意图，按 `targetStatus` 路由会产生歧义。
-- **Decision**: 客户端提交 `action`（如 `QC_RETURN`/`ROLLBACK_STEP`），每个 action **唯一映射** `(edgeSet, from, to)`；禁止传 `targetStatus`；终态判定先于权限判定；请求带 `expectedVersion`。
-- **Consequences**: 歧义从"数据里"消失，可用枚举唯一性测试固化；新增动作必须同时登记 action、边表、权限、错误码。
-- **排除**: 按目标状态路由（歧义不可测）、四表合并（语义丢失）。
+- **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：客户端只提交 `action`，每个 action 唯一映射 `(edgeSet, from, to)`；**禁止**传 `targetStatus`；终态判定先于权限判定。
 
 ## ADR-0032 · 诊断/报价/报告采用"版本表 + 订单当前指针"
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 三者都要求历史可追溯；若再建 `diagnosis`/`quote`/`report` 父表，只是 1:1 冗余。
-- **Decision**: 只保留版本表（`diagnosis_revision`/`quote_version`/`report_version`），订单持有 `current_*_id`；历史版本只插入不更新。
-- **Consequences**: 少 3 张表、单一"当前"来源；代价是查当前需二次查询或 join。
-- **排除**: 父表 + 版本表（冗余）、单行覆盖（丢历史）。
+- **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：只保留版本表（`diagnosis_revision`/`quote_version`/`report_version`）+ 订单 `current_*_id`；历史版本只插入不更新。
 
 ## ADR-0034 · NFF 属异常结案：六条前置 + 主管审批
 - **Status**: Accepted · **Date**: 2026-10-27
@@ -101,19 +80,11 @@
 - **排除**: 并入 VALID（任何代码可跳）、无证据 NFF（滥用）。
 
 ## ADR-0035 · 金额、并发与幂等基线
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Decision**: 行级金额 `DECIMAL(12,2)` + `BigDecimal`，汇总/收款级 `DECIMAL(14,2)`（`ADR-0042` 修订，防止 100 行汇总溢出），行级 `HALF_UP` 后汇总；订单用 `expectedVersion` 乐观锁；库存用单条条件 UPDATE + CHECK 非负；幂等由 `idempotency_record(scope, idem_key)` 唯一承载（`ADR-0040` 取代本条原"`order_status_log` 唯一"）；**不引入**分布式锁、Redis、消息队列。
-- **Consequences**: 单库内强一致、可解释；跨库/多实例扩展需另立 ADR。
-- **排除**: float/double（精度）、`SELECT FOR UPDATE` 全表锁（无必要）、Redis 锁（新增组件）。
+- **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：行级 `DECIMAL(12,2)`、汇总 `DECIMAL(14,2)`、`BigDecimal` + `HALF_UP`；订单 `expectedVersion`；库存条件 UPDATE + CHECK 非负；**不引入** Redis / 分布式锁 / 消息队列。
 
 ## ADR-0036 · 报告快照不可变（JSON + SHA-256）
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: 上游没有报告实体（前端打印页），改数据即改历史报告。
-- **Decision**: `report_version` 只插入；存 `snapshot_json` + `content_hash`（SHA-256 规范化 JSON）；`ISSUED` 后不可改；更正出新版本；渲染引擎 PDF/HTML 待定（U4）。**不可变的实现层**：`BEFORE UPDATE` / `BEFORE DELETE` 触发器强制，条件必须覆盖 `OLD.status IN (ISSUED, VOID)`——只判 `ISSUED` 会留下"作废后仍可改"的后门（`ADR-0042`，2026-10-27 实测确认该漏洞）。
-- **Consequences**: "报告不随数据变"可被测试证明；存储按年归档。
-- **排除**: 实时聚合打印（历史漂移）、只存 HTML 不留结构（无法审计）。
+- **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：签发即冻结 `snapshot_json`/`content_hash`；改原数据不得影响已签发报告；更正只能新版本（`version_no+1`）。
 
-# 第四轮：数据库实施前终裁（2026-10-27 `T-P102`，审查见 `docs/design/08-db-consistency-review.md`）
 ## ADR-0037 · 已交付工单为绝对终态：删除 B6，REOPEN 降级为建单语义
 - **Status**: Accepted · **Date**: 2026-10-27
 - **Context**: `07 §3.1` 标 `S70` 为终态，同表又给"敏感回退→S60"且 `§3.2` 有 `B6 70→60`、`api-spec` 配了 `order:rollback:delivered`——与 `ADR-0021`「交付后走 `after_sales_case`，不复活工单」直接冲突。`S80` 写的 `REOPEN` 又不在四张边表任何一条里，违反 `ADR-0031`。
@@ -297,3 +268,31 @@
 - **Decision**: ① 本阶段只做**层级一（静态结构图 + 2D 热点）**，以 SVG 实现（可键盘/读屏、零包体、部件命中精确）；② 层级二若启动，**先 `<model-viewer>`**（属性驱动、包体可控、内置 AR），**只有**需要"按 mesh 选取 + 与诊断/库存联动"（层级三）时才引入 Three.js；③ Three.js 的引入必须**另立 ADR** 并附性能预算与降级方案；④ **禁止**从厂商页面抓取 `.glb/.gltf/.hdr/贴图`，非真实资产必须标注"示意模型"；⑤ 模型坐标/热点与"型号×部件兼容"**不写进 `part` 主表**，作为版本化展示元数据独立存放。
 - **Consequences**: 不会为"看起来高级"付出首屏与维护成本；代价是层级二/三被推迟，需先补齐资产来源与兼容清单（`T-P601`）。
 - **排除**: 现在就上 Three.js（无合法模型、无节点映射，只能做演示动画）；把 3D 塞进运营总览首屏（与高频动作无关）；用厂商截图/模型充当自有资产（著作权风险）；为 3D 直接改 `part` 表（展示资产污染业务事实）。
+
+# 第十四轮：P3 前端收口（2026-11-02 `T-P310`/`T-P311`/`T-P312`）
+
+## ADR-0061 · 附件走"本地盘 + 内容寻址 + 只读补口"，不新增归属表、不做签名 URL
+- **Status**: Accepted · **Date**: 2026-11-02
+- **Context**: `ADR-0046` 已定"`biz_id` 三态哨兵"的单归属语义，但 `POST /api/attachments` 一直是唯一未实现的契约端点（`R43`），交付（`DELIVER`）因此缺签名件、`NFF_CLOSE` 缺审批凭据（`R37`）。同时暴露三个必须一次说清的问题：① 文件存哪里、键怎么生成；② 下载怎么鉴权（`storage_key` 一旦出网就等于给出可枚举路径）；③ 前端拿不到"已绑定本单的签名件"和"已通过的 NFF 审批"，只能伪造 id。
+- **Decision**:
+  1. **存储**：本地盘 + 内容寻址键 `att/{yyyyMMdd}/{sha256}{ext}`（`endpoints-qc-report §9 ⑭` 原规则），根目录 `wxxm.attachment.root`（默认 `_data/`，gitignored），启动时不可写即**拒绝启动**；先落盘再写库，落盘失败事务回滚（不留"有元数据没文件"的孤儿）；`storage_key` **永不出网**。
+  2. **类型判定**：只信**魔术字节**（JPEG/PNG/WebP/PDF），客户端 `Content-Type` 只用于"声明与内容是否一致"的反查（不一致即 `400`），扩展名由嗅探结果决定而非用户文件名。
+  3. **下载**：只接受 `attachment.id`，反查归属工单并复用 `OrderAccessGuard#requireRead`；暂存件（`biz_id=0`）**仅上传人本人**；响应固定带 `nosniff` + `CSP: sandbox`，`Content-Disposition` 默认 `attachment`，仅图片在 `inline=true` 时内联。
+  4. **读取补口**：`GET /orders/{id}` 增两个只读字段 `attachments[]` 与 `nffApproval`（沿用 `ADR-0059` 的"只读补口、不加端点"模式），前端据此渲染附件列表、选签名件、取 `approvalId`。契约 `v2.2 → v2.3`，端点 37 → 38（仅加下载）。
+- **Consequences**: `R43`/`R37` 的"前端无法交付/NFF"闭环；交付与 NFF 的载荷全部来自服务端数据，前端不再有手填 id 的入口。代价：`attachment` 行与磁盘文件的一致性只能靠"先盘后库 + 事务回滚"保证，**已登记边界**——若进程在"落盘成功、事务提交前"崩溃，会留下无库行的孤儿文件（由后续清理任务处理，不在本轮伪造"已自动清理"）。
+- **排除**:
+  - **新增 `attachment_ref`/`blob` 存储抽象**：与 `ADR-0046` 冲突，且首版没有多归属需求；
+  - **签名 URL / 直连静态目录**：需要公网静态服务与密钥轮换，且新增一条绕过业务权限的访问路径；
+  - **按扩展名判类型**：`evil.pdf` 可以是 HTML，扩展名来自用户，不能作安全判据；
+  - **病毒扫描**：本机无引擎、无隔离沙箱，本轮**不写"已做病毒扫描"**（见 `STATUS §6` 风险）；
+  - **上传后立即改绑业务对象**：绑定仍由各业务端点用条件更新完成（`ADR-0046`），上传端点只写 `0` 或已存在的目标 id。
+
+## ADR-0062 · "交付/NFF"用专用弹窗，不进通用动作抽屉；CLS 用"骨架同形 + 固定槽位"治理
+- **Status**: Accepted · **Date**: 2026-11-02
+- **Context**: `T-P302` 的通用动作抽屉只支持"文本字段 + 复选框"。交付要选**已绑定本单的签名附件**并校验"实收 ≥ 应收（服务端派生）"，NFF 要用**服务端下发的 `approvalId`**——两者都无法用文本框可靠表达，硬塞进抽屉只会诱导用户手填 id（伪造凭据的入口）。另外 `R48`（列表页 CLS 0.0419）此前只有数字没有元素，无法定位。
+- **Decision**:
+  1. `DELIVER`/`NFF_CLOSE` 在 `ACTION_META` 里标 `dialog: "deliver" | "nff"`，由 `DeliverDialog`/`NffCloseDialog` 承载；**其它动作仍走抽屉**（不为两条动作重写全部交互）。前置条件在弹窗里逐条展示，但**最终判定仍由服务端**（`4103`/`4104`/`4105`），前端只做"明显不满足就不让提交"。
+  2. CLS 治理三步：① 骨架屏与真实布局**同形同高**（调度列 `min-height`、指标卡固定 76px、网格骨架块固定高度）；② 会"由空变有"的文本（更新于…、共 N 单）**预留最小宽度**；③ 列表骨架行数 = 当前每页条数（`DataTable#skeletonRows`），避免"6 行骨架 → 20 行数据"把页脚顶走。
+  3. 性能采集脚本记录每次 `layout-shift` 的**元素摘要**（`largestShifts`），让下一次回归能直接指出是哪个节点在动。
+- **Consequences**: 列表页与总览 CLS 从 0.0419 / 0.0003 降到 **0**（各 4 次采样）；交付与 NFF 的失败原因可读且不会误报成功。代价：多了两个弹窗组件（+2 文件），动作入口从"一个抽屉"变成"抽屉 + 两个弹窗"，需要在 `ACTION_META.dialog` 上维持一致性（已有 E2E 覆盖两条路径）。
+- **排除**: 把所有动作都改成弹窗（收益低、回归面大）；用 `content-visibility`/`contain` 掩盖位移（只是把位移藏起来，不是修）；把"更新于…"整块延迟到渲染完成后插入（仍会推挤右侧按钮）。
