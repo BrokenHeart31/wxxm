@@ -121,11 +121,12 @@
 
 | ID | 承接 | 任务 | 状态 |
 |---|---|---|---|
-| T-P315 | R42 | 审计主体稳定 ID + 可追溯显示身份（**不把 username 塞进 JWT**） | 🔵进行中(2026-11-02 **调查与决策完成**：`ADR-0065` + `docs/design/26-audit-identity.md`；纠正"缺 claim 即病根"的误判，真病根是 `V1` 列注释与实现不符；**未改代码/DDL**，展示层关联姓名待实施) |
+| T-P315 | R42 | 审计主体可读展示（当前姓名，非历史快照） | 🔵进行中(2026-11-02 **时间线已实现**：`StaffDirectory` 一次 IN 查询、`operatorName/operatorActive` 只读字段、前端 `姓名 (#id)` + 停用标注 + 回退 `员工 #id`；契约 `91a72849…`；后端 144/238、前端 42、E2E **73/73** 全绿。**未做**：附件面板与 NFF 弹窗仍用无姓名的 `actorLabel(raw)`) |
 | T-P316 | R49 | 附件病毒扫描接入（ClamAV 优先，`ScanProvider` 抽象） | 🔵进行中(2026-11-02 **技术决策完成**：`docs/design/27-attachment-scan-and-storage.md`；fail-closed、EICAR 测试、扫描态列设计；**未实施**——缺引擎且需 `db/migrations` 解冻) |
 | T-P317 | R50 | `AttachmentStorage` 抽 `StorageProvider` + 对象存储 | 🔵进行中(2026-11-02 **技术决策完成**：同 `27-…md`；Local→MinIO→S3，键与契约不变；**未实施**，抽取属独立重构) |
 | T-P318 | R51 | 库↔盘双向对账（只报告，默认 dry-run） | ✅完成(2026-11-02 **`tools/verify-attachments.sh`** 落地：6 分类、脱敏、`--strict`/`--json`；实测 3 缺失 / 0 孤儿 / 0 大小或哈希不符 / 4 多重引用；`docs/test/cleanup/attachment-reconcile.json`) |
 | T-P319 | R57 | `attachment` 加 `owner_type` 或复合校验（兼容双语义） | 🔵进行中(2026-11-02 **定义核对完成**：R57 原文为"`biz_id` 多态外键，可指 order 或 revision，两表 id 同域"；本轮实测 **27 挂 order / 144 挂 revision / 6 暂存 / 0 孤儿、撞号 0**；与 R16/R42/R49/R50/R51 **不重复**；**未改模型**，迁移需解冻 `db/`) |
+| T-P320 | R60 | 重建 7 个守卫触发器，DEFINER 由 `root` 改为 `wxxm_migrator` | ⬜待办(**设计完成** `docs/design/28-r60-trigger-definer.md`：授权矩阵/重建步骤/回滚/巡检；**前置 `T-P305` 备份真恢复 + 用户授权**；本轮未执行任何 DROP/CREATE TRIGGER) |
 
 
 

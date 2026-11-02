@@ -10,9 +10,9 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；**冻结面** `db/`+`scripts/` 变更 **0 文件**）/ **P3 ✅ 已收口**（`T-P303`/`T-P312` 关闭；真人读屏按 `ADR-0063` **产品决策豁免**，未执行、不记为通过）/ **P3.5 进行中**：`T-P304`（R16）✅、`T-P318`（R51）✅，其余在决策/待实施 |
+| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；**冻结面** `db/`+`scripts/` 变更 **0 文件**）/ **P3 ✅ 已收口**（真人读屏按 `ADR-0063` 豁免，未执行、不记为通过）/ **P3.5 进行中**：`T-P304`(R16) ✅、`T-P318`(R51) ✅、`T-P315`(R42) 🔵（时间线已实现，附件/NFF 待做） |
 | 本轮交付（第四轮） | **读屏正式豁免**（`ADR-0063`）；**P3 收口**（E2E **73/73 真实复跑**）；**R16 落地**（`wxxm_app` 4 项 DML、越权 9/9 拒、`ADR-0064`）；**R42 决策**（`ADR-0065`，纠正误判）；**R51 只读对账工具**；R49/R50 技术决策；R57 定义核对 |
-| 仍未完成 | `T-P315`（R42 展示层）、`T-P316`（扫描）、`T-P317`（存储抽象）、`T-P319`（`owner_type`）均**决策完成、未实施**；`T-P314` 清理**仍未授权**；触发器 `DEFINER` 仍 `root`（`R60`） |
+| 仍未完成 | `T-P315` 附件/NFF 姓名展示；`T-P316`(R49)/`T-P317`(R50)/`T-P319`(R57) 决策完成待实施；**`T-P320`(R60) 待整改**（设计就绪，前置 `T-P305`+授权）；`T-P314` 清理未授权 |
 | 技术栈 | Spring Boot 4.1.2 + Java 17（JDK21 编译）+ MyBatis-Plus 3.5.18；Flyway 12.4.0；Spring Security 7.1.2；前端 Vue 3.5.44 + TS 5.9.3 + Vite 7.3.7 + Pinia 3.0.4 + Router 4.6.4（`ADR-0057`） |
 | 后端工程 | `backend/`；端口 8081，context-path `/api`；**37/38 契约端点已实现**（唯一未实现：`POST /api/mini/auth/login`，属 `T-P701`） |
 | 前端工程 | `frontend/`；端口 5174；17 UI + 6 业务组件（`AttachmentPanel`/`DeliverDialog`/`NffCloseDialog`/`ReportSummary` 等）；首屏 gzip ≈60KB |
@@ -60,12 +60,12 @@
 
 | 门禁 | 命令 | 结果 | 证据 |
 |---|---|---|---|
-| **后端单测** | `cd backend && mvn -o -B test` | ✅ **140/140** | `docs/test/2026-11-02-p3-round2.md §8` |
+| **后端单测** | `cd backend && mvn -o -B test` | ✅ **144/144**（`T-P315` +4） | `docs/test/2026-11-02-p35-t315-actor-display.md §6.3` |
 | **后端集成（真库）** | `mvn -o -B -Pit test` | ✅ **238/238**（独立 QA 复跑一致） | 同上 |
 | 附件定向 | `-Dtest=AttachmentIT` | ✅ 10/10 | 同上 |
 | NFF 定向（集成） | `-Dtest=NffCloseIT` | ✅ 15/15 | QA 复跑记录 |
 | **前端类型检查 / Lint** | `vue-tsc --noEmit` / `eslint .` | ✅ 0 / 0 | — |
-| **前端单测** | `vitest run --reporter=json` | ✅ **35/35** | `docs/test/e2e/unit-frontend.json` |
+| **前端单测** | `vitest run --reporter=json` | ✅ **42/42**（`T-P315` +7） | `docs/test/e2e/unit-frontend.json` |
 | **浏览器 E2E** | `A11Y_STRICT=1 playwright test`（生产预览） | ✅ **73/73 本轮真实复跑**（0 failed / 0 flaky / 0 skip） | `docs/test/e2e/r16-e2e.json` |
 | 附件安全审计 | `e2e/security-attachments.spec.ts` | ✅ 9 组 / **30 项** | `docs/test/security/attachment-audit.json` |
 | 总览数据核对 | `e2e/dashboard-data.spec.ts` | ✅ 4/4 | 同上 |
@@ -114,7 +114,10 @@
 | **R47'** | 折扣场景 UI 未开放 | 开放前须重验金额预览 | 未变 |
 | **R41** | `T-P211` 契约 §8 ⑤ 与 §6 ③ 表述矛盾 | 契约表述待修 | 只改表述，不改端点 |
 | ~~R16~~ | **已关闭**（2026-11-02 `T-P304`）：应用改用 `wxxm_app`，仅 `SELECT/INSERT/UPDATE/DELETE ON wxxm_test.*` | — | 越权 9/9 拒；`ADR-0064`；`docs/test/2026-11-02-p35-r16-account.md` |
-| **R60** | `wxxm_test` 的 7 个触发器 **`DEFINER` 仍是 `root@localhost`**（`ADR-0056` 只迁移了迁移账号） | root 改密/删除后触发器失效，业务写入报 `definer does not exist` | 需 `DROP/CREATE TRIGGER`（属 DDL + 冻结面）→ P3.5 后续；**本轮只登记不改** |
+| **R60** | `wxxm_test` 7 个守卫触发器 **`DEFINER` 仍 `root@localhost`**（`ON *.* WITH GRANT OPTION`）；实际只需 2 表 `SELECT`（`qc_item`/`quote_version`），body 全为只读守卫 | ①**权限倒挂**：只读守卫握着 `GRANT OPTION`，误改即 root 级写入；②`DROP USER root`/改名/锁定会让 7 个守卫**同时静默失效**（**改密不影响**，旧表述已纠正）；③新环境用 `migrate.sh` 落 `wxxm_migrator`，与存量库**不一致** | 审计+方案已出（`docs/audit/06`、`docs/design/28`）；整改任务 `T-P320`，**前置 `T-P305` + 用户授权**；本轮未执行任何 DDL |
+| **R62** | `order_status_log.operator` 存在**两种历史格式**：`STAFF:{id}`（2414+278+169 条）与裸 `username`（`tech01` 20、`cs01` 19、`qc01` 2、`manager` 1） | 裸 username 无法关联员工资料，只能原样显示 | **不回填**（回填等于改写历史审计事实）；前端已两种都能显示 |
+| **R63** | 无障碍扫描结果**依赖所选样本状态**：`a11y.spec` 取"列表第一单"，只有该单已取消才走到 `opacity` 分支 | "某次全绿"≠"所有状态合规"；本轮因此才发现 1.86:1 对比度缺陷 | 已修（只淡化 marker）；后续应固定覆盖关键状态而非随机首单 |
+| **R64** | `write-aftersales.spec` 全量跑偶发 `售后` tab 超时（单跑 4/4 通过） | 串行执行下的时序/数据累积 flaky，**非功能缺陷** | 已核对 tab 为静态渲染；后续可加显式等待或固定样本 |
 | **R61** | 应用口令变量由 `DB_PASSWORD` 改为 `WXXM_DB_PASSWORD`，旧环境变量**故意失效** | 只配旧变量的环境启动会失败 | 已在 `_logs/env-local.sh` 与 R16 报告写明；失败信息可诊断（`SchemaReadinessChecker`） |
 | R30/R31 | `sameRelease` 口径；1205/1213 未压测 | 极端下 409 | `T-P306`（P3.5） |
 | R36 | 演示数据与 `-Pit` 共享 `wxxm_test` | 并发跑会污染 | 互斥执行；未变 |
