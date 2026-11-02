@@ -60,6 +60,10 @@ attachment          210
 
 校验：`cd docs/test/cleanup && sha256sum -c SHA256SUMS.txt`。
 
+> **哈希口径**：本机 `core.autocrlf=true`，清单以 **CRLF** 检出，哈希基于该状态计算（实测 4/4 OK）。
+> 若在 LF 环境校验，不要直接比 `SHA256SUMS.txt`——用 `git show HEAD:docs/test/cleanup/<file> | sha256sum`
+> 与仓库内 LF 版本比对，或在克隆时设 `core.autocrlf=true`。这一点已写进报告，避免"哈希对不上"被误判为数据不符。
+
 **待删工单 ID 区间**：`9990062` – `9990775`（581 张，`order_no` 形如 `WX20261029000043`…`WX20261102000302`）。
 客户名全部匹配 `E2E 客户 <10 位随机数>`。
 
