@@ -20,8 +20,10 @@
 > 逐项列在 `TODO.md`，**不得**据"契约已冻结"推断已实现。
 > 另有 1 个**非契约只读端点** `GET /api/after-sales-cases/by-order/{orderId}`（工单详情页用，复用同一数据范围判定，**不计入 38**）。
 > **冻结身份（`v2.3`，2026-11-02；`ADR-0061` 增 `GET /api/attachments/{id}` 与工单详情两个只读字段）**
-> `api-spec 77a41db9…`（645 行） / `endpoints-order d8bc2eef…`（362 行） / `endpoints-quote-part 55c68124…`（323 行，未变） / `endpoints-qc-report 6144b0bf…`（283 行）
-> **完整值**：`api-spec 77a41db91e04cd78ed8d8e1853afda659be250d8` / `endpoints-order d8bc2eef30530c4a0e0cd7b72ef642acdf580383` / `endpoints-quote-part 55c681245e8ebf7995fd3874198d0fa5b1beaad9` / `endpoints-qc-report 6144b0bfa2c5f639a0cc3dd878d4e7cf1a2b3e35`。
+> `api-spec 9e4c98cd…`（645 行） / `endpoints-order d8bc2eef…`（362 行） / `endpoints-quote-part 55c68124…`（323 行，未变） / `endpoints-qc-report 6144b0bf…`（283 行）
+> **完整值**：`api-spec 9e4c98cd65e48960b4316e03f27174f0262c9cee` / `endpoints-order d8bc2eef30530c4a0e0cd7b72ef642acdf580383` / `endpoints-quote-part 55c681245e8ebf7995fd3874198d0fa5b1beaad9` / `endpoints-qc-report 6144b0bfa2c5f639a0cc3dd878d4e7cf1a2b3e35`。
+>
+> **为什么 `api-spec` 的哈希在本轮又变了一次**：`§8 端点总览` 把新增的第 38 行（`GET /api/attachments/{id}`）从"插在 35 与 36 之间"移到表尾，使序号回到 1..38 连续。**只是行序，端点/字段/权限码零变化**；行数仍 645。
 >
 > **历史值（`v2.2`，2026-10-28，已被本节新值取代）**：`api-spec e5a4fd91…`（643）/ `endpoints-order f045e0a8…`（357）/ `endpoints-quote-part 55c68124…`（323）/ `endpoints-qc-report a56ddd1d…`（254）。
 > **2026-10-29 `T-P302` 字段补口**：`endpoints-order §3 ⑩` 的 `qcRounds[]` 增加 `qcCheckId`（`ADR-0059`），

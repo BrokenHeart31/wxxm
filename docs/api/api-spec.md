@@ -549,9 +549,9 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 | **B8** | 33 | POST | `/api/after-sales-cases/{id}/actions` | `after_sales:handle` | `case:action` | `qc-report §7` |
 | **B8** | 34 | GET | `/api/after-sales-cases` | `after_sales:read` | 无 | `qc-report §8` |
 | **B6** | 35 | POST | `/api/attachments` | `attachment:upload` | 无（`sha256` 去重） | `qc-report §9` |
-| **B6** | 38 | GET | `/api/attachments/{id}` | 登录即可（按归属复用工单读权限） | 无 | `qc-report §9.1` |
 | **B6** | 36 | POST | `/api/orders/{id}/parts/releases` | `part:issue` | `part:release` | `quote-part §12` |
 | 后置 | 37 | POST | `/api/mini/auth/login` | — | 无 | 本节 §2（`T-P701`） |
+| **B6** | 38 | GET | `/api/attachments/{id}` | 登录即可（按归属复用工单读权限） | 无 | `qc-report §9.1` |
 
 > **计数口径（按上表逐行数出）**：合计 **38** 行 = 认证 5（`B1` 4 + `T-P701` 1）+ 主数据 4 + 报修单 5 + 诊断 2 + 保修 2 + 审批 1 + `actions` 1 + 报价 4 + 配件 **4**（含 `parts/releases`）+ 质检 1 + 报告 4 + 售后 3 + 附件 **2**（上传 + 下载）。
 > **首批（`B1`~`B8`）= 37 个**；`POST /api/mini/auth/login` 属 `T-P701` **后置**。分册对应：本文件 5（4 认证 + 1 后置）/ `endpoints-order.md` 11 / `endpoints-quote-part.md` **12** / `endpoints-qc-report.md` **10**（9 + 附件下载）。
