@@ -120,7 +120,7 @@
 | **R64** | `write-aftersales.spec` 全量跑偶发 `售后` tab 超时（单跑 4/4 通过） | 串行执行下的时序/数据累积 flaky，**非功能缺陷** | 已核对 tab 为静态渲染；后续可加显式等待或固定样本 |
 | **R65** | **备份恢复会把触发器 `DEFINER` 原样带回**：从整改前 `db.sql` 恢复到新库，7 个仍是 `root@localhost` | R60 整改后若从旧备份恢复，整改会被**静默撤销** | 恢复后必须校验 DEFINER（已写入 `docs/test/2026-11-02-p35-t305-backup-restore.md §5`） |
 | **R66** | 迁移链 V1–V9 **无 `ALTER` 语句**（仅 CREATE TABLE/TRIGGER/临时表），全部落在 migrator 8 项权限内；但**未来 V10+ 若需 `ALTER`** 会 `1142` | 部署流程若默认"8 项够用"会在新迁移上失败 | 实测已确认：`ALTER` 必须走"临时扩权→迁移→收回"，写入 T-P320 生命周期 |
-| **R67** | **备份的行数校验曾是假验证**：`table-rows.tsv` 因 CRLF 污染只有表名无行数，`T-P305` 的"25 表行数一致"实际是"两边都空" | 历史备份的 `table-rows.tsv` 不可信；恢复演练结论需降级为"部分复验" | 已修 `backup/restore` 脚本；本轮用修复后逻辑复核 3 表行数一致；**未重跑完整恢复演练** |
+| ~~R67~~ | **已修复**（2026-11-03）：`table-rows.tsv` 的 CRLF 污染与"空文件相等"假验证；新增 `tools/lib/table-rows.sh` 结构断言 + 11 条回归用例 | 历史备份的 `table-rows.tsv` 仍不可信（修复前产物） | 新备份起有效；`docs/test/2026-11-03-r67-t308-t307.md` |
 | **R61** | 应用口令变量由 `DB_PASSWORD` 改为 `WXXM_DB_PASSWORD`，旧环境变量**故意失效** | 只配旧变量的环境启动会失败 | 已在 `_logs/env-local.sh` 与 R16 报告写明；失败信息可诊断（`SchemaReadinessChecker`） |
 | R30/R31 | `sameRelease` 口径；1205/1213 未压测 | 极端下 409 | `T-P306`（P3.5） |
 | R36 | 演示数据与 `-Pit` 共享 `wxxm_test` | 并发跑会污染 | 互斥执行；未变 |
