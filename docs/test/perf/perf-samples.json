@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-11-03T01:30:11.300Z",
+  "generatedAt": "2026-11-03T02:55:05.729Z",
   "environment": {
-    "baseUrl": "http://127.0.0.1:5174",
+    "baseUrl": "http://127.0.0.1:5175",
     "viewport": "1440x900",
     "browser": "msedge (channel) / Playwright 1.64.1",
     "node": "v22.22.2",
@@ -14,8 +14,8 @@
       "page": "运营总览",
       "runs": 3,
       "lcpMs": {
-        "min": 192,
-        "max": 332
+        "min": 164,
+        "max": 280
       },
       "cls": {
         "min": 0,
@@ -26,28 +26,28 @@
         "max": 0
       },
       "loadMs": {
-        "min": 62,
-        "max": 212
+        "min": 58,
+        "max": 167
       },
       "ttfbMs": {
         "min": 6,
-        "max": 16
+        "max": 12
       },
       "requestCount": {
         "min": 33,
         "max": 33
       },
       "transferKB": {
-        "min": 28,
-        "max": 28
+        "min": 30,
+        "max": 30
       }
     },
     {
       "page": "工单列表",
       "runs": 3,
       "lcpMs": {
-        "min": 176,
-        "max": 248
+        "min": 172,
+        "max": 216
       },
       "cls": {
         "min": 0,
@@ -55,15 +55,15 @@
       },
       "longTaskMs": {
         "min": 0,
-        "max": 55
+        "max": 0
       },
       "loadMs": {
-        "min": 56,
-        "max": 70
+        "min": 44,
+        "max": 54
       },
       "ttfbMs": {
         "min": 6,
-        "max": 8
+        "max": 7
       },
       "requestCount": {
         "min": 22,
@@ -78,8 +78,8 @@
       "page": "工单详情",
       "runs": 3,
       "lcpMs": {
-        "min": 200,
-        "max": 408
+        "min": 212,
+        "max": 264
       },
       "cls": {
         "min": 0,
@@ -90,12 +90,12 @@
         "max": 0
       },
       "loadMs": {
-        "min": 59,
-        "max": 108
+        "min": 61,
+        "max": 92
       },
       "ttfbMs": {
         "min": 7,
-        "max": 13
+        "max": 11
       },
       "requestCount": {
         "min": 22,
@@ -110,110 +110,22 @@
   "samples": [
     {
       "page": "运营总览",
-      "ttfbMs": 16,
-      "domContentLoadedMs": 212,
-      "loadMs": 212,
-      "lcpMs": 332,
+      "ttfbMs": 12,
+      "domContentLoadedMs": 166,
+      "loadMs": 167,
+      "lcpMs": 280,
       "cls": 0,
       "largestShifts": [],
       "longTaskMs": 0,
       "requestCount": 33,
-      "transferKB": 28
+      "transferKB": 30
     },
     {
       "page": "工单列表",
-      "ttfbMs": 8,
-      "domContentLoadedMs": 70,
-      "loadMs": 70,
-      "lcpMs": 248,
-      "cls": 0,
-      "largestShifts": [
-        {
-          "value": 0,
-          "atMs": 273,
-          "nodes": [
-            "#text"
-          ]
-        }
-      ],
-      "longTaskMs": 55,
-      "requestCount": 22,
-      "transferKB": 22
-    },
-    {
-      "page": "工单详情",
-      "ttfbMs": 13,
-      "domContentLoadedMs": 108,
-      "loadMs": 108,
-      "lcpMs": 408,
-      "cls": 0,
-      "largestShifts": [],
-      "longTaskMs": 0,
-      "requestCount": 22,
-      "transferKB": 43
-    },
-    {
-      "page": "运营总览",
-      "ttfbMs": 9,
-      "domContentLoadedMs": 74,
-      "loadMs": 75,
-      "lcpMs": 216,
-      "cls": 0,
-      "largestShifts": [],
-      "longTaskMs": 0,
-      "requestCount": 33,
-      "transferKB": 28
-    },
-    {
-      "page": "工单列表",
-      "ttfbMs": 6,
-      "domContentLoadedMs": 61,
-      "loadMs": 61,
-      "lcpMs": 196,
-      "cls": 0,
-      "largestShifts": [
-        {
-          "value": 0,
-          "atMs": 196,
-          "nodes": [
-            "#text"
-          ]
-        }
-      ],
-      "longTaskMs": 0,
-      "requestCount": 22,
-      "transferKB": 14
-    },
-    {
-      "page": "工单详情",
-      "ttfbMs": 9,
-      "domContentLoadedMs": 73,
-      "loadMs": 73,
-      "lcpMs": 236,
-      "cls": 0,
-      "largestShifts": [],
-      "longTaskMs": 0,
-      "requestCount": 22,
-      "transferKB": 11
-    },
-    {
-      "page": "运营总览",
-      "ttfbMs": 6,
-      "domContentLoadedMs": 62,
-      "loadMs": 62,
-      "lcpMs": 192,
-      "cls": 0,
-      "largestShifts": [],
-      "longTaskMs": 0,
-      "requestCount": 33,
-      "transferKB": 28
-    },
-    {
-      "page": "工单列表",
-      "ttfbMs": 6,
-      "domContentLoadedMs": 56,
-      "loadMs": 56,
-      "lcpMs": 176,
+      "ttfbMs": 7,
+      "domContentLoadedMs": 44,
+      "loadMs": 44,
+      "lcpMs": 172,
       "cls": 0,
       "largestShifts": [
         {
@@ -226,14 +138,102 @@
       ],
       "longTaskMs": 0,
       "requestCount": 22,
-      "transferKB": 14
+      "transferKB": 22
     },
     {
       "page": "工单详情",
       "ttfbMs": 7,
-      "domContentLoadedMs": 59,
-      "loadMs": 59,
-      "lcpMs": 200,
+      "domContentLoadedMs": 61,
+      "loadMs": 61,
+      "lcpMs": 212,
+      "cls": 0,
+      "largestShifts": [],
+      "longTaskMs": 0,
+      "requestCount": 22,
+      "transferKB": 43
+    },
+    {
+      "page": "运营总览",
+      "ttfbMs": 8,
+      "domContentLoadedMs": 58,
+      "loadMs": 58,
+      "lcpMs": 172,
+      "cls": 0,
+      "largestShifts": [],
+      "longTaskMs": 0,
+      "requestCount": 33,
+      "transferKB": 30
+    },
+    {
+      "page": "工单列表",
+      "ttfbMs": 7,
+      "domContentLoadedMs": 48,
+      "loadMs": 48,
+      "lcpMs": 172,
+      "cls": 0,
+      "largestShifts": [
+        {
+          "value": 0,
+          "atMs": 181,
+          "nodes": [
+            "#text"
+          ]
+        }
+      ],
+      "longTaskMs": 0,
+      "requestCount": 22,
+      "transferKB": 14
+    },
+    {
+      "page": "工单详情",
+      "ttfbMs": 11,
+      "domContentLoadedMs": 88,
+      "loadMs": 88,
+      "lcpMs": 264,
+      "cls": 0,
+      "largestShifts": [],
+      "longTaskMs": 0,
+      "requestCount": 22,
+      "transferKB": 11
+    },
+    {
+      "page": "运营总览",
+      "ttfbMs": 6,
+      "domContentLoadedMs": 60,
+      "loadMs": 60,
+      "lcpMs": 164,
+      "cls": 0,
+      "largestShifts": [],
+      "longTaskMs": 0,
+      "requestCount": 33,
+      "transferKB": 30
+    },
+    {
+      "page": "工单列表",
+      "ttfbMs": 6,
+      "domContentLoadedMs": 54,
+      "loadMs": 54,
+      "lcpMs": 216,
+      "cls": 0,
+      "largestShifts": [
+        {
+          "value": 0,
+          "atMs": 232,
+          "nodes": [
+            "#text"
+          ]
+        }
+      ],
+      "longTaskMs": 0,
+      "requestCount": 22,
+      "transferKB": 14
+    },
+    {
+      "page": "工单详情",
+      "ttfbMs": 9,
+      "domContentLoadedMs": 92,
+      "loadMs": 92,
+      "lcpMs": 252,
       "cls": 0,
       "largestShifts": [],
       "longTaskMs": 0,
