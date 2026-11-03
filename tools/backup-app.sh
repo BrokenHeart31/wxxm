@@ -82,10 +82,11 @@ echo "[2/5] 元信息与逐表行数"
 } > "$OUT/meta.txt"
 
 # 逐表精确行数（information_schema.TABLE_ROWS 是估算值，不能用于校验）
-TABLES=$(q "SELECT table_name FROM information_schema.tables WHERE table_schema='${DB_NAME}' AND table_type='BASE TABLE' ORDER BY table_name;")
+TABLES=$(q "SELECT table_name FROM information_schema.tables WHERE table_schema='${DB_NAME}' AND table_type='BASE TABLE' ORDER BY table_name;" | tr -d '\r')
 : > "$OUT/table-rows.tsv"
 for t in $TABLES; do
-  n=$(q "SELECT COUNT(*) FROM \`${t}\`;")
+  # 注意：Windows 下 mysql 客户端输出带 CRLF，不剥 \r 会让表名污染、COUNT 静默失败（曾导致 T-P305 的行数校验假通过）
+  n=$(q "SELECT COUNT(*) FROM \`${t}\`;" | tr -d '\r')
   printf '%s\t%s\n' "$t" "$n" >> "$OUT/table-rows.tsv"
 done
 echo "      表数 $(wc -l < "$OUT/table-rows.tsv")"
@@ -106,14 +107,15 @@ tar -czf "$OUT/attachments.tar.gz" -C "$ATTACH_ROOT" . || { echo "[FAIL] tar 失
 echo "      $(wc -c < "$OUT/attachments.tar.gz") bytes"
 
 # ---------------------------------------------------------------- 5) 总校验
-echo "[5/5] 生成 SHA256SUMS"
-( cd "$OUT" && sha256sum db.sql attachments.tar.gz attachments.sha256 meta.txt table-rows.tsv triggers.tsv > SHA256SUMS )
-
+# 注意顺序：meta.txt 必须先写完再算校验和，否则 SHA256SUMS 必然与自身不符（曾因此在 T-P320 前置卡住）
 cat >> "$OUT/meta.txt" <<EOF
 finished_at=$(date -Iseconds)
 db_sql_bytes=$(wc -c < "$OUT/db.sql" | tr -d ' ')
 attachments_bytes=$(wc -c < "$OUT/attachments.tar.gz" | tr -d ' ')
 EOF
+
+echo "[5/5] 生成 SHA256SUMS"
+( cd "$OUT" && sha256sum db.sql attachments.tar.gz attachments.sha256 meta.txt table-rows.tsv triggers.tsv > SHA256SUMS )
 
 echo
 echo "== 完成 =="

@@ -85,10 +85,10 @@ tar -xzf "$SRC/attachments.tar.gz" -C "$ATTACH_DST" || { echo "[FAIL] 解包失�
 
 # ---- 4) 行数对比
 echo "[4/6] 逐表行数对比"
-TABLES=$(q_target "SELECT table_name FROM information_schema.tables WHERE table_schema='${TARGET}' AND table_type='BASE TABLE' ORDER BY table_name;")
+TABLES=$(q_target "SELECT table_name FROM information_schema.tables WHERE table_schema='${TARGET}' AND table_type='BASE TABLE' ORDER BY table_name;" | tr -d '\r')
 : > "$SRC/table-rows.restored.txt"
 for t in $TABLES; do
-  n=$(q_target "SELECT COUNT(*) FROM \`${t}\`;")
+  n=$(q_target "SELECT COUNT(*) FROM \`${t}\`;" | tr -d '\r')
   printf '%s\t%s\n' "$t" "$n" >> "$SRC/table-rows.restored.txt"
 done
 if diff -q "$SRC/table-rows.tsv" "$SRC/table-rows.restored.txt" >/dev/null 2>&1; then
