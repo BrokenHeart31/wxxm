@@ -117,6 +117,7 @@
 | E2E 第 2 轮（含 `run-meta`） | 同上 | 73/73，+35/+19，meta 正确 |
 | 对账（local） | `bash tools/verify-attachments.sh` | 3 缺失（全 R59）/ 0 孤儿 / 0 不符 |
 | 对账（非 local） | `WXXM_ATTACHMENT_PROVIDER=minio …` | **exit 2** 拒绝出报告 |
+| 启动失败关闭 | `WXXM_ATTACHMENT_PROVIDER=minio java -jar …` | **exit 1**，bean 装配阶段即失败，明确报"尚未实现/拒绝静默回退" |
 | 冻结面 | `git diff --name-status 9423db6..HEAD -- db/ scripts/` | 空 |
 
 ## 5. 可复用结论（给下一个 Agent）

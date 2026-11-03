@@ -116,6 +116,18 @@ backend/src/main/java/com/wxxm/service/attachment/LocalAttachmentStorage.java   
 | 迁移脚本 | 未写 |
 | 配 `provider=minio` 的后果 | **启动失败**（`IllegalStateException`，拒绝静默回退） |
 
+**真进程实测（不是只有单元测试）**：
+
+```text
+$ WXXM_ATTACHMENT_PROVIDER=minio java -jar target/wxxm-backend-0.1.0-SNAPSHOT.jar --spring.profiles.active=dev
+exit=1
+Caused by: java.lang.IllegalStateException: 附件存储 provider=minio 尚未实现（T-P317 只交付 local 实现）。
+本项目拒绝在未实现时静默回退到 local：请把 wxxm.attachment.storage.provider 改回 local，
+或先完成该实现并通过 Provider 契约测试
+```
+
+失败发生在 bean 装配阶段（服务根本没起来），DB 都没连——不存在"先跑起来再想办法"的中间态。
+
 ## C. 兼容性与安全
 
 ### C.1 `storage_key` 前后格式
