@@ -64,7 +64,13 @@ wxxm:
       expected-database: wxxm_test
   attachment:
     # 附件根目录（T-P310）：只存本地盘，键不存 URL。默认落 gitignored 的 _data/，不可写则启动失败。
+    # 该值只对 provider=local 有意义；其它 provider 的定位信息由各自的配置段承载。
     root: ${WXXM_ATTACHMENT_ROOT:_data/attachments}
+    storage:
+      # 附件存储实现（T-P317 / ADR-0067）。**当前只支持 local**：
+      # minio / s3 尚未实现，配了会直接启动失败（拒绝静默回退到本地盘）。
+      # 只能由配置决定，不能由任何请求参数切换。
+      provider: ${WXXM_ATTACHMENT_PROVIDER:local}
 
 logging:
   level:

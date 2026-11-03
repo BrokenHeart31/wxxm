@@ -26,21 +26,23 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 附件上传与读取（`endpoints-qc-report.md §9`，`T-P310`）。
+ * 附件上传与读取（`endpoints-qc-report.md §9`，`T-P310`；存储抽象见 `T-P317`）。
  *
  * <p><b>边界（重要）</b>：本类**只负责"文件进库 + 元数据落行"**，不改变任何业务归属。
  * 业务侧认领仍是各端点用条件更新完成（`AttachmentMapper#claimForOrder` 等，`ADR-0046`），
  * 因此上传成功后 `biz_id` 只可能是 `0`（暂存）或调用方显式指定的**已存在**对象 id。
+ *
+ * <p><b>与存储后端的关系（`T-P317` / `ADR-0067`）</b>：本类只依赖
+ * {@link AttachmentStorage} 接口，**不再出现** `Path` / `Files` / `File` / 绝对路径拼接。
+ * "文件在哪、怎么放、怎么取"全部由 provider 决定；换 MinIO/S3 时本类一行不改。
  *
  * <p>权限口径：
  * <ul>
@@ -59,6 +61,9 @@ public class AttachmentService {
     private static final Logger log = LoggerFactory.getLogger(AttachmentService.class);
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
+
+    /** 类型嗅探需要的头字节数（WebP 需要 12 字节才能看到 `WEBP` 标记）。 */
+    private static final int SNIFF_HEAD_BYTES = 12;
 
     /** `biz_type` 闭集（`ck_att_type`）。 */
     private static final int TYPE_DIAGNOSIS = 1;
@@ -116,17 +121,17 @@ public class AttachmentService {
         }
         FileSignature.requireAllowedSize(file.getSize());
 
-        byte[] bytes;
-        try {
-            bytes = file.getBytes();
-        } catch (IOException ex) {
+        // 一遍流过：算 SHA-256 + 抓头字节 + 计实际大小。**不把文件读成 byte[]**（T-P317）。
+        AttachmentDigest.StreamDigest digest = digestOf(file);
+        if (digest.sizeBytes() != file.getSize()) {
+            // 声明大小与实际内容不符：容器在骗人（或流被截断），不进入落库
             throw new BadRequestException("读取上传内容失败");
         }
-        FileSignature.Kind kind = FileSignature.sniff(bytes);
+        FileSignature.Kind kind = FileSignature.sniff(digest.head());
         FileSignature.requireDeclaredMatches(file.getContentType(), kind);
 
         long resolvedBizId = resolveTargetBizId(bizType, bizId, principal);
-        String sha256 = AttachmentStorage.sha256Hex(bytes);
+        String sha256 = digest.sha256();
         String uploader = AuditActor.current();
 
         Attachment existing = attachmentMapper.findStagedBySha(uploader, sha256, bizType);
@@ -140,7 +145,7 @@ public class AttachmentService {
         row.bizId = resolvedBizId;
         row.fileName = FileSignature.sanitizeFileName(file.getOriginalFilename());
         row.contentType = kind.mime();
-        row.sizeBytes = (long) bytes.length;
+        row.sizeBytes = digest.sizeBytes();
         row.sha256 = sha256;
         row.storageKey = key;
         row.uploadedBy = uploader;
@@ -148,25 +153,33 @@ public class AttachmentService {
         row.updatedBy = uploader;
         attachmentMapper.insert(row);
 
-        try {
-            storage.write(key, new ByteArrayInputStream(bytes));
-        } catch (IOException ex) {
+        try (InputStream content = file.getInputStream()) {
+            // provider 会**再算一次** SHA-256 与字节数：与上面那次独立，任一处不一致都拒绝提交
+            storage.store(key, content, digest.sizeBytes(), sha256);
+        } catch (StorageException ex) {
             // 落盘失败：库行随事务回滚（不留下"有元数据没文件"的孤儿记录）
-            // 只记 attachmentId 与大小：storage_key 会进服务端日志的话，运维日志就等于一份可枚举路径清单
-            log.error("附件落盘失败 attachmentId={} size={}", row.id, bytes.length, ex);
+            // 只记 attachmentId / 大小 / 异常类别：storage_key 是可枚举的路径清单，不进日志（R51）
+            log.error("附件落盘失败 attachmentId={} size={} provider={} reason={}",
+                    row.id, digest.sizeBytes(), storage.provider(), ex.getClass().getSimpleName(), ex);
+            throw new IllegalStateException("附件写入失败", ex);
+        } catch (IOException ex) {
+            log.error("附件流读取失败 attachmentId={} size={}", row.id, digest.sizeBytes(), ex);
             throw new IllegalStateException("附件写入失败", ex);
         }
         log.info("附件上传成功 attachmentId={} bizType={} bizId={} size={} sha256={}",
-                row.id, bizType, resolvedBizId, bytes.length, sha256);
+                row.id, bizType, resolvedBizId, digest.sizeBytes(), sha256);
         return toVO(attachmentMapper.findById(row.id), false);
     }
 
     /**
      * 读取附件（下载）。
      *
+     * <p>返回**流**而不是 `byte[]`：10MB 上限之下把整文件读进堆也许还能跑，
+     * 但那让"上限"成了唯一的内存保护；流式返回由容器按块搬运（`T-P317`）。
+     *
      * @param id        附件 id
      * @param principal 已认证主体
-     * @return 内容与元数据
+     * @return 内容流（由控制器负责关闭）与元数据
      */
     public AttachmentContent open(Long id, AuthPrincipal principal) {
         Attachment row = attachmentMapper.findById(id);
@@ -174,13 +187,24 @@ public class AttachmentService {
             throw new NotFoundException("附件不存在");
         }
         requireReadable(row, principal);
-        try {
-            Path path = storage.resolve(row.storageKey);
-            byte[] bytes = Files.readAllBytes(path);
-            return new AttachmentContent(row, bytes);
-        } catch (IOException ex) {
-            log.error("附件读取失败 attachmentId={} key={}", id, row.storageKey, ex);
+        String key = row.storageKey;
+        if (key == null || key.isBlank()) {
+            log.error("附件行缺少 storage_key attachmentId={}", id);
             throw new NotFoundException("附件文件不可用");
+        }
+        try {
+            // 先 stat 拿实际大小，再 open：Content-Length 用**存储实测值**，不用库里的历史值
+            StorageMetadata meta = storage.stat(key);
+            return new AttachmentContent(row, storage.open(key), meta.sizeBytes());
+        } catch (StorageException.NotFound | StorageException.InvalidKey ex) {
+            // 对客户端统一 404（与抽取前一致）；区别只体现在日志与对账工具的分类里
+            log.error("附件对象缺失 attachmentId={} provider={} reason={}",
+                    id, storage.provider(), ex.getClass().getSimpleName());
+            throw new NotFoundException("附件文件不可用");
+        } catch (StorageException ex) {
+            log.error("附件读取失败 attachmentId={} provider={} reason={}",
+                    id, storage.provider(), ex.getClass().getSimpleName(), ex);
+            throw new IllegalStateException("附件读取失败", ex);
         }
     }
 
@@ -202,6 +226,23 @@ public class AttachmentService {
     }
 
     // ================================================================ 内部
+
+    /**
+     * 把上传流读成一枚摘要（哈希 / 头字节 / 实际大小），**不缓冲整文件**。
+     *
+     * @param file multipart 文件
+     * @return 摘要
+     * @throws BadRequestException 超过上限或读取失败
+     */
+    private static AttachmentDigest.StreamDigest digestOf(MultipartFile file) {
+        try (InputStream in = file.getInputStream()) {
+            return AttachmentDigest.digest(in, SNIFF_HEAD_BYTES, FileSignature.MAX_SIZE_BYTES);
+        } catch (AttachmentDigest.SizeLimitExceeded ex) {
+            throw new BadRequestException("文件超过 10MB 上限");
+        } catch (IOException ex) {
+            throw new BadRequestException("读取上传内容失败");
+        }
+    }
 
     /**
      * 解析并校验 `bizId`：`bizType=1` 且未传时落 `0`（暂存），其余必须带**已存在**对象。
@@ -320,9 +361,13 @@ public class AttachmentService {
     /**
      * 下载结果载体。
      *
-     * @param meta  元数据
-     * @param bytes 文件内容
+     * <p>{@code sizeBytes} 是**存储实测值**（不是库里的 {@code size_bytes}）：
+     * 两者不一致时以实际能为响应写多少为准，避免 `Content-Length` 与实际字节数不符导致客户端挂起。
+     *
+     * @param meta      元数据
+     * @param stream    内容流（**调用方负责关闭**）
+     * @param sizeBytes 实际字节数
      */
-    public record AttachmentContent(Attachment meta, byte[] bytes) {
+    public record AttachmentContent(Attachment meta, InputStream stream, long sizeBytes) {
     }
 }

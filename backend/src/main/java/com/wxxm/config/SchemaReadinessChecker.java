@@ -1,5 +1,7 @@
 package com.wxxm.config;
 
+import com.wxxm.service.attachment.AttachmentStorage;
+import com.wxxm.service.attachment.StorageException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,9 +12,6 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -26,7 +25,8 @@ import java.util.stream.Collectors;
  *   <li><b>配置层</b>：应用不得自己跑迁移（`spring.flyway.enabled` 必须为 false）；</li>
  *   <li><b>身份层</b>：连接身份不得是 {@code root}，且 `DATABASE()` 必须在允许列表内；
  *       应用账号一旦是 root，`R16` 的权限收敛就白做了；</li>
- *   <li><b>资源层</b>：`flyway_schema_history` 存在、无失败记录；附件根目录存在且可读写。</li>
+ *   <li><b>资源层</b>：`flyway_schema_history` 存在、无失败记录；附件存储后端可用
+ *       （由 {@link AttachmentStorage#verifyAvailable()} 判定，本类**不认识**文件系统）。</li>
  * </ol>
  *
  * <p><b>权限边界（刻意不做）</b>：本检查**不查** `information_schema.TRIGGERS` 或任何 DEFINER——
@@ -43,16 +43,16 @@ public class SchemaReadinessChecker implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(SchemaReadinessChecker.class);
 
     private final JdbcTemplate jdbcTemplate;
-    private final String attachmentRoot;
+    private final AttachmentStorage attachmentStorage;
     private final boolean flywayEnabled;
     private final Set<String> allowedSchemas;
 
     public SchemaReadinessChecker(JdbcTemplate jdbcTemplate,
-                                  @Value("${wxxm.attachment.root}") String attachmentRoot,
+                                  AttachmentStorage attachmentStorage,
                                   @Value("${spring.flyway.enabled:false}") boolean flywayEnabled,
                                   @Value("${wxxm.db.allowed-schemas:wxxm_test}") String allowedSchemas) {
         this.jdbcTemplate = jdbcTemplate;
-        this.attachmentRoot = attachmentRoot;
+        this.attachmentStorage = attachmentStorage;
         this.flywayEnabled = flywayEnabled;
         this.allowedSchemas = Arrays.stream(allowedSchemas.split(","))
                 .map(String::trim).filter(s -> !s.isEmpty())
@@ -108,26 +108,18 @@ public class SchemaReadinessChecker implements ApplicationRunner {
                     + "请按 db/README.md 第 5 节 runbook 处理（清理半成品 -> flyway:repair -> migrate.sh）");
         }
 
-        Path root = Path.of(attachmentRoot);
-        if (!Files.isDirectory(root)) {
-            throw new IllegalStateException("附件根目录不存在：" + attachmentRoot
-                    + "。请创建目录或修正 wxxm.attachment.root");
-        }
-        if (!Files.isWritable(root)) {
-            throw new IllegalStateException("附件根目录不可写：" + attachmentRoot
-                    + "。上传会全部失败，拒绝以只读状态启动");
-        }
-        // 真正写一次再删：`Files.isWritable` 在 Windows 上可能误报（ACL/句柄）
+        // 附件存储：**委托给 provider**（T-P317）。本类不再自己碰 Path/Files——
+        // 否则"启动自检认识本地盘"就成了第二处业务层与本地文件系统的耦合。
         try {
-            Path probe = Files.createTempFile(root, ".probe-", ".tmp");
-            Files.deleteIfExists(probe);
-        } catch (IOException ex) {
-            throw new IllegalStateException("附件根目录写入探测失败：" + attachmentRoot, ex);
+            attachmentStorage.verifyAvailable();
+        } catch (StorageException ex) {
+            throw new IllegalStateException("附件存储不可用（provider=" + attachmentStorage.provider()
+                    + "）：" + ex.getMessage(), ex);
         }
 
         String current = jdbcTemplate.queryForObject(
                 "SELECT COALESCE(MAX(version), '0') FROM flyway_schema_history WHERE success = 1", String.class);
-        log.info("startup checks OK: user={} db={} schemaVersion={} attachmentRoot={}",
-                currentUser, database, current, attachmentRoot);
+        log.info("startup checks OK: user={} db={} schemaVersion={} attachmentStorage={}",
+                currentUser, database, current, attachmentStorage.provider());
     }
 }

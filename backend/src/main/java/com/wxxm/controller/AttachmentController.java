@@ -4,6 +4,7 @@ import com.wxxm.common.R;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.attachment.AttachmentService;
 import com.wxxm.vo.AttachmentVO;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -69,6 +70,10 @@ public class AttachmentController {
     /**
      * 下载/预览附件。
      *
+     * <p><b>流式返回（`T-P317`）</b>：内容不再先读成 `byte[]` 再写响应，而是由
+     * {@link InputStreamResource} 直接搬运；`Content-Length` 取**存储实测大小**。
+     * 响应头、状态码、`inline` 规则与抽取前逐项一致（契约 `v2.3` 未变）。
+     *
      * @param id        附件 id
      * @param inline    是否内联（仅图片类型生效）
      * @param principal 已认证主体
@@ -76,9 +81,9 @@ public class AttachmentController {
      */
     @GetMapping("/{id}")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<byte[]> download(@PathVariable("id") Long id,
-                                           @RequestParam(name = "inline", required = false, defaultValue = "false") boolean inline,
-                                           @AuthenticationPrincipal AuthPrincipal principal) {
+    public ResponseEntity<InputStreamResource> download(@PathVariable("id") Long id,
+                                                        @RequestParam(name = "inline", required = false, defaultValue = "false") boolean inline,
+                                                        @AuthenticationPrincipal AuthPrincipal principal) {
         AttachmentService.AttachmentContent content = attachmentService.open(id, principal);
         String contentType = content.meta().contentType == null
                 ? MediaType.APPLICATION_OCTET_STREAM_VALUE : content.meta().contentType;
@@ -89,11 +94,11 @@ public class AttachmentController {
         HttpHeaders headers = new HttpHeaders();
         headers.set(HttpHeaders.CONTENT_TYPE, contentType);
         headers.set(HttpHeaders.CONTENT_DISPOSITION, disposition);
-        headers.set(HttpHeaders.CONTENT_LENGTH, String.valueOf(content.bytes().length));
+        headers.set(HttpHeaders.CONTENT_LENGTH, String.valueOf(content.sizeBytes()));
         headers.set("X-Content-Type-Options", "nosniff");
         headers.set("Content-Security-Policy", "sandbox; default-src 'none'");
         headers.set(HttpHeaders.CACHE_CONTROL, "private, no-store");
-        return new ResponseEntity<>(content.bytes(), headers, HttpStatus.OK);
+        return new ResponseEntity<>(new InputStreamResource(content.stream()), headers, HttpStatus.OK);
     }
 
     private static String encodeFileName(String name) {
