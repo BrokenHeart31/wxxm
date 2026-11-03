@@ -29,6 +29,7 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
+. tools/lib/table-rows.sh   # R67：行数文件的格式与完整性校验
 set +u
 [ -f _logs/env-local.sh ] && . _logs/env-local.sh
 set -u
@@ -83,13 +84,20 @@ echo "[2/5] 元信息与逐表行数"
 
 # 逐表精确行数（information_schema.TABLE_ROWS 是估算值，不能用于校验）
 TABLES=$(q "SELECT table_name FROM information_schema.tables WHERE table_schema='${DB_NAME}' AND table_type='BASE TABLE' ORDER BY table_name;" | tr -d '\r')
+[ -n "${TABLES}" ] || { echo "[FAIL] 读不到表清单（权限或库名？）" >&2; exit 1; }
+TABLE_COUNT=$(printf '%s\n' "${TABLES}" | grep -c .)
 : > "$OUT/table-rows.tsv"
 for t in $TABLES; do
-  # 注意：Windows 下 mysql 客户端输出带 CRLF，不剥 \r 会让表名污染、COUNT 静默失败（曾导致 T-P305 的行数校验假通过）
+  # Windows 下 mysql 输出带 CRLF：不剥 \r 会污染表名，使 COUNT 静默失败（T-P305 的假验证根因）
   n=$(q "SELECT COUNT(*) FROM \`${t}\`;" | tr -d '\r')
+  # 失败关闭：空值/非数字一律中止，绝不把查询失败写成 0 行
+  case "$n" in
+    ''|*[!0-9]*) echo "[FAIL] 表 ${t} 的行数查询失败或非法：'${n}'" >&2; exit 1 ;;
+  esac
   printf '%s\t%s\n' "$t" "$n" >> "$OUT/table-rows.tsv"
 done
-echo "      表数 $(wc -l < "$OUT/table-rows.tsv")"
+validate_table_rows "$OUT/table-rows.tsv" "${TABLE_COUNT}" || { echo "[FAIL] table-rows 校验未通过" >&2; exit 1; }
+echo "      表数 ${TABLE_COUNT}（格式与完整性已校验）"
 
 q "SELECT trigger_name, event_object_table, event_manipulation, action_timing, definer
      FROM information_schema.triggers WHERE trigger_schema='${DB_NAME}' ORDER BY trigger_name;" \
@@ -114,8 +122,12 @@ db_sql_bytes=$(wc -c < "$OUT/db.sql" | tr -d ' ')
 attachments_bytes=$(wc -c < "$OUT/attachments.tar.gz" | tr -d ' ')
 EOF
 
-echo "[5/5] 生成 SHA256SUMS"
+echo "[5/5] 生成 SHA256SUMS 并立即校验"
 ( cd "$OUT" && sha256sum db.sql attachments.tar.gz attachments.sha256 meta.txt table-rows.tsv triggers.tsv > SHA256SUMS )
+# 清单不含自身；生成后立刻全量校验，任何缺失/不匹配都视为备份失败
+( cd "$OUT" && sha256sum -c SHA256SUMS > /dev/null 2>&1 ) \
+  || { echo "[FAIL] 备份自校验失败（SHA256SUMS 不匹配）" >&2; exit 1; }
+echo "      SHA256SUMS $(wc -l < "$OUT/SHA256SUMS") 项，校验通过"
 
 echo
 echo "== 完成 =="

@@ -17,6 +17,7 @@
 set -uo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
+. tools/lib/table-rows.sh   # R67：对比前必须先证明两侧都是合法行数文件
 set +u
 [ -f _logs/env-local.sh ] && . _logs/env-local.sh
 set -u
@@ -86,16 +87,25 @@ tar -xzf "$SRC/attachments.tar.gz" -C "$ATTACH_DST" || { echo "[FAIL] 解包失�
 # ---- 4) 行数对比
 echo "[4/6] 逐表行数对比"
 TABLES=$(q_target "SELECT table_name FROM information_schema.tables WHERE table_schema='${TARGET}' AND table_type='BASE TABLE' ORDER BY table_name;" | tr -d '\r')
+[ -n "${TABLES}" ] || { echo "[FAIL] 恢复库读不到表清单" >&2; exit 1; }
+RESTORED_COUNT=$(printf '%s\n' "${TABLES}" | grep -c .)
 : > "$SRC/table-rows.restored.txt"
 for t in $TABLES; do
   n=$(q_target "SELECT COUNT(*) FROM \`${t}\`;" | tr -d '\r')
+  case "$n" in
+    ''|*[!0-9]*) echo "[FAIL] 表 ${t} 的行数查询失败或非法：'${n}'" >&2; exit 1 ;;
+  esac
   printf '%s\t%s\n' "$t" "$n" >> "$SRC/table-rows.restored.txt"
 done
+# 对比的前提是两侧都合法：任何一侧空/格式错都必须失败，而不是"diff 相等"
+validate_table_rows "$SRC/table-rows.tsv" || { echo "[FAIL] 备份侧 table-rows 非法（详见上）" >&2; exit 1; }
+validate_table_rows "$SRC/table-rows.restored.txt" "${RESTORED_COUNT}" || { echo "[FAIL] 恢复侧 table-rows 非法" >&2; exit 1; }
 if diff -q "$SRC/table-rows.tsv" "$SRC/table-rows.restored.txt" >/dev/null 2>&1; then
-  echo "      ✅ 行数与备份完全一致（$(wc -l < "$SRC/table-rows.tsv") 张表）"
+  echo "      ✅ 逐表行数与备份完全一致（${RESTORED_COUNT} 张表，两侧均已校验格式）"
 else
   echo "      ❌ 行数存在差异："
   diff "$SRC/table-rows.tsv" "$SRC/table-rows.restored.txt" | head -10
+  exit 1
 fi
 
 # ---- 5) 触发器对比（名称/表/事件/时机/DEFINER）
