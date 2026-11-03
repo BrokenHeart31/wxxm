@@ -116,8 +116,17 @@ done
 [ "$wcode" = "200" ] || { echo "[FAIL] 前端未就绪（HTTP=${wcode}）" >&2; tail -5 "$LOG_DIR/web.log" >&2; exit 1; }
 echo "  web ok"
 
+# ---------------------------------------------------------------- 3.5) 运行前快照（R68）
+# 每轮先记一次计数：没有"运行前"的数字，事后只能靠 created_at 反推"跑了几轮"，
+# 而这正是 R68 里 +140 与 +35×2 对不上的原因（见 docs/design/30-e2e-resource-policy.md §1）。
+QR() { MYSQL_PWD="${WXXM_E2E_DB_PASSWORD}" "${MYSQL_BIN}" -u "${WXXM_E2E_DB_USER}" -h 127.0.0.1 -D "${SCHEMA}" -N -B -e "$1" 2>&1 | tr -d '\r'; }
+BEFORE_ORD=$(QR 'SELECT COUNT(*) FROM repair_order;')
+BEFORE_ATT=$(QR 'SELECT COUNT(*) FROM attachment;')
+RUN_ID="$(date +%Y%m%d-%H%M%S)"
+ART_DIR="artifacts-$(date +%H%M%S)"
+
 # ---------------------------------------------------------------- 4) 跑 E2E
-echo "== [4/7] 执行 E2E =="
+echo "== [4/7] 执行 E2E（run=${RUN_ID}，before=${BEFORE_ORD}/${BEFORE_ATT}）=="
 RAW="$ROOT/$LOG_DIR/raw.json"
 ( cd frontend && \
   WXXM_WEB_URL="http://127.0.0.1:${WXXM_E2E_WEB_PORT}" \
@@ -127,7 +136,7 @@ RAW="$ROOT/$LOG_DIR/raw.json"
   MYSQL_BIN="${MYSQL_BIN}" WXXM_MYSQL_BIN="${MYSQL_BIN}" \
   WXXM_E2E_STORAGE_ROOT="${ROOT}/backend/${WXXM_E2E_ATTACHMENT_ROOT}/att" \
   A11Y_STRICT=1 \
-  npx playwright test --reporter=json --output="$ROOT/$LOG_DIR/artifacts-$(date +%H%M%S)" > "$RAW" 2> "$ROOT/$LOG_DIR/e2e.err" )
+  npx playwright test --reporter=json --output="$ROOT/$LOG_DIR/${ART_DIR}" > "$RAW" 2> "$ROOT/$LOG_DIR/e2e.err" )
 E2E_RC=$?
 echo "  playwright rc=${E2E_RC}"
 
@@ -162,10 +171,40 @@ STAT_RC=$?
 # ---------------------------------------------------------------- 6) 数据增量
 echo "== [6/7] 隔离库数据增量 =="
 Q() { MYSQL_PWD="${WXXM_E2E_DB_PASSWORD}" "${MYSQL_BIN}" -u "${WXXM_E2E_DB_USER}" -h 127.0.0.1 -D "${SCHEMA}" -N -B -e "$1" 2>&1 | tr -d '\r'; }
-echo "  ${SCHEMA}: repair_order=$(Q 'SELECT COUNT(*) FROM repair_order;') attachment=$(Q 'SELECT COUNT(*) FROM attachment;')"
+AFTER_ORD=$(Q 'SELECT COUNT(*) FROM repair_order;')
+AFTER_ATT=$(Q 'SELECT COUNT(*) FROM attachment;')
+echo "  ${SCHEMA}: repair_order=${AFTER_ORD} attachment=${AFTER_ATT}（before ${BEFORE_ORD}/${BEFORE_ATT}，Δ +$((AFTER_ORD-BEFORE_ORD)) / +$((AFTER_ATT-BEFORE_ATT))）"
 echo "  共享库 wxxm_test（只读核对，应保持 893/383）:"
 mysql_root() { MYSQL_PWD="${DB_PASSWORD}" "${MYSQL_BIN}" -u root -h 127.0.0.1 -N -B -e "$1" 2>&1 | tr -d '\r'; }
 echo "    repair_order=$(mysql_root 'SELECT COUNT(*) FROM wxxm_test.repair_order;') attachment=$(mysql_root 'SELECT COUNT(*) FROM wxxm_test.attachment;')"
+
+# 每轮唯一的统计副本 + 运行元数据（R68）：口径不再靠事后反推
+cp -f "$RAW" "$ROOT/$LOG_DIR/raw-${RUN_ID}.json" 2>/dev/null || true
+node - "$ROOT/$LOG_DIR" "$RUN_ID" "$SCHEMA" "$ART_DIR" "$BEFORE_ORD" "$BEFORE_ATT" \
+       "$AFTER_ORD" "$AFTER_ATT" "$E2E_RC" <<'NODE'
+const fs = require("fs");
+const [, , dir, runId, schema, artifacts, bo, ba, ao, aa, rcArg] = process.argv;
+const meta = {
+  runId, schema, artifacts,
+  before: { repairOrder: Number(bo), attachment: Number(ba) },
+  after: { repairOrder: Number(ao), attachment: Number(aa) },
+  delta: { repairOrder: Number(ao) - Number(bo), attachment: Number(aa) - Number(ba) },
+  stats: null,
+  exitCode: Number(rcArg),
+};
+try {
+  const raw = fs.readFileSync(`${dir}/raw.json`, "utf8");
+  const i = raw.indexOf("{");
+  if (i >= 0) {
+    const s = JSON.parse(raw.slice(i)).stats || {};
+    meta.stats = { expected: s.expected ?? 0, unexpected: s.unexpected ?? 0, flaky: s.flaky ?? 0, skipped: s.skipped ?? 0 };
+  }
+} catch (e) {
+  meta.statsError = e.message;
+}
+fs.writeFileSync(`${dir}/run-meta.json`, JSON.stringify(meta, null, 2) + "\n");
+console.log(`  run-meta.json 已写入（run=${runId} Δ+${meta.delta.repairOrder}/+${meta.delta.attachment}）`);
+NODE
 
 # ---------------------------------------------------------------- 7) 停服
 echo "== [7/7] 关闭被测服务 =="
