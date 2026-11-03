@@ -20,7 +20,8 @@ export default defineConfig({
     port: 5174,
     strictPort: true,
     proxy: {
-      "/api": { target: "http://127.0.0.1:8081", changeOrigin: true }
+      // E2E 隔离环境用 WXXM_E2E_API_TARGET 指向独立的被测后端，避免与 8081 上的常规实例混用
+      "/api": { target: process.env.WXXM_E2E_API_TARGET ?? "http://127.0.0.1:8081", changeOrigin: true }
     }
   },
   // 生产式预览（T-P311）：Lighthouse 必须跑构建产物而不是 dev server（后者按模块加载，
@@ -30,7 +31,8 @@ export default defineConfig({
     port: 5174,
     strictPort: true,
     proxy: {
-      "/api": { target: "http://127.0.0.1:8081", changeOrigin: true }
+      // E2E 隔离环境用 WXXM_E2E_API_TARGET 指向独立的被测后端，避免与 8081 上的常规实例混用
+      "/api": { target: process.env.WXXM_E2E_API_TARGET ?? "http://127.0.0.1:8081", changeOrigin: true }
     }
   },
   build: {

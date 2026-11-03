@@ -38,9 +38,9 @@ ATTACH_DST="${4:-_backup/attachments-restored/${TARGET}}"
 case "$TARGET" in
   wxxm|wxxm_test|lims|mysql|sys|performance_schema)
     echo "[ABORT] 拒绝在共享库 '${TARGET}' 上恢复（T-P305 只允许隔离 schema）" >&2; exit 1 ;;
-  wxxm_restore_*|wxxm_r60_*|wxxm_probe_*) ;;
+  wxxm_restore_*|wxxm_r60_*|wxxm_probe_*|wxxm_e2e_*) ;;
   *)
-    echo "[ABORT] 目标 schema 必须匹配 wxxm_restore_* / wxxm_r60_* / wxxm_probe_*，收到 '${TARGET}'" >&2; exit 1 ;;
+    echo "[ABORT] 目标 schema 必须匹配 wxxm_restore_* / wxxm_r60_* / wxxm_probe_* / wxxm_e2e_*，收到 '${TARGET}'" >&2; exit 1 ;;
 esac
 
 [ -f "$SRC/db.sql" ] || { echo "[FAIL] 缺少 $SRC/db.sql" >&2; exit 1; }

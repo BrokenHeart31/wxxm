@@ -19,7 +19,10 @@ import { apiFor, createOrder, uniqueSuffix } from "./support";
  * <p>产物：`docs/test/security/attachment-audit.json`（逐条结论，可复核）。
  */
 const OUT_DIR = path.resolve(process.cwd(), "../docs/test/security");
-const STORAGE_ROOT = path.resolve(process.cwd(), "../backend/_data/attachments/att");
+// E2E 隔离化：附件根随 WXXM_E2E_STORAGE_ROOT 变化，否则用例会去改共享目录里的文件
+const STORAGE_ROOT = process.env.WXXM_E2E_STORAGE_ROOT
+  ? path.resolve(process.cwd(), process.env.WXXM_E2E_STORAGE_ROOT)
+  : path.resolve(process.cwd(), "../backend/_data/attachments/att");
 
 interface Row {
   id: string;
@@ -304,7 +307,7 @@ test.describe("附件安全与权限审计", () => {
     record("DL-SAME-BRANCH", "同网点他人读取本单附件", "200（工单级 ACL）", `HTTP ${otherRead.status()}`, otherRead.status() === 200);
 
     // 未认证
-    const anon = await fetch(`http://127.0.0.1:5174/api/attachments/${id}`);
+    const anon = await fetch(`${process.env.WXXM_WEB_URL ?? "http://127.0.0.1:5174"}/api/attachments/${id}`);
     record("DL-ANON", "未携带令牌", "401", `HTTP ${anon.status}`, anon.status === 401);
 
     // 不存在的 id
