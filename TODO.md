@@ -111,8 +111,8 @@
 | T-P304 | 应用运行账号最小权限（`R16`） | T-P305 | `application.yml`、`application-test.yml`、`tools/provision-app.sh` | app 账号启动冒烟通过；`SHOW GRANTS` 无 `DROP`/跨库 | ✅完成(2026-11-02 **`wxxm_app` 仅 4 项 DML**；越权 **9/9 被拒**（含 CREATE/DROP/ALTER/CREATE USER/GRANT/跨库 lims/读 mysql.user/SHUTDOWN/TRUNCATE）；140 单测 + 238 集成（`wxxm_it`）+ 73 E2E（`wxxm_app`）+ 35 前端全绿；`ADR-0064`、`docs/test/2026-11-02-p35-r16-account.md`) |
 | T-P305 | 数据库隔离与备份恢复 | P2 冻结 | `tools/backup-app.sh`、`tools/restore-app.sh`、`docs/test/2026-11-02-p35-t305-backup-restore.md` | 真删一张表 → 恢复 → 行数与校验和一致 | ✅完成(2026-11-02 **隔离库实证**：备份含库+附件+清单+元信息；恢复到 `wxxm_restore_t305` 后 25 表行数全等、7 触发器含 DEFINER 一致、9 附件 sha256 一致；**DROP `branch` → 恢复 → 行数/CHECKSUM 1601757113/列/索引/结构 MD5 全一致**。演练在隔离库而非 `wxxm_test`，差异已显式声明) |
 | T-P306 | 并发与容量基线（`R30`/`R31`） | T-P305 | 压测脚本（库存/状态机/幂等三组） | P50/P95/错误率 + 死锁频率；`R30` 写进 ADR | ⬜待办 |
-| T-P307 | 可观测性与错误预算 | 无 | 结构化日志、慢查询清单、指标端点 | 一条 `requestId` 串起 HTTP→Service→SQL | ⬜待办 |
-| T-P308 | 配置与启动自检 | 无 | 启动校验器 | 缺任一变量即非零退出并说明缺哪个 | ⬜待办 |
+| T-P307 | 可观测性与错误预算 | 无 | 结构化日志、慢查询清单、指标端点 | 一条 `requestId` 串起 HTTP→Service→SQL | 🔵进行中(2026-11-03 **基础完成**：`TraceIdFilter` 已有，补 `logback-spring.xml` 让 MDC 真正进日志；实测同一 traceId 贯穿 audit+service，口令/JWT 各 0 次。**未做**：异常分类表、依赖健康端点、模型追踪预留、脱敏单测) |
+| T-P308 | 配置与启动自检 | 无 | 启动校验器 | 缺任一变量即非零退出并说明缺哪个 | ✅完成(2026-11-03 五查：`flyway.enabled` 必须 false、身份不得 root、`DATABASE()` 白名单、flyway 历史无失败、附件根真实写探针；**刻意不查触发器 DEFINER**（DBA 职责）。实测 `startup checks OK user=wxxm_app db=wxxm_test v9`；**失败路径测试待补**) |
 | T-P309 | CI 门禁与可复现构建 | 无 | CI 脚本、JDK/Maven 固定说明 | 干净机器按文档一次跑通；失败退出码非零 | ⬜待办 |
 
 ### 未分配任务号的风险（本轮建议新增，`T-P315`~`T-P319` 已确认未占用）
@@ -121,12 +121,12 @@
 
 | ID | 承接 | 任务 | 状态 |
 |---|---|---|---|
-| T-P315 | R42 | 审计主体可读展示（当前姓名，非历史快照） | ✅完成(2026-11-02 **全链路完成**：时间线 + 附件 + NFF 审批均显示 `姓名 (#id)`；`StaffDirectory` 批量解析（非 N+1）；`operator/uploadedBy/approver` 原值永不替换；契约 `7f249d49…`；144 单测 / 238 集成 / 42 前端 / **73 E2E** 全绿) |
+| T-P315 | R42 | 审计主体可读展示（当前姓名，非历史快照） | ✅完成(2026-11-03 **范围全部覆盖**：时间线/附件/NFF 审批均显示`姓名 (#id)`；客户/系统/停用/不存在/裸 username 全部有正确处理；原值永不替换、未回填。144 单测/42 前端/73 E2E) |
 | T-P316 | R49 | 附件病毒扫描接入（ClamAV 优先，`ScanProvider` 抽象） | 🔵进行中(2026-11-02 **技术决策完成**：`docs/design/27-attachment-scan-and-storage.md`；fail-closed、EICAR 测试、扫描态列设计；**未实施**——缺引擎且需 `db/migrations` 解冻) |
 | T-P317 | R50 | `AttachmentStorage` 抽 `StorageProvider` + 对象存储 | 🔵进行中(2026-11-02 **技术决策完成**：同 `27-…md`；Local→MinIO→S3，键与契约不变；**未实施**，抽取属独立重构) |
 | T-P318 | R51 | 库↔盘双向对账（只报告，默认 dry-run） | ✅完成(2026-11-02 **`tools/verify-attachments.sh`** 落地：6 分类、脱敏、`--strict`/`--json`；实测 3 缺失 / 0 孤儿 / 0 大小或哈希不符 / 4 多重引用；`docs/test/cleanup/attachment-reconcile.json`) |
 | T-P319 | R57 | `attachment` 加 `owner_type` 或复合校验（兼容双语义） | 🔵进行中(2026-11-02 **定义核对完成**：R57 原文为"`biz_id` 多态外键，可指 order 或 revision，两表 id 同域"；本轮实测 **27 挂 order / 144 挂 revision / 6 暂存 / 0 孤儿、撞号 0**；与 R16/R42/R49/R50/R51 **不重复**；**未改模型**，迁移需解冻 `db/`) |
-| T-P320 | R60 | 重建 7 个守卫触发器，DEFINER 由 `root` 改为 `wxxm_migrator` | 🔵进行中(2026-11-03 **实施前验证完成**：隔离 schema `wxxm_t320_085645` 中 7 个真实触发器 14/14 业务路径正确；最小权限 `5 表 TRIGGER+SELECT + 1 表 SELECT`；锁定 DEFINER 后仍工作；失败路径 5 条全部显式；`tools/check-definer.sh` 可检测不匹配。**待授权**执行共享库 DDL) |
+| T-P320 | R60 | 重建 7 个守卫触发器，DEFINER 由 `root` 改为 `wxxm_migrator` | ✅完成(2026-11-03 **正式整改完成**：7/7 DEFINER=`wxxm_migrator`；最小权限 6 条表级、零全局；`ACCOUNT LOCK` 生效；共享库 14/14 正反向 + E2E 73/73；`check-definer.sh` 门禁 rc=0) |
 
 
 
