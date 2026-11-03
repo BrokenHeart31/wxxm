@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  日志格式（T-P307）。
+
+  为什么必须有这个文件：TraceIdFilter 把 traceId 写进 MDC，但 Spring Boot 默认
+  pattern **不输出 MDC** —— 于是 traceId 只存在于响应头，日志里看不到，
+  "一条 ID 串起 HTTP→Service→SQL"就是空话。这里把它显式加进 pattern。
+
+  `no-trace` 用于启动期/后台任务（没有 HTTP 请求）的日志，避免出现空白字段。
+
+  脱敏纪律（不在 pattern 里解决，靠调用方）：
+  密码 / JWT / Cookie / 完整 storage_key / 文件绝对路径 / 客户敏感资料 / 模型 API Key
+  一律不得写进日志消息（见 docs/test/2026-11-03-t320-formal.md §T-P307）。
+-->
+<configuration>
+  <property name="LOG_PATTERN"
+            value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-no-trace}] %logger{36} - %msg%n"/>
+
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>${LOG_PATTERN}</pattern>
+      <charset>UTF-8</charset>
+    </encoder>
+  </appender>
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>
