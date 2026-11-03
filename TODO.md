@@ -127,6 +127,7 @@
 | T-P318 | R51 | 库↔盘双向对账（只报告，默认 dry-run） | ✅完成(2026-11-02 **`tools/verify-attachments.sh`** 落地：6 分类、脱敏、`--strict`/`--json`；实测 3 缺失 / 0 孤儿 / 0 大小或哈希不符 / 4 多重引用；`docs/test/cleanup/attachment-reconcile.json`) |
 | T-P319 | R57 | `attachment` 加 `owner_type` 或复合校验（兼容双语义） | 🔵进行中(2026-11-02 **定义核对完成**：R57 原文为"`biz_id` 多态外键，可指 order 或 revision，两表 id 同域"；本轮实测 **27 挂 order / 144 挂 revision / 6 暂存 / 0 孤儿、撞号 0**；与 R16/R42/R49/R50/R51 **不重复**；**未改模型**，迁移需解冻 `db/`) |
 | T-P320 | R60 | 重建 7 个守卫触发器，DEFINER 由 `root` 改为 `wxxm_migrator` | ✅完成(2026-11-03 **正式整改完成**：7/7 DEFINER=`wxxm_migrator`；最小权限 6 条表级、零全局；`ACCOUNT LOCK` 生效；共享库 14/14 正反向 + E2E 73/73；`check-definer.sh` 门禁 rc=0) |
+| T-P321 | E2E 隔离化 | 无 | `tools/e2e/run-e2e.sh`、`frontend/e2e/global-setup.ts`、`frontend/vite.config.ts` | E2E 不写入 `wxxm_test`；专用账号 + 专用 schema；统计自洽 | ✅完成(2026-11-03 **两轮连续 73/73**：schema `wxxm_e2e_20261103_102109`、账号 `wxxm_e2e_app`（访问共享库 1044 拒绝）；共享库两轮均保持 893/383；统计 expected=73/unexpected=0/skipped=0/rc=0) |
 
 
 
