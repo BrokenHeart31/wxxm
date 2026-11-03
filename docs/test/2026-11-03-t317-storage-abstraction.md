@@ -13,10 +13,13 @@
 | 起始 HEAD | `3c04f392732efc552b99c6d75c495920811c507d`（`test(e2e): 隔离库两轮 73/73 的产物快照`） |
 | 分支 | `feat/p3-frontend-experience` |
 | 起始工作区 | 干净（`git status --short` 空） |
-| 提交 | ① `refactor(attachment)` 存储抽象 + local 实现 + 契约测试<br>② `test(e2e)` 隔离库两轮产物 + 安全审计<br>③ `docs(governance)` 报告 + ADR-0066/0067/0068 + 台账 |
-| 最终 HEAD | 本报告所在提交（`docs(governance)`）；哈希见 `git log -1 --format=%H` |
+| 提交（3 个逻辑提交 + 2 个记录订正） | ① `71ed1bf` `refactor(attachment)` 存储抽象 + local 实现 + 契约测试<br>② `2981f34` `test(e2e)` 隔离库两轮产物 + `run-meta` + 安全审计<br>③ `c6beacc` `docs(governance)` 报告 + ADR-0066/0067/0068 + 台账<br>④ `c244915` `docs(journal)` 行数记录订正（123→128）<br>⑤ `f96e530` `docs(test)` 补记 `provider=minio` 真进程失败证据 |
+| 最终 HEAD | **`f96e530`**（`docs(test): 补记 provider=minio 的真进程启动失败证据`） |
 | 远端真实状态 | `main = 1c1194ce25efc28b2b6ce87c3e3988106aa2963a`（`git ls-remote` 实测）；`feat/p3-frontend-experience` **不存在于远端**（从未推送） |
-| 工作区终态 | 干净 |
+| 工作区终态 | 干净（`git status --short` 空） |
+
+> ④⑤ 为什么单列：④ 是数字不自洽（记录写 123，实测 128），⑤ 是"只有单测没有真进程证据"。
+> 两者都不改结论，但都属"证据链上的窟窿"，按 `AGENTS §3.2` 应当期补，不留给下一轮。
 
 **P2 冻结面**：
 
