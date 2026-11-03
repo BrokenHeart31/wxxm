@@ -62,11 +62,7 @@
 - **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：只保留版本表（`diagnosis_revision`/`quote_version`/`report_version`）+ 订单 `current_*_id`；历史版本只插入不更新。
 
 ## ADR-0034 · NFF 属异常结案：六条前置 + 主管审批
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: v1 写了 `S30→S60` 快通道，但白名单没有该边（文档自相矛盾）。
-- **Decision**: 在 `EXCEPTION` 表定义 `E1 NFF_CLOSE`；前置：状态 30 / `result=NFF` / 证据≥1 / `qc_required=false` / 无已耗件 / 报价未确认；需 `order:exception_close` 审批；否则 4104/4105/4107。
-- **Consequences**: 正反例可测；NFF 不收费、不质检、不生成维修记录；重复报修以 `related_order_id` 关联并展示 NFF 历史。
-- **排除**: 并入 VALID（任何代码可跳）、无证据 NFF（滥用）。
+- **Status**: Accepted · 2026-10-27 · **正文已归档**（`docs/archive/decisions/implemented-0034.md`）· 现行约束：`EXCEPTION` 表 `E1 NFF_CLOSE`；前置=状态 30 / `result=NFF` / 证据≥1 / `qc_required=false` / 无已耗件 / 报价未确认 + `order:exception_close` 审批，否则 4104/4105/4107；NFF 不收费、不质检、不生成维修记录。
 
 ## ADR-0035 · 金额、并发与幂等基线
 - **Status**: Accepted · 2026-10-27 · **已归档**（`docs/archive/decisions/p1-domain-arch-0021-0036.md`）· 现行约束：行级 `DECIMAL(12,2)`、汇总 `DECIMAL(14,2)`、`BigDecimal` + `HALF_UP`；订单 `expectedVersion`；库存条件 UPDATE + CHECK 非负；**不引入** Redis / 分布式锁 / 消息队列。
@@ -261,39 +257,44 @@
   - **上传后立即改绑业务对象**：绑定仍由各业务端点用条件更新完成（`ADR-0046`），上传端点只写 `0` 或已存在的目标 id。
 
 ## ADR-0062 · "交付/NFF"用专用弹窗，不进通用动作抽屉；CLS 用"骨架同形 + 固定槽位"治理
-- **Status**: Accepted · **Date**: 2026-11-02
-- **Context**: `T-P302` 的通用动作抽屉只支持"文本字段 + 复选框"。交付要选**已绑定本单的签名附件**并校验"实收 ≥ 应收（服务端派生）"，NFF 要用**服务端下发的 `approvalId`**——两者都无法用文本框可靠表达，硬塞进抽屉只会诱导用户手填 id（伪造凭据的入口）。另外 `R48`（列表页 CLS 0.0419）此前只有数字没有元素，无法定位。
-- **Decision**:
-  1. `DELIVER`/`NFF_CLOSE` 在 `ACTION_META` 里标 `dialog: "deliver" | "nff"`，由 `DeliverDialog`/`NffCloseDialog` 承载；**其它动作仍走抽屉**（不为两条动作重写全部交互）。前置条件在弹窗里逐条展示，但**最终判定仍由服务端**（`4103`/`4104`/`4105`），前端只做"明显不满足就不让提交"。
-  2. CLS 治理三步：① 骨架屏与真实布局**同形同高**（调度列 `min-height`、指标卡固定 76px、网格骨架块固定高度）；② 会"由空变有"的文本（更新于…、共 N 单）**预留最小宽度**；③ 列表骨架行数 = 当前每页条数（`DataTable#skeletonRows`），避免"6 行骨架 → 20 行数据"把页脚顶走。
-  3. 性能采集脚本记录每次 `layout-shift` 的**元素摘要**（`largestShifts`），让下一次回归能直接指出是哪个节点在动。
-- **Consequences**: 列表页与总览 CLS 从 0.0419 / 0.0003 降到 **0**（各 4 次采样）；交付与 NFF 的失败原因可读且不会误报成功。代价：多了两个弹窗组件（+2 文件），动作入口从"一个抽屉"变成"抽屉 + 两个弹窗"，需要在 `ACTION_META.dialog` 上维持一致性（已有 E2E 覆盖两条路径）。
-- **排除**: 把所有动作都改成弹窗（收益低、回归面大）；用 `content-visibility`/`contain` 掩盖位移（只是把位移藏起来，不是修）；把"更新于…"整块延迟到渲染完成后插入（仍会推挤右侧按钮）。
+- **Status**: Accepted · 2026-11-02 · **正文已归档**（`docs/archive/decisions/implemented-0062.md`）· 现行约束：`DELIVER`/`NFF_CLOSE` 走专用弹窗（`ACTION_META.dialog`），其它动作仍走抽屉，**最终判定在服务端**；CLS 治理=骨架同形同高 + 固定槽位 + 骨架行数=每页条数。
 
 ## ADR-0063 · 真人读屏改为**产品决策豁免**，自动化无障碍为默认门禁
-- **Status**: **Accepted**（产品负责人决定，2026-11-02）· **Date**: 2026-11-02
-- **Context**: `T-P313`（真人读屏）连续三轮无法取得真实读屏环境：本机未安装 NVDA/JAWS（注册表 0 命中）、全盘无离线安装包、`nvaccess.org`/GitHub/两个 GitHub 镜像/直连绕代理全部不可达；讲述人可启动但语音不可捕获。继续把 NVDA 实测作为 P3 完成门槛，会使项目**无限期阻塞**。同时存在反向风险：把"未执行"写成"已通过"会污染整条证据链。
-- **Decision**:
-  1. **默认验收不要求真人读屏**（NVDA / 讲述人 / 任何需外部读屏机器的测试）。`T-P313` 记为 **`🚫豁免（ADR-0063）`**，**不记为通过、不记为完成**。
-  2. 默认无障碍门禁改为四件套：**axe 严格模式（0 violations）+ 可访问性树快照 + 键盘与焦点走查 + 真实浏览器 E2E 中的 role/可访问名断言**。
-  3. 全仓文档统一表述为"**读屏未执行，按 `ADR-0063` 豁免**"；**禁止**出现"读屏已验证通过""无障碍已完全验证"。
-  4. 既有自动化无障碍资产（`e2e/a11y*.spec.ts`、`e2e/keyboard.spec.ts`、`docs/test/a11y/ax-tree/`、`axe-violations.json`）**不得删除**；将来若引入读屏测试，按**增强项**处理，不回归为门槛。
-  5. 本豁免**只覆盖"真人读屏"一项**，不豁免 `T-P303` 其他条目，也不使 `T-P303` 自动完成。
-- **Consequences**: P3 可收口，P3.5 可启动。代价是以下**仍未验证**，必须在交付说明中作为能力边界声明：实际播报语序、重复播报、标点停顿、表单错误与字段的关联播报、表格浏览模式下的行列播报、`aria-live` 的真实打断行为。答辩被问及时应回答"未做真人读屏，以 X/Y/Z 自动化替代，边界如下"，而非"无障碍已完全验证"。
-- **排除**: ① 用 AX 树快照或 axe 结果冒充读屏（会污染证据链，且无法与真实读屏区分）；② 用 SAPI 自造朗读器读 DOM（证明的是自制工具，不是读屏）；③ 继续阻塞等待外部环境（用户已明确不要求）。
-- **复查条件**: 若项目进入需要 WCAG 合规声明的场景（对外交付/第三方审计），本豁免自动失效，须重新评估。
+- **Status**: **Accepted**（产品负责人决定，2026-11-02）
+- **Context**: `T-P313` 连续三轮无法取得读屏环境（未装 NVDA/JAWS、无离线包、7 条获取路径全断、讲述人语音不可捕获）；继续把 NVDA 实测当门槛会使 P3 无限期阻塞，而把"未执行"写成"已通过"会污染证据链。
+- **Decision**: ① 默认验收**不要求**真人读屏，`T-P313` 记 `🚫豁免`，**不记通过、不记完成**；② 默认门禁改为四件套：axe 严格 0 violations + 可访问性树快照 + 键盘走查 + E2E 中的 role/可访问名断言；③ 全仓统一表述"读屏未执行，按 `ADR-0063` 豁免"，**禁止**写"已完全验证"；④ 既有无障碍资产**不得删除**；⑤ 本豁免**只覆盖真人读屏一项**，不豁免 `T-P303` 其他条目。
+- **Consequences**: P3 可收口。未验证项须作为能力边界声明：播报语序、重复播报、表单错误关联播报、表格行列播报、`aria-live` 打断行为。
+- **排除**: 用 AX 树/axe 冒充读屏；用 SAPI 自造朗读器（证明的是自制工具）；继续等外部环境。
+- **复查条件**: 进入需要 WCAG 合规声明（对外交付/第三方审计）时自动失效，须重新评估。
 
 ## ADR-0064 · 应用运行账号与应用测试账号分离（`R16`）
 - **Status**: Accepted · 2026-11-02 · 实测见 `docs/test/2026-11-02-p35-r16-account.md`
-- **Context**: `application.yml` 的 `username` 默认值是 `root`，应用直接持有 `ON *.* WITH GRANT OPTION` 的全局账号，隔离只靠库名断言。`ADR-0056` 只解决了**迁移**身份，运行身份未动。
-- **Decision**: 五类账号分离且互不复用：`root`（DBA/置备，仅 `tools/provision-app.sh` 使用）、`wxxm_migrator`（迁移，`ADR-0056`）、**`wxxm_app`**（应用运行，仅 `SELECT/INSERT/UPDATE/DELETE ON <schema>.*`）、**`wxxm_it`**（集成测试，同权限但独立口令）、`wxxm_demo`（演示，逐表授权）。`application.yml` 默认 `wxxm_app` + `${WXXM_DB_PASSWORD:}`；`application-test.yml` 用 `wxxm_it`。**不授** DDL/`CREATE USER`/`GRANT OPTION`/`SUPER`/`FILE`/`SHUTDOWN`，**不授**跨 schema。
-- **Consequences**: 越权 9 项全部被拒；140 单测 + 238 集成 + 73 E2E 在新账号下全绿。代价：换机需先跑置备脚本；口令变量由 `DB_PASSWORD`（管理员）改为 `WXXM_DB_PASSWORD`（应用），旧变量**故意不再生效**以强制 fail-fast。
-- **排除**: 保留 root + 库名断言（无账号级边界）；授 `ALL PRIVILEGES ON <schema>.*`（含 DROP/ALTER，超出真实 SQL）；测试与运行共用一个账号（测试夹具的破坏性操作会波及运行身份）。
+- **Decision**: 五类账号互不复用：`root`（DBA/置备）、`wxxm_migrator`（迁移，`ADR-0056`）、**`wxxm_app`**（运行，仅 4 项 DML）、**`wxxm_it`**（集成测试，同权限独立口令）、`wxxm_demo`（逐表授权）。**不授** DDL/`CREATE USER`/`GRANT OPTION`/`SUPER`/`FILE`/`SHUTDOWN`，**不授**跨 schema。
+- **Consequences**: 越权 9/9 被拒；代价是换机须先置备、口令变量改为 `WXXM_DB_PASSWORD`（旧 `DB_PASSWORD` **故意失效**以强制 fail-fast）。
+- **排除**: 保留 root + 库名断言；授 `ALL PRIVILEGES`；测试与运行共用账号。
 
 ## ADR-0065 · 审计主体以稳定 `ptype:id` 为准，显示名不作为身份（`R42`）
 - **Status**: Accepted · 2026-11-02 · 分析见 `docs/design/26-audit-identity.md`
-- **Context**: `R42` 长期被描述为"JWT 缺 `username` 导致 actor 落成 `STAFF:{id}`"。读代码后须纠正：`AuditActor.current()` **已有 username 优先分支**，只是 `JwtService` 的 claims（`sub/ptype/roles/perms/branchId/jti/typ/exp`）不含 username，故恒回落 id。真正病根是 `V1` 把 `created_by/updated_by` 注释为"username（应用层填）"，**与实际写入不符**。
-- **Decision**: ① 审计主体**统一 `ptype:id`**（现状即正确），**不改**；② **不把 username 放进 JWT 当身份**——JWT 是授权载体，username 可改可复用；③ 显示名只在**读取时**按 id 关联 `sys_user`，UI 须能区分"当前名称"与"操作时名称"；④ 若需"操作时名称快照"，另立任务加列，不与本次混做；⑤ `db/migrations` 属 P2 冻结面，本轮**不改 DDL**，正确语义记入设计文档。
-- **Consequences**: 历史归属永久可追（id 不变），改名不污染历史；代价是审计页需多一次关联、当前 `员工 #N` 仍不含姓名（VO 增 `actorName` 属后续展示增强）。已知边界：员工软删后关联不到姓名，应显示"已停用员工 #id"而非空白。
-- **排除**: 把 `username` 补进 JWT 让 `AuditActor` 用它（把可变标识写进不可变历史）；只存 username 不存 id（无法反查）；现在加快照列（需迁移 + 回填，而当前**无用户改名 API**，风险低）；**把历史 `STAFF:{id}` 批量改写成当前用户名（明确禁止：会把"当时是谁"篡改成"现在叫什么"）**。
+- **Decision**: ① 审计主体**统一 `ptype:id`**，不改；② **不把 username 放进 JWT 当身份**（可改可复用）；③ 显示名只在**读取时**按 id 关联 `sys_user`，UI 须区分"当前名称"与"操作时名称"；④ 需要"操作时名称快照"另立任务加列；⑤ 本轮不改 DDL。
+- **Consequences**: 历史归属永久可追、改名不污染历史；代价是审计页多一次关联，员工软删后应显示"已停用员工 #id"。
+- **排除**: 把 username 补进 JWT；只存 username 不存 id；**把历史 `STAFF:{id}` 批量改写成用户名（明确禁止：会把"当时是谁"篡改成"现在叫什么"）**。
 
+## ADR-0066 · 附件对账工具只读，且只对 `provider=local` 成立（`T-P318` / `T-P317`）
+- **Status**: Accepted · 2026-11-02 落地（`T-P318`）· 2026-11-03 补适用范围（`T-P317`）
+- **Context**: `tools/verify-attachments.sh` 直接读文件系统、不经 Provider 接口。存储抽象后，"本地目录没有"不再等价于"对象存储里没有"；若不声明，MISSING_FILE 会被误读为全局对象缺失。
+- **Decision**: ① 工具**只读**，默认 dry-run，不删除/移动/修复；② 只在 `provider=local` 下有效，检测到非 local 直接 `exit 2` **拒绝出报告**；③ 输出脱敏（键前 12 位 + 扩展名），不输出绝对路径与原始文件名。
+- **Consequences**: 对账结论的适用范围可自证；非 local provider 的完整性校验需各自实现（当前未实现）。
+- **排除**: 让脚本猜 provider（无凭据无法判断）；对非 local 也输出 MISSING_FILE（会被误读成对象存储缺对象）。
+
+## ADR-0067 · 附件存储抽 `AttachmentStorage` 接口，本轮只交付 local 实现（`R50`）
+- **Status**: Accepted · 2026-11-03 · 实施与差异对照见 `docs/design/29-attachment-storage-abstraction.md`
+- **Decision**: ① 业务层只依赖 `AttachmentStorage`（`store/open/exists/stat/delete/verifyAvailable/provider`），**不出现** `Path`/`Files`/绝对路径；② `storage_key` 规则与历史值**一字不改**（`att/{yyyyMMdd}/{sha256}{ext}`，0 行数据被改写），非 `att/` 形态的旧键（`demo/`、`p2demo/`）仍可解析；③ 实现由 `wxxm.attachment.storage.provider` 选择，默认 `local`，**未知值或 `minio`/`s3` 一律启动失败**，不静默回退；④ 写入**边写边算** SHA-256 与字节数并与声明比对，失败清理临时文件（不留半成品）；下载改**流式**（不再整文件进堆）；⑤ 启动探针从 `SchemaReadinessChecker` 移入 provider（`verifyAvailable`）；⑥ MinIO/S3 **不实现、不加依赖、不建空壳类**。
+- **Consequences**: 换后端时业务层零改动；local 布局与历史一致，`verify-attachments.sh` 与 `security-attachments.spec.ts`（直接改本地文件）继续可用。**代价/边界**：多实例共享存储**仍不成立**（`R50` 未关闭）；上传对大文件要读两遍流（10MB 上限下可接受，换 100MB 需改成 staging + 单遍哈希）。
+- **排除**: 保留具体类只加 `@ConditionalOnProperty`（业务层仍认本地盘）；引入 minio-java/aws-sdk 但只写空壳实现（"类名存在"不等于"能用"）；把 `storage_key` 改成 URL 或加 bucket 列（数据与实现耦合）；为兼容非 local 而让业务层分支判断 provider。
+
+## ADR-0068 · E2E 资源默认累积、重建做成显式开关，产物与数据库分开治理（`R68`）
+- **Status**: Accepted · 2026-11-03 · 分析与三策比较见 `docs/design/30-e2e-resource-policy.md`
+- **Context**: `R68` 的数字口径对不上（+140/+76 vs "每轮 +35/+19"）。实测重建：10:29–10:59 共执行 **4 次**（其中 1 次失败重跑），每次 +35 单 / +19 附件，报告把前 3 次记成了"一轮"。同时测出真正的增长源不是数据库（+0.3 MB/轮）而是 Playwright 产物（**+211~241 MB/轮**，`_logs` 已 899 MB / 37,739 文件）。
+- **Decision**: ① **默认累积（策略 C）**，不每轮销毁；② **重建（策略 A）作为显式 `--recreate` 开关**，走 `T-P305` 已验证的备份恢复，触发条件：schema 订单数 > 2000（≈基线+30 轮）或单轮增量异常（>2×）；③ **拒绝策略 B**（复用+逐表重置）：全库 0 外键（`R58`），删错不报错，等于把已知缺陷常态化；④ `run-e2e.sh` 每轮写 `run-meta.json`（前后计数+增量+产物目录）与 `raw-<runId>.json`，口径不再靠事后反推；⑤ 产物四分类（入库证据 / 本地日志 / 可清理临时产物 / 永久报告），`_logs/e2e-run` 保留最近 3 轮，清理须 owner 显式执行。**本轮不执行任何清理**。
+- **Consequences**: 计数与归因可自证；数据库增长可忽略，治理重点落在产物轮转。代价：schema 仍会漂移（`R63`/`R64` 类样本依赖型 flaky 需用"固定样本"修，不能靠重建库掩盖）。
+- **排除**: 每轮默认重建（为 0.3 MB 销毁上一轮诊断现场）；逐表 DELETE 重置（无外键兜底）；只调大 `_logs` 所在盘/不治理产物（增长是 700 倍量级差）；为省产物体积而关掉 trace（失败时没有现场，等于用可诊断性换磁盘）。

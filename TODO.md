@@ -123,11 +123,11 @@
 |---|---|---|---|
 | T-P315 | R42 | 审计主体可读展示（当前姓名，非历史快照） | ✅完成(2026-11-03 **范围全部覆盖**：时间线/附件/NFF 审批均显示`姓名 (#id)`；客户/系统/停用/不存在/裸 username 全部有正确处理；原值永不替换、未回填。144 单测/42 前端/73 E2E) |
 | T-P316 | R49 | 附件病毒扫描接入（ClamAV 优先，`ScanProvider` 抽象） | 🔵进行中(2026-11-02 **技术决策完成**：`docs/design/27-attachment-scan-and-storage.md`；fail-closed、EICAR 测试、扫描态列设计；**未实施**——缺引擎且需 `db/migrations` 解冻) |
-| T-P317 | R50 | `AttachmentStorage` 抽 `StorageProvider` + 对象存储 | 🔵进行中(2026-11-02 **技术决策完成**：同 `27-…md`；Local→MinIO→S3，键与契约不变；**未实施**，抽取属独立重构) |
+| T-P317 | R50 | `AttachmentStorage` 抽 `StorageProvider` + 对象存储 | ✅完成(2026-11-03 **Provider 抽象 + local 实现**：`AttachmentStorage` 接口 7 方法 + `LocalAttachmentStorage`；业务层零 `Path`/`Files`；`storage_key` 格式与 383 行数据零改写；`wxxm.attachment.storage.provider` 选择（未知/minio/s3 启动失败）；写入边写边校验、下载改流式；契约测试 21 + 单测 179 + 集成 241 + E2E 73/73。**MinIO/S3 未实现**：`docs/design/29-attachment-storage-abstraction.md`、`ADR-0067`) |
 | T-P318 | R51 | 库↔盘双向对账（只报告，默认 dry-run） | ✅完成(2026-11-02 **`tools/verify-attachments.sh`** 落地：6 分类、脱敏、`--strict`/`--json`；实测 3 缺失 / 0 孤儿 / 0 大小或哈希不符 / 4 多重引用；`docs/test/cleanup/attachment-reconcile.json`) |
 | T-P319 | R57 | `attachment` 加 `owner_type` 或复合校验（兼容双语义） | 🔵进行中(2026-11-02 **定义核对完成**：R57 原文为"`biz_id` 多态外键，可指 order 或 revision，两表 id 同域"；本轮实测 **27 挂 order / 144 挂 revision / 6 暂存 / 0 孤儿、撞号 0**；与 R16/R42/R49/R50/R51 **不重复**；**未改模型**，迁移需解冻 `db/`) |
 | T-P320 | R60 | 重建 7 个守卫触发器，DEFINER 由 `root` 改为 `wxxm_migrator` | ✅完成(2026-11-03 **正式整改完成**：7/7 DEFINER=`wxxm_migrator`；最小权限 6 条表级、零全局；`ACCOUNT LOCK` 生效；共享库 14/14 正反向 + E2E 73/73；`check-definer.sh` 门禁 rc=0) |
-| T-P321 | E2E 隔离化 | 无 | `tools/e2e/run-e2e.sh`、`frontend/e2e/global-setup.ts`、`frontend/vite.config.ts` | E2E 不写入 `wxxm_test`；专用账号 + 专用 schema；统计自洽 | ✅完成(2026-11-03 **两轮连续 73/73**：schema `wxxm_e2e_20261103_102109`、账号 `wxxm_e2e_app`（访问共享库 1044 拒绝）；共享库两轮均保持 893/383；统计 expected=73/unexpected=0/skipped=0/rc=0) |
+| T-P321 | E2E 隔离化 | 无 | `tools/e2e/run-e2e.sh`、`frontend/e2e/global-setup.ts`、`frontend/vite.config.ts` | E2E 不写入 `wxxm_test`；专用账号 + 专用 schema；统计自洽 | ✅完成(2026-11-03 **多轮 73/73**：schema `wxxm_e2e_20261103_102109`、账号 `wxxm_e2e_app`（访问共享库 1044 拒绝）；共享库每轮后仍 893/383；统计 expected=73/unexpected=0/skipped=0/rc=0。**R68 已决策**（`ADR-0068`）：每轮写 `run-meta.json` 记录前后计数；默认累积、`--recreate` 为显式开关，本轮未执行重建/清理) |
 
 
 

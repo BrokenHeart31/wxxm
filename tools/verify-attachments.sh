@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 # =============================================================================
 # verify-attachments.sh —— 附件库↔盘对账（**只读**，默认 dry-run）
-# 依据：R51、T-P318、ADR-0066
+# 依据：R51、T-P318、ADR-0066、T-P317（存储抽象后的适用范围）
 #
 # 只做一件事：把 `attachment` 表与 `wxxm.attachment.root` 下的实际文件做双向比对，
 # 输出**分类计数 + 脱敏明细**。第一阶段**不删除、不移动、不修复任何文件**。
+#
+# ┌─ 适用范围（T-P317 起必须显式声明，别把本地目录不存在当成"所有 Provider 都没有对象"）─┐
+# │ 本脚本**直接读文件系统**，不经过 Provider 接口，因此：                                  │
+# │   · 只对 `provider=local` 的部署有意义；                                                │
+# │   · 服务端若配置了 MinIO/S3，本脚本的 MISSING_FILE 只能说明"本地目录里没有"，          │
+# │     不能说明"对象存储里没有"；                                                          │
+# │   · 检测到 `WXXM_ATTACHMENT_PROVIDER != local` 时，脚本**拒绝出报告**（exit 2），       │
+# │     而不是产出一份会被误读的对账结果。                                                  │
+# │ 非 local provider 的完整性校验，应由该 Provider 的 verify 能力提供（当前未实现）。      │
+# └─────────────────────────────────────────────────────────────────────────────────────────┘
 #
 # 六个分类：
 #   MISSING_FILE    库里有记录，磁盘上找不到文件
@@ -45,6 +55,8 @@ DB_NAME="${WXXM_DB_NAME:-wxxm_test}"
 DB_USER="${WXXM_RO_USER:-root}"
 # 与 application.yml 的 wxxm.attachment.root 默认值一致；可用环境变量覆盖
 ROOT="${WXXM_ATTACHMENT_ROOT:-backend/_data/attachments}"
+# 服务端实际使用的 provider（T-P317）；本脚本只在 local 下成立
+PROVIDER="${WXXM_ATTACHMENT_PROVIDER:-local}"
 
 STRICT=0
 JSON_OUT=""
@@ -66,6 +78,12 @@ echo "== 环境 =="
 echo "  库      : ${DB_NAME}（$(q 'SELECT DATABASE();')）"
 echo "  身份    : $(q 'SELECT CURRENT_USER();')"
 echo "  存储根  : ${ROOT}"
+echo "  Provider: ${PROVIDER}（本脚本只支持 local，直接读文件系统）"
+if [ "${PROVIDER}" != "local" ]; then
+  echo "[FAIL] provider=${PROVIDER} 不受本脚本支持：本地目录的缺失不能解释为对象存储的对象缺失。" >&2
+  echo "       请用该 Provider 自己的校验能力，或把被测服务改回 provider=local 后再对账。" >&2
+  exit 2
+fi
 [ -d "${ROOT}" ] || { echo "[FAIL] 存储根不存在：${ROOT}" >&2; exit 1; }
 echo
 

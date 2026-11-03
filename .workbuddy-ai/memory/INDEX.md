@@ -10,7 +10,7 @@
 | # | 读什么 | 为什么 |
 |---|---|---|
 | 1 | `STATUS.md` §1~§3 | 现在什么状态？测试基线？有哪些阻塞？ |
-| 2 | `HANDOFF.md` §0/§6 | 上一轮停在哪？下一轮第一件事？（当前：`T-P115` 独立 QA → `T-P107`） |
+| 2 | `HANDOFF.md` §0/§6 | 上一轮停在哪？下一轮第一件事？（当前：定"扫描失败策略" → `T-P316`） |
 | 3 | `docs/review/01-architecture-review-r2.md` 的 §0 判决表 | 哪些方案被推翻了？为什么？ |
 | 3 | `DECISIONS.md`（只看 `Status: Accepted`） | 有哪些不能违反的约束？ |
 | 4 | `TODO.md`（只找本轮任务 ID） | 依赖满足吗？改哪些文件？验收标准？ |
@@ -23,11 +23,11 @@
 | 文件 | 职责（唯一权威） | 最后更新 | 预算 |
 |---|---|---|---|
 | `AGENTS.md` | 长期规则、纪律、权限边界、流程 | 2026-10-26 | 400 行 |
-| `STATUS.md` | 当前可验证状态、测试基线、风险 | **2026-10-28** | 150 行 |
-| `TODO.md` | 活跃任务台账（ID/依赖/文件/验收） | **2026-10-28** | 250 行 |
-| `HANDOFF.md` | 最近一次交接 | **2026-10-28** | 150 行 |
-| `DECISIONS.md` | 现行有效决策（ADR，含 Status） | **2026-10-28** | 300 行 |
-| `.workbuddy-ai/memory/INDEX.md` | 本页：导航与新鲜度 | **2026-10-28** | 120 行 |
+| `STATUS.md` | 当前可验证状态、测试基线、风险 | **2026-11-03** | 150 行 |
+| `TODO.md` | 活跃任务台账（ID/依赖/文件/验收） | **2026-11-03** | 250 行 |
+| `HANDOFF.md` | 最近一次交接 | **2026-11-03** | 150 行 |
+| `DECISIONS.md` | 现行有效决策（ADR，含 Status） | **2026-11-03** | 300 行 |
+| `.workbuddy-ai/memory/INDEX.md` | 本页：导航与新鲜度 | **2026-11-03** | 120 行 |
 | **`backend/`** | **后端工程（Boot 4.1.2）：统一响应/异常、JWT 认证、RBAC、审计、测试与运行说明** | **2026-10-28** | — |
 | `docs/audit/00~05` | 上游 LIMS 考古（只增不改） | 2026-10-26/27 | 单篇 ≤ 600 行 |
 | `docs/audit/06-round-1-report.md` | 第一轮完成报告 + 冲突裁决 | 2026-10-27 | ≤ 600 行 |
@@ -43,7 +43,13 @@
 | **`docs/api/api-acceptance-matrix.md`** | **逐端点验收矩阵（200 条，QA 维护）** | **2026-10-27** | ≤ 600 行 |
 | `docs/governance/*` | 启动/收尾清单、日记与交接模板 | 2026-10-26 | — |
 | `docs/journal/` | 每轮过程、踩坑、可复用结论 | **2026-10-27** | 单篇 ≤ 200 行 |
-| `docs/test/` | 测试与验证证据（含 T-P109 spike 报告） | **2026-10-27** | 单篇 ≤ 400 行 |
+| **`docs/design/26-audit-identity.md`** | 审计主体口径（`ptype:id`）、显示名与快照的边界（`R42`） | **2026-11-02** | ≤ 200 行 |
+| **`docs/design/27-attachment-scan-and-storage.md`** | 附件扫描与存储的技术决策（`R49`/`R50`） | **2026-11-02** | ≤ 300 行 |
+| **`docs/design/28-r60-trigger-definer.md`** | 触发器 DEFINER 最小权限方案（`R60`） | **2026-11-03** | — |
+| **`docs/design/29-attachment-storage-abstraction.md`** | **存储抽象实施记录**：修改前/后架构、Provider 接口与差异、键兼容、MinIO/S3 边界 | **2026-11-03** | ≤ 300 行 |
+| **`docs/design/30-e2e-resource-policy.md`** | **E2E 资源与证据保留策略（`R68`）**：口径重建、三策比较、产物四分类 | **2026-11-03** | ≤ 300 行 |
+| `docs/test/` | 测试与验证证据（含 T-P109 spike 报告） | **2026-11-03** | 单篇 ≤ 400 行 |
+| `docs/test/e2e/` | 每轮 E2E 原始统计 JSON + stats TSV + `run-meta.json`（入库证据） | **2026-11-03** | — |
 | `docs/knowledge/` | 已验证的选型/口径/模板 | **2026-10-27** | 单篇 ≤ 300 行 |
 | `.agents/skills/` | 可复用操作技能 | **2026-10-27** | 单篇 ≤ 300 行 |
 | `docs/archive/` | 冻结历史（归档后才存在） | — | — |
@@ -62,6 +68,8 @@
 | 做前端路由/菜单 | `design/05-ui-3d-plan.md` §3 → `ADR-0009` | `frontend/src/router/*` | 显式注册表；catch-all 最后；404→403 |
 | 接知识助手 / 做 RAG | `design/04-knowledge-assistant-plan.md` → `ADR-0012`/`ADR-0026` | 上游 `_reference/lims/backend/.../service/ai/*`、`.../mapper/GbClauseMapper.xml` | 现状是词法召回；先建评测集；原生 VECTOR 不可用 |
 | 做小程序 | `design/06-miniprogram-plan.md` → `ADR-0015` | — | P7 前不动手 |
+| 改附件存储 / 接对象存储 | **`design/29-attachment-storage-abstraction.md`** → `ADR-0067`/`ADR-0061` → `design/27 §二` | `service/attachment/{AttachmentStorage,LocalAttachmentStorage,AttachmentDigest}.java`、`config/AttachmentStorageConfig.java` | 键与契约不变；**新 Provider 先过 `AbstractAttachmentStorageContract` 再谈接线**；`storage_key` 不出网；不静默回退 local |
+| 跑 E2E / 看资源增长 | **`design/30-e2e-resource-policy.md`** → `ADR-0068` → `docs/test/2026-11-03-e2e-isolation.md` | `tools/e2e/run-e2e.sh` | 只在 `wxxm_e2e_*` 上跑；每轮看 `_logs/e2e-run/run-meta.json`；**`_logs` 已 899MB，别再用批量删除清理** |
 | 评估要不要 3D | `design/05-ui-3d-plan.md` §5 → `ADR-0014` | — | 三场景之外一律不做 |
 | 接手/交接 | `HANDOFF.md` → `docs/governance/START-CHECKLIST.md` | — | 先跑 `scripts/preflight.sh` |
 | 判断"某方案要不要改" | `docs/review/01-architecture-review-r2.md` §0 判决表 | — | 先看是否已被推翻，别重复讨论 |
@@ -87,6 +95,11 @@
 17. **Boot 4 的 `@WebMvcTest`/`@AutoConfigureMockMvc` 已迁到 `spring-boot-webmvc-test`**，包名 `org.springframework.boot.webmvc.test.autoconfigure`；`starter-test` 不再自带 → 不加依赖直接编译不过。
 18. **surefire 默认不收 `*IT.java`**：只配 `groups=it` 会得到 `Tests run: 0` 的假 BUILD SUCCESS → 必须显式 `<includes>`。
 19. **同一事务里 Mapper 读、JdbcTemplate 写，MyBatis 一级缓存会骗人**（`localCacheScope=SESSION`）→ 设 `local-cache-scope: statement`，否则“实时查库”的断言必红。
+20. **把具体类改成接口前先 `grep` 它的静态成员**：`AttachmentStorage.sha256Hex` 挂在类上，接口化后编译器只会报"找不到符号"，不会提醒"实现丢了" → 静态工具应独立成类（`AttachmentDigest`）。
+21. **`cmd | tail; echo $?` 取的是 `tail` 的退出码**：验证脚本"拒绝执行/失败关闭"时必须重定向到文件再取 `$?`，否则会把 `exit 2` 看成 0（`T-P317` 差点写错报告）。
+22. **内容寻址会让"按行抽样"失效**：383 行附件只对应 15 个键（一个键被 303 行引用）→ 抽样验证旧附件必须 `GROUP BY storage_key`，否则反复命中同一份文件。
+23. **统计产物用 `> raw.json` 覆盖 = 永久丢失"跑了几次"**：每轮必须写唯一命名的副本 + `run-meta.json`（前后计数/增量），否则事后只能靠 `created_at` 反推（`R68` 的 +140 vs +35×2 就是这么来的）。
+24. **中文语境下别在 Java 字符串里嵌 ASCII 双引号**：`@DisplayName("…（不降级为"上传全 500"）")` 会提前结束字符串，编译报错位置极具误导性。
 
 ## 5. 证据分级（引用任何结论前先看）
 

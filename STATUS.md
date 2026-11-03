@@ -1,7 +1,7 @@
 # STATUS.md · 当前可验证状态
 
 > **只写“现在有效”的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-11-02 · 更新者：主理人 Agent（P3 收口 + P3.5 启动）
+> 最后更新：2026-11-03 · 更新者：主理人 Agent（T-P317 存储抽象 + R68 治理）
 > 规模预算 ≤ 150 行。
 
 ---
@@ -10,16 +10,16 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；**冻结面** `db/`+`scripts/` 变更 **0 文件**）/ **P3 ✅ 已收口** / **P3.5 进行中**：`T-P304`(R16) ✅、`T-P305`(备份恢复) ✅、`T-P315`(R42) ✅、`T-P318`(R51) ✅；`T-P320`(R60) 实验完成待授权 |
-| 本轮交付（第六轮） | **E2E 隔离化**（专用 schema+账号+入口，两轮 73/73，共享库零写入）；R67 修复后备份恢复复验；T-P308 三条失败路径；T-P307 TraceId/脱敏测试 |
-| 仍未完成 | **`T-P320`(R60) 待授权整改**（方案已按实测修订）；`T-P316`(R49)/`T-P317`(R50)/`T-P319`(R57) 决策完成待实施；`T-P307`/`T-P308` 未开始；`T-P314` 清理未授权 |
+| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；**冻结面** `db/`+`scripts/` 变更 **0 文件**）/ **P3 ✅ 已收口** / **P3.5 进行中**：`T-P304`/`T-P305`/`T-P308`/`T-P315`/`T-P317`/`T-P318`/`T-P320`/`T-P321` ✅；`T-P307` 部分 |
+| 本轮交付（第七轮） | **`T-P317` 附件存储抽象**（`AttachmentStorage` + `LocalAttachmentStorage`，业务层零文件系统依赖，键与契约不变）+ **`R68` 决策**（`ADR-0068`，含 4 次执行的真实增量重建） |
+| 仍未完成 | `T-P316`(R49 病毒扫描) 决策完成待实施；`T-P319`(R57) 待决策；`T-P306`/`T-P309` 未开始；`T-P314` 清理未授权；`T-P307` 的 HTTP 层异常分类断言未做 |
 | 技术栈 | Spring Boot 4.1.2 + Java 17（JDK21 编译）+ MyBatis-Plus 3.5.18；Flyway 12.4.0；Spring Security 7.1.2；前端 Vue 3.5.44 + TS 5.9.3 + Vite 7.3.7 + Pinia 3.0.4 + Router 4.6.4（`ADR-0057`） |
-| 后端工程 | `backend/`；端口 8081，context-path `/api`；**37/38 契约端点已实现**（唯一未实现：`POST /api/mini/auth/login`，属 `T-P701`） |
+| 后端工程 | `backend/`；端口 8081，context-path `/api`；**37/38 契约端点已实现**（唯一未实现：`POST /api/mini/auth/login`，属 `T-P701`）。附件存储：`AttachmentStorage` 接口 + `LocalAttachmentStorage`（`wxxm.attachment.storage.provider`，默认 `local`） |
 | 前端工程 | `frontend/`；端口 5174；17 UI + 6 业务组件（`AttachmentPanel`/`DeliverDialog`/`NffCloseDialog`/`ReportSummary` 等）；首屏 gzip ≈60KB |
 | 契约版本【已核实】 | **`v2.3`**（`docs/api/api-spec.md`；LF 归一化 `sha1=9e4c98cd…`，645 行）；`endpoints-order d8bc2eef…`（362）/ `endpoints-qc-report 6144b0bf…`（283）/ `endpoints-quote-part 55c68124…`（323，未变） |
 | RBAC 数据基线【已核实】 | `sys_role` 7 / `sys_menu` 37（5 目录 + 32 权限行）/ `sys_role_menu` 111 / `sys_user` **5**（本轮仅置备口令，未建号） |
 | 数据库基线【已核实】 | 24 业务表 + `flyway_schema_history` = 25 表 / 7 触发器 / 65 `CHECK` / `flyway` 10 行（`success=1`）；**两轮均零迁移**（`db/` 未改） |
-| 演示数据【已核实】 | `wxxm_test` **627 单**（616 为 `E2E 客户 *`）+ **238 附件**；种子单 **11 张**。**本轮 E2E 真实复跑新增 +35 单 / +19 附件**，全部在清理脚本 `E2E 客户 %` 范围内；`T-P314` **仍未执行删除**，旧清单需重跑 |
+| 演示数据【已核实】 | `wxxm_test` **893 单**（616 为 `E2E 客户 *`）+ **383 附件行 / 15 个不同 `storage_key` / 磁盘 12 个文件**（内容寻址去重，一个键被 303 行引用）；种子单 **11 张**。本轮 E2E 全部落在隔离库，共享库**零写入** |
 | 分支 / 提交 | `feat/p3-frontend-experience`（从 `9423d41` 切出）；**远端最后同步点仍 = `1c1194c`**（`ls-remote` 核实）；此后提交**仅在本地**。未推送数量用 `git rev-list --count origin/<branch>..HEAD` 现算 |
 
 > **P2 冻结声明（2026-10-30，仍然有效）**
@@ -60,14 +60,16 @@
 
 | 门禁 | 命令 | 结果 | 证据 |
 |---|---|---|---|
-| **后端单测** | `cd backend && mvn -o -B test` | ✅ **144/144**（`T-P315` +4） | `docs/test/2026-11-02-p35-t315-actor-display.md §6.3` |
-| **后端集成（真库）** | `mvn -o -B -Pit test` | ✅ **238/238**（独立 QA 复跑一致） | 同上 |
-| 附件定向 | `-Dtest=AttachmentIT` | ✅ 10/10 | 同上 |
+| **后端单测** | `cd backend && mvn -o -B test` | ✅ **179/179**（`T-P317` +30：契约 21 / 选择 5 / 摘要 4） | 本轮命令输出；`docs/test/2026-11-03-t317-storage-abstraction.md §4` |
+| **后端集成（真库）** | `mvn -o -B -Pit test` | ✅ **241/241**（`T-P317` +3：历史附件兼容） | 同上 |
+| 附件定向 | `-Dtest=AttachmentIT` | ✅ 10/10（下载改流式后仍全过） | 同上 |
+| **Provider 契约** | `-Dtest=LocalAttachmentStorageContractTest` | ✅ 21/21（14 契约 + 7 local 专属） | 同上 |
 | NFF 定向（集成） | `-Dtest=NffCloseIT` | ✅ 15/15 | QA 复跑记录 |
-| **前端类型检查 / Lint** | `vue-tsc --noEmit` / `eslint .` | ✅ 0 / 0 | — |
-| **前端单测** | `vitest run --reporter=json` | ✅ **42/42**（`T-P315` +7） | `docs/test/e2e/unit-frontend.json` |
-| **浏览器 E2E** | `A11Y_STRICT=1 playwright test`（生产预览） | ✅ **73/73 本轮真实复跑**（0 failed / 0 flaky / 0 skip） | `docs/test/e2e/r16-e2e.json` |
-| 附件安全审计 | `e2e/security-attachments.spec.ts` | ✅ 9 组 / **30 项** | `docs/test/security/attachment-audit.json` |
+| **前端类型检查 / Lint** | `vue-tsc --noEmit` / `eslint .` | ✅ 0 / 0（本轮未改前端） | — |
+| **前端单测** | `vitest run --reporter=json` | ✅ **42/42**（本轮未改前端） | `docs/test/e2e/unit-frontend.json` |
+| **浏览器 E2E** | `bash tools/e2e/run-e2e.sh`（隔离库） | ✅ **73/73 × 本轮 2 次**（0 failed / 0 flaky / 0 skip，rc=0） | `docs/test/e2e/t317-e2e.json` + `t317-e2e-run-meta.json` |
+| 附件安全审计 | `e2e/security-attachments.spec.ts` | ✅ 9 组 / **32 项** | `docs/test/security/attachment-audit.json` |
+| 附件对账 | `bash tools/verify-attachments.sh` | ✅ 3 缺失（全为 `R59` 演示件）/ 0 孤儿 / 0 大小或哈希不符 | 本轮命令输出 |
 | 总览数据核对 | `e2e/dashboard-data.spec.ts` | ✅ 4/4 | 同上 |
 | axe 严格模式 | 12 用例 / 18 次扫描 | ✅ **0 violations** | `docs/test/a11y/axe-violations.json` |
 | 可访问性树 | `e2e/a11y-tree.spec.ts` | ✅ 8/8 + 11 份快照 | `docs/test/a11y/ax-tree/` |
@@ -78,22 +80,22 @@
 | 独立 QA | `git worktree` @ **`94b3819`** 只读复核 | ⚠️ **有条件通过**（P0=0；1×P1 已关闭、1×P1 待授权；新增 P2×2、P3×1） | `docs/review/08-t-p303-final-qa-94b3819.md` |
 | NUL→400（真 HTTP） | 起 8081 + admin 登录 + 手构 `\x00` 文件名 | ✅ **400 + 零落库**（附件 219→219） | 本轮 journal §验证 |
 
-## 4. 本轮关键修订（第三轮）
+## 4. 本轮关键修订（第七轮）
 
 | # | 修订 | 结果 |
 |---|---|---|
-| 1 | **T-P313 环境判定** | NVDA 三重阻断（未装/无包/网络全断）；**0 场景完成，不造假证**；产出 11 场景执行包 |
-| 2 | 最终独立 QA 固定到 `94b3819` | 新建 worktree；**140/140**；P0=0；原 P1-1 关闭 |
-| 3 | **NUL→400 真 HTTP 复现** | `400 {"code":400,...}` + 服务端 WARN；**零落库**（219→219） |
-| 4 | 性能采样口径订正 | 产物实为 **3 页×3 次**；"各 4 次"为文档误记，已改 |
-| 5 | T-P314 只读审计 | 清单 581/210/9/11 + SHA256；**0 外键**；`quote_item` 303 孤儿（R58） |
-| 6 | 发现种子附件缺文件 | 3 个 key 无磁盘文件 → 演示 404（R59，既存） |
+| 1 | **附件存储抽象** | 业务层零 `Path`/`Files`；`storage_key` 格式与 383 行数据零改写；下载改流式 |
+| 2 | **R68 口径重建** | `+140/+76` 实为 **4 次执行**（1 次失败重跑），非 2 轮；每次 +35/+19 |
+| 3 | **R68 治理** | `run-meta.json` 每轮落前后计数（`ADR-0068`）；默认累积、`--recreate` 为显式开关；**未执行清理** |
+| 4 | 对账工具适用范围 | 非 `provider=local` 时**拒绝出报告**（exit 2），不再输出会被误读的 MISSING_FILE |
+| 5 | 日志脱敏补口 | 附件读取 error 日志不再打印 `storage_key`（`HANDOFF §7.7` 的既存缺陷） |
+| 6 | 文档勘误 | `STATUS` 单测基线 `144` 系旧值，实测 **149**（本轮前）→ **179**；`DECISIONS` 新增 3 条 ADR 后 306 行超预算，已归档 `ADR-0034`/`0062` 正文 + 压缩 `0063`~`0065`，回到 **300 行** |
 
 ## 5. 进行中（文件所有权声明）
 
 | 任务 | Owner | 占用文件 | 说明 |
 |---|---|---|---|
-| `T-P313` / `T-P314` / `T-P303` / `T-P312` | 主理人 Agent | `frontend/e2e/**`、`docs/test/**`、`docs/review/**`、`tools/cleanup-e2e-data.sh` | 下一轮若需改 `backend/**` 须先声明所有权；QA worktree `D:/wxxm-qa-p3final` 只读保留 |
+| `T-P313` / `T-P314` / `T-P316` / `T-P319` | 主理人 Agent | `frontend/e2e/**`、`docs/test/**`、`docs/review/**`、`tools/cleanup-e2e-data.sh`、`tools/e2e/run-e2e.sh` | `backend/**` 本轮由同一 Agent 串行占用（`T-P317`），已释放；QA worktree `D:/wxxm-qa-p3final` 只读保留 |
 
 ## 6. 未决与风险
 
@@ -102,11 +104,11 @@
 | **R53** | 真人读屏未实测（**0/11 场景**） | `T-P303`/`T-P312` 无法收口 | 转 `T-P313`：需装有 NVDA 的机器；第三轮已穷尽 7 条获取路径（含镜像与绕代理），全阻断；11 场景执行包见 `docs/test/2026-11-02-p3-round3.md §2.4` |
 | **R56** | E2E 残留占演示库 581/592 | 演示时会看到大量 `E2E 客户` 单 | `tools/cleanup-e2e-data.sh`（dry-run 默认、双闸门、单事务）；**删除待授权** → `T-P314` |
 | **R58** | 清理脚本漏删 `quote_item`（**303 条**将成孤儿） | 清理后库不"干净"；加外键/统计会踩坑 | 先补 SQL（插在删 `quote_version` 之前）再执行；见 `T-P314-AUDIT.md P1-1` |
-| **R59** | **3 个种子附件磁盘文件缺失**（`demo/8800007.png`、`demo/8800010.jpg`、`p2demo/sign/143215`） | 演示时点附件下载 **404** | 既存缺陷（非清理引入）；补文件或改由脚本生成，归 `T-P309` |
+| **R59** | **3 个种子附件磁盘文件缺失**（`demo/2026/10/8800007.png`、`demo/2026/10/8800010.jpg`、`p2demo/sign/143215`） | 演示时点附件下载 **404** | 既存缺陷（非清理引入、非存储抽象引入）；本轮已用 `AttachmentLegacyReadIT` 固化"键可解析、只是对象不在"；补文件归 `T-P309` |
 | **R57** | `attachment.biz_id` 为多态外键（可指 order 或 revision，两表 id 同域） | 将来 id 重叠会误判归属 | 第三轮实测：`biz_type=1` 中 **27 挂 order / 144 挂 revision / 6 暂存 / 0 孤儿**，撞号 0；P3.5 加 `owner_type` 或复合校验 |
 | **R42** | 审计主体为 `STAFF:{id}` | **范围比原登记更大**：令牌 claims 无 `username`，`created_by/uploaded_by/approver/operator` 全部如此 | 本轮只做展示层可读化（`actorLabel`）；写入语义与历史回填归 P3.5 |
 | **R49** | 附件无病毒扫描；去重仅在服务层 | 恶意文件可被存储（下载侧已用 `nosniff`+`sandbox`+`attachment` 兜底） | 需引擎/沙箱；`ADR-0061` 明确“未做”，不得宣称“已安全上传” |
-| **R50** | 附件为本地盘存储 | 多实例不共享 | 上多实例前换对象存储（键规则可复用，另立 ADR） |
+| **R50** | 附件存储：**抽象已落地**（`ADR-0067`），但**多实例仍不成立** | 多实例部署前必须换对象存储 | local 实现已完成；MinIO/S3 **未实现**（无依赖、无空壳类）；迁移脚本未写；见 `docs/design/29 §5` |
 | **R51** | 崩溃窗口可能留孤儿文件 | 磁盘占用增长 | 对账脚本（只报告）归 P3；定时清理归 P3.5 |
 | ~~R54~~ | **已关闭**：`NFF_CLOSE` 浏览器 E2E 9 条 | — | 报告 §2 |
 | ~~R48~~ | **已关闭**：列表页 CLS 0.0419 → 三页全 0 | — | 报告 §6 |
@@ -122,6 +124,7 @@
 | **R66** | 迁移链 V1–V9 **无 `ALTER` 语句**（仅 CREATE TABLE/TRIGGER/临时表），全部落在 migrator 8 项权限内；但**未来 V10+ 若需 `ALTER`** 会 `1142` | 部署流程若默认"8 项够用"会在新迁移上失败 | 实测已确认：`ALTER` 必须走"临时扩权→迁移→收回"，写入 T-P320 生命周期 |
 | ~~R67~~ | **已修复**（2026-11-03）：`table-rows.tsv` 的 CRLF 污染与"空文件相等"假验证；新增 `tools/lib/table-rows.sh` 结构断言 + 11 条回归用例 | 历史备份的 `table-rows.tsv` 仍不可信（修复前产物） | 新备份起有效；`docs/test/2026-11-03-r67-t308-t307.md` |
 | **R61** | 应用口令变量由 `DB_PASSWORD` 改为 `WXXM_DB_PASSWORD`，旧环境变量**故意失效** | 只配旧变量的环境启动会失败 | 已在 `_logs/env-local.sh` 与 R16 报告写明；失败信息可诊断（`SchemaReadinessChecker`） |
+| **R68** | **E2E 资源口径与增长**：报告"两轮 +140/+76"与"每轮 +35/+19"矛盾 | 归因失真；`_logs` 已 **899 MB / 37,739 文件** | 已决策（`ADR-0068`）：实测为 **4 次执行**（含 1 次失败重跑）；每轮写 `run-meta.json`；默认累积 + `--recreate` 显式开关；产物保留最近 3 轮（**本轮未清理**）；见 `docs/design/30-e2e-resource-policy.md` |
 | R30/R31 | `sameRelease` 口径；1205/1213 未压测 | 极端下 409 | `T-P306`（P3.5） |
 | R36 | 演示数据与 `-Pit` 共享 `wxxm_test` | 并发跑会污染 | 互斥执行；未变 |
 
@@ -129,12 +132,12 @@
 
 | 类别 | 文件 |
 |---|---|
-| **后端** | `backend/`（附件：`service/attachment/**`、`controller/AttachmentController`、`vo/AttachmentVO`；异常映射：`common/handler/GlobalExceptionHandler`） |
-| **契约** | `docs/api/api-spec.md`（`v2.3`）+ 三分册；`docs/api/README.md`（哈希 `9e4c98cd…`） |
-| **前端** | `frontend/src/**`（`AttachmentPanel`/`DeliverDialog`/`NffCloseDialog`/`ReportSummary`、`DashboardView`） |
-| **测试** | **`docs/test/2026-11-02-p3-round3.md`**、`2026-11-02-p35-r16-account.md`、`2026-11-02-p3-round2.md`、`docs/test/e2e/{r16-e2e,p3-round2,unit-frontend}.json`、`docs/test/a11y/ax-tree/`、`docs/test/cleanup/` |
-| **设计决策** | `docs/design/26-audit-identity.md`（R42）、`docs/design/27-attachment-scan-and-storage.md`（R49/R50） |
-| **工具** | `tools/provision-app.sh`（账号置备 + 反向断言）、`tools/verify-attachments.sh`（只读对账）、`tools/cleanup-e2e-data.sh`（未授权执行） |
+| **后端** | `backend/`（附件：`service/attachment/**`（`AttachmentStorage` 接口 + `LocalAttachmentStorage` + `AttachmentDigest`）、`config/AttachmentStorageConfig`、`controller/AttachmentController`、`vo/AttachmentVO`；异常映射：`common/handler/GlobalExceptionHandler`） |
+| **契约** | `docs/api/api-spec.md`（`v2.3`，**本轮未改**）+ 三分册；`docs/api/README.md`（哈希 `9e4c98cd…`） |
+| **前端** | `frontend/src/**`（`AttachmentPanel`/`DeliverDialog`/`NffCloseDialog`/`ReportSummary`、`DashboardView`）；**本轮未改前端** |
+| **测试** | **`docs/test/2026-11-03-t317-storage-abstraction.md`**、`docs/test/e2e/{t317-e2e,t317-e2e-stats,t317-e2e-run-meta}.json`、`docs/test/security/attachment-audit.json`、`2026-11-03-e2e-isolation.md`、`2026-11-02-p3-round3.md`、`docs/test/a11y/ax-tree/`、`docs/test/cleanup/` |
+| **设计决策** | `docs/design/29-attachment-storage-abstraction.md`（R50 实施）、`docs/design/30-e2e-resource-policy.md`（R68）、`27-…md`（R49/R50 决策）、`26-audit-identity.md`（R42） |
+| **工具** | `tools/provision-app.sh`（账号置备 + 反向断言）、`tools/verify-attachments.sh`（只读对账，**仅 local**）、`tools/e2e/run-e2e.sh`（隔离 E2E，写 `run-meta.json`）、`tools/cleanup-e2e-data.sh`（未授权执行） |
 | **清理审计** | `docs/test/cleanup/T-P314-AUDIT.md` + 6 份 TSV + `t-p314-disk-files.txt` + `SHA256SUMS.txt` |
-| **QA** | `docs/review/08-t-p303-final-qa-94b3819.md`（本轮）、`07-…-r2.md`（上轮，固定 `dd073c7`） |
-| 治理 | `DECISIONS.md`（`ADR-0061`/`ADR-0062`）、`TODO.md`、`HANDOFF.md`、`docs/journal/2026-11-02-lead-p3-round3.md`、**`tools/cleanup-e2e-data.sh`** |
+| **QA** | `docs/review/08-t-p303-final-qa-94b3819.md`、`07-…-r2.md`（固定 `dd073c7`）；本轮**未做独立 QA**（纯重构 + 全量回归，见报告 §G） |
+| 治理 | `DECISIONS.md`（`ADR-0066`/`0067`/`0068`）、`TODO.md`、`HANDOFF.md`、`docs/journal/2026-11-03-lead-t317-storage.md`、`docs/archive/decisions/implemented-{0034,0062}.md` |
