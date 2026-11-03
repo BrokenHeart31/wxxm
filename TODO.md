@@ -126,7 +126,7 @@
 | T-P317 | R50 | `AttachmentStorage` 抽 `StorageProvider` + 对象存储 | 🔵进行中(2026-11-02 **技术决策完成**：同 `27-…md`；Local→MinIO→S3，键与契约不变；**未实施**，抽取属独立重构) |
 | T-P318 | R51 | 库↔盘双向对账（只报告，默认 dry-run） | ✅完成(2026-11-02 **`tools/verify-attachments.sh`** 落地：6 分类、脱敏、`--strict`/`--json`；实测 3 缺失 / 0 孤儿 / 0 大小或哈希不符 / 4 多重引用；`docs/test/cleanup/attachment-reconcile.json`) |
 | T-P319 | R57 | `attachment` 加 `owner_type` 或复合校验（兼容双语义） | 🔵进行中(2026-11-02 **定义核对完成**：R57 原文为"`biz_id` 多态外键，可指 order 或 revision，两表 id 同域"；本轮实测 **27 挂 order / 144 挂 revision / 6 暂存 / 0 孤儿、撞号 0**；与 R16/R42/R49/R50/R51 **不重复**；**未改模型**，迁移需解冻 `db/`) |
-| T-P320 | R60 | 重建 7 个守卫触发器，DEFINER 由 `root` 改为 `wxxm_migrator` | 🔵进行中(**隔离实验完成**：实测最小集为 `TRIGGER+SELECT(触发表)+SELECT(体内表)`，不需写权限；`ACCOUNT LOCK`/改密不影响执行；`DROP/RENAME` 会致 `1449`；备份恢复会把 DEFINER 带回 root。方案 B 推荐但理由改为"失败可听见+单一真相"；**待授权**执行共享库 DDL) |
+| T-P320 | R60 | 重建 7 个守卫触发器，DEFINER 由 `root` 改为 `wxxm_migrator` | 🔵进行中(2026-11-03 **实施前验证完成**：隔离 schema `wxxm_t320_085645` 中 7 个真实触发器 14/14 业务路径正确；最小权限 `5 表 TRIGGER+SELECT + 1 表 SELECT`；锁定 DEFINER 后仍工作；失败路径 5 条全部显式；`tools/check-definer.sh` 可检测不匹配。**待授权**执行共享库 DDL) |
 
 
 

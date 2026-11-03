@@ -114,11 +114,12 @@
 | **R47'** | 折扣场景 UI 未开放 | 开放前须重验金额预览 | 未变 |
 | **R41** | `T-P211` 契约 §8 ⑤ 与 §6 ③ 表述矛盾 | 契约表述待修 | 只改表述，不改端点 |
 | ~~R16~~ | **已关闭**（2026-11-02 `T-P304`）：应用改用 `wxxm_app`，仅 `SELECT/INSERT/UPDATE/DELETE ON wxxm_test.*` | — | 越权 9/9 拒；`ADR-0064`；`docs/test/2026-11-02-p35-r16-account.md` |
-| **R60** | `wxxm_test` 7 个守卫触发器 **`DEFINER` 仍 `root@localhost`**；实测最小集为 `TRIGGER+SELECT(触发表)+SELECT(体内表)`（**不需写权限**） | ①权限倒挂（只读守卫握 `GRANT OPTION`）；②`DROP/RENAME USER` 在 8.0.44 **不被阻止**，之后触发器 `1449` **静默失效**；③新环境 `migrate.sh` 落 `wxxm_migrator`，与存量库不一致 | 隔离实验完成（`docs/test/2026-11-02-p35-r60-probe.md`）：`ACCOUNT LOCK`/改密**不影响**执行；方案 B 推荐（理由=失败可听见+单一真相）；**整改待授权** `T-P320` |
+| **R60** | `wxxm_test` 7 个守卫触发器 **`DEFINER` 仍 `root@localhost`**；隔离验证已证明最小集为 `TRIGGER+SELECT(触发表)+SELECT(体内表)`，7 个真实触发器 14/14 路径正确 | ①权限倒挂；②`DROP/RENAME USER` 在 8.0.44 不被阻止，之后 `1449` **静默失效**；③新环境与存量库不一致 | **实施前验证完成**（`docs/test/2026-11-03-t320-precheck.md`）；`tools/check-definer.sh` 可检测；**整改待授权** `T-P320` |
 | **R62** | `order_status_log.operator` 存在**两种历史格式**：`STAFF:{id}`（2414+278+169 条）与裸 `username`（`tech01` 20、`cs01` 19、`qc01` 2、`manager` 1） | 裸 username 无法关联员工资料，只能原样显示 | **不回填**（回填等于改写历史审计事实）；前端已两种都能显示 |
 | **R63** | 无障碍扫描结果**依赖所选样本状态**：`a11y.spec` 取"列表第一单"，只有该单已取消才走到 `opacity` 分支 | "某次全绿"≠"所有状态合规"；本轮因此才发现 1.86:1 对比度缺陷 | 已修（只淡化 marker）；后续应固定覆盖关键状态而非随机首单 |
 | **R64** | `write-aftersales.spec` 全量跑偶发 `售后` tab 超时（单跑 4/4 通过） | 串行执行下的时序/数据累积 flaky，**非功能缺陷** | 已核对 tab 为静态渲染；后续可加显式等待或固定样本 |
 | **R65** | **备份恢复会把触发器 `DEFINER` 原样带回**：从整改前 `db.sql` 恢复到新库，7 个仍是 `root@localhost` | R60 整改后若从旧备份恢复，整改会被**静默撤销** | 恢复后必须校验 DEFINER（已写入 `docs/test/2026-11-02-p35-t305-backup-restore.md §5`） |
+| **R66** | 迁移链 V1–V9 **无 `ALTER` 语句**（仅 CREATE TABLE/TRIGGER/临时表），全部落在 migrator 8 项权限内；但**未来 V10+ 若需 `ALTER`** 会 `1142` | 部署流程若默认"8 项够用"会在新迁移上失败 | 实测已确认：`ALTER` 必须走"临时扩权→迁移→收回"，写入 T-P320 生命周期 |
 | **R61** | 应用口令变量由 `DB_PASSWORD` 改为 `WXXM_DB_PASSWORD`，旧环境变量**故意失效** | 只配旧变量的环境启动会失败 | 已在 `_logs/env-local.sh` 与 R16 报告写明；失败信息可诊断（`SchemaReadinessChecker`） |
 | R30/R31 | `sameRelease` 口径；1205/1213 未压测 | 极端下 409 | `T-P306`（P3.5） |
 | R36 | 演示数据与 `-Pit` 共享 `wxxm_test` | 并发跑会污染 | 互斥执行；未变 |
