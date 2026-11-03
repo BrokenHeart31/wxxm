@@ -149,7 +149,7 @@
 | 7 | 测试结果如实登记 | ✅ `STATUS §3` 三态标注（含 ⏸） |
 | 8 | `STATUS.md` | ✅ 143 行 |
 | 9 | `TODO.md` | ✅ `T-P317` 关闭、`T-P321` 补 R68 |
-| 10 | `HANDOFF.md` 整篇重写 | ✅ 123 行 |
+| 10 | `HANDOFF.md` 整篇重写 | ✅ 128 行 |
 | 11 | `DECISIONS.md` 新 ADR | ✅ `0066`/`0067`/`0068`；归档 `0034`/`0062` |
 | 12 | journal | ✅ 本文件 |
 | 13 | `.workbuddy-ai/memory/INDEX.md` | ✅ 更新新鲜度与新增文档 |
