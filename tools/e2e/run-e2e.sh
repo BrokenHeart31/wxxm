@@ -11,6 +11,9 @@
 #   ② 配置层：本脚本对 schema 名做前缀白名单（只接受 `wxxm_e2e_*`）；
 #   ③ 启动层：T-P308 用 `WXXM_DB_ALLOWED_SCHEMAS` 校验 `DATABASE()`，不匹配即拒绝启动。
 #
+# 知识库（P4）：隔离环境没有 embedding 模型，后端以 `WXXM_KB_EMBEDDING_PROVIDER=hashing`
+# （词法向量）启动；生产默认仍是 ollama，hashing 在 prod 下会启动失败。
+#
 # 附件扫描（T-P316）：隔离环境没有 clamd，后端以 `WXXM_ATTACHMENT_SCAN_PROVIDER=fake`
 # （echo 模式）启动。**这是 E2E 的显式配置，不是默认值**；生产缺省仍是 clamav。
 #
@@ -89,6 +92,7 @@ LOG_DIR="_logs/e2e-run"; mkdir -p "$LOG_DIR"
   WXXM_ATTACHMENT_ROOT="${WXXM_E2E_ATTACHMENT_ROOT}" \
   WXXM_ATTACHMENT_SCAN_PROVIDER="${WXXM_E2E_SCAN_PROVIDER:-fake}" \
   WXXM_ATTACHMENT_SCAN_FAKE_MODE="${WXXM_E2E_SCAN_FAKE_MODE:-echo}" \
+  WXXM_KB_EMBEDDING_PROVIDER="${WXXM_E2E_KB_EMBEDDING_PROVIDER:-hashing}" \
   JAVA_HOME="${JAVA_HOME:-/d/lims-tools/jdk-21.0.12.1+1}" \
   "${JAVA_HOME:-/d/lims-tools/jdk-21.0.12.1+1}/bin/java" -jar "$ROOT/$JAR" \
     --spring.profiles.active=dev --server.port="${WXXM_E2E_API_PORT}" \

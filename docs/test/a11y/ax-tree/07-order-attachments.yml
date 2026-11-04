@@ -18,7 +18,7 @@
     - link "设备档案":
       - /url: /devices
     - paragraph: 知识
-    - link "知识助手 规划中":
+    - link "知识库":
       - /url: /knowledge
     - paragraph: 系统
     - link "系统管理 规划中":
@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261104000039
-  - heading "E2E Model-5345796319" [level=1]
+  - paragraph: WX20261104000138
+  - heading "E2E Model-5863960297" [level=1]
   - text: 维修中
-  - paragraph: E2E 客户 5345796319 · SN E2E-SN-5345796319
-  - paragraph: 客户 E2E 客户 5345796319 · 139****7963 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 5863960297 · SN E2E-SN-5863960297
+  - paragraph: 客户 E2E 客户 5863960297 · 139****9602 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "维修完成"
   - button "回退一步"
@@ -69,12 +69,8 @@
     - button "上传附件"
     - button "选择要上传的附件（故障证据）"
     - status: 上传成功。
-    - list:
-      - listitem:
-        - paragraph: a11y-证据.png
-        - paragraph: 70 B · 演示经理 (#2) · 2026-11-04 09:02
-        - button "预览"
-        - button "下载"
+    - heading "还没有上传故障证据" [level=3]
+    - paragraph: 上传后会显示在这里，可预览图片或下载原件。
     - heading "交付签名" [level=2]
     - paragraph: 客户签收凭证。交付（DELIVER）时必须选择其中一张；未绑定签名件的工单无法交付。
     - button "上传附件"

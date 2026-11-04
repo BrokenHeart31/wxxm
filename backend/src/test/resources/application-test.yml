@@ -21,3 +21,8 @@ wxxm:
       provider: fake
       fake:
         mode: echo
+  knowledge:
+    # 集成测试不依赖真实 embedding 模型：显式使用离线词法向量（**不是**默认值）。
+    # 真实语义模型由 KnowledgeConfig 的 ollama 分支承担，生产不允许 hashing。
+    embedding:
+      provider: hashing
