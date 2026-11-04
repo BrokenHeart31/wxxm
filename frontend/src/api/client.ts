@@ -1,4 +1,4 @@
-import { ApiError, ForbiddenError, NetworkError, UnauthorizedError } from "./errors";
+import { ApiError, ForbiddenError, NetworkError, UnauthorizedError, type ApiErrorData } from "./errors";
 import { clearTokens, getTokens, setTokens } from "./session";
 
 /** 与后端 `{code,msg,data}` 信封一致。 */
@@ -219,4 +219,46 @@ export async function requestBlob(path: string, options: RequestOptions = {}): P
   const match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
   const fileName = match ? decodeURIComponent(match[1]) : "attachment";
   return { blob: await response.blob(), fileName };
+}
+
+/**
+ * multipart 上传（`POST` + `FormData`）。
+ *
+ * <p>**不设 `Content-Type`**：浏览器要自己带 boundary，手写会把请求写坏。
+ * 与 {@link request} 共用同一套错误映射（401/403/业务码），避免上传路径另起一套。
+ */
+export async function postForm<T>(path: string, form: FormData): Promise<T> {
+  const tokens = getTokens();
+  let response: Response;
+  try {
+    response = await fetch(API_BASE + path, {
+      method: "POST",
+      body: form,
+      headers: tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}
+    });
+  } catch {
+    throw new NetworkError();
+  }
+  const text = await response.text();
+  let envelope: Envelope<T> | null = null;
+  try {
+    envelope = text ? (JSON.parse(text) as Envelope<T>) : null;
+  } catch {
+    envelope = null;
+  }
+  if (response.status === 401) {
+    throw new UnauthorizedError();
+  }
+  if (response.status === 403) {
+    throw new ForbiddenError("无权限执行该操作");
+  }
+  if (!response.ok || !envelope || envelope.code !== 0) {
+    throw new ApiError(
+      envelope?.code ?? response.status,
+      response.status,
+      envelope?.msg ?? `请求失败（HTTP ${response.status}）`,
+      (envelope?.data as ApiErrorData) ?? null
+    );
+  }
+  return envelope.data;
 }

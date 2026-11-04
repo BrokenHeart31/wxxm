@@ -102,19 +102,23 @@ export const routes: RouteRecordRaw[] = [
       {
         path: "knowledge",
         name: "knowledge",
-        component: () => import("@/views/PlannedView.vue"),
-        props: {
-          title: "知识助手",
-          description:
-            "维修手册、历史案例、售后政策与内部 SOP 的检索与辅助分析。P4 才具备 knowledge_* 后端接口，当前不提供入口，避免伪造检索结果。",
-          plannedTask: "T-P401 ~ T-P405（P4）"
-        },
+        component: () => import("@/views/KnowledgeView.vue"),
         meta: {
-          title: "知识助手",
+          title: "知识库",
           navGroup: "知识",
           icon: "knowledge",
-          perms: [],
-          planned: true
+          perms: ["kb:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "knowledge/:id",
+        name: "knowledge-detail",
+        component: () => import("@/views/KnowledgeDetailView.vue"),
+        meta: {
+          title: "知识文档",
+          hideInNav: true,
+          perms: ["kb:read"],
+          breadcrumb: "知识库"
         } satisfies RouteMetaShape
       },
       {
