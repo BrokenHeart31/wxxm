@@ -2,6 +2,8 @@ package com.wxxm.common.handler;
 
 import com.wxxm.common.ApiCode;
 import com.wxxm.common.R;
+import com.wxxm.common.exception.AttachmentInfectedException;
+import com.wxxm.common.exception.AttachmentScanRejectionException;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.BizKeyConflictException;
 import com.wxxm.common.exception.BusinessException;
@@ -12,6 +14,9 @@ import com.wxxm.common.exception.IdempotencyInProgressException;
 import com.wxxm.common.exception.IllegalTransitionException;
 import com.wxxm.common.exception.KeyReusedException;
 import com.wxxm.common.exception.NotFoundException;
+import com.wxxm.common.exception.ScanProtocolException;
+import com.wxxm.common.exception.ScanTimeoutException;
+import com.wxxm.common.exception.ScanUnavailableException;
 import com.wxxm.common.exception.TerminalStateException;
 import com.wxxm.common.exception.UnauthorizedException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,6 +64,67 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<R<Object>> handleBusiness(BusinessException ex) {
         return ResponseEntity.ok(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+    }
+
+    /**
+     * 附件被安全扫描判定为恶意（`4501`）→ **HTTP 422**（`T-P316` / `ADR-0069`）。
+     *
+     * <p>为什么是 422 而非 400：请求本身合法，是**内容**不可接受；为什么不是 200 + code：
+     * 这是"上传没有发生"，客户端必须能凭状态码知道"库里没有这条附件"，而不是去列表里找。
+     */
+    @ExceptionHandler(AttachmentInfectedException.class)
+    public ResponseEntity<R<Object>> handleAttachmentInfected(AttachmentInfectedException ex) {
+        log.warn("attachment rejected: scan status=INFECTED reason={}", ex.getReason());
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+                .body(R.error(ex.getCode(), ex.getMessage(), scanPayload(ex)));
+    }
+
+    /**
+     * 扫描服务不可用（`4502`）→ **HTTP 503**（`T-P316` / `ADR-0069`）。
+     *
+     * <p>503 的语义是"服务依赖暂时不可用"，与"你的文件有问题"彻底分开；
+     * 不返回任何拓扑/协议细节，诊断信息只进服务端日志。
+     */
+    @ExceptionHandler(ScanUnavailableException.class)
+    public ResponseEntity<R<Object>> handleScanUnavailable(ScanUnavailableException ex) {
+        log.warn("attachment rejected: scan status=UNAVAILABLE reason={}", ex.getReason());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(R.error(ex.getCode(), ex.getMessage(), scanPayload(ex)));
+    }
+
+    /**
+     * 扫描超时（`4503`）→ **HTTP 503 + `Retry-After: 1`**（`T-P316` / `ADR-0069`）。
+     *
+     * <p>四种扫描失败里只有它带 `Retry-After`：超时是"这一次没来得及"，原样重发通常能过。
+     */
+    @ExceptionHandler(ScanTimeoutException.class)
+    public ResponseEntity<R<Object>> handleScanTimeout(ScanTimeoutException ex) {
+        log.warn("attachment rejected: scan status=TIMEOUT reason={}", ex.getReason());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .body(R.error(ex.getCode(), ex.getMessage(), scanPayload(ex)));
+    }
+
+    /**
+     * 扫描结论不可信（`4504`）→ **HTTP 503**（`T-P316` / `ADR-0069`）。
+     *
+     * <p>**绝不能回退放行**：这里落到 `catch` 的分支如果返回"通过"，等于把扫描器的 bug
+     * 变成上传通道的后门。状态码用 503 而不是 422：用户没法通过换文件解决。
+     */
+    @ExceptionHandler(ScanProtocolException.class)
+    public ResponseEntity<R<Object>> handleScanProtocol(ScanProtocolException ex) {
+        log.warn("attachment rejected: scan status=ERROR reason={}", ex.getReason());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(R.error(ex.getCode(), ex.getMessage(), scanPayload(ex)));
+    }
+
+    /** 扫描拒绝的统一 `data`：机器可判别的原因 + 是否可重试（不含签名名、不含协议原文）。 */
+    private static Map<String, Object> scanPayload(AttachmentScanRejectionException ex) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("reason", ex.getReason());
+        data.put("scanStatus", ex.getScanStatus());
+        data.put("retryable", ex.isRetryable());
+        return data;
     }
 
     /**

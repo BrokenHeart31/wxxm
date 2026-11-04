@@ -186,6 +186,18 @@ public interface AttachmentMapper {
     Attachment findById(@Param("id") Long id);
 
     /**
+     * 某个存储键被多少行引用（`T-P316` 回滚清理的判定依据）。
+     *
+     * <p>内容寻址下同一 `storage_key` 可能被多行共享（实测 383 行只对应 15 个键）。
+     * 因此"事务回滚要不要删文件"不能只看"是不是我刚写的"，还要看"现在有没有别人引用它"。
+     *
+     * @param storageKey 存储键
+     * @return 引用行数（含逻辑删除行：它们仍可能被审计需要）
+     */
+    @Select("SELECT COUNT(*) FROM attachment WHERE storage_key = #{storageKey}")
+    long countByStorageKey(@Param("storageKey") String storageKey);
+
+    /**
      * 去重查询：同一上传人、同一 `biz_type`、仍处暂存态（`biz_id=0`）的同内容附件。
      *
      * <p>**只对暂存态去重**：已归属某单的同内容图仍允许再传一份（业务上"同一张图分别挂两个单"

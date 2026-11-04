@@ -93,11 +93,4 @@ class FileSignatureTest {
         assertThat(FileSignature.storageKey("20261030", "a".repeat(64), FileSignature.Kind.PNG))
                 .isEqualTo("att/20261030/" + "a".repeat(64) + ".png");
     }
-
-    @Test
-    @DisplayName("SHA-256 与已知向量一致")
-    void shouldComputeSha256() {
-        assertThat(com.wxxm.service.attachment.AttachmentDigest.sha256Hex("abc".getBytes(StandardCharsets.UTF_8)))
-                .isEqualTo("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-    }
 }

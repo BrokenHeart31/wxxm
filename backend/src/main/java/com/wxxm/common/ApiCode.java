@@ -42,6 +42,14 @@ public final class ApiCode {
     public static final int STOCK_INSUFFICIENT = 4201;
     /** 重复操作（HTTP 409/422，具体看 data.reason）。 */
     public static final int DUPLICATE_OPERATION = 4202;
+    /** 附件未通过安全扫描（检出恶意内容，HTTP 422，`ADR-0069`）。 */
+    public static final int ATTACHMENT_INFECTED = 4501;
+    /** 安全扫描服务不可用（HTTP 503，`ADR-0069`）。 */
+    public static final int SCAN_UNAVAILABLE = 4502;
+    /** 安全扫描超时（HTTP 503 + Retry-After，`ADR-0069`）。 */
+    public static final int SCAN_TIMEOUT = 4503;
+    /** 安全扫描协议异常 / 结论不可信（HTTP 503，`ADR-0069`）。 */
+    public static final int SCAN_PROTOCOL_ERROR = 4504;
     /** 退款金额超限（HTTP 200）。 */
     public static final int REFUND_EXCEEDS = 4401;
     /** 售后事件状态不允许（HTTP 200）。 */
