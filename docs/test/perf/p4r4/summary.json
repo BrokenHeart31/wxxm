@@ -1,0 +1,70 @@
+{
+  "round": "P4-4",
+  "note": "合成数据仅用于性能测量；检索正确性见 50k 针测试",
+  "machine": "AMD Ryzen 7 8745H / 13.8GB / MySQL 8.0.44 / Ollama 0.40.11 / bge-m3 1024d",
+  "after": {
+    "1k-bp2g": {
+      "scanned": 1000,
+      "p50": 100.8,
+      "p95": 125.0,
+      "n": 20
+    },
+    "10k-bp2g": {
+      "scanned": 10000,
+      "p50": 381.9,
+      "p95": 421.7,
+      "n": 20
+    },
+    "50k-bp2g": {
+      "scanned": 50000,
+      "p50": 1488.0,
+      "p95": 1687.1,
+      "n": 20
+    },
+    "50k-bp128": {
+      "scanned": 50000,
+      "p50": 2038.3,
+      "p95": 3073.5,
+      "n": 12
+    }
+  },
+  "before_round3": {
+    "1k-bp2g": {
+      "candidates": 1000,
+      "p50": 200,
+      "p95": null,
+      "note": "旧实现 3 次采样 0.191~0.245s"
+    },
+    "10k-bp2g": {
+      "candidates": 2000,
+      "p50": 375,
+      "p95": null,
+      "note": "旧实现 0.360~0.387s，只覆盖 2000/10000"
+    },
+    "50k-bp2g": {
+      "candidates": 2000,
+      "p50": 1050,
+      "p95": null,
+      "note": "旧实现 1.05s，只覆盖 2000/50000（4%）"
+    },
+    "50k-bp128": {
+      "candidates": 2000,
+      "p50": 6400,
+      "p95": 19300,
+      "note": "旧实现热 6.4s / 冷 19s"
+    }
+  },
+  "needle": {
+    "query": "XYZNEEDLE",
+    "position": 50001,
+    "scanned": 50001,
+    "matched": true,
+    "coverage": 1.0,
+    "before": "旧实现无过滤 0 命中"
+  },
+  "bottleneck": {
+    "fullVectorScanMB": 205,
+    "cosineShare": "2~3%",
+    "bm25AllocMiB": 190
+  }
+}

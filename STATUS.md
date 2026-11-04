@@ -1,7 +1,7 @@
 # STATUS.md · 当前可验证状态
 
 > **只写“现在有效”的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-11-04 · 更新者：主理人 Agent（P4 **三轮独立审测**：规模压测 + 指标复算 + 链路验收）
+> 最后更新：2026-11-04 · 更新者：主理人 Agent（P4 **四轮修复**：7 项 P1 + P2 索引管理与文档质量）
 > 规模预算 ≤ 150 行。
 
 ---
@@ -10,17 +10,17 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；`db/` 仅新增 V10、V11 迁移，**未改 V1~V9**）/ P3 ✅ / P3.5 进行中 / **P4 二轮 ✅ / 三轮审测 ✅（结论：功能可结项，规模不可承诺）** |
-| 本轮交付（第十一轮） | **独立审测**：1k/10k/50k 压测（50k 默认 6.4 s → buffer pool 2 GB 后 **1.05 s**；但 96% 文档不可检索）；60 条指标独立复算**与报告零差异**；12 步链路验收 + 6 张截图；**7 项 P1** 见 `docs/review/10-p4-round3-independent-audit.md` |
-| 任务状态 | `T-P401` ✅ / `T-P402` ✅ / `T-P403` 🔵（功能完成，**50k 规模不达标**）/ `T-P404` ✅（指标已复算）/ `T-P405` 🔵（生成侧属 P5） |
-| 仍未完成 | **P1 修复**（候选截断 / 50k 延迟 / 型号归一化 / 重建并发与自愈 / 评测脚本失效）；`R69` 真实 ClamAV；`T-P319`/`T-P306`/`T-P309`/`T-P314`/`T-P307` |
+| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；`db/` 仅新增 V10~V12 迁移，**未改 V1~V9**）/ P3 ✅ / P3.5 进行中 / **P4 二轮 ✅ / 三轮审测 ✅ / 四轮修复 ✅** |
+| 本轮交付（第十二轮） | **审测问题集中修复**：7 项 P1 全修（候选全量扫描 / 主键驱动扫描 / 型号规范化 / keyset 全量重建 / 原子认领 / 租约恢复 / 评测脚本）+ P2（索引状态面板、纯标题文档、页码、PDF-DOCX 测试）。50k：**扫描 50001 块、P95 1.69 s**；E2E **78/78**。见 `docs/test/2026-11-04-p4-round4-fix.md` |
+| 任务状态 | `T-P401` ✅ / `T-P402` ✅ / `T-P403` ✅（候选/重建/性能已修，见 `ADR-0072`）/ `T-P404` ✅（脚本可复跑、口径已显式）/ `T-P405` 🔵（生成侧属 P5） |
+| 仍未完成 | `R76` 拒答（需独立无答案集）；`R69` 真实 ClamAV；`R75` 知识可见范围；OCR；`T-P319`/`T-P306`/`T-P309`/`T-P314`/`T-P307` |
 | 技术栈 | Spring Boot 4.1.2 + Java 17（JDK21 编译）+ MyBatis-Plus 3.5.18；PDFBox 2.0.31 / POI 4.1.2；**Ollama 0.40.11 + bge-m3**；Vue 3.5.44 |
 | 后端工程 | `backend/`；端口 8081；**47/48 契约端点已实现**（唯一未实现：`POST /api/mini/auth/login`，属 `T-P701`） |
 | 前端工程 | `frontend/`；`/knowledge` 列表+检索+导入、`/knowledge/:id` 详情、**工单详情「维修资料」分区**；`vue-tsc` 0 错 |
 | 契约版本【已核实】 | **`v2.6`**：端点 **48**、权限码 **37**；`api-spec` / `endpoints-knowledge.md` 哈希见 `docs/api/README.md` |
 | RBAC 数据基线【已核实】 | `sys_role` 7 / `sys_menu` **40**（5 目录 + 35 权限行）/ `sys_role_menu` **118** / `sys_user` 5 |
-| 数据库基线【已核实】 | **27 业务表**（24 + `kb_document`/`kb_chunk`/`kb_index_run`）+ `flyway_schema_history` / 7 触发器 / 65 `CHECK` / `flyway` **12 行**（V11 `success=1`） |
-| 演示数据【已核实】 | `wxxm_test` **893 单 / 383 附件 / 0 知识文档**（未导入演示知识）；隔离库 `wxxm_e2e_20261104` 999 单 / 441 附件（最近一轮 +36/+19） |
+| 数据库基线【已核实】 | **27 业务表** + `flyway_schema_history` / 7 触发器 / `flyway` **13 行**（V12 `success=1`，新增规范化列与重建租约/游标列） |
+| 演示数据【已核实】 | `wxxm_test` **893 单 / 383 附件 / 0 知识文档**（本轮零写入）；E2E 隔离库 `wxxm_e2e_2026110402`（V12） |
 | 分支 / 提交 | `feat/p3-frontend-experience`；远端 `main` 仍 = `1c1194c`（未推送） |
 
 > **P2 冻结声明（仍然有效）**：`9423db6` 之后不得改 P2 业务规则与历史迁移。P4 只**新增** `V10__knowledge_base.sql`、
@@ -57,12 +57,12 @@
 
 | 门禁 | 命令 | 结果 | 证据 |
 |---|---|---|---|
-| **后端单测** | `cd backend && mvn -o -B test` | ✅ **243/243**（二轮 +11：检索门控 6 / UTF-8 边界 5） | `docs/test/2026-11-04-t403-2-real-embedding.md` |
-| **后端集成（真库）** | `mvn -o -B -Pit test` | ✅ **274 执行：269 通过 + 5 skipped**（新增 `KnowledgeOrderAssistIT` 4 / `KnowledgeIndexIT` 4；5 skip = 真实 ClamAV） | 同上 |
-| **浏览器 E2E** | `bash tools/e2e/run-e2e.sh` | ✅ **78/78**（0 failed / 0 flaky / **0 skip**；二轮 +1 工单维修资料） | `docs/test/e2e/p4r2-*.json` |
-| **检索评测** | `bash tools/eval/run-kb-eval.sh` | ✅ bge-m3 **Recall@5 0.815 / nDCG@10 0.727**（hashing 0.491 / 0.427） | `docs/test/2026-11-04-t404-retrieval-eval.md` |
+| **后端单测** | `cd backend && mvn -o -B test` | ✅ **258/258**（四轮 +15：候选覆盖/规范化/解析/越界回归） | `docs/test/2026-11-04-p4-round4-fix.md` §I |
+| **后端集成（真库）** | `mvn -o -B -Pit test -Dtest=Knowledge*,...` | ✅ **知识域 24/24**（隔离 clone `wxxm_it_p4r4`；全量套件本轮未在共享库复跑，原因见报告 §I.2） | 同上 |
+| **浏览器 E2E** | `bash tools/e2e/run-e2e.sh` | ✅ **78/78**（0 failed / 0 flaky / 0 skip；最终 JAR + 重建后的前端 dist，V12 隔离库） | `docs/test/e2e/p4r4-e2e*.json` |
+| **检索评测** | `python tools/eval/kb_eval.py --mode eval` | ✅ bge-m3 **Recall@5 0.8148 / nDCG@10 0.7136**（分母 54；拒答 3/6） | `docs/test/eval/kb-eval-p4r4.json` |
 | 迁移（隔离库） | `DB_NAME=wxxm_t113 WXXM_ALLOW_ISOLATED=1 migrate.sh` | ✅ V1→V11；7 触发器 DEFINER 0 不匹配 | `_logs/v11-t113.log` |
-| 迁移（正式库） | `DB_NAME=wxxm_test migrate.sh` | ✅ V11 后 893/383 不变 | `_logs/v11-test.log` |
+| 迁移（正式库） | `DB_NAME=wxxm_test migrate.sh` | ✅ **V12** success；27 表 / 7 触发器 / 0 DEFINER 不符；893/383 不变 | `_logs/` |
 | 前端类型 / 构建 | `vue-tsc --noEmit` / `vite build` | ✅ 0 错 | 本轮命令输出 |
 | 真实 ClamAV | `tools/clamav/run-live-test.sh` | ❌ 未执行（无引擎） | `R69` |
 
@@ -87,8 +87,8 @@
 
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
-| **R74** | **已实测**：1k 68 ms / 10k 148 ms / 50k 默认配置 2.65 s（HTTP 6.4 s）；**`innodb_buffer_pool_size` 调到 2 GB 后 738 ms（HTTP 1.05 s）**；但候选窗口 2000 只覆盖 40/1001 篇，新增文档必然搜不到 | 容量结论依赖 DB 配置，须写部署基线；截断问题与性能无关 | 写部署基线（buffer pool ≥ 索引体积）+ 去 ORDER BY + 移出 COUNT + 改候选策略（报告 §C） |
-| **R76** | **已比较，结论为"不引入 reranker"**：本机 CPU 重排 top-50 >20 s（推断）；排序策略差异在噪声内；门控 0.60/0.18 可 5/6 拒答且 0 误拒，但样本仅 6 条 | 拒答仍不可宣称 | 建独立无答案集（≥30 条）后再定阈值（报告 §E） |
+| **R74** | ✅ **已闭环**：候选改全量流式扫描（50k 扫 50001 块）；1k/10k/50k = 0.10/0.38/1.49 s（2 GB 缓冲池），P95 1.69 s；容量公式与核对脚本已交付 | 每次检索读全部向量（≈205 MB）是精确检索固有成本 | >10 万块时评估 ANN（`ADR-0072` 已写触发条件） |
+| **R76** | 拒答仍 3/6；门控阈值**未改**（6 条样本不足以定阈值）；已确认不引入 Cross-Encoder | `matched=false` 只能读作"未达下限" | 建独立无答案集（≥30 条）后再定阈值 |
 | **R72** | ~~本机无 embedding 模型~~ | — | ✅ 已关闭：bge-m3 已安装并全量重建 |
 | **R73** | ~~评测集未做~~ | — | ✅ 已关闭：60 条标注 + 两套指标 |
 | **R75** | 知识库为全局资源，无网点维度 | 若要求"某网点专属知识"需加字段与过滤 | 新迁移 + `visibility`；本轮明确不做 |
@@ -113,5 +113,6 @@
 | **评测** | `docs/eval/kb-corpus/`（22 篇 + `manifest.json`）、`docs/eval/kb-queries.json`（60 条）、`tools/eval/{kb_eval.py,run-kb-eval.sh}`、`docs/test/eval/*.json` |
 | **测试报告** | **`docs/test/2026-11-04-t403-2-real-embedding.md`**、**`docs/test/2026-11-04-t404-retrieval-eval.md`** |
 | **三轮审测** | **`docs/review/10-p4-round3-independent-audit.md`**（A~I 九节 + P0/P1/P2/P3 清单）、`docs/test/perf/r74/*.json`、`docs/test/eval/{recompute-bge-m3,r76-ab}.json`、`docs/test/p4r3/flow.json`、`docs/test/screenshots/p4r3/*.png` |
+| **四轮修复** | **`docs/test/2026-11-04-p4-round4-fix.md`**（A~J）、`docs/test/perf/p4r4/summary.json`、`docs/test/eval/kb-eval-p4r4.json`、`docs/test/e2e/p4r4-e2e*.json`、`docs/test/screenshots/p4r4/kb-index-status.png`、`db/mysql/my.ini.example`、`db/scripts/check-db-capacity.sh`、`docs/design/34-mysql-capacity-baseline.md` |
 | **设计决策** | `docs/design/33-embedding-migration.md`、`DECISIONS.md`（`ADR-0071`） |
 | **治理** | `TODO.md`、`HANDOFF.md`、`docs/journal/2026-11-04-lead-p4-embedding-eval.md` |

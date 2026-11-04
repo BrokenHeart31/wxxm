@@ -114,7 +114,7 @@
 | ⑦ | 涉及表 | `kb_chunk ⋈ kb_document`（只读） |
 | ⑧ | 事务边界 | 只读（embedding 调用在事务外） |
 | ⑨ | 幂等 / 并发 | 只读；结果受索引版本影响 |
-| ⑩ | 返回结构 | `{query,matched,disclaimer,semantic,embeddingModel,embeddingRevision,candidates,index,hits[]}`；`index={modelId,dimension,semantic,indexedDocs,staleDocs,warning}`（v2.6 新增：换模型期间未重建的文档检索不到，必须让调用方看见）；`hits[]` 含 `title/docVersion/sectionPath/pageNo/content/score/similarity/lexicalScore,lexicalCoverage,trustLevel/instructionRisk/source` |
+| ⑩ | 返回结构 | `{query,matched,disclaimer,semantic,embeddingModel,embeddingRevision,candidates,truncated,scopeMatch,index,hits[]}`；`index={modelId,dimension,semantic,indexedDocs,staleDocs,warning}`；`hits[]` 含 `title/docVersion/sectionPath/pageNo/content/score/similarity/lexicalScore,lexicalCoverage,scopeMatch,trustLevel/instructionRisk/source`。<br>**v2.7（`ADR-0072`）新增三个字段**：① `candidates` 语义改为"本次**实际扫描并打分**的可见片段数"（旧值是被截断后的候选数）；② `truncated` = 触发 `maxScanChunks` 安全阀时为 `true`，结果可能不完整；③ `scopeMatch` = `MODEL`（命中具体型号资料）/`GENERIC`（只命中通用资料，该型号没有专属手册）/`NONE`（无命中）/`UNSCOPED`（未按型号过滤），每条 `hit` 也带 `MODEL`/`GENERIC` |
 | ⑪ | HTTP + 业务码 | `200/0`（`matched=false` 也是 200）；`400`；`403`；**`503+4603`**（embedding 不可用，检索未执行） |
 | ⑫ | 审计与日志 | 不记录问题原文与命中的正文；只记耗时/候选数/模型 |
 | ⑬ | 自动化测试 | `KnowledgeIT#shouldImportIndexAndSearch` / `shouldReturnEmptyForIrrelevantQuery` / `shouldFilterByBrand` / `shouldSupersedeOldVersion` |
@@ -135,7 +135,7 @@
 | ⑦ | 涉及表 | `kb_document`（聚合）、`kb_chunk`（计数）、`kb_index_run`（最近一次任务） |
 | ⑧ | 事务边界 | 只读 |
 | ⑨ | 幂等 / 并发 | 只读 |
-| ⑩ | 返回结构 | `{modelId,modelRevision,dimension,semantic,totalDocs,indexedDocs,staleDocs,failedDocs,pendingDocs,searchableChunks,consistent,warning,lastRun}` |
+| ⑩ | 返回结构 | `{modelId,modelRevision,dimension,semantic,totalDocs,indexedDocs,staleDocs,failedDocs,pendingDocs,searchableChunks,consistent,warning,retrieval,lastRun}`；**v2.7 新增 `retrieval={minSimilarity,minCoverage,rrfK,topK,batchSize,maxScanChunks}`**（服务端实际生效的检索参数，评测报告据此自证口径；此前只能靠 CLI 字符串猜） |
 | ⑪ | HTTP + 业务码 | `200/0`；`403` |
 | ⑫ | 审计与日志 | 不记文档内容 |
 | ⑬ | 自动化测试 | `KnowledgeIndexIT#shouldReportIndexStatus` / `KnowledgeIT#...` |
@@ -177,7 +177,7 @@
 | ⑦ | 涉及表 | `kb_index_run`（只读） |
 | ⑧ | 事务边界 | 只读 |
 | ⑨ | 幂等 / 并发 | 只读 |
-| ⑩ | 返回结构 | `{runId,modelId,modelRevision,dimension,scope,totalDocs,succeededDocs,failedDocs,skippedDocs,chunksIndexed,status,statusLabel,error,startedAt,finishedAt,createdBy}` |
+| ⑩ | 返回结构 | `{runId,modelId,modelRevision,dimension,scope,totalDocs,succeededDocs,failedDocs,skippedDocs,remainingDocs,chunksIndexed,status,statusLabel,error,lastDocumentId,leaseOwner,heartbeatAt,startedAt,finishedAt,createdBy}`；**v2.7 新增 `remainingDocs`（剩余篇数）、`lastDocumentId`（keyset 游标）、`leaseOwner`、`heartbeatAt`**——只有心跳能区分"还在跑"与"进程已死但记录没结清" |
 | ⑪ | HTTP + 业务码 | `200/0`；`403`；`404` |
 | ⑫ | 审计与日志 | — |
 | ⑬ | 自动化测试 | `KnowledgeIndexIT#shouldRebuildStaleDocuments` |

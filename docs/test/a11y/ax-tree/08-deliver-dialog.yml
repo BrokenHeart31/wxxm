@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261104000180
-  - heading "E2E Model-6289435270" [level=1]
+  - paragraph: WX20261104000104
+  - heading "E2E Model-8105428715" [level=1]
   - text: 待交付
-  - paragraph: E2E 客户 6289435270 · SN E2E-SN-6289435270
-  - paragraph: 客户 E2E 客户 6289435270 · 139****4352 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 8105428715 · SN E2E-SN-8105428715
+  - paragraph: 客户 E2E 客户 8105428715 · 139****4287 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "交付"
   - button "回退一步"
@@ -67,7 +67,7 @@
   - tabpanel "概览":
     - heading "故障与诊断" [level=2]
     - heading "客户描述" [level=3]
-    - paragraph: E2E 用例：屏幕闪烁（6289435270）
+    - paragraph: E2E 用例：屏幕闪烁（8105428715）
     - heading "诊断结论" [level=3]
     - term: 故障类型
     - definition: POWER
@@ -92,19 +92,19 @@
     - term: 应付总额
     - definition: ¥ 135.60
     - term: 发送时间
-    - definition: 2026-11-04 11:28
+    - definition: 2026-11-04 16:30
     - term: 快照哈希
-    - definition: 447f2b92566f07593c6a3558abce55db5236e6de71d85676eaf3bd0e7fd5de14
+    - definition: 677a41251588d7339052fd7ba0356161bd6d48e58fe5a310c1355ba338267a00
     - complementary:
       - heading "客户与设备" [level=2]
       - term: 客户
-      - definition: E2E 客户 6289435270（个人）
+      - definition: E2E 客户 8105428715（个人）
       - term: 联系电话
-      - definition: 139****4352
+      - definition: 139****4287
       - term: 设备
-      - definition: E2E Model-6289435270
+      - definition: E2E Model-8105428715
       - term: 序列号
-      - definition: E2E-SN-6289435270
+      - definition: E2E-SN-8105428715
       - term: 购买日期
       - definition: 2026-06-01
       - term: 购买渠道

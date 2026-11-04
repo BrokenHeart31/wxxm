@@ -97,7 +97,7 @@ defineExpose({ load });
       <div>
         <h2 id="kb-index-status-title" class="status__title">索引状态</h2>
         <p class="muted small">
-          换 embedding 模型后，未重建的文档不会出现在检索结果里——这里显示的是**检索实际能用**的知识量。
+          换 embedding 模型后，未重建的文档不会出现在检索结果里——这里显示的是检索实际能用的知识量。
         </p>
       </div>
       <div class="status__actions">

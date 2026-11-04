@@ -259,33 +259,15 @@
 - **现行约束**: 默认累积；重建是显式 `--recreate`（订单 > 2000 或单轮增量 > 2×）；拒绝"逐表重置"；每轮写 `run-meta.json`；产物保留最近 3 轮，清理须显式执行。数据库增长可忽略（+0.3 MB/轮），重点是产物（+211~241 MB/轮）。
 # 第十六轮：附件病毒扫描（2026-11-04 `T-P316`）
 
-## ADR-0069 · 附件扫描采用**同步扫描 + 非 CLEAN 即拒收**（fail-closed），不引入扫描状态与隔离队列（`R49`）
-- **Status**: Accepted · **Date**: 2026-11-04 · 实施与边界见 `docs/design/31-attachment-scan.md`
-- **Context**: `R49` 自 P3 起挂账。2026-11-02 的设计稿（`docs/design/27 §1.3`）提出"先落盘 → `scan_status` 四态 → 后台轮询 → 隔离区"，**未实施**。本轮产品决策改为：同步扫描、非 CLEAN 一律拒收、不加扫描状态字段、不改历史迁移、不做持久化隔离队列与人工放行。
-- **Decision**:
-  1. **顺序**：大小 → 魔数 → 归属权限 → **扫描** → 暂存去重 → `store` → 落库；扫描之前**不写正式存储、不写 `attachment` 行**。
-  2. **结论是五值闭集**（`CLEAN/INFECTED/UNAVAILABLE/TIMEOUT/ERROR`），**不是 boolean**；只有 `CLEAN` 可入库。HTTP：`INFECTED→422+4501`、`UNAVAILABLE→503+4502`、`TIMEOUT→503+4503`、`ERROR→503+4504`；签名名/协议原文/socket 路径**不出网**。
-  4. **引擎**：`clamd` 常驻 + `INSTREAM`（4 字节大端长度分块 + 零终止）；优先 unix socket，TCP **只允许回环**（非回环须显式 `allow-remote-tcp`）；**禁止**每次上传起 `clamscan` 进程。
-  5. **配置**：`wxxm.attachment.scan.provider` 默认 `clamav`；`fake` 仅限非 `prod`（`prod` 下启动失败）；未知值启动失败；无任何请求参数可切换实现。
-  6. **可用性**：扫描服务**不是启动强制依赖**，但上传必须 `503`，**不存在**"不可用时降级为不扫描"的分支。设计 27 §1.3 的 `scan_status` 三列与"后台轮询 + 隔离区"**不再采用**；历史 ADR 不改写。
-- **Consequences**:
-  - 上传多一次扫描（≤10MB，整体超时 30s）；扫描服务故障时**上传不可用**，其余业务不受影响。
-  - **没有**"待扫描/已隔离"状态，也没有人工放行与重试队列：误报只能换文件重传。将来若需要，必须新立 ADR + 数据模型 + 迁移，不得在本轮基础上"顺手加字段"。
-  - 回滚清理只在"写前对象不存在且回滚后无行引用该键"时删除，避免误删内容寻址共享对象；残余竞态窗口已在设计 31 §6 声明。
-- **排除**: 异步扫描 + 扫描态列（产品决策排除且需解冻 `db/`）；"仅告警仍入库"；扫描失败静默放行；`clamscan` 进程化（每请求一次全库加载）；用 boolean 表达结论；把 clamd 设为启动强制依赖（扫描服务重启=业务全停）。
+## ADR-0069 · 附件扫描采用**同步扫描 + 非 CLEAN 即拒收**（fail-closed）
+- **Status**: Accepted · **Date**: 2026-11-04 · 全文归档：`docs/archive/decisions/ADR-0069-attachment-scan.md`
+- 一句话：上传即扫（≤10MB / 超时 30s），非 CLEAN 一律拒收，不引入"待扫描/已隔离"状态与人工放行队列。
 
-# 第十七轮：P4 知识库基础能力（2026-11-04 `T-P401`~`T-P405`）
-## ADR-0070 · 知识库采用"结构感知分块 + BLOB 向量 + 双路召回"，不引入向量数据库、不做生成式回答
-- **Status**: Accepted · **Date**: 2026-11-04 · 实施见 `docs/design/32-knowledge-base.md`
-- **Context**: P4 首轮要求"真能导入、建索引、检索并给来源"。三个硬事实：MySQL **8.0.44 无 `VECTOR`**（实测 1064）；本机**无 embedding 模型**；P5 才做模型接入，本轮不得实现生成。
-- **Decision**:
-  1. **复用而不重造**：文件走 `AttachmentStorage`（键 `kb/…`）、内容走 `ScanGate`（T-P316 抽出的公共闸门），知识库不自建上传/存储；新增 `kb_document`/`kb_chunk` 两表，**不改** `attachment` 与 V1~V9。
-  2. **分块**：按标题分章、段落合并、表格独立、父块（章节）+子块；`maxChars=900 / overlap=120`；纯数字与句末带标点的行**不算标题**。
-  3. **向量与模型**：`float32 小端` BLOB + 范数，应用层余弦（R1 档）；`EmbeddingProvider` 抽象，默认 `ollama`，`hashing` 仅非 `prod` 且 `semantic=false` 必须透出；换模型 = 改维度 + 逐篇 `reindex`，维度不符直接失败；**不引入**向量数据库。
-  4. **召回**：BM25 + 余弦双路 **RRF**（k=60）；无命中 `200 + matched=false`，依赖不可用 `503 + 4603`。门控阈值见 `ADR-0071`。
-  6. **安全**：案例必须先声明脱敏并二次模式替换；检索结果标 `UNTRUSTED_DOCUMENT` 与 `instructionRisk`；`kb:read`/`kb:manage` 两个权限码；停用/旧版本的 chunk 在 SQL 层被排除；`disclaimer` 由后端下发（`T-P405`）。
-- **Consequences**: 千级块零新组件、可离线、可解释；2 万块或 P95>800ms 按设计 04 §3 升 R2。代价：无模型时只有字面检索；换 embedding 需全量重建；同步索引使导入变长（≤10MB 可接受）。
-- **排除**: MySQL `VECTOR` 列（版本不支持）；Qdrant/pgvector（规模不到、运维成本）；把 `hashing` 说成"语义检索"（会在 UI 上误导）；把知识文档塞进 `attachment.biz_type` 闭集（要改 P2 冻结表）；本轮做异步索引队列/隔离区（无产品需求，且会引入"待索引"持久状态）。
+## ADR-0070 · 知识库采用"结构感知分块 + BLOB 向量 + 双路召回"
+- **Status**: Accepted（**部分被 0071/0072 取代**）· **Date**: 2026-11-04
+- 一句话：复用附件存储与扫描闸门；`kb_document`/`kb_chunk` 两表；按标题分章 + 父/子块；float32 BLOB + 应用层余弦；BM25+余弦 RRF；`kb:read`/`kb:manage`；不引入向量数据库、不做生成。
+- 现行修订：门控见 `ADR-0071`；候选生成、型号规范化、重建并发与租约见 `ADR-0072`。
+- 全文（含排除项与代价）已归档：`docs/archive/decisions/ADR-0070-knowledge-base.md`。
 
 ## ADR-0071 · 模型一致性做成检索条件；门控改为"语义下限或字面覆盖率"（`T-P403` 二轮）
 - **Status**: Accepted · **Date**: 2026-11-04 · 实施 `docs/design/33-embedding-migration.md` · 评测 `docs/test/2026-11-04-t404-retrieval-eval.md`
@@ -298,3 +280,15 @@
   5. **工单助手只检索**：上下文由服务端读工单并过 `OrderAccessGuard`，查询再走 `Desensitizer`；不判在保、不报价、不改状态、不生成结论。另修：512 字节头截断落在汉字中间会误判"不是合法 UTF-8"（22 篇里 16 篇被 400 拒），改为只允许末尾截断。
 - **Consequences**: 同集 Recall@5 **0.491→0.815**、nDCG@10 **0.427→0.727**。代价：换模型必有重建空窗；余弦阈值与模型强相关（须重标定）；**拒答仍 3/6**，`matched=false` 只能读作"未达下限"（`R76`）。
 - **排除**: 加 `embedding_generation` 双索引（多存一份向量）；Java 侧过滤；继续用归一化词法分数当门限；把 0.55 当通用常数；用 LLM 判定拒答（属 P5，会让检索依赖生成服务）。
+
+# 第十八轮：P4 四轮审测问题集中修复（2026-11-04 `R74`/`R76`/`P1-01`~`P1-07`）
+## ADR-0072 · 候选全量流式扫描 + 型号规范化列 + 重建租约（替代 ADR-0070 的候选截断与 ADR-0071 的重建单飞）
+- **Status**: Accepted · **Date**: 2026-11-04 · 依据 `docs/review/10-p4-round3-independent-audit.md` · 实施 `V12`
+- **Context**: 三轮审测实测：`ORDER BY document_id, chunk_no LIMIT 2000` 在 50k 块时只覆盖 40/1001 篇文档（针测试：无过滤 0 命中，加过滤 1 命中）；品牌/型号字符串精确匹配让"小米13"查不到《小米 13 手册》且仍返回通用资料；`scope=ALL` 的 `id ASC LIMIT 500` 到不了 501 篇；三并发重建互标"上次中断"（TOCTOU）；崩溃残留 `status=1` 永不被 STALE 选中；50k 检索 6.4 s 的根因是 `innodb_buffer_pool_size=128MB` 小于 392MB 工作集。
+- **Decision**:
+  1. **候选不再截断**：按主键游标（`c.id > ?`）**流式扫描全部可见块**，每批只保留统计量（id/余弦/长度/查询词频），Top-K 回表取正文；`STRAIGHT_JOIN` 强制以 `kb_chunk` 为驱动表（否则优化器按 `kb_document` 驱动、每批 filesort 5 万行，实测 25 s → 0.45 s/批）。保留 `maxScanChunks` 安全阀，触发时响应 `truncated=true` 并 WARN——**截断必须可见**。
+  2. **型号规范化是列不是函数**：`V12` 增加 `brand_norm`/`device_model_norm`，写入时由应用做 NFKC+去空白+去分隔符+小写（`DeviceModelNormalizer`），检索等值比较。等价类只抹书写差异：`小米 13≡小米13≡ｉＰｈｏｎｅ　１３`，但 `iPhone 13 ≠ 13 Pro`、`Mate 60 ≠ Mate 60 Pro`。响应新增 `scopeMatch`（MODEL/GENERIC/NONE/UNSCOPED），界面标"本机型资料/通用资料"。
+  3. **重建是带租约的任务**：`uk_kb_run_single`（`status=0` 生成列唯一键）做**数据库级原子认领**，替代 `countRunning()+abandonRunning()`；`heartbeat_at` 逐篇刷新，只有心跳超期才判中断；`scope=ALL` 改 keyset 游标（`last_document_id`）；超期 `status=1` 文档回收为 `status=3` 并写明原因。
+  4. **容量是部署基线**：`innodb_buffer_pool_size ≥ 1.5 × (kb_chunk 体积)`，`db/mysql/my.ini.example` + `db/scripts/check-db-capacity.sh` 把这条变成可断言项。
+- **Consequences**: 50k 片段 2 GB 缓冲池下 P50 1.49 s / P95 1.69 s（旧实现 1.05 s 但只覆盖 4% 文档）；128 MB 下 2.04/3.07 s。代价：**每次检索要读全部向量**（50k×4KB≈205MB），这是精确检索的固有成本；到 10 万块以上需要 ANN（届时另立 ADR）。
+- **排除**: 提高 LIMIT（只是把悬崖推后）；随机抽样候选（无法证明召回）；SQL `LIKE '%型号%'`（会把 Pro 手册套给非 Pro）；`GET_LOCK` 持连接做互斥（连接池占用不可控）；在应用启动时 `SET GLOBAL` 改 MySQL 参数（越权且不可审计）；为性能砍掉 BM25 或 Dense 任一通道。

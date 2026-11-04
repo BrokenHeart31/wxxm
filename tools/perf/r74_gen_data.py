@@ -30,13 +30,16 @@ def doc_block(docs, tag):
     return f"""
 -- ---- 文档 {docs} 篇（合成，标签 {tag}）----
 INSERT INTO kb_document
-  (title, doc_type, brand, device_model, doc_version, source, file_name, mime_type, size_bytes,
+  (title, doc_type, brand, device_model, brand_norm, device_model_norm, doc_version, source,
+   file_name, mime_type, size_bytes,
    file_hash, storage_key, status, parse_error, chunk_count, embedding_model, embedding_dim,
    parsed_at, indexed_at, enabled, created_by, updated_by)
 SELECT CONCAT('R74合成手册-', n, '（性能测试用）'),
        1 + (n % 6),
        ELT(1 + (n % 4), '苹果', '华为', '小米', '联想'),
        CONCAT('MODEL-', LPAD(n % 40, 3, '0')),
+       ELT(1 + (n % 4), '苹果', '华为', '小米', '联想'),
+       LOWER(CONCAT('MODEL-', LPAD(n % 40, 3, '0'))),
        'v1',
        'R74 合成数据（无版权，仅用于性能测量）',
        CONCAT('r74-', n, '.pdf'),
@@ -52,10 +55,12 @@ SELECT CONCAT('R74合成手册-', n, '（性能测试用）'),
 
 
 def chunk_block(chunks_per_doc, tag):
-    # 4096 字节 = 1024 个 float32；用 0.001 与 1.0 交替，norm ≈ sqrt(512*1 + 512*1e-6) ≈ 22.6274
+    # 4096 字节 = 1024 个 float32（小端）；前 512 个是 0.001，后 512 个是 1.0。
+    # 注意：hex 必须按**小端**写。0.001f 的位模式是 0x3A83126F，落盘字节是 6F 12 83 3A；
+    # 写成 '3A83126F' 会被解释成 6.9e28，dot 溢出成 Infinity（本轮实测踩过）。
     return f"""
 -- ---- 片段：{chunks_per_doc} 块/篇（合成，标签 {tag}）----
-SET @pat := CONCAT(REPEAT('3A83126F', 512), REPEAT('3F800000', 512));  -- 8192 hex 字符
+SET @pat := CONCAT(REPEAT('6F12833A', 512), REPEAT('0000803F', 512));  -- 8192 hex 字符
 INSERT INTO kb_chunk
   (document_id, parent_id, chunk_no, block_type, heading, section_path, content, content_hash,
    char_start, char_end, page_no, token_estimate, embedding_model, embedding_dim,
