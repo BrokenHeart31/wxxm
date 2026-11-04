@@ -1,0 +1,54 @@
+package com.wxxm.entity;
+
+import java.time.LocalDateTime;
+
+/**
+ * `model_call_log` 映射（`V13__assistant_model_call_log.sql` / `T-P503`）。
+ *
+ * <p>一行 = 一次助手请求（含**未调用模型**的拒答行，`modelCalled=0`）。
+ * 只追加：没有任何更新语义，`failureCategory` 定格在发生时。
+ *
+ * <p><b>表里没有的东西</b>：prompt 正文、客户姓名/手机号/序列号、知识片段原文——
+ * 它们都在 prompt 里，落库等于把隐私与知识库复制进日志（`ADR-0073` §6 明令禁止）。
+ */
+public class ModelCallLog {
+
+    public Long id;
+    public String requestId;
+    public Long orderId;
+    /** 发起人 `sys_user.id`（审计主体标识；不是发往模型的内容）。 */
+    public Long userId;
+    /** `ollama` / `fake`。 */
+    public String provider;
+    /** 模型 tag（如 `qwen3:4b-instruct`）。 */
+    public String model;
+    /** 模型构建标识（digest；null = 版本未知，如实呈现）。 */
+    public String modelRevision;
+    /** 调用用途闭集：当前只有 `ORDER_ASSIST`。 */
+    public String purpose;
+    /** 1 = 真实调用了模型；0 = 第一层拒答（无命中），没有发生模型调用。 */
+    public Integer modelCalled;
+    /** 本次检索候选片段数。 */
+    public Integer retrievalCandidates;
+    /** 实际进入上下文的片段数。 */
+    public Integer contextChunks;
+    /** 上下文总字符数（token ≈ chars/1.5）。 */
+    public Integer contextChars;
+    /** 有效引用数（通过候选集校验）。 */
+    public Integer citationCount;
+    /** 被剔除的引用数（伪造标签 / 失效）。 */
+    public Integer rejectedCitationCount;
+    /** 本次请求总耗时（含检索，毫秒）。 */
+    public Long elapsedMs;
+    /** 输入 token（provider 不报告为 null，不估算冒充）。 */
+    public Integer promptTokens;
+    /** 输出 token（同上）。 */
+    public Integer completionTokens;
+    /** 回答类型：`ANSWERED / PARTIALLY_ANSWERED / INSUFFICIENT_EVIDENCE / NO_RELEVANT_KNOWLEDGE / GENERATION_FAILED`。 */
+    public String resultCategory;
+    /** 失败类别：`MODEL_OFFLINE / MODEL_TIMEOUT / MODEL_NOT_FOUND / BAD_RESPONSE / STRUCTURE_INVALID`。 */
+    public String failureCategory;
+    /** 失败摘要（脱敏截断 300 字）。 */
+    public String errorBrief;
+    public LocalDateTime createdAt;
+}

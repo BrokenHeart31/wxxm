@@ -11,7 +11,7 @@
 --
 -- 行数契约（09 §7 / 设计 10 §1 所有权）：本文件**拥有** branch 1 / sys_user 5 /
 --   sys_user_role 5 / part 3 / part_stock 3。
---   `sys_role`(=7) / `sys_menu`(=40) / `sys_role_menu`(=118)
+--   `sys_role`(=7) / `sys_menu`(=41) / `sys_role_menu`(=123)
 --   **由 `V9__rbac_reconcile.sql`（37/111）+ `V10__knowledge_base.sql`（+3/+7）拥有**：本文件对这三项**只读断言**，
 --   禁止任何 INSERT / UPDATE / DELETE（T-P111 起，见 db/README §1 所有权表）。
 --   为什么 RBAC 基础数据不能留在这里：生产环境的 locations 不含 db/seed，
@@ -48,7 +48,7 @@ INSERT INTO sys_user (id, username, password_hash, real_name, phone, branch_id, 
 ON DUPLICATE KEY UPDATE username = username;
 
 -- ---------------------------------------------------------------------------
--- sys_menu（37 = 5 目录 + 32 权限行）：**本文件不造**（Owner = V9，见文件头）
+-- sys_menu（41 行）：**本文件不造**（Owner = V9/V10/V13，见文件头）
 -- ---------------------------------------------------------------------------
 
 -- ---------------------------------------------------------------------------
@@ -63,7 +63,7 @@ INSERT IGNORE INTO sys_user_role (user_id, role_id, created_by, updated_by) VALU
   (5, 5, 'seed', 'seed');   -- qc01    → QC
 
 -- ---------------------------------------------------------------------------
--- sys_role_menu（111 对）：**本文件不造**（Owner = V9，见文件头）
+-- sys_role_menu（123 对）：**本文件不造**（Owner = V9/V10/V13，见文件头）
 --   旧种子的 23 行由 V9 步骤 3「集合差 + 白名单」收敛为契约的 111 对；
 --   其中两处种子错配（TECH 缺 diagnosis:write、FIN 多 quote:confirm）由 V9 一并纠正。
 -- ---------------------------------------------------------------------------
@@ -96,9 +96,9 @@ SELECT
   (SELECT COUNT(*) FROM branch)        AS should_be_1_branch,
   (SELECT COUNT(*) FROM sys_role)       AS should_be_7_roles_owned_by_v9,
   (SELECT COUNT(*) FROM sys_user)       AS should_be_5_users,
-  (SELECT COUNT(*) FROM sys_menu)       AS should_be_40_menus_v9_v10,
+  (SELECT COUNT(*) FROM sys_menu)       AS should_be_41_menus_v9_v10_v13,
   (SELECT COUNT(*) FROM sys_user_role)  AS should_be_5_user_roles,
-  (SELECT COUNT(*) FROM sys_role_menu)  AS should_be_118_role_menus_v9_v10,
+  (SELECT COUNT(*) FROM sys_role_menu)  AS should_be_123_role_menus_v9_v10_v13,
   (SELECT COUNT(*) FROM part)           AS should_be_3_parts,
   (SELECT COUNT(*) FROM part_stock)     AS should_be_3_part_stocks,
   (SELECT COUNT(*) FROM customer)       AS should_be_0_customers,
@@ -119,9 +119,9 @@ SET @v_seed_ok := (
   (SELECT COUNT(*) = 1  FROM branch)
   AND (SELECT COUNT(*) = 7  FROM sys_role)
   AND (SELECT COUNT(*) = 5  FROM sys_user)
-  AND (SELECT COUNT(*) = 40 FROM sys_menu)          -- V9 的 37 行 + V10 的 3 行（目录 105 + kb:read + kb:manage）
+  AND (SELECT COUNT(*) = 41 FROM sys_menu)          -- V9 37 + V10 3（目录105+kb 两码）+ V13 1（assistant:use）
   AND (SELECT COUNT(*) = 5  FROM sys_user_role)
-  AND (SELECT COUNT(*) = 118 FROM sys_role_menu)    -- V9 的 111 对 + V10 的 7 对
+  AND (SELECT COUNT(*) = 123 FROM sys_role_menu)    -- V9 111 + V10 7 + V13 5（assistant:use 五角色）
   AND (SELECT COUNT(*) = 3  FROM part)
   AND (SELECT COUNT(*) = 3  FROM part_stock)
   AND (IF(@v_seed_pristine,
