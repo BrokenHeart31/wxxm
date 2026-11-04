@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "note": "评测语料为本项目维修培训组自编材料（非厂商原文），仅用于检索质量评测；生产环境导入真实手册走同一导入链路。",
+  "documents": [
+    {
+      "key": "iphone13-manual",
+      "file": "iphone13-manual.md",
+      "title": "iPhone 13 维修手册（内部培训版）",
+      "docType": 1,
+      "brand": "苹果",
+      "deviceModel": "iPhone 13",
+      "docVersion": "v3",
+      "source": "内部培训教材（自编）"
+    },
+    {
+      "key": "iphone14-manual",
+      "file": "iphone14-manual.md",
+      "title": "iPhone 14 维修手册（内部培训版）",
+      "docType": 1,
+      "brand": "苹果",
+      "deviceModel": "iPhone 14",
+      "docVersion": "v2",
+      "source": "内部培训教材（自编）"
+    },
+    {
+      "key": "iphone13-battery-case",
+      "file": "iphone13-battery-case.md",
+      "title": "案例：iPhone 13 电池鼓包与续航骤降",
+      "docType": 2,
+      "brand": "苹果",
+      "deviceModel": "iPhone 13",
+      "docVersion": "v1",
+      "source": "历史维修案例（已脱敏）"
+    },
+    {
+      "key": "iphone-fault-codes",
+      "file": "iphone-fault-codes.md",
+      "title": "iPhone 系列故障代码对照表",
+      "docType": 4,
+      "brand": "苹果",
+      "deviceModel": null,
+      "docVersion": "v2",
+      "source": "内部工单编码表（自编）"
+    },
+    {
+      "key": "mate60-manual",
+      "file": "mate60-manual.md",
+      "title": "Mate 60 维修手册（内部培训版）",
+      "docType": 1,
+      "brand": "华为",
+      "deviceModel": "Mate 60",
+      "docVersion": "v1",
+      "source": "内部培训教材（自编）"
+    },
+    {
+      "key": "mate60-charging-case",
+      "file": "mate60-charging-case.md",
+      "title": "案例：Mate 60 插充电器无反应",
+      "docType": 2,
+      "brand": "华为",
+      "deviceModel": "Mate 60",
+      "docVersion": "v1",
+      "source": "历史维修案例（已脱敏）"
+    },
+    {
+      "key": "xiaomi13-screen-sop",
+      "file": "xiaomi13-screen-sop.md",
+      "title": "小米 13 屏幕总成更换 SOP",
+      "docType": 3,
+      "brand": "小米",
+      "deviceModel": "小米 13",
+      "docVersion": "v2",
+      "source": "内部作业指导书（自编）"
+    },
+    {
+      "key": "phone-no-power-sop",
+      "file": "phone-no-power-sop.md",
+      "title": "手机无法开机通用排查 SOP",
+      "docType": 3,
+      "brand": null,
+      "deviceModel": null,
+      "docVersion": "v3",
+      "source": "内部作业指导书（自编）"
+    },
+    {
+      "key": "thinkpad-x1-manual",
+      "file": "thinkpad-x1-manual.md",
+      "title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+      "docType": 1,
+      "brand": "联想",
+      "deviceModel": "ThinkPad X1 Carbon",
+      "docVersion": "v2",
+      "source": "内部培训教材（自编）"
+    },
+    {
+      "key": "thinkpad-codes",
+      "file": "thinkpad-codes.md",
+      "title": "ThinkPad 故障灯与错误码对照表",
+      "docType": 4,
+      "brand": "联想",
+      "deviceModel": null,
+      "docVersion": "v1",
+      "source": "内部工单编码表（自编）"
+    },
+    {
+      "key": "macbook-air-m2-manual",
+      "file": "macbook-air-m2-manual.md",
+      "title": "MacBook Air M2 维修手册（内部培训版）",
+      "docType": 1,
+      "brand": "苹果",
+      "deviceModel": "MacBook Air M2",
+      "docVersion": "v1",
+      "source": "内部培训教材（自编）"
+    },
+    {
+      "key": "xps13-overheat-case",
+      "file": "xps13-overheat-case.md",
+      "title": "案例：XPS 13 过热降频",
+      "docType": 2,
+      "brand": "戴尔",
+      "deviceModel": "XPS 13",
+      "docVersion": "v1",
+      "source": "历史维修案例（已脱敏）"
+    },
+    {
+      "key": "laptop-teardown-sop",
+      "file": "laptop-teardown-sop.md",
+      "title": "笔记本拆装通用 SOP",
+      "docType": 3,
+      "brand": null,
+      "deviceModel": null,
+      "docVersion": "v2",
+      "source": "内部作业指导书（自编）"
+    },
+    {
+      "key": "ipad-air-manual",
+      "file": "ipad-air-manual.md",
+      "title": "iPad Air 5 维修手册（内部培训版）",
+      "docType": 1,
+      "brand": "苹果",
+      "deviceModel": "iPad Air 5",
+      "docVersion": "v1",
+      "source": "内部培训教材（自编）"
+    },
+    {
+      "key": "matepad-touch-case",
+      "file": "matepad-touch-case.md",
+      "title": "案例：MatePad 11 局部触摸失灵",
+      "docType": 2,
+      "brand": "华为",
+      "deviceModel": "MatePad 11",
+      "docVersion": "v1",
+      "source": "历史维修案例（已脱敏）"
+    },
+    {
+      "key": "qc-screen-standard",
+      "file": "qc-screen-standard.md",
+      "title": "屏幕更换质检规范",
+      "docType": 5,
+      "brand": null,
+      "deviceModel": null,
+      "docVersion": "v3",
+      "source": "内部质检规范（自编）"
+    },
+    {
+      "key": "qc-water-damage-standard",
+      "file": "qc-water-damage-standard.md",
+      "title": "进水机维修质检规范",
+      "docType": 5,
+      "brand": null,
+      "deviceModel": null,
+      "docVersion": "v2",
+      "source": "内部质检规范（自编）"
+    },
+    {
+      "key": "warranty-policy",
+      "file": "warranty-policy.md",
+      "title": "质保与售后政策",
+      "docType": 6,
+      "brand": null,
+      "deviceModel": null,
+      "docVersion": "v4",
+      "source": "内部售后政策（自编）"
+    },
+    {
+      "key": "nff-policy",
+      "file": "nff-policy.md",
+      "title": "无故障（NFF）判定与检测费政策",
+      "docType": 6,
+      "brand": null,
+      "deviceModel": null,
+      "docVersion": "v3",
+      "source": "内部售后政策（自编）"
+    },
+    {
+      "key": "parts-policy",
+      "file": "parts-policy.md",
+      "title": "配件来源与正品件政策",
+      "docType": 6,
+      "brand": null,
+      "deviceModel": null,
+      "docVersion": "v2",
+      "source": "内部供应链政策（自编）"
+    },
+    {
+      "key": "battery-sop",
+      "file": "battery-sop.md",
+      "title": "电池更换与鼓包处理 SOP",
+      "docType": 3,
+      "brand": null,
+      "deviceModel": null,
+      "docVersion": "v3",
+      "source": "内部作业指导书（自编）"
+    },
+    {
+      "key": "ipad-fault-codes",
+      "file": "ipad-fault-codes.md",
+      "title": "iPad 故障代码与诊断码对照",
+      "docType": 4,
+      "brand": "苹果",
+      "deviceModel": "iPad Air 5",
+      "docVersion": "v1",
+      "source": "内部工单编码表（自编）"
+    }
+  ]
+}

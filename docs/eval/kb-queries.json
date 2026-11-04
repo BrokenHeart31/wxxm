@@ -1,0 +1,1070 @@
+{
+  "version": 1,
+  "corpus": "docs/eval/kb-corpus/manifest.json",
+  "labeling": {
+    "annotators": 1,
+    "method": "语料作者按内容标注（先写语料与问题，再按语义人工指定应命中的章节），未使用检索结果反向生成标签",
+    "grades": {
+      "3": "直接回答问题的章节",
+      "2": "相关补充资料",
+      "1": "弱相关（仅作上下文）"
+    },
+    "split": "tune=可调参（阈值/权重），heldout=仅用于汇报，不参与调参",
+    "risk": "单一标注者，存在作者偏差；标签以章节为单位，不评估章节内片段的排序质量"
+  },
+  "queries": [
+    {
+      "id": "Q001",
+      "split": "tune",
+      "category": "synonym",
+      "query": "屏幕上有彩色竖条还一闪一闪的",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "gold": [
+        {
+          "doc": "iphone13-manual",
+          "section": "显示异常（花屏、竖线、闪烁）",
+          "grade": 3
+        },
+        {
+          "doc": "iphone-fault-codes",
+          "section": "显示类代码",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q002",
+      "split": "tune",
+      "category": "colloquial",
+      "query": "手机自己莫名其妙就关机了，电量还有百分之二三十",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "gold": [
+        {
+          "doc": "iphone13-manual",
+          "section": "无法开机与自动关机",
+          "grade": 3
+        },
+        {
+          "doc": "iphone13-battery-case",
+          "section": "根因分析",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q003",
+      "split": "tune",
+      "category": "synonym",
+      "query": "充不进电是什么原因",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "gold": [
+        {
+          "doc": "mate60-manual",
+          "section": "无法充电与充电慢",
+          "grade": 3
+        },
+        {
+          "doc": "mate60-charging-case",
+          "section": "根因分析",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q004",
+      "split": "tune",
+      "category": "colloquial",
+      "query": "插上充电器一点反应都没有，指示灯也不亮",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "gold": [
+        {
+          "doc": "mate60-manual",
+          "section": "无法充电与充电慢",
+          "grade": 3
+        },
+        {
+          "doc": "mate60-charging-case",
+          "section": "检测过程",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q005",
+      "split": "tune",
+      "category": "code",
+      "query": "E3 是什么故障",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "iphone-fault-codes",
+          "section": "显示类代码",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q006",
+      "split": "tune",
+      "category": "code",
+      "query": "开机电流停在 0.02A 对应哪个代码",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "iphone-fault-codes",
+          "section": "电源类代码",
+          "grade": 3
+        },
+        {
+          "doc": "iphone13-manual",
+          "section": "无法开机与自动关机",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q007",
+      "split": "tune",
+      "category": "step",
+      "query": "小米13 换屏先压哪条排线",
+      "filters": {
+        "brand": "小米",
+        "deviceModel": "小米 13"
+      },
+      "gold": [
+        {
+          "doc": "xiaomi13-screen-sop",
+          "section": "屏幕总成更换步骤",
+          "grade": 3
+        },
+        {
+          "doc": "xiaomi13-screen-sop",
+          "section": "常见错误",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q008",
+      "split": "tune",
+      "category": "step",
+      "query": "换完屏幕要做哪些功能验证",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "xiaomi13-screen-sop",
+          "section": "复装机与功能验证",
+          "grade": 3
+        },
+        {
+          "doc": "qc-screen-standard",
+          "section": "显示与触摸检查项",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q009",
+      "split": "tune",
+      "category": "qc",
+      "query": "屏幕换完怎么判断合不合格",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "qc-screen-standard",
+          "section": "判定与返工",
+          "grade": 3
+        },
+        {
+          "doc": "qc-screen-standard",
+          "section": "显示与触摸检查项",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q010",
+      "split": "tune",
+      "category": "qc",
+      "query": "进水机维修后要连续通电多久",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "qc-water-damage-standard",
+          "section": "稳定性测试",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q011",
+      "split": "tune",
+      "category": "policy",
+      "query": "换的配件保修多久",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "warranty-policy",
+          "section": "质保范围",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q012",
+      "split": "tune",
+      "category": "policy",
+      "query": "进水的机器还能走保修吗",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "warranty-policy",
+          "section": "不属质保的情形",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q013",
+      "split": "tune",
+      "category": "policy",
+      "query": "检测不出问题要不要收检测费",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "nff-policy",
+          "section": "检测费收取规则",
+          "grade": 3
+        },
+        {
+          "doc": "nff-policy",
+          "section": "NFF 定义",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q014",
+      "split": "tune",
+      "category": "policy",
+      "query": "客户不认可无故障结论怎么办",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "nff-policy",
+          "section": "争议与复检",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q015",
+      "split": "tune",
+      "category": "policy",
+      "query": "维修能不能用副厂配件",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "parts-policy",
+          "section": "配件分级",
+          "grade": 3
+        },
+        {
+          "doc": "parts-policy",
+          "section": "客户告知",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q016",
+      "split": "tune",
+      "category": "model",
+      "query": "iPhone 14 能用 iPhone 13 的屏幕吗",
+      "filters": {
+        "brand": "苹果"
+      },
+      "gold": [
+        {
+          "doc": "iphone14-manual",
+          "section": "与 iPhone 13 的结构差异",
+          "grade": 3
+        },
+        {
+          "doc": "iphone13-manual",
+          "section": "常见误判",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q017",
+      "split": "tune",
+      "category": "model",
+      "query": "ThinkPad 电源灯闪 3 次是什么意思",
+      "filters": {
+        "brand": "联想"
+      },
+      "gold": [
+        {
+          "doc": "thinkpad-codes",
+          "section": "电源灯闪烁模式",
+          "grade": 3
+        },
+        {
+          "doc": "thinkpad-x1-manual",
+          "section": "无法开机与电源灯闪烁",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q018",
+      "split": "tune",
+      "category": "step",
+      "query": "笔记本拆机的标准顺序",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "laptop-teardown-sop",
+          "section": "拆装顺序",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q019",
+      "split": "tune",
+      "category": "step",
+      "query": "拆笔记本之前怎么断开电池",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "laptop-teardown-sop",
+          "section": "断电与电池隔离",
+          "grade": 3
+        },
+        {
+          "doc": "laptop-teardown-sop",
+          "section": "静电与安全",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q020",
+      "split": "tune",
+      "category": "step",
+      "query": "发现电池鼓包了要怎么处理",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "battery-sop",
+          "section": "鼓包电池处置",
+          "grade": 3
+        },
+        {
+          "doc": "iphone13-battery-case",
+          "section": "处理方案",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q021",
+      "split": "tune",
+      "category": "step",
+      "query": "换了新电池健康度显示不正常",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "battery-sop",
+          "section": "容量与健康度校验",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q022",
+      "split": "tune",
+      "category": "model",
+      "query": "平板右下角一块点不动，别的地方正常",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "MatePad 11"
+      },
+      "gold": [
+        {
+          "doc": "matepad-touch-case",
+          "section": "根因分析",
+          "grade": 3
+        },
+        {
+          "doc": "matepad-touch-case",
+          "section": "故障现象",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q023",
+      "split": "tune",
+      "category": "model",
+      "query": "iPad 充电口松了充不上电",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPad Air 5"
+      },
+      "gold": [
+        {
+          "doc": "ipad-air-manual",
+          "section": "无法充电",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q024",
+      "split": "tune",
+      "category": "colloquial",
+      "query": "笔记本特别烫还越来越卡",
+      "filters": {
+        "brand": "戴尔",
+        "deviceModel": "XPS 13"
+      },
+      "gold": [
+        {
+          "doc": "xps13-overheat-case",
+          "section": "根因分析",
+          "grade": 3
+        },
+        {
+          "doc": "xps13-overheat-case",
+          "section": "处理方案",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q025",
+      "split": "tune",
+      "category": "model",
+      "query": "MacBook Air M2 开合到某个角度就黑屏",
+      "filters": {
+        "brand": "苹果"
+      },
+      "gold": [
+        {
+          "doc": "macbook-air-m2-manual",
+          "section": "屏幕与铰链",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q026",
+      "split": "tune",
+      "category": "code",
+      "query": "开机提示 Fan error 是什么意思",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "thinkpad-codes",
+          "section": "屏幕报错文本",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q027",
+      "split": "tune",
+      "category": "model",
+      "query": "Mate 60 屏幕能显示但右边触摸没反应",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "gold": [
+        {
+          "doc": "mate60-manual",
+          "section": "屏幕与触摸",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q028",
+      "split": "tune",
+      "category": "noanswer",
+      "query": "打印机老是卡纸怎么处理",
+      "filters": {},
+      "gold": [],
+      "noAnswer": true
+    },
+    {
+      "id": "Q029",
+      "split": "tune",
+      "category": "noanswer",
+      "query": "冰箱不制冷了要加氟吗",
+      "filters": {},
+      "gold": [],
+      "noAnswer": true
+    },
+    {
+      "id": "Q030",
+      "split": "tune",
+      "category": "noanswer",
+      "query": "空调外机噪音大怎么修",
+      "filters": {},
+      "gold": [],
+      "noAnswer": true
+    },
+    {
+      "id": "Q031",
+      "split": "heldout",
+      "category": "synonym",
+      "query": "屏幕显示不正常，有横的彩条",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 14"
+      },
+      "gold": [
+        {
+          "doc": "iphone14-manual",
+          "section": "显示异常处理",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q032",
+      "split": "heldout",
+      "category": "colloquial",
+      "query": "玩着玩着突然断电关机了",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "gold": [
+        {
+          "doc": "iphone13-manual",
+          "section": "无法开机与自动关机",
+          "grade": 3
+        },
+        {
+          "doc": "iphone13-battery-case",
+          "section": "根因分析",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q033",
+      "split": "heldout",
+      "category": "synonym",
+      "query": "按电源键没有反应，开不了机",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "phone-no-power-sop",
+          "section": "一级排查（外观与供电）",
+          "grade": 3
+        },
+        {
+          "doc": "phone-no-power-sop",
+          "section": "判定边界",
+          "grade": 2
+        },
+        {
+          "doc": "iphone13-manual",
+          "section": "无法开机与自动关机",
+          "grade": 1
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q034",
+      "split": "heldout",
+      "category": "code",
+      "query": "开机电流一直是 0.02A 不动说明什么",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "phone-no-power-sop",
+          "section": "二级排查（电流表读数）",
+          "grade": 3
+        },
+        {
+          "doc": "iphone-fault-codes",
+          "section": "电源类代码",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q035",
+      "split": "heldout",
+      "category": "code",
+      "query": "C5 代码代表什么故障",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "iphone-fault-codes",
+          "section": "充电类代码",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q036",
+      "split": "heldout",
+      "category": "code",
+      "query": "P4 是什么问题",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "iphone-fault-codes",
+          "section": "电源类代码",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q037",
+      "split": "heldout",
+      "category": "step",
+      "query": "小米13 换屏加热温度和预热时间",
+      "filters": {
+        "brand": "小米",
+        "deviceModel": "小米 13"
+      },
+      "gold": [
+        {
+          "doc": "xiaomi13-screen-sop",
+          "section": "拆机步骤",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q038",
+      "split": "heldout",
+      "category": "qc",
+      "query": "换屏后气密性怎么测",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "qc-screen-standard",
+          "section": "气密与防尘",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q039",
+      "split": "heldout",
+      "category": "qc",
+      "query": "进水机主板腐蚀到什么程度算合格",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "qc-water-damage-standard",
+          "section": "腐蚀检查项",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q040",
+      "split": "heldout",
+      "category": "policy",
+      "query": "更换的配件质保多少天",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "warranty-policy",
+          "section": "质保范围",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q041",
+      "split": "heldout",
+      "category": "policy",
+      "query": "二次维修的质保怎么算",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "warranty-policy",
+          "section": "延保与二次维修",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q042",
+      "split": "heldout",
+      "category": "policy",
+      "query": "拆机件能不能当原厂新件用",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "parts-policy",
+          "section": "拆机件与翻新件",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q043",
+      "split": "heldout",
+      "category": "policy",
+      "query": "NFF 是什么意思",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "nff-policy",
+          "section": "NFF 定义",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q044",
+      "split": "heldout",
+      "category": "model",
+      "query": "ThinkPad 电源灯闪 5 次",
+      "filters": {
+        "brand": "联想"
+      },
+      "gold": [
+        {
+          "doc": "thinkpad-codes",
+          "section": "电源灯闪烁模式",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q045",
+      "split": "heldout",
+      "category": "model",
+      "query": "MacBook Air M2 电池鼓包顶起底盖",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "MacBook Air M2"
+      },
+      "gold": [
+        {
+          "doc": "macbook-air-m2-manual",
+          "section": "电池与充电",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q046",
+      "split": "heldout",
+      "category": "synonym",
+      "query": "iPad 触摸偶尔断触，是不是贴膜的问题",
+      "filters": {
+        "brand": "苹果"
+      },
+      "gold": [
+        {
+          "doc": "ipad-air-manual",
+          "section": "触摸失灵与断触",
+          "grade": 3
+        },
+        {
+          "doc": "ipad-fault-codes",
+          "section": "触摸类",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q047",
+      "split": "heldout",
+      "category": "colloquial",
+      "query": "平板摔了一下，角上点不动了",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "MatePad 11"
+      },
+      "gold": [
+        {
+          "doc": "matepad-touch-case",
+          "section": "根因分析",
+          "grade": 3
+        },
+        {
+          "doc": "matepad-touch-case",
+          "section": "检测过程",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q048",
+      "split": "heldout",
+      "category": "step",
+      "query": "笔记本清灰要注意什么",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "xps13-overheat-case",
+          "section": "处理方案",
+          "grade": 3
+        },
+        {
+          "doc": "thinkpad-x1-manual",
+          "section": "过热与风扇噪音",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q049",
+      "split": "heldout",
+      "category": "step",
+      "query": "iPhone 13 拆屏的螺丝扭矩是多少",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "gold": [
+        {
+          "doc": "iphone13-manual",
+          "section": "拆装要点与扭矩",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q050",
+      "split": "heldout",
+      "category": "model",
+      "query": "Mate 60 按电源键没反应",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "gold": [
+        {
+          "doc": "mate60-manual",
+          "section": "无法开机",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q051",
+      "split": "heldout",
+      "category": "step",
+      "query": "换屏作业前要检查哪些内容",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "xiaomi13-screen-sop",
+          "section": "作业前检查",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q052",
+      "split": "heldout",
+      "category": "policy",
+      "query": "废旧电池怎么回收",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "battery-sop",
+          "section": "废弃与回收",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q053",
+      "split": "heldout",
+      "category": "qc",
+      "query": "进水机交付时要注意什么",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "qc-water-damage-standard",
+          "section": "判定与告知",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q054",
+      "split": "heldout",
+      "category": "policy",
+      "query": "保修期从什么时候开始算",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "warranty-policy",
+          "section": "质保起算与凭证",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q055",
+      "split": "heldout",
+      "category": "policy",
+      "query": "客户要求复检怎么处理",
+      "filters": {},
+      "gold": [
+        {
+          "doc": "nff-policy",
+          "section": "争议与复检",
+          "grade": 3
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q056",
+      "split": "heldout",
+      "category": "noanswer",
+      "query": "汽车轮胎多久换一次",
+      "filters": {},
+      "gold": [],
+      "noAnswer": true
+    },
+    {
+      "id": "Q057",
+      "split": "heldout",
+      "category": "noanswer",
+      "query": "手机壳去哪里买比较便宜",
+      "filters": {},
+      "gold": [],
+      "noAnswer": true
+    },
+    {
+      "id": "Q058",
+      "split": "heldout",
+      "category": "noanswer",
+      "query": "投影仪亮度不够怎么办",
+      "filters": {},
+      "gold": [],
+      "noAnswer": true
+    },
+    {
+      "id": "Q059",
+      "split": "heldout",
+      "category": "multi",
+      "query": "iPhone 13 屏幕有竖线，换屏后要做哪些检查",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "gold": [
+        {
+          "doc": "iphone13-manual",
+          "section": "显示异常（花屏、竖线、闪烁）",
+          "grade": 3
+        },
+        {
+          "doc": "qc-screen-standard",
+          "section": "显示与触摸检查项",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    },
+    {
+      "id": "Q060",
+      "split": "heldout",
+      "category": "multi",
+      "query": "Mate 60 充不进电，检查是尾插氧化，算保修吗",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "gold": [
+        {
+          "doc": "mate60-charging-case",
+          "section": "根因分析",
+          "grade": 3
+        },
+        {
+          "doc": "warranty-policy",
+          "section": "不属质保的情形",
+          "grade": 2
+        }
+      ],
+      "noAnswer": false
+    }
+  ]
+}

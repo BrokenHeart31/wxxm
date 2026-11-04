@@ -1,0 +1,24 @@
+{
+  "runId": "20261104-112940",
+  "schema": "wxxm_e2e_20261104",
+  "artifacts": "artifacts-112940",
+  "before": {
+    "repairOrder": 1035,
+    "attachment": 460
+  },
+  "after": {
+    "repairOrder": 1071,
+    "attachment": 479
+  },
+  "delta": {
+    "repairOrder": 36,
+    "attachment": 19
+  },
+  "stats": {
+    "expected": 78,
+    "unexpected": 0,
+    "flaky": 0,
+    "skipped": 0
+  },
+  "exitCode": 0
+}

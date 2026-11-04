@@ -1,0 +1,3174 @@
+{
+  "label": "hashing",
+  "startedAt": "2026-11-04T10:58:28",
+  "baseUrl": "http://127.0.0.1:18081",
+  "model": {
+    "modelId": "hashing-ngram-384-v1",
+    "revision": null,
+    "dimension": 384,
+    "semantic": false
+  },
+  "indexStatus": {
+    "modelId": "hashing-ngram-384-v1",
+    "modelRevision": null,
+    "dimension": 384,
+    "semantic": false,
+    "totalDocs": 22,
+    "indexedDocs": 22,
+    "staleDocs": 0,
+    "failedDocs": 0,
+    "pendingDocs": 0,
+    "searchableChunks": 136,
+    "consistent": true,
+    "warning": null,
+    "lastRun": null
+  },
+  "retrieval": {
+    "topK": 10,
+    "rrfK": "60",
+    "minSimilarity": "0.55",
+    "minCoverage": "0.18",
+    "candidateLimit": "2000"
+  },
+  "corpus": {
+    "documents": 22,
+    "imported": 22,
+    "skipped": 0,
+    "failed": 0,
+    "chunks": 136
+  },
+  "imports": [
+    {
+      "key": "iphone13-manual",
+      "status": "imported",
+      "documentId": 21,
+      "docStatus": 2,
+      "chunks": 7,
+      "elapsedMs": 385,
+      "parseError": null
+    },
+    {
+      "key": "iphone14-manual",
+      "status": "imported",
+      "documentId": 22,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 99,
+      "parseError": null
+    },
+    {
+      "key": "iphone13-battery-case",
+      "status": "imported",
+      "documentId": 23,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 86,
+      "parseError": null
+    },
+    {
+      "key": "iphone-fault-codes",
+      "status": "imported",
+      "documentId": 24,
+      "docStatus": 2,
+      "chunks": 8,
+      "elapsedMs": 79,
+      "parseError": null
+    },
+    {
+      "key": "mate60-manual",
+      "status": "imported",
+      "documentId": 25,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 75,
+      "parseError": null
+    },
+    {
+      "key": "mate60-charging-case",
+      "status": "imported",
+      "documentId": 26,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 71,
+      "parseError": null
+    },
+    {
+      "key": "xiaomi13-screen-sop",
+      "status": "imported",
+      "documentId": 27,
+      "docStatus": 2,
+      "chunks": 7,
+      "elapsedMs": 76,
+      "parseError": null
+    },
+    {
+      "key": "phone-no-power-sop",
+      "status": "imported",
+      "documentId": 28,
+      "docStatus": 2,
+      "chunks": 7,
+      "elapsedMs": 127,
+      "parseError": null
+    },
+    {
+      "key": "thinkpad-x1-manual",
+      "status": "imported",
+      "documentId": 29,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 68,
+      "parseError": null
+    },
+    {
+      "key": "thinkpad-codes",
+      "status": "imported",
+      "documentId": 30,
+      "docStatus": 2,
+      "chunks": 5,
+      "elapsedMs": 73,
+      "parseError": null
+    },
+    {
+      "key": "macbook-air-m2-manual",
+      "status": "imported",
+      "documentId": 31,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 72,
+      "parseError": null
+    },
+    {
+      "key": "xps13-overheat-case",
+      "status": "imported",
+      "documentId": 32,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 86,
+      "parseError": null
+    },
+    {
+      "key": "laptop-teardown-sop",
+      "status": "imported",
+      "documentId": 33,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 67,
+      "parseError": null
+    },
+    {
+      "key": "ipad-air-manual",
+      "status": "imported",
+      "documentId": 34,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 91,
+      "parseError": null
+    },
+    {
+      "key": "matepad-touch-case",
+      "status": "imported",
+      "documentId": 35,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 99,
+      "parseError": null
+    },
+    {
+      "key": "qc-screen-standard",
+      "status": "imported",
+      "documentId": 36,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 70,
+      "parseError": null
+    },
+    {
+      "key": "qc-water-damage-standard",
+      "status": "imported",
+      "documentId": 37,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 70,
+      "parseError": null
+    },
+    {
+      "key": "warranty-policy",
+      "status": "imported",
+      "documentId": 38,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 87,
+      "parseError": null
+    },
+    {
+      "key": "nff-policy",
+      "status": "imported",
+      "documentId": 39,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 71,
+      "parseError": null
+    },
+    {
+      "key": "parts-policy",
+      "status": "imported",
+      "documentId": 40,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 106,
+      "parseError": null
+    },
+    {
+      "key": "battery-sop",
+      "status": "imported",
+      "documentId": 41,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 84,
+      "parseError": null
+    },
+    {
+      "key": "ipad-fault-codes",
+      "status": "imported",
+      "documentId": 42,
+      "docStatus": 2,
+      "chunks": 6,
+      "elapsedMs": 89,
+      "parseError": null
+    }
+  ],
+  "metrics": {
+    "all": {
+      "queries": 60,
+      "recall5": 0.4907,
+      "ndcg10": 0.4265,
+      "hit5": 0.537,
+      "precision5": 0.1259,
+      "mrr10": 0.4136,
+      "refusalRate": 1.0,
+      "refused": 6,
+      "noAnswerQueries": 6
+    },
+    "bySplit": {
+      "tune": {
+        "queries": 30,
+        "recall5": 0.5185,
+        "ndcg10": 0.4527,
+        "hit5": 0.5926,
+        "precision5": 0.1407,
+        "mrr10": 0.463,
+        "refusalRate": 1.0,
+        "refused": 3,
+        "noAnswerQueries": 3
+      },
+      "heldout": {
+        "queries": 30,
+        "recall5": 0.463,
+        "ndcg10": 0.4003,
+        "hit5": 0.4815,
+        "precision5": 0.1111,
+        "mrr10": 0.3642,
+        "refusalRate": 1.0,
+        "refused": 3,
+        "noAnswerQueries": 3
+      }
+    },
+    "byCategory": {
+      "code": {
+        "queries": 6,
+        "recall5": 1.0,
+        "ndcg10": 1.0363,
+        "hit5": 1.0,
+        "precision5": 0.3333,
+        "mrr10": 0.8333
+      },
+      "colloquial": {
+        "queries": 5,
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "model": {
+        "queries": 9,
+        "recall5": 0.8889,
+        "ndcg10": 0.686,
+        "hit5": 1.0,
+        "precision5": 0.2222,
+        "mrr10": 0.7778
+      },
+      "multi": {
+        "queries": 2,
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "noanswer": {
+        "queries": 6,
+        "refusalRate": 1.0,
+        "refused": 6,
+        "noAnswerQueries": 6
+      },
+      "policy": {
+        "queries": 12,
+        "recall5": 0.625,
+        "ndcg10": 0.5765,
+        "hit5": 0.6667,
+        "precision5": 0.1333,
+        "mrr10": 0.5694
+      },
+      "qc": {
+        "queries": 5,
+        "recall5": 0.2,
+        "ndcg10": 0.2,
+        "hit5": 0.2,
+        "precision5": 0.04,
+        "mrr10": 0.2
+      },
+      "step": {
+        "queries": 10,
+        "recall5": 0.35,
+        "ndcg10": 0.2525,
+        "hit5": 0.4,
+        "precision5": 0.08,
+        "mrr10": 0.2167
+      },
+      "synonym": {
+        "queries": 5,
+        "recall5": 0.1,
+        "ndcg10": 0.0395,
+        "hit5": 0.2,
+        "precision5": 0.04,
+        "mrr10": 0.0667
+      }
+    }
+  },
+  "queries": [
+    {
+      "id": "Q001",
+      "split": "tune",
+      "category": "synonym",
+      "query": "屏幕上有彩色竖条还一闪一闪的",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "matched": false,
+      "latencyMs": 63,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q002",
+      "split": "tune",
+      "category": "colloquial",
+      "query": "手机自己莫名其妙就关机了，电量还有百分之二三十",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "matched": false,
+      "latencyMs": 27,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q003",
+      "split": "tune",
+      "category": "synonym",
+      "query": "充不进电是什么原因",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "matched": true,
+      "latencyMs": 33,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 一级排查（外观与供电）",
+          "grade": 0,
+          "similarity": 0.0423,
+          "lexical": 0.8878,
+          "coverage": 0.2091
+        },
+        {
+          "rank": 2,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.0,
+          "lexical": 1.0,
+          "coverage": 0.2091
+        }
+      ]
+    },
+    {
+      "id": "Q004",
+      "split": "tune",
+      "category": "colloquial",
+      "query": "插上充电器一点反应都没有，指示灯也不亮",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "matched": true,
+      "latencyMs": 50,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "案例：Mate 60 插充电器无反应",
+          "section": "案例：Mate 60 插充电器无反应 > 故障现象",
+          "grade": 0,
+          "similarity": 0.3244,
+          "lexical": 1.0,
+          "coverage": 0.3338
+        }
+      ]
+    },
+    {
+      "id": "Q005",
+      "split": "tune",
+      "category": "code",
+      "query": "E3 是什么故障",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 34,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.1309297535714575,
+        "hit5": 1.0,
+        "precision5": 0.4,
+        "mrr10": 0.5
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "无故障（NFF）判定与检测费政策",
+          "section": "无故障（NFF）判定与检测费政策 > 客户沟通口径",
+          "grade": 0,
+          "similarity": 0.1793,
+          "lexical": 0.7043,
+          "coverage": 0.293
+        },
+        {
+          "rank": 2,
+          "title": "iPhone 系列故障代码对照表",
+          "section": "iPhone 系列故障代码对照表 > 显示类代码",
+          "grade": 3,
+          "similarity": 0.1026,
+          "lexical": 0.6827,
+          "coverage": 0.2003
+        },
+        {
+          "rank": 3,
+          "title": "iPhone 系列故障代码对照表",
+          "section": "iPhone 系列故障代码对照表 > 显示类代码",
+          "grade": 3,
+          "similarity": 0.0745,
+          "lexical": 0.5389,
+          "coverage": 0.2003
+        },
+        {
+          "rank": 4,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.0598,
+          "lexical": 1.0,
+          "coverage": 0.4262
+        }
+      ]
+    },
+    {
+      "id": "Q006",
+      "split": "tune",
+      "category": "code",
+      "query": "开机电流停在 0.02A 对应哪个代码",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 32,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.4,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "iPhone 系列故障代码对照表",
+          "section": "iPhone 系列故障代码对照表 > 电源类代码",
+          "grade": 3,
+          "similarity": 0.3457,
+          "lexical": 1.0,
+          "coverage": 0.5521
+        },
+        {
+          "rank": 2,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 无法开机与自动关机",
+          "grade": 2,
+          "similarity": 0.2556,
+          "lexical": 0.7155,
+          "coverage": 0.4234
+        }
+      ]
+    },
+    {
+      "id": "Q007",
+      "split": "tune",
+      "category": "step",
+      "query": "小米13 换屏先压哪条排线",
+      "filters": {
+        "brand": "小米",
+        "deviceModel": "小米 13"
+      },
+      "matched": true,
+      "latencyMs": 31,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "小米 13 屏幕总成更换 SOP",
+          "section": "小米 13 屏幕总成更换 SOP > 适用范围与工具",
+          "grade": 0,
+          "similarity": 0.0599,
+          "lexical": 1.0,
+          "coverage": 0.2022
+        }
+      ]
+    },
+    {
+      "id": "Q008",
+      "split": "tune",
+      "category": "step",
+      "query": "换完屏幕要做哪些功能验证",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 22,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q009",
+      "split": "tune",
+      "category": "qc",
+      "query": "屏幕换完怎么判断合不合格",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 41,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q010",
+      "split": "tune",
+      "category": "qc",
+      "query": "进水机维修后要连续通电多久",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 23,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "进水机维修质检规范",
+          "section": "进水机维修质检规范 > 稳定性测试",
+          "grade": 3,
+          "similarity": 0.2282,
+          "lexical": 1.0,
+          "coverage": 0.3473
+        },
+        {
+          "rank": 2,
+          "title": "进水机维修质检规范",
+          "section": "进水机维修质检规范 > 适用范围",
+          "grade": 0,
+          "similarity": 0.1118,
+          "lexical": 0.8552,
+          "coverage": 0.234
+        }
+      ]
+    },
+    {
+      "id": "Q011",
+      "split": "tune",
+      "category": "policy",
+      "query": "换的配件保修多久",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 19,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 0.5,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.3333333333333333
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "配件来源与正品件政策",
+          "section": "配件来源与正品件政策 > 追溯要求",
+          "grade": 0,
+          "similarity": 0.2077,
+          "lexical": 1.0,
+          "coverage": 0.3158
+        },
+        {
+          "rank": 2,
+          "title": "质保与售后政策",
+          "section": "质保与售后政策 > 质保起算与凭证",
+          "grade": 0,
+          "similarity": 0.1558,
+          "lexical": 0.889,
+          "coverage": 0.3519
+        },
+        {
+          "rank": 3,
+          "title": "质保与售后政策",
+          "section": "质保与售后政策 > 质保范围",
+          "grade": 3,
+          "similarity": 0.1406,
+          "lexical": 0.8112,
+          "coverage": 0.3519
+        }
+      ]
+    },
+    {
+      "id": "Q012",
+      "split": "tune",
+      "category": "policy",
+      "query": "进水的机器还能走保修吗",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 33,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q013",
+      "split": "tune",
+      "category": "policy",
+      "query": "检测不出问题要不要收检测费",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 19,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.7871546029909718,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "无故障（NFF）判定与检测费政策",
+          "section": "无故障（NFF）判定与检测费政策 > 检测费收取规则",
+          "grade": 3,
+          "similarity": 0.2558,
+          "lexical": 1.0,
+          "coverage": 0.2887
+        }
+      ]
+    },
+    {
+      "id": "Q014",
+      "split": "tune",
+      "category": "policy",
+      "query": "客户不认可无故障结论怎么办",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 20,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "无故障（NFF）判定与检测费政策",
+          "section": "无故障（NFF）判定与检测费政策 > 争议与复检",
+          "grade": 3,
+          "similarity": 0.2172,
+          "lexical": 1.0,
+          "coverage": 0.3764
+        }
+      ]
+    },
+    {
+      "id": "Q015",
+      "split": "tune",
+      "category": "policy",
+      "query": "维修能不能用副厂配件",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 20,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q016",
+      "split": "tune",
+      "category": "model",
+      "query": "iPhone 14 能用 iPhone 13 的屏幕吗",
+      "filters": {
+        "brand": "苹果"
+      },
+      "matched": true,
+      "latencyMs": 32,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 0.606422698504514,
+        "hit5": 1.0,
+        "precision5": 0.4,
+        "mrr10": 0.5
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "iPhone 14 维修手册（内部培训版）",
+          "section": "iPhone 14 维修手册（内部培训版） > 常见误判",
+          "grade": 0,
+          "similarity": 0.3015,
+          "lexical": 1.0,
+          "coverage": 0.5499
+        },
+        {
+          "rank": 2,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 常见误判",
+          "grade": 2,
+          "similarity": 0.217,
+          "lexical": 0.7197,
+          "coverage": 0.4349
+        },
+        {
+          "rank": 3,
+          "title": "iPhone 14 维修手册（内部培训版）",
+          "section": "iPhone 14 维修手册（内部培训版） > 与 iPhone 13 的结构差异",
+          "grade": 3,
+          "similarity": 0.2152,
+          "lexical": 0.7893,
+          "coverage": 0.3939
+        },
+        {
+          "rank": 4,
+          "title": "iPhone 14 维修手册（内部培训版）",
+          "section": "iPhone 14 维修手册（内部培训版） > 显示异常处理",
+          "grade": 0,
+          "similarity": 0.1667,
+          "lexical": 0.5564,
+          "coverage": 0.3939
+        },
+        {
+          "rank": 5,
+          "title": "iPhone 14 维修手册（内部培训版）",
+          "section": "iPhone 14 维修手册（内部培训版） > 拆装要点",
+          "grade": 0,
+          "similarity": 0.1491,
+          "lexical": 0.4771,
+          "coverage": 0.2789
+        },
+        {
+          "rank": 6,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 机型识别与技术规格",
+          "grade": 0,
+          "similarity": 0.1508,
+          "lexical": 0.461,
+          "coverage": 0.2717
+        },
+        {
+          "rank": 7,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 电池与充电异常",
+          "grade": 0,
+          "similarity": 0.084,
+          "lexical": 0.3131,
+          "coverage": 0.2186
+        },
+        {
+          "rank": 8,
+          "title": "案例：iPhone 13 电池鼓包与续航骤降",
+          "section": "案例：iPhone 13 电池鼓包与续航骤降 > 故障现象",
+          "grade": 0,
+          "similarity": 0.0541,
+          "lexical": 0.4122,
+          "coverage": 0.2186
+        }
+      ]
+    },
+    {
+      "id": "Q017",
+      "split": "tune",
+      "category": "model",
+      "query": "ThinkPad 电源灯闪 3 次是什么意思",
+      "filters": {
+        "brand": "联想"
+      },
+      "matched": true,
+      "latencyMs": 12,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.3373519727104165,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+          "section": "ThinkPad X1 Carbon 维修手册（内部培训版） > 无法开机与电源灯闪烁",
+          "grade": 2,
+          "similarity": 0.1789,
+          "lexical": 1.0,
+          "coverage": 0.3067
+        },
+        {
+          "rank": 2,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.0845,
+          "lexical": 0.5722,
+          "coverage": 0.1912
+        }
+      ]
+    },
+    {
+      "id": "Q018",
+      "split": "tune",
+      "category": "step",
+      "query": "笔记本拆机的标准顺序",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 25,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "笔记本拆装通用 SOP",
+          "section": "笔记本拆装通用 SOP > 拆装顺序",
+          "grade": 3,
+          "similarity": 0.1474,
+          "lexical": 1.0,
+          "coverage": 0.3008
+        },
+        {
+          "rank": 2,
+          "title": "笔记本拆装通用 SOP",
+          "section": "笔记本拆装通用 SOP",
+          "grade": 0,
+          "similarity": 0.068,
+          "lexical": 0.8386,
+          "coverage": 0.2077
+        },
+        {
+          "rank": 3,
+          "title": "案例：XPS 13 过热降频",
+          "section": "案例：XPS 13 过热降频 > 故障现象",
+          "grade": 0,
+          "similarity": 0.0619,
+          "lexical": 0.78,
+          "coverage": 0.2077
+        }
+      ]
+    },
+    {
+      "id": "Q019",
+      "split": "tune",
+      "category": "step",
+      "query": "拆笔记本之前怎么断开电池",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 22,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q020",
+      "split": "tune",
+      "category": "step",
+      "query": "发现电池鼓包了要怎么处理",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 19,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.3935773014954859,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.3333333333333333
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "MacBook Air M2 维修手册（内部培训版）",
+          "section": "MacBook Air M2 维修手册（内部培训版） > 电池与充电",
+          "grade": 0,
+          "similarity": 0.1915,
+          "lexical": 1.0,
+          "coverage": 0.2238
+        },
+        {
+          "rank": 2,
+          "title": "案例：iPhone 13 电池鼓包与续航骤降",
+          "section": "案例：iPhone 13 电池鼓包与续航骤降 > 检测过程",
+          "grade": 0,
+          "similarity": 0.1689,
+          "lexical": 0.8252,
+          "coverage": 0.1856
+        },
+        {
+          "rank": 3,
+          "title": "电池更换与鼓包处理 SOP",
+          "section": "电池更换与鼓包处理 SOP > 鼓包电池处置",
+          "grade": 3,
+          "similarity": 0.1485,
+          "lexical": 0.8364,
+          "coverage": 0.1944
+        }
+      ]
+    },
+    {
+      "id": "Q021",
+      "split": "tune",
+      "category": "step",
+      "query": "换了新电池健康度显示不正常",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 20,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 0.5,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.3333333333333333
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "案例：iPhone 13 电池鼓包与续航骤降",
+          "section": "案例：iPhone 13 电池鼓包与续航骤降 > 故障现象",
+          "grade": 0,
+          "similarity": 0.281,
+          "lexical": 1.0,
+          "coverage": 0.38
+        },
+        {
+          "rank": 2,
+          "title": "案例：iPhone 13 电池鼓包与续航骤降",
+          "section": "案例：iPhone 13 电池鼓包与续航骤降 > 验收与回访",
+          "grade": 0,
+          "similarity": 0.2449,
+          "lexical": 0.7429,
+          "coverage": 0.336
+        },
+        {
+          "rank": 3,
+          "title": "电池更换与鼓包处理 SOP",
+          "section": "电池更换与鼓包处理 SOP > 容量与健康度校验",
+          "grade": 3,
+          "similarity": 0.1818,
+          "lexical": 0.9174,
+          "coverage": 0.38
+        },
+        {
+          "rank": 4,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 电池与充电异常",
+          "grade": 0,
+          "similarity": 0.1818,
+          "lexical": 0.5922,
+          "coverage": 0.2852
+        },
+        {
+          "rank": 5,
+          "title": "质保与售后政策",
+          "section": "质保与售后政策 > 不属质保的情形",
+          "grade": 0,
+          "similarity": 0.1586,
+          "lexical": 0.6159,
+          "coverage": 0.2852
+        }
+      ]
+    },
+    {
+      "id": "Q022",
+      "split": "tune",
+      "category": "model",
+      "query": "平板右下角一块点不动，别的地方正常",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "MatePad 11"
+      },
+      "matched": true,
+      "latencyMs": 38,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.3373519727104165,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "案例：MatePad 11 局部触摸失灵",
+          "section": "案例：MatePad 11 局部触摸失灵 > 故障现象",
+          "grade": 2,
+          "similarity": 0.4125,
+          "lexical": 1.0,
+          "coverage": 0.5479
+        }
+      ]
+    },
+    {
+      "id": "Q023",
+      "split": "tune",
+      "category": "model",
+      "query": "iPad 充电口松了充不上电",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPad Air 5"
+      },
+      "matched": true,
+      "latencyMs": 16,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "iPad Air 5 维修手册（内部培训版）",
+          "section": "iPad Air 5 维修手册（内部培训版） > 无法充电",
+          "grade": 3,
+          "similarity": 0.1707,
+          "lexical": 1.0,
+          "coverage": 0.2189
+        }
+      ]
+    },
+    {
+      "id": "Q024",
+      "split": "tune",
+      "category": "colloquial",
+      "query": "笔记本特别烫还越来越卡",
+      "filters": {
+        "brand": "戴尔",
+        "deviceModel": "XPS 13"
+      },
+      "matched": false,
+      "latencyMs": 21,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q025",
+      "split": "tune",
+      "category": "model",
+      "query": "MacBook Air M2 开合到某个角度就黑屏",
+      "filters": {
+        "brand": "苹果"
+      },
+      "matched": true,
+      "latencyMs": 15,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 0.6309297535714575,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.5
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "MacBook Air M2 维修手册（内部培训版）",
+          "section": "MacBook Air M2 维修手册（内部培训版） > 机型识别",
+          "grade": 0,
+          "similarity": 0.1277,
+          "lexical": 0.7613,
+          "coverage": 0.2026
+        },
+        {
+          "rank": 2,
+          "title": "MacBook Air M2 维修手册（内部培训版）",
+          "section": "MacBook Air M2 维修手册（内部培训版） > 屏幕与铰链",
+          "grade": 3,
+          "similarity": 0.0786,
+          "lexical": 1.0,
+          "coverage": 0.3031
+        }
+      ]
+    },
+    {
+      "id": "Q026",
+      "split": "tune",
+      "category": "code",
+      "query": "开机提示 Fan error 是什么意思",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 35,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "ThinkPad 故障灯与错误码对照表",
+          "section": "ThinkPad 故障灯与错误码对照表 > 屏幕报错文本",
+          "grade": 3,
+          "similarity": 0.2057,
+          "lexical": 1.0,
+          "coverage": 0.2941
+        },
+        {
+          "rank": 2,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.0891,
+          "lexical": 0.5681,
+          "coverage": 0.2013
+        }
+      ]
+    },
+    {
+      "id": "Q027",
+      "split": "tune",
+      "category": "model",
+      "query": "Mate 60 屏幕能显示但右边触摸没反应",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "matched": true,
+      "latencyMs": 16,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "Mate 60 维修手册（内部培训版）",
+          "section": "Mate 60 维修手册（内部培训版） > 屏幕与触摸",
+          "grade": 3,
+          "similarity": 0.2245,
+          "lexical": 1.0,
+          "coverage": 0.4328
+        },
+        {
+          "rank": 2,
+          "title": "案例：Mate 60 插充电器无反应",
+          "section": "案例：Mate 60 插充电器无反应 > 故障现象",
+          "grade": 0,
+          "similarity": 0.1734,
+          "lexical": 0.5024,
+          "coverage": 0.1811
+        }
+      ]
+    },
+    {
+      "id": "Q028",
+      "split": "tune",
+      "category": "noanswer",
+      "query": "打印机老是卡纸怎么处理",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 20,
+      "scores": {
+        "refused": true
+      },
+      "top": []
+    },
+    {
+      "id": "Q029",
+      "split": "tune",
+      "category": "noanswer",
+      "query": "冰箱不制冷了要加氟吗",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 17,
+      "scores": {
+        "refused": true
+      },
+      "top": []
+    },
+    {
+      "id": "Q030",
+      "split": "tune",
+      "category": "noanswer",
+      "query": "空调外机噪音大怎么修",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 17,
+      "scores": {
+        "refused": true
+      },
+      "top": []
+    },
+    {
+      "id": "Q031",
+      "split": "heldout",
+      "category": "synonym",
+      "query": "屏幕显示不正常，有横的彩条",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 14"
+      },
+      "matched": true,
+      "latencyMs": 13,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "进水机维修质检规范",
+          "section": "进水机维修质检规范 > 功能检查项",
+          "grade": 0,
+          "similarity": 0.0953,
+          "lexical": 1.0,
+          "coverage": 0.2426
+        }
+      ]
+    },
+    {
+      "id": "Q032",
+      "split": "heldout",
+      "category": "colloquial",
+      "query": "玩着玩着突然断电关机了",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "matched": false,
+      "latencyMs": 11,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q033",
+      "split": "heldout",
+      "category": "synonym",
+      "query": "按电源键没有反应，开不了机",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 28,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.19762044432016218,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.3333333333333333
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "iPhone 系列故障代码对照表",
+          "section": "iPhone 系列故障代码对照表 > 电源类代码",
+          "grade": 0,
+          "similarity": 0.2469,
+          "lexical": 0.8708,
+          "coverage": 0.2573
+        },
+        {
+          "rank": 2,
+          "title": "案例：Mate 60 插充电器无反应",
+          "section": "案例：Mate 60 插充电器无反应 > 故障现象",
+          "grade": 0,
+          "similarity": 0.1539,
+          "lexical": 1.0,
+          "coverage": 0.2815
+        },
+        {
+          "rank": 3,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 判定边界",
+          "grade": 2,
+          "similarity": 0.2113,
+          "lexical": 0.7357,
+          "coverage": 0.2573
+        },
+        {
+          "rank": 4,
+          "title": "MacBook Air M2 维修手册（内部培训版）",
+          "section": "MacBook Air M2 维修手册（内部培训版） > 无法开机与电源管理",
+          "grade": 0,
+          "similarity": 0.1903,
+          "lexical": 0.8476,
+          "coverage": 0.2573
+        },
+        {
+          "rank": 5,
+          "title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+          "section": "ThinkPad X1 Carbon 维修手册（内部培训版） > 无法开机与电源灯闪烁",
+          "grade": 0,
+          "similarity": 0.1789,
+          "lexical": 0.6276,
+          "coverage": 0.1888
+        },
+        {
+          "rank": 6,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 无法开机与自动关机",
+          "grade": 1,
+          "similarity": 0.1461,
+          "lexical": 0.6831,
+          "coverage": 0.2573
+        },
+        {
+          "rank": 7,
+          "title": "Mate 60 维修手册（内部培训版）",
+          "section": "Mate 60 维修手册（内部培训版） > 无法开机",
+          "grade": 0,
+          "similarity": 0.0415,
+          "lexical": 0.7533,
+          "coverage": 0.2573
+        }
+      ]
+    },
+    {
+      "id": "Q034",
+      "split": "heldout",
+      "category": "code",
+      "query": "开机电流一直是 0.02A 不动说明什么",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 17,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 0.95583058934618,
+        "hit5": 1.0,
+        "precision5": 0.4,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 二级排查（电流表读数）",
+          "grade": 3,
+          "similarity": 0.1627,
+          "lexical": 0.8317,
+          "coverage": 0.2156
+        },
+        {
+          "rank": 2,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 无法开机与自动关机",
+          "grade": 0,
+          "similarity": 0.0894,
+          "lexical": 0.9645,
+          "coverage": 0.2789
+        },
+        {
+          "rank": 3,
+          "title": "iPhone 系列故障代码对照表",
+          "section": "iPhone 系列故障代码对照表 > 电源类代码",
+          "grade": 2,
+          "similarity": 0.0806,
+          "lexical": 1.0,
+          "coverage": 0.2742
+        }
+      ]
+    },
+    {
+      "id": "Q035",
+      "split": "heldout",
+      "category": "code",
+      "query": "C5 代码代表什么故障",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 16,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "iPhone 系列故障代码对照表",
+          "section": "iPhone 系列故障代码对照表 > 充电类代码",
+          "grade": 3,
+          "similarity": 0.1091,
+          "lexical": 1.0,
+          "coverage": 0.1981
+        }
+      ]
+    },
+    {
+      "id": "Q036",
+      "split": "heldout",
+      "category": "code",
+      "query": "P4 是什么问题",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 15,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.1309297535714575,
+        "hit5": 1.0,
+        "precision5": 0.4,
+        "mrr10": 0.5
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "无故障（NFF）判定与检测费政策",
+          "section": "无故障（NFF）判定与检测费政策 > 客户沟通口径",
+          "grade": 0,
+          "similarity": 0.1195,
+          "lexical": 0.8482,
+          "coverage": 0.3329
+        },
+        {
+          "rank": 2,
+          "title": "iPhone 系列故障代码对照表",
+          "section": "iPhone 系列故障代码对照表 > 电源类代码",
+          "grade": 3,
+          "similarity": 0.0976,
+          "lexical": 0.6524,
+          "coverage": 0.189
+        },
+        {
+          "rank": 3,
+          "title": "iPhone 系列故障代码对照表",
+          "section": "iPhone 系列故障代码对照表 > 电源类代码",
+          "grade": 3,
+          "similarity": 0.0698,
+          "lexical": 0.4816,
+          "coverage": 0.189
+        },
+        {
+          "rank": 4,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.0598,
+          "lexical": 1.0,
+          "coverage": 0.4021
+        }
+      ]
+    },
+    {
+      "id": "Q037",
+      "split": "heldout",
+      "category": "step",
+      "query": "小米13 换屏加热温度和预热时间",
+      "filters": {
+        "brand": "小米",
+        "deviceModel": "小米 13"
+      },
+      "matched": true,
+      "latencyMs": 12,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "小米 13 屏幕总成更换 SOP",
+          "section": "小米 13 屏幕总成更换 SOP > 适用范围与工具",
+          "grade": 0,
+          "similarity": 0.1037,
+          "lexical": 1.0,
+          "coverage": 0.2003
+        }
+      ]
+    },
+    {
+      "id": "Q038",
+      "split": "heldout",
+      "category": "qc",
+      "query": "换屏后气密性怎么测",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 15,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "iPad Air 5 维修手册（内部培训版）",
+          "section": "iPad Air 5 维修手册（内部培训版） > 拆装要点",
+          "grade": 0,
+          "similarity": 0.1,
+          "lexical": 1.0,
+          "coverage": 0.2226
+        }
+      ]
+    },
+    {
+      "id": "Q039",
+      "split": "heldout",
+      "category": "qc",
+      "query": "进水机主板腐蚀到什么程度算合格",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 18,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "进水机维修质检规范",
+          "section": "进水机维修质检规范 > 稳定性测试",
+          "grade": 0,
+          "similarity": 0.1929,
+          "lexical": 1.0,
+          "coverage": 0.2012
+        }
+      ]
+    },
+    {
+      "id": "Q040",
+      "split": "heldout",
+      "category": "policy",
+      "query": "更换的配件质保多少天",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 17,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 0.6309297535714575,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.5
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "质保与售后政策",
+          "section": "质保与售后政策 > 质保起算与凭证",
+          "grade": 0,
+          "similarity": 0.2289,
+          "lexical": 1.0,
+          "coverage": 0.4134
+        },
+        {
+          "rank": 2,
+          "title": "质保与售后政策",
+          "section": "质保与售后政策 > 质保范围",
+          "grade": 3,
+          "similarity": 0.2067,
+          "lexical": 0.9313,
+          "coverage": 0.4134
+        },
+        {
+          "rank": 3,
+          "title": "配件来源与正品件政策",
+          "section": "配件来源与正品件政策 > 追溯要求",
+          "grade": 0,
+          "similarity": 0.1831,
+          "lexical": 0.5646,
+          "coverage": 0.213
+        }
+      ]
+    },
+    {
+      "id": "Q041",
+      "split": "heldout",
+      "category": "policy",
+      "query": "二次维修的质保怎么算",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 42,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "质保与售后政策",
+          "section": "质保与售后政策 > 延保与二次维修",
+          "grade": 3,
+          "similarity": 0.2208,
+          "lexical": 1.0,
+          "coverage": 0.3256
+        },
+        {
+          "rank": 2,
+          "title": "质保与售后政策",
+          "section": "质保与售后政策 > 质保范围",
+          "grade": 0,
+          "similarity": 0.124,
+          "lexical": 0.61,
+          "coverage": 0.2255
+        }
+      ]
+    },
+    {
+      "id": "Q042",
+      "split": "heldout",
+      "category": "policy",
+      "query": "拆机件能不能当原厂新件用",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 17,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "配件来源与正品件政策",
+          "section": "配件来源与正品件政策 > 拆机件与翻新件",
+          "grade": 3,
+          "similarity": 0.2897,
+          "lexical": 1.0,
+          "coverage": 0.355
+        }
+      ]
+    },
+    {
+      "id": "Q043",
+      "split": "heldout",
+      "category": "policy",
+      "query": "NFF 是什么意思",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 17,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.0598,
+          "lexical": 1.0,
+          "coverage": 0.3678
+        }
+      ]
+    },
+    {
+      "id": "Q044",
+      "split": "heldout",
+      "category": "model",
+      "query": "ThinkPad 电源灯闪 5 次",
+      "filters": {
+        "brand": "联想"
+      },
+      "matched": true,
+      "latencyMs": 14,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 0.6309297535714575,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.5
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+          "section": "ThinkPad X1 Carbon 维修手册（内部培训版） > 无法开机与电源灯闪烁",
+          "grade": 0,
+          "similarity": 0.2309,
+          "lexical": 1.0,
+          "coverage": 0.6332
+        },
+        {
+          "rank": 2,
+          "title": "ThinkPad 故障灯与错误码对照表",
+          "section": "ThinkPad 故障灯与错误码对照表 > 电源灯闪烁模式",
+          "grade": 3,
+          "similarity": 0.1291,
+          "lexical": 0.5961,
+          "coverage": 0.2812
+        },
+        {
+          "rank": 3,
+          "title": "无故障（NFF）判定与检测费政策",
+          "section": "无故障（NFF）判定与检测费政策 > 判定流程",
+          "grade": 0,
+          "similarity": 0.0969,
+          "lexical": 0.3649,
+          "coverage": 0.2812
+        },
+        {
+          "rank": 4,
+          "title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+          "section": "ThinkPad X1 Carbon 维修手册（内部培训版） > 机型识别",
+          "grade": 0,
+          "similarity": 0.0583,
+          "lexical": 0.2998,
+          "coverage": 0.197
+        }
+      ]
+    },
+    {
+      "id": "Q045",
+      "split": "heldout",
+      "category": "model",
+      "query": "MacBook Air M2 电池鼓包顶起底盖",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "MacBook Air M2"
+      },
+      "matched": true,
+      "latencyMs": 14,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "MacBook Air M2 维修手册（内部培训版）",
+          "section": "MacBook Air M2 维修手册（内部培训版） > 电池与充电",
+          "grade": 3,
+          "similarity": 0.241,
+          "lexical": 1.0,
+          "coverage": 0.5369
+        },
+        {
+          "rank": 2,
+          "title": "MacBook Air M2 维修手册（内部培训版）",
+          "section": "MacBook Air M2 维修手册（内部培训版） > 机型识别",
+          "grade": 0,
+          "similarity": 0.1399,
+          "lexical": 0.6054,
+          "coverage": 0.3159
+        }
+      ]
+    },
+    {
+      "id": "Q046",
+      "split": "heldout",
+      "category": "synonym",
+      "query": "iPad 触摸偶尔断触，是不是贴膜的问题",
+      "filters": {
+        "brand": "苹果"
+      },
+      "matched": false,
+      "latencyMs": 16,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q047",
+      "split": "heldout",
+      "category": "colloquial",
+      "query": "平板摔了一下，角上点不动了",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "MatePad 11"
+      },
+      "matched": true,
+      "latencyMs": 17,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "案例：MatePad 11 局部触摸失灵",
+          "section": "案例：MatePad 11 局部触摸失灵 > 故障现象",
+          "grade": 0,
+          "similarity": 0.2712,
+          "lexical": 1.0,
+          "coverage": 0.2234
+        }
+      ]
+    },
+    {
+      "id": "Q048",
+      "split": "heldout",
+      "category": "step",
+      "query": "笔记本清灰要注意什么",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 44,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "案例：XPS 13 过热降频",
+          "section": "案例：XPS 13 过热降频 > 故障现象",
+          "grade": 0,
+          "similarity": 0.112,
+          "lexical": 0.9301,
+          "coverage": 0.198
+        },
+        {
+          "rank": 2,
+          "title": "iPhone 14 维修手册（内部培训版）",
+          "section": "iPhone 14 维修手册（内部培训版） > 与 iPhone 13 的结构差异",
+          "grade": 0,
+          "similarity": 0.0778,
+          "lexical": 0.6777,
+          "coverage": 0.1961
+        },
+        {
+          "rank": 3,
+          "title": "笔记本拆装通用 SOP",
+          "section": "笔记本拆装通用 SOP",
+          "grade": 0,
+          "similarity": 0.0615,
+          "lexical": 1.0,
+          "coverage": 0.198
+        }
+      ]
+    },
+    {
+      "id": "Q049",
+      "split": "heldout",
+      "category": "step",
+      "query": "iPhone 13 拆屏的螺丝扭矩是多少",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "matched": true,
+      "latencyMs": 18,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 0.6309297535714575,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.5
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "笔记本拆装通用 SOP",
+          "section": "笔记本拆装通用 SOP > 螺丝与扭矩",
+          "grade": 0,
+          "similarity": 0.1575,
+          "lexical": 1.0,
+          "coverage": 0.233
+        },
+        {
+          "rank": 2,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 拆装要点与扭矩",
+          "grade": 3,
+          "similarity": 0.1188,
+          "lexical": 0.7281,
+          "coverage": 0.221
+        }
+      ]
+    },
+    {
+      "id": "Q050",
+      "split": "heldout",
+      "category": "model",
+      "query": "Mate 60 按电源键没反应",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "matched": true,
+      "latencyMs": 20,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 0.6309297535714575,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.5
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 判定边界",
+          "grade": 0,
+          "similarity": 0.2182,
+          "lexical": 0.9904,
+          "coverage": 0.4136
+        },
+        {
+          "rank": 2,
+          "title": "Mate 60 维修手册（内部培训版）",
+          "section": "Mate 60 维修手册（内部培训版） > 无法开机",
+          "grade": 3,
+          "similarity": 0.1072,
+          "lexical": 1.0,
+          "coverage": 0.4136
+        },
+        {
+          "rank": 3,
+          "title": "案例：Mate 60 插充电器无反应",
+          "section": "案例：Mate 60 插充电器无反应 > 故障现象",
+          "grade": 0,
+          "similarity": 0.1325,
+          "lexical": 0.9795,
+          "coverage": 0.3302
+        },
+        {
+          "rank": 4,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 二级排查（电流表读数）",
+          "grade": 0,
+          "similarity": 0.1029,
+          "lexical": 0.5496,
+          "coverage": 0.2007
+        },
+        {
+          "rank": 5,
+          "title": "Mate 60 维修手册（内部培训版）",
+          "section": "Mate 60 维修手册（内部培训版） > 机型识别与技术规格",
+          "grade": 0,
+          "similarity": 0.0595,
+          "lexical": 0.6239,
+          "coverage": 0.2344
+        }
+      ]
+    },
+    {
+      "id": "Q051",
+      "split": "heldout",
+      "category": "step",
+      "query": "换屏作业前要检查哪些内容",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 20,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q052",
+      "split": "heldout",
+      "category": "policy",
+      "query": "废旧电池怎么回收",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 23,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "电池更换与鼓包处理 SOP",
+          "section": "电池更换与鼓包处理 SOP > 废弃与回收",
+          "grade": 3,
+          "similarity": 0.1839,
+          "lexical": 1.0,
+          "coverage": 0.3137
+        },
+        {
+          "rank": 2,
+          "title": "电池更换与鼓包处理 SOP",
+          "section": "电池更换与鼓包处理 SOP > 鼓包电池处置",
+          "grade": 0,
+          "similarity": 0.093,
+          "lexical": 0.4333,
+          "coverage": 0.1851
+        }
+      ]
+    },
+    {
+      "id": "Q053",
+      "split": "heldout",
+      "category": "qc",
+      "query": "进水机交付时要注意什么",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 38,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "小米 13 屏幕总成更换 SOP",
+          "section": "小米 13 屏幕总成更换 SOP > 作业前检查",
+          "grade": 0,
+          "similarity": 0.1545,
+          "lexical": 1.0,
+          "coverage": 0.2201
+        },
+        {
+          "rank": 2,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.1268,
+          "lexical": 0.8716,
+          "coverage": 0.2344
+        },
+        {
+          "rank": 3,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 显示异常（花屏、竖线、闪烁）",
+          "grade": 0,
+          "similarity": 0.1127,
+          "lexical": 0.635,
+          "coverage": 0.245
+        },
+        {
+          "rank": 4,
+          "title": "iPhone 14 维修手册（内部培训版）",
+          "section": "iPhone 14 维修手册（内部培训版） > 与 iPhone 13 的结构差异",
+          "grade": 0,
+          "similarity": 0.0816,
+          "lexical": 0.661,
+          "coverage": 0.1934
+        }
+      ]
+    },
+    {
+      "id": "Q054",
+      "split": "heldout",
+      "category": "policy",
+      "query": "保修期从什么时候开始算",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 31,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q055",
+      "split": "heldout",
+      "category": "policy",
+      "query": "客户要求复检怎么处理",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 17,
+      "scores": {
+        "recall5": 1.0,
+        "ndcg10": 1.0,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "无故障（NFF）判定与检测费政策",
+          "section": "无故障（NFF）判定与检测费政策 > 争议与复检",
+          "grade": 3,
+          "similarity": 0.1831,
+          "lexical": 1.0,
+          "coverage": 0.2066
+        },
+        {
+          "rank": 2,
+          "title": "配件来源与正品件政策",
+          "section": "配件来源与正品件政策 > 客户告知",
+          "grade": 0,
+          "similarity": 0.1029,
+          "lexical": 0.78,
+          "coverage": 0.2066
+        }
+      ]
+    },
+    {
+      "id": "Q056",
+      "split": "heldout",
+      "category": "noanswer",
+      "query": "汽车轮胎多久换一次",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 16,
+      "scores": {
+        "refused": true
+      },
+      "top": []
+    },
+    {
+      "id": "Q057",
+      "split": "heldout",
+      "category": "noanswer",
+      "query": "手机壳去哪里买比较便宜",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 39,
+      "scores": {
+        "refused": true
+      },
+      "top": []
+    },
+    {
+      "id": "Q058",
+      "split": "heldout",
+      "category": "noanswer",
+      "query": "投影仪亮度不够怎么办",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 17,
+      "scores": {
+        "refused": true
+      },
+      "top": []
+    },
+    {
+      "id": "Q059",
+      "split": "heldout",
+      "category": "multi",
+      "query": "iPhone 13 屏幕有竖线，换屏后要做哪些检查",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "matched": false,
+      "latencyMs": 16,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q060",
+      "split": "heldout",
+      "category": "multi",
+      "query": "Mate 60 充不进电，检查是尾插氧化，算保修吗",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "matched": false,
+      "latencyMs": 16,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    }
+  ],
+  "failures": [
+    {
+      "id": "Q001",
+      "split": "tune",
+      "category": "synonym",
+      "query": "屏幕上有彩色竖条还一闪一闪的",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "matched": false,
+      "latencyMs": 63,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q002",
+      "split": "tune",
+      "category": "colloquial",
+      "query": "手机自己莫名其妙就关机了，电量还有百分之二三十",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "matched": false,
+      "latencyMs": 27,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q003",
+      "split": "tune",
+      "category": "synonym",
+      "query": "充不进电是什么原因",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "matched": true,
+      "latencyMs": 33,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 一级排查（外观与供电）",
+          "grade": 0,
+          "similarity": 0.0423,
+          "lexical": 0.8878,
+          "coverage": 0.2091
+        },
+        {
+          "rank": 2,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.0,
+          "lexical": 1.0,
+          "coverage": 0.2091
+        }
+      ]
+    },
+    {
+      "id": "Q004",
+      "split": "tune",
+      "category": "colloquial",
+      "query": "插上充电器一点反应都没有，指示灯也不亮",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "matched": true,
+      "latencyMs": 50,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "案例：Mate 60 插充电器无反应",
+          "section": "案例：Mate 60 插充电器无反应 > 故障现象",
+          "grade": 0,
+          "similarity": 0.3244,
+          "lexical": 1.0,
+          "coverage": 0.3338
+        }
+      ]
+    },
+    {
+      "id": "Q007",
+      "split": "tune",
+      "category": "step",
+      "query": "小米13 换屏先压哪条排线",
+      "filters": {
+        "brand": "小米",
+        "deviceModel": "小米 13"
+      },
+      "matched": true,
+      "latencyMs": 31,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "小米 13 屏幕总成更换 SOP",
+          "section": "小米 13 屏幕总成更换 SOP > 适用范围与工具",
+          "grade": 0,
+          "similarity": 0.0599,
+          "lexical": 1.0,
+          "coverage": 0.2022
+        }
+      ]
+    },
+    {
+      "id": "Q008",
+      "split": "tune",
+      "category": "step",
+      "query": "换完屏幕要做哪些功能验证",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 22,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q009",
+      "split": "tune",
+      "category": "qc",
+      "query": "屏幕换完怎么判断合不合格",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 41,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q012",
+      "split": "tune",
+      "category": "policy",
+      "query": "进水的机器还能走保修吗",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 33,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q013",
+      "split": "tune",
+      "category": "policy",
+      "query": "检测不出问题要不要收检测费",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 19,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.7871546029909718,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "无故障（NFF）判定与检测费政策",
+          "section": "无故障（NFF）判定与检测费政策 > 检测费收取规则",
+          "grade": 3,
+          "similarity": 0.2558,
+          "lexical": 1.0,
+          "coverage": 0.2887
+        }
+      ]
+    },
+    {
+      "id": "Q015",
+      "split": "tune",
+      "category": "policy",
+      "query": "维修能不能用副厂配件",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 20,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q017",
+      "split": "tune",
+      "category": "model",
+      "query": "ThinkPad 电源灯闪 3 次是什么意思",
+      "filters": {
+        "brand": "联想"
+      },
+      "matched": true,
+      "latencyMs": 12,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.3373519727104165,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+          "section": "ThinkPad X1 Carbon 维修手册（内部培训版） > 无法开机与电源灯闪烁",
+          "grade": 2,
+          "similarity": 0.1789,
+          "lexical": 1.0,
+          "coverage": 0.3067
+        },
+        {
+          "rank": 2,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.0845,
+          "lexical": 0.5722,
+          "coverage": 0.1912
+        }
+      ]
+    },
+    {
+      "id": "Q019",
+      "split": "tune",
+      "category": "step",
+      "query": "拆笔记本之前怎么断开电池",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 22,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q020",
+      "split": "tune",
+      "category": "step",
+      "query": "发现电池鼓包了要怎么处理",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 19,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.3935773014954859,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.3333333333333333
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "MacBook Air M2 维修手册（内部培训版）",
+          "section": "MacBook Air M2 维修手册（内部培训版） > 电池与充电",
+          "grade": 0,
+          "similarity": 0.1915,
+          "lexical": 1.0,
+          "coverage": 0.2238
+        },
+        {
+          "rank": 2,
+          "title": "案例：iPhone 13 电池鼓包与续航骤降",
+          "section": "案例：iPhone 13 电池鼓包与续航骤降 > 检测过程",
+          "grade": 0,
+          "similarity": 0.1689,
+          "lexical": 0.8252,
+          "coverage": 0.1856
+        },
+        {
+          "rank": 3,
+          "title": "电池更换与鼓包处理 SOP",
+          "section": "电池更换与鼓包处理 SOP > 鼓包电池处置",
+          "grade": 3,
+          "similarity": 0.1485,
+          "lexical": 0.8364,
+          "coverage": 0.1944
+        }
+      ]
+    },
+    {
+      "id": "Q022",
+      "split": "tune",
+      "category": "model",
+      "query": "平板右下角一块点不动，别的地方正常",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "MatePad 11"
+      },
+      "matched": true,
+      "latencyMs": 38,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.3373519727104165,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 1.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "案例：MatePad 11 局部触摸失灵",
+          "section": "案例：MatePad 11 局部触摸失灵 > 故障现象",
+          "grade": 2,
+          "similarity": 0.4125,
+          "lexical": 1.0,
+          "coverage": 0.5479
+        }
+      ]
+    },
+    {
+      "id": "Q024",
+      "split": "tune",
+      "category": "colloquial",
+      "query": "笔记本特别烫还越来越卡",
+      "filters": {
+        "brand": "戴尔",
+        "deviceModel": "XPS 13"
+      },
+      "matched": false,
+      "latencyMs": 21,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q031",
+      "split": "heldout",
+      "category": "synonym",
+      "query": "屏幕显示不正常，有横的彩条",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 14"
+      },
+      "matched": true,
+      "latencyMs": 13,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "进水机维修质检规范",
+          "section": "进水机维修质检规范 > 功能检查项",
+          "grade": 0,
+          "similarity": 0.0953,
+          "lexical": 1.0,
+          "coverage": 0.2426
+        }
+      ]
+    },
+    {
+      "id": "Q032",
+      "split": "heldout",
+      "category": "colloquial",
+      "query": "玩着玩着突然断电关机了",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "matched": false,
+      "latencyMs": 11,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q033",
+      "split": "heldout",
+      "category": "synonym",
+      "query": "按电源键没有反应，开不了机",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 28,
+      "scores": {
+        "recall5": 0.5,
+        "ndcg10": 0.19762044432016218,
+        "hit5": 1.0,
+        "precision5": 0.2,
+        "mrr10": 0.3333333333333333
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "iPhone 系列故障代码对照表",
+          "section": "iPhone 系列故障代码对照表 > 电源类代码",
+          "grade": 0,
+          "similarity": 0.2469,
+          "lexical": 0.8708,
+          "coverage": 0.2573
+        },
+        {
+          "rank": 2,
+          "title": "案例：Mate 60 插充电器无反应",
+          "section": "案例：Mate 60 插充电器无反应 > 故障现象",
+          "grade": 0,
+          "similarity": 0.1539,
+          "lexical": 1.0,
+          "coverage": 0.2815
+        },
+        {
+          "rank": 3,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 判定边界",
+          "grade": 2,
+          "similarity": 0.2113,
+          "lexical": 0.7357,
+          "coverage": 0.2573
+        },
+        {
+          "rank": 4,
+          "title": "MacBook Air M2 维修手册（内部培训版）",
+          "section": "MacBook Air M2 维修手册（内部培训版） > 无法开机与电源管理",
+          "grade": 0,
+          "similarity": 0.1903,
+          "lexical": 0.8476,
+          "coverage": 0.2573
+        },
+        {
+          "rank": 5,
+          "title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+          "section": "ThinkPad X1 Carbon 维修手册（内部培训版） > 无法开机与电源灯闪烁",
+          "grade": 0,
+          "similarity": 0.1789,
+          "lexical": 0.6276,
+          "coverage": 0.1888
+        },
+        {
+          "rank": 6,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 无法开机与自动关机",
+          "grade": 1,
+          "similarity": 0.1461,
+          "lexical": 0.6831,
+          "coverage": 0.2573
+        },
+        {
+          "rank": 7,
+          "title": "Mate 60 维修手册（内部培训版）",
+          "section": "Mate 60 维修手册（内部培训版） > 无法开机",
+          "grade": 0,
+          "similarity": 0.0415,
+          "lexical": 0.7533,
+          "coverage": 0.2573
+        }
+      ]
+    },
+    {
+      "id": "Q037",
+      "split": "heldout",
+      "category": "step",
+      "query": "小米13 换屏加热温度和预热时间",
+      "filters": {
+        "brand": "小米",
+        "deviceModel": "小米 13"
+      },
+      "matched": true,
+      "latencyMs": 12,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "小米 13 屏幕总成更换 SOP",
+          "section": "小米 13 屏幕总成更换 SOP > 适用范围与工具",
+          "grade": 0,
+          "similarity": 0.1037,
+          "lexical": 1.0,
+          "coverage": 0.2003
+        }
+      ]
+    },
+    {
+      "id": "Q038",
+      "split": "heldout",
+      "category": "qc",
+      "query": "换屏后气密性怎么测",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 15,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "iPad Air 5 维修手册（内部培训版）",
+          "section": "iPad Air 5 维修手册（内部培训版） > 拆装要点",
+          "grade": 0,
+          "similarity": 0.1,
+          "lexical": 1.0,
+          "coverage": 0.2226
+        }
+      ]
+    },
+    {
+      "id": "Q039",
+      "split": "heldout",
+      "category": "qc",
+      "query": "进水机主板腐蚀到什么程度算合格",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 18,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "进水机维修质检规范",
+          "section": "进水机维修质检规范 > 稳定性测试",
+          "grade": 0,
+          "similarity": 0.1929,
+          "lexical": 1.0,
+          "coverage": 0.2012
+        }
+      ]
+    },
+    {
+      "id": "Q043",
+      "split": "heldout",
+      "category": "policy",
+      "query": "NFF 是什么意思",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 17,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.0598,
+          "lexical": 1.0,
+          "coverage": 0.3678
+        }
+      ]
+    },
+    {
+      "id": "Q046",
+      "split": "heldout",
+      "category": "synonym",
+      "query": "iPad 触摸偶尔断触，是不是贴膜的问题",
+      "filters": {
+        "brand": "苹果"
+      },
+      "matched": false,
+      "latencyMs": 16,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q047",
+      "split": "heldout",
+      "category": "colloquial",
+      "query": "平板摔了一下，角上点不动了",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "MatePad 11"
+      },
+      "matched": true,
+      "latencyMs": 17,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "案例：MatePad 11 局部触摸失灵",
+          "section": "案例：MatePad 11 局部触摸失灵 > 故障现象",
+          "grade": 0,
+          "similarity": 0.2712,
+          "lexical": 1.0,
+          "coverage": 0.2234
+        }
+      ]
+    },
+    {
+      "id": "Q048",
+      "split": "heldout",
+      "category": "step",
+      "query": "笔记本清灰要注意什么",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 44,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "案例：XPS 13 过热降频",
+          "section": "案例：XPS 13 过热降频 > 故障现象",
+          "grade": 0,
+          "similarity": 0.112,
+          "lexical": 0.9301,
+          "coverage": 0.198
+        },
+        {
+          "rank": 2,
+          "title": "iPhone 14 维修手册（内部培训版）",
+          "section": "iPhone 14 维修手册（内部培训版） > 与 iPhone 13 的结构差异",
+          "grade": 0,
+          "similarity": 0.0778,
+          "lexical": 0.6777,
+          "coverage": 0.1961
+        },
+        {
+          "rank": 3,
+          "title": "笔记本拆装通用 SOP",
+          "section": "笔记本拆装通用 SOP",
+          "grade": 0,
+          "similarity": 0.0615,
+          "lexical": 1.0,
+          "coverage": 0.198
+        }
+      ]
+    },
+    {
+      "id": "Q051",
+      "split": "heldout",
+      "category": "step",
+      "query": "换屏作业前要检查哪些内容",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 20,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q053",
+      "split": "heldout",
+      "category": "qc",
+      "query": "进水机交付时要注意什么",
+      "filters": {},
+      "matched": true,
+      "latencyMs": 38,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": [
+        {
+          "rank": 1,
+          "title": "小米 13 屏幕总成更换 SOP",
+          "section": "小米 13 屏幕总成更换 SOP > 作业前检查",
+          "grade": 0,
+          "similarity": 0.1545,
+          "lexical": 1.0,
+          "coverage": 0.2201
+        },
+        {
+          "rank": 2,
+          "title": "手机无法开机通用排查 SOP",
+          "section": "手机无法开机通用排查 SOP > 升级与交付",
+          "grade": 0,
+          "similarity": 0.1268,
+          "lexical": 0.8716,
+          "coverage": 0.2344
+        },
+        {
+          "rank": 3,
+          "title": "iPhone 13 维修手册（内部培训版）",
+          "section": "iPhone 13 维修手册（内部培训版） > 显示异常（花屏、竖线、闪烁）",
+          "grade": 0,
+          "similarity": 0.1127,
+          "lexical": 0.635,
+          "coverage": 0.245
+        },
+        {
+          "rank": 4,
+          "title": "iPhone 14 维修手册（内部培训版）",
+          "section": "iPhone 14 维修手册（内部培训版） > 与 iPhone 13 的结构差异",
+          "grade": 0,
+          "similarity": 0.0816,
+          "lexical": 0.661,
+          "coverage": 0.1934
+        }
+      ]
+    },
+    {
+      "id": "Q054",
+      "split": "heldout",
+      "category": "policy",
+      "query": "保修期从什么时候开始算",
+      "filters": {},
+      "matched": false,
+      "latencyMs": 31,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q059",
+      "split": "heldout",
+      "category": "multi",
+      "query": "iPhone 13 屏幕有竖线，换屏后要做哪些检查",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "matched": false,
+      "latencyMs": 16,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    },
+    {
+      "id": "Q060",
+      "split": "heldout",
+      "category": "multi",
+      "query": "Mate 60 充不进电，检查是尾插氧化，算保修吗",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "matched": false,
+      "latencyMs": 16,
+      "scores": {
+        "recall5": 0.0,
+        "ndcg10": 0.0,
+        "hit5": 0.0,
+        "precision5": 0.0,
+        "mrr10": 0.0
+      },
+      "top": []
+    }
+  ]
+}
