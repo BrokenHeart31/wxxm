@@ -121,9 +121,10 @@ stop_backend() {
 log "== [2/6] 阶段 A：hashing 基线（离线词法向量）=="
 start_backend hashing "$LOG_DIR/api-hashing.log"
 grep -o "HashingEmbeddingProvider[^\"]*" "$LOG_DIR/api-hashing.log" | head -1 | sed 's/^/  /' || true
+# 阈值由服务端配置决定（不再从命令行传）：脚本只做断言，报告里记录服务端自报的 effective 值。
 python tools/eval/kb_eval.py --base-url "$API" --user "$EVAL_USER" --password "$EVAL_PASS" \
   --mode both --label hashing --out "$OUT_DIR/kb-eval-hashing-${TS}.json" \
-  --rrf-k 60 --min-similarity 0.25 --min-lexical 0.2 --candidate-limit 2000 \
+  --expect-min-similarity 0.55 --expect-min-coverage 0.18 \
   2>&1 | tee "$LOG_DIR/eval-hashing.txt"
 HASH_RC=${PIPESTATUS[0]}
 stop_backend
@@ -193,7 +194,7 @@ PY
 log "== [5/6] 阶段 B：bge-m3 检索评测 =="
 python tools/eval/kb_eval.py --base-url "$API" --user "$EVAL_USER" --password "$EVAL_PASS" \
   --mode eval --label bge-m3 --out "$OUT_DIR/kb-eval-bge-m3-${TS}.json" \
-  --rrf-k 60 --min-similarity 0.25 --min-lexical 0.2 --candidate-limit 2000 \
+  --expect-min-similarity 0.55 --expect-min-coverage 0.18 \
   2>&1 | tee "$LOG_DIR/eval-bge-m3.txt"
 OLLAMA_RC=${PIPESTATUS[0]}
 stop_backend
@@ -210,8 +211,10 @@ h=load("kb-eval-hashing"); o=load("kb-eval-bge-m3")
 def line(name,r):
     if not r: return f"  {name}: 缺失"
     m=r["metrics"]["all"]
-    return ("  %-8s Recall@5=%s nDCG@10=%s Hit@5=%s MRR@10=%s 拒答=%s"
-            % (name, m.get("recall5"), m.get("ndcg10"), m.get("hit5"), m.get("mrr10"), m.get("refusalRate")))
+    den = r["metrics"].get("denominators", {})
+    return ("  %-8s Recall@5=%s nDCG@10=%s Hit@5=%s MRR@10=%s 拒答=%s（排序分母 %s / 拒答分母 %s）"
+            % (name, m.get("recall5"), m.get("ndcg10"), m.get("hit5"), m.get("mrr10"),
+               m.get("refusalRate"), den.get("answerable"), den.get("noAnswer")))
 print(line("hashing",h)); print(line("bge-m3",o))
 if h and o:
     hm,om=h["metrics"]["all"],o["metrics"]["all"]

@@ -22,12 +22,13 @@ import java.util.List;
  * @param searchableChunks 当前模型下可检索的片段数
  * @param consistent       是否所有可用文档都在当前模型索引里
  * @param warning          不一致时的可读提示（一致时为 null）
+ * @param retrieval        当前生效的检索参数（评测报告要能自证口径，不靠 CLI 字符串）
  * @param lastRun          最近一次重建任务（可空）
  */
 public record KnowledgeIndexStatusVO(String modelId, String modelRevision, int dimension, boolean semantic,
                                      int totalDocs, int indexedDocs, int staleDocs, int failedDocs,
                                      int pendingDocs, long searchableChunks, boolean consistent, String warning,
-                                     KnowledgeIndexRunVO lastRun) {
+                                     RetrievalConfig retrieval, KnowledgeIndexRunVO lastRun) {
 
     /**
      * 装配状态视图。
@@ -42,7 +43,8 @@ public record KnowledgeIndexStatusVO(String modelId, String modelRevision, int d
      * @return 视图
      */
     public static KnowledgeIndexStatusVO of(KbIndexStats stats, long chunks, String modelId, String revision,
-                                            int dimension, boolean semantic, KnowledgeIndexRunVO lastRun) {
+                                            int dimension, boolean semantic, RetrievalConfig retrieval,
+                                            KnowledgeIndexRunVO lastRun) {
         boolean consistent = stats != null && stats.total > 0 && stats.stale == 0 && stats.failed == 0
                 && stats.pending == 0;
         String warning = null;
@@ -58,7 +60,7 @@ public record KnowledgeIndexStatusVO(String modelId, String modelRevision, int d
         return new KnowledgeIndexStatusVO(modelId, revision, dimension, semantic,
                 stats == null ? 0 : stats.total, stats == null ? 0 : stats.indexed,
                 stats == null ? 0 : stats.stale, stats == null ? 0 : stats.failed,
-                stats == null ? 0 : stats.pending, chunks, consistent, warning, lastRun);
+                stats == null ? 0 : stats.pending, chunks, consistent, warning, retrieval, lastRun);
     }
 
     /**
@@ -78,6 +80,23 @@ public record KnowledgeIndexStatusVO(String modelId, String modelRevision, int d
     /** 供检索响应使用：只保留与本次结果解读相关的字段。 */
     public Brief brief() {
         return new Brief(modelId, dimension, semantic, indexedDocs, staleDocs, warning);
+    }
+
+    /**
+     * 当前生效的检索参数（只读快照）。
+     *
+     * <p>为什么放进状态接口：二轮评测报告把阈值写成 CLI 参数字符串，事后无法证明服务端到底用了什么
+     * （审测 `P2` 记录过这一点）。现在由服务端自报，评测脚本原样抄进报告，口径可复现。
+     *
+     * @param minSimilarity  余弦下限
+     * @param minCoverage    IDF 覆盖率下限
+     * @param rrfK           RRF 常数
+     * @param topK           默认返回条数
+     * @param batchSize      流式扫描单批行数
+     * @param maxScanChunks  安全阀（最大扫描块数）
+     */
+    public record RetrievalConfig(double minSimilarity, double minCoverage, int rrfK, int topK,
+                                  int batchSize, int maxScanChunks) {
     }
 
     /** 兼容：状态页也返回历史任务列表时用。 */

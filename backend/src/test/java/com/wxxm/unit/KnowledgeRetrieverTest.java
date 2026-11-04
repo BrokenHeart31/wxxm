@@ -213,6 +213,23 @@ class KnowledgeRetrieverTest {
     }
 
     @Test
+    @DisplayName("部分候选未命中时，Top-K 排序不能拿绝对下标去索引局部得分数组（越界回归）")
+    void shouldSelectTopKWhenSomeCandidatesAreFilteredOut() {
+        List<KbChunkRow> rows = List.of(
+                row(1, "电池更换步骤说明", new float[]{0f, 1f, 0f, 0f}),   // 不命中
+                row(2, "屏幕竖线需要更换排线", new float[]{1f, 0f, 0f, 0f}), // 命中
+                row(3, "屏幕闪烁先查排线", new float[]{1f, 0f, 0f, 0f}));   // 命中
+        stubRows(rows);
+        KnowledgeRetriever retriever = new KnowledgeRetriever(mapper, new StubProvider(), properties);
+
+        KnowledgeRetriever.Outcome outcome = retriever.search("屏幕竖线", null, null, null, 5);
+
+        assertThat(outcome.scanned()).isEqualTo(3);
+        assertThat(outcome.hits()).hasSize(2);
+        assertThat(outcome.hits()).extracting(hit -> hit.row.chunkId).containsExactlyInAnyOrder(2L, 3L);
+    }
+
+    @Test
     @DisplayName("品牌/型号以规范化键下发（'小米 13' 与 '小米13' 等价）")
     void shouldPassNormalizedScopeAsQueryCondition() {
         when(mapper.findCandidateBatch(any(), any(), any(), any(), anyInt(), anyLong(), anyInt()))

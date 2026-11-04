@@ -187,7 +187,7 @@ public class KnowledgeProperties {
          * <p>它**不是**候选上限：检索会把所有可见块都扫一遍（审测 `P1-01` 的修复要求），
          * 这个值只决定"一次从数据库取多少行进内存"。调大省往返、费内存；调小反之。
          */
-        private int batchSize = 500;
+        private int batchSize = 2000;
         /**
          * 单次检索的最大扫描块数（安全阀，不是截断策略）。
          *

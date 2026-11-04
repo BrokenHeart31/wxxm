@@ -93,6 +93,14 @@ public interface KbChunkMapper {
      * "按文档顺序截断"的逻辑——那会让 ID 大的文档永远进不了候选集（审测 `P1-01`）。
      * 这里只按主键顺序翻页，**全部符合可见性条件的块都会被返回一次**。
      *
+     * <p><b>STRAIGHT_JOIN 不是风格问题，是执行计划问题</b>：不加它，优化器会因为 WHERE 里
+     * 先出现 `d.` 的条件而选 `kb_document` 做驱动表，于是每一批都要把 5 万行 materialize 再
+     * filesort（实测 25 s）；强制 `c` 在前后变成主键 range 扫描 + LIMIT 提前收敛（实测 0.45 s/批）。
+     *
+     * <p><b>只取 4 列</b>（id / 正文 / 向量 / 范数）：扫描阶段不需要标题与来源，
+     * 那些留给 Top-K 回表（{@link #findRowsByIds}）。5 万行 × 18 列会让 MyBatis 为每行
+     * 构造 6~8 个字符串，实测是检索耗时里最大的一块——而它们 99.9% 会被丢弃。
+     *
      * <p>模型过滤仍然在 SQL 层（`embedding_model` + `embedding_dim`），
      * 因此一次检索的候选集**从构造上**只含单一模型、单一维度（`ADR-0071`）。
      *
@@ -107,13 +115,9 @@ public interface KbChunkMapper {
      */
     @Select("""
             <script>
-            SELECT c.id AS chunk_id, c.document_id, c.parent_id, c.chunk_no, c.block_type,
-                   c.heading, c.section_path, c.content, c.page_no,
-                   c.embedding_model, c.embedding_dim, c.embedding, c.embedding_norm,
-                   d.title AS doc_title, d.doc_type, d.doc_version, d.brand, d.device_model,
-                   d.brand_norm, d.device_model_norm, d.source
+            SELECT c.id AS chunk_id, c.content, c.embedding_dim, c.embedding, c.embedding_norm
               FROM kb_chunk c
-              JOIN kb_document d ON d.id = c.document_id
+              STRAIGHT_JOIN kb_document d ON d.id = c.document_id
              WHERE d.status = 2 AND d.enabled = 1 AND d.deleted_at IS NULL
                AND c.block_type IN (1,2)
                AND c.embedding_model = #{modelId}

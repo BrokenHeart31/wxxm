@@ -1,0 +1,45 @@
+# =============================================================================
+# WXXM 本地 / 部署 MySQL 配置基线（示例，不是生产唯一答案）
+#
+# 为什么需要这个文件：
+#   R74 压测（docs/review/10-p4-round3-independent-audit.md §C）证明，**同一份代码、
+#   同一份数据**，只把 innodb_buffer_pool_size 从默认 128 MB 调到 2 GB，
+#   50k 片段的检索就从 6.4 s 降到 1.05 s（改版后的全量扫描为 2.04 s → 1.49 s）。
+#   也就是说"万级知识库能不能用"取决于这条配置，而不是取决于要不要上向量数据库。
+#
+# 用法：
+#   1) 复制到 MySQL 的配置目录（Windows: my.ini / Linux: /etc/mysql/conf.d/wxxm.cnf）
+#   2) **按机器内存调整** buffer pool（见下面公式），不要照抄 2G
+#   3) 重启 MySQL（或 SET GLOBAL innodb_buffer_pool_size 动态生效，但重启后要确认仍在）
+#   4) 用 db/scripts/check-db-capacity.sh 核对是否真的生效
+#
+# 公式：
+#   innodb_buffer_pool_size = clamp(1.5 × 知识库表体积, 512MB, 机器内存 × 0.6)
+#   知识库表体积 = kb_chunk 的 data_length + index_length（information_schema.TABLES）
+#   50k 片段（1024 维 float32）实测约 392 MB → 1.5 × 392 ≈ 588 MB；
+#   本机之所以取 2 GB，是为了同时容纳业务表与本轮压测的反复导入。
+# =============================================================================
+
+[mysqld]
+# ---- 缓冲池：知识库检索性能的第一决定因素 ----
+# 低于工作集时，每次检索都要把 200 MB 级的向量页从磁盘重新读一遍。
+innodb_buffer_pool_size = 2G
+# 实例数：缓冲池 > 1GB 时按 CPU 核数/4 设置，减少争用（4 核以内保持 1）
+innodb_buffer_pool_instances = 2
+# 预读：随机主键范围扫描为主，关掉线性预读可减少无用 I/O
+innodb_read_ahead_threshold = 0
+
+# ---- 临时表：排序/派生表用；太小会频繁落盘 ----
+tmp_table_size = 64M
+max_heap_table_size = 64M
+
+# ---- 连接与超时（应用侧 Hikari 默认 10 连接，这里留足余量）----
+max_connections = 100
+
+# ---- 字符集 ----
+character-set-server = utf8mb4
+collation-server = utf8mb4_0900_ai_ci
+
+# ---- 慢查询：检索类 SQL 超过 1s 必须留痕，便于发现计划退化 ----
+slow_query_log = 1
+long_query_time = 1

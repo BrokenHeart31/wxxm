@@ -117,7 +117,7 @@ wxxm:
       min-similarity: 0.55
       min-coverage: 0.18
       # 流式扫描的单批行数（不是候选上限：全部可见块都会被扫描打分）
-      batch-size: ${WXXM_KB_BATCH_SIZE:500}
+      batch-size: ${WXXM_KB_BATCH_SIZE:2000}
       # 安全阀：超过这个扫描量就提前结束并标记 truncated=true（正常规模碰不到）
       max-scan-chunks: ${WXXM_KB_MAX_SCAN:200000}
       rrf-k: 60

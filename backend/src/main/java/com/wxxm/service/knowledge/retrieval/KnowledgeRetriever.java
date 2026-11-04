@@ -365,8 +365,19 @@ public class KnowledgeRetriever {
                     at++;
                 }
             }
-            sortDescending(matched, score);
-            return java.util.Arrays.copyOf(matched, Math.min(topK, matched.length));
+            // 排序用的下标必须是 score 的局部下标（0..count-1），不能直接拿累计器的绝对下标：
+            // 绝对下标最大可到 size-1，而 score 只有 count 个元素（有未命中的块被过滤掉）。
+            int[] local = new int[count];
+            for (int i = 0; i < count; i++) {
+                local[i] = i;
+            }
+            sortDescending(local, score);
+            int keep = Math.min(topK, count);
+            int[] result = new int[keep];
+            for (int i = 0; i < keep; i++) {
+                result[i] = matched[local[i]];
+            }
+            return result;
         }
 
         private static void sortDescending(int[] order, float[] values) {
@@ -440,7 +451,10 @@ public class KnowledgeRetriever {
                         | ((bytes[offset + 3] & 0xFF) << 24);
                 dot += (double) queryVector[i] * Float.intBitsToFloat(bits);
             }
-            return dot / (queryNorm * normB);
+            double value = dot / (queryNorm * normB);
+            // 坏向量（NaN/Inf）必须被当成"没有向量通道得分"，否则一条脏数据就能让整次检索的
+            // 排序键变成 Infinity，响应里出现 -9.2e14 这种数字（本轮实测踩到过）。
+            return Double.isFinite(value) ? value : 0;
         }
     }
 

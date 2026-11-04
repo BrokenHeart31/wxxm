@@ -32,16 +32,19 @@ public class KnowledgeIndexStatusService {
     private final KbChunkMapper chunkMapper;
     private final KbIndexRunMapper runMapper;
     private final EmbeddingProvider embeddingProvider;
+    private final com.wxxm.config.KnowledgeProperties properties;
 
     private volatile KnowledgeIndexStatusVO cachedBrief;
     private volatile long cachedAt;
 
     public KnowledgeIndexStatusService(KbDocumentMapper documentMapper, KbChunkMapper chunkMapper,
-                                       KbIndexRunMapper runMapper, EmbeddingProvider embeddingProvider) {
+                                       KbIndexRunMapper runMapper, EmbeddingProvider embeddingProvider,
+                                       com.wxxm.config.KnowledgeProperties properties) {
         this.documentMapper = documentMapper;
         this.chunkMapper = chunkMapper;
         this.runMapper = runMapper;
         this.embeddingProvider = embeddingProvider;
+        this.properties = properties;
     }
 
     /** 当前状态（**实时**，含最近一次重建任务；管理端用）。 */
@@ -78,8 +81,12 @@ public class KnowledgeIndexStatusService {
                 embeddingProvider.dimension());
         long chunks = chunkMapper.countSearchableByModel(embeddingProvider.modelId(),
                 embeddingProvider.dimension());
+        com.wxxm.config.KnowledgeProperties.Retrieval cfg = properties.getRetrieval();
+        KnowledgeIndexStatusVO.RetrievalConfig retrieval = new KnowledgeIndexStatusVO.RetrievalConfig(
+                cfg.getMinSimilarity(), cfg.getMinCoverage(), cfg.getRrfK(), cfg.getTopK(),
+                cfg.getBatchSize(), cfg.getMaxScanChunks());
         return KnowledgeIndexStatusVO.of(stats, chunks, embeddingProvider.modelId(),
                 embeddingProvider.revision(), embeddingProvider.dimension(), embeddingProvider.semantic(),
-                KnowledgeIndexRunVO.of(runMapper.findLatest()));
+                retrieval, KnowledgeIndexRunVO.of(runMapper.findLatest()));
     }
 }

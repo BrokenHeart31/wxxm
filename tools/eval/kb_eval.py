@@ -206,7 +206,41 @@ def score_query(entry, hits, k_recall=5, k_ndcg=10):
             mrr = 1.0 / (index + 1)
             break
     return {"noAnswer": False, "recall5": recall, "ndcg10": ndcg, "hit5": hit5,
-            "precision5": precision5, "mrr10": mrr}
+            "precision5": precision5, "mrr10": mrr,
+            "goldRelevant": len(gold), "covered": len(covered)}
+
+
+def sha256_of(path):
+    """文件指纹：标注集改没改、语料换没换，报告自己说得清。"""
+    import hashlib
+    try:
+        with open(path, "rb") as handle:
+            return hashlib.sha256(handle.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def denominators(rows):
+    """把"分母"写成显式字段——0.8148 是 54 条的均值，不是 60 条。"""
+    def split_of(name):
+        subset = [r for r in rows if r["split"] == name]
+        return {"total": len(subset),
+                "answerable": sum(1 for r in subset if not r["noAnswer"]),
+                "noAnswer": sum(1 for r in subset if r["noAnswer"])}
+    return {"total": len(rows),
+            "answerable": sum(1 for r in rows if not r["noAnswer"]),
+            "noAnswer": sum(1 for r in rows if r["noAnswer"]),
+            "tune": split_of("tune"), "heldout": split_of("heldout")}
+
+
+def micro_metrics(rows):
+    """池化口径：把所有可回答问题的标注章节合并后统计 Recall（长标注查询权重更高）。"""
+    answerable = [r for r in rows if not r["noAnswer"] and r.get("recall5") is not None]
+    gold = sum(r.get("goldRelevant") or 0 for r in answerable)
+    covered = sum(r.get("covered") or 0 for r in answerable)
+    return {"recall5": round(covered / gold, 4) if gold else None,
+            "goldSections": gold, "coveredSections": covered,
+            "note": "micro 与 macro 的差异来自每条查询的标注章节数不同"}
 
 
 def summarize(rows):
@@ -214,7 +248,7 @@ def summarize(rows):
         return {}
     answered = [r for r in rows if not r["noAnswer"]]
     refused = [r for r in rows if r["noAnswer"]]
-    out = {"queries": len(rows)}
+    out = {"queries": len(rows), "answerable": len(answered)}
     if answered:
         for key in ("recall5", "ndcg10", "hit5", "precision5", "mrr10"):
             out[key] = round(sum(r[key] for r in answered) / len(answered), 4)
@@ -228,22 +262,36 @@ def summarize(rows):
 # ------------------------------------------------------------------ 主流程
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="知识库检索评测（T-P404）：只读标注集，直连真实 HTTP API",
+        epilog="""指标口径：
+  Recall@5 / nDCG@10 / Hit@5 / MRR@10 的分母是"可回答问题数"（60 条中有 6 条无答案，故为 54）。
+  拒答率的分母是"无答案问题数"（6）。报告里的 metrics.denominators 会显式列出这些数字。
+  例：
+    python tools/eval/kb_eval.py --base-url http://127.0.0.1:18080 --user admin \
+        --password *** --mode eval --label bge-m3 --out docs/test/eval/x.json""")
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--user", required=True)
     parser.add_argument("--password", required=True)
     parser.add_argument("--corpus-dir", default="docs/eval/kb-corpus")
-    parser.add_argument("--queries", default="docs/eval/kb-queries.json")
+    parser.add_argument("--queries", default="docs/eval/kb-queries.json",
+                        help="人工标注文件（只读；脚本绝不修改它）")
     parser.add_argument("--out", required=True)
-    parser.add_argument("--mode", choices=["import", "eval", "both"], default="both")
-    parser.add_argument("--split", choices=["all", "tune", "heldout"], default="all")
-    parser.add_argument("--top-k", type=int, default=10)
+    parser.add_argument("--mode", choices=["import", "eval", "both"], default="both",
+                        help="import=只导入语料；eval=只评测（需已导入）；both=导入后评测")
+    parser.add_argument("--split", choices=["all", "tune", "heldout"], default="all",
+                        help="只评测某个子集（默认全部；报告始终给出两个子集的分母）")
+    parser.add_argument("--top-k", type=int, default=10, help="每条查询取多少条（1~20）")
     parser.add_argument("--label", default="", help="本次运行标签（如 bge-m3 / hashing）")
-    parser.add_argument("--rrf-k", default="")
-    parser.add_argument("--min-similarity", default="")
-    parser.add_argument("--min-coverage", default="")
-    parser.add_argument("--candidate-limit", default="")
+    parser.add_argument("--expect-min-similarity", type=float, default=None,
+                        help="断言服务端 minSimilarity 等于该值（不一致时报告里标 mismatch）")
+    parser.add_argument("--expect-min-coverage", type=float, default=None,
+                        help="断言服务端 minCoverage 等于该值")
     args = parser.parse_args()
+
+    if not 1 <= args.top_k <= 20:
+        parser.error("--top-k 必须在 1~20 之间（服务端 maxTopK=20），当前 %s" % args.top_k)
 
     base = args.base_url.rstrip("/")
     started_at = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -262,6 +310,18 @@ def main():
         import_results = import_corpus(base, token, args.corpus_dir, manifest)
 
     index_status = request_json("GET", base + "/api/knowledge/index-status", token=token)
+    effective = index_status.get("retrieval") or {}
+    mismatch = []
+    if args.expect_min_similarity is not None and effective.get("minSimilarity") is not None \
+            and abs(effective["minSimilarity"] - args.expect_min_similarity) > 1e-9:
+        mismatch.append("minSimilarity 期望 %s 实际 %s"
+                        % (args.expect_min_similarity, effective["minSimilarity"]))
+    if args.expect_min_coverage is not None and effective.get("minCoverage") is not None \
+            and abs(effective["minCoverage"] - args.expect_min_coverage) > 1e-9:
+        mismatch.append("minCoverage 期望 %s 实际 %s"
+                        % (args.expect_min_coverage, effective["minCoverage"]))
+    if mismatch:
+        print("  [WARN] 服务端检索参数与期望不一致：%s（报告里会记录 effective 值）" % "; ".join(mismatch))
     print("索引状态：model=%s dim=%s semantic=%s docs=%s indexed=%s stale=%s chunks=%s"
           % (index_status.get("modelId"), index_status.get("dimension"), index_status.get("semantic"),
              index_status.get("totalDocs"), index_status.get("indexedDocs"), index_status.get("staleDocs"),
@@ -328,18 +388,32 @@ def main():
         "label": args.label,
         "startedAt": started_at,
         "baseUrl": base,
+        "dataset": {
+            "queriesFile": args.queries,
+            "queriesSha256": sha256_of(args.queries),
+            "corpusManifest": os.path.join(args.corpus_dir, "manifest.json"),
+            "corpusManifestSha256": sha256_of(os.path.join(args.corpus_dir, "manifest.json")),
+            "queryCount": len(rows),
+        },
         "model": {"modelId": index_status.get("modelId"), "revision": index_status.get("modelRevision"),
                   "dimension": index_status.get("dimension"), "semantic": index_status.get("semantic")},
         "indexStatus": index_status,
-        "retrieval": {"topK": args.top_k, "rrfK": args.rrf_k, "minSimilarity": args.min_similarity,
-                      "minCoverage": args.min_coverage, "candidateLimit": args.candidate_limit},
+        "retrieval": {
+            "topK": args.top_k,
+            "effective": effective,
+            "mismatch": mismatch,
+            "note": "阈值由服务端配置决定，脚本只读取不设置；effective 字段即当次生效值",
+        },
         "corpus": {"documents": len(manifest["documents"]),
                    "imported": sum(1 for r in import_results if r["status"] == "imported"),
                    "skipped": sum(1 for r in import_results if r["status"] == "skipped"),
                    "failed": sum(1 for r in import_results if r["status"] == "failed"),
                    "chunks": sum(r.get("chunks") or 0 for r in import_results)},
         "imports": import_results,
-        "metrics": {"all": summarize(rows), "bySplit": by_split, "byCategory": by_category},
+        "metrics": {"all": summarize(rows), "bySplit": by_split, "byCategory": by_category,
+                    "denominators": denominators(rows),
+                    "micro": micro_metrics(rows),
+                    "aggregation": "macro（按可回答问题等权平均）；micro 见 metrics.micro"},
         "queries": details,
         "failures": failures,
     }
@@ -357,8 +431,15 @@ def main():
                                               allm["noAnswerQueries"]))
     for split, metrics in by_split.items():
         if metrics:
-            print("  [%s] recall@5=%s ndcg@10=%s n=%s" % (split, metrics.get("recall5"),
-                                                          metrics.get("ndcg10"), metrics["queries"]))
+            print("  [%s] recall@5=%s ndcg@10=%s n=%s（可回答 %s / 无答案 %s）"
+                  % (split, metrics.get("recall5"), metrics.get("ndcg10"), metrics["queries"],
+                     metrics.get("answerable"), metrics["queries"] - (metrics.get("answerable") or 0)))
+    den = report["metrics"]["denominators"]
+    print("  分母：可回答 %d 条 / 无答案 %d 条（tune %d+%d，heldout %d+%d）"
+          % (den["answerable"], den["noAnswer"],
+             den["tune"]["answerable"], den["tune"]["noAnswer"],
+             den["heldout"]["answerable"], den["heldout"]["noAnswer"]))
+    print("  口径：排序指标为 macro（分母 = 可回答问题数），拒答指标分母 = 无答案问题数")
     print("  报告：%s" % args.out)
 
 
