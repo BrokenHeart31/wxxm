@@ -21,13 +21,15 @@ package com.wxxm.vo;
  * @param content        片段正文
  * @param score          RRF 融合得分（仅用于排序，不是概率）
  * @param similarity     向量余弦（0~1；无向量通道时为 0）
- * @param lexicalScore   BM25 归一化得分（0~1）
+ * @param lexicalScore   BM25 归一化得分（0~1；相对本轮最高分，不能跨查询比较）
+ * @param lexicalCoverage IDF 加权查询覆盖率（0~1）：查询里的实词有多少真的在这个片段里。
+ *                        它才是"字面到底像不像"的绝对量，也是词法门控的依据（`ADR-0071`）
  * @param trustLevel     信任级别：固定 `UNTRUSTED_DOCUMENT`（文档正文不是系统指令）
  * @param instructionRisk 是否命中提示词注入特征（命中仍返回，但明确标注）
  */
 public record KnowledgeHitVO(Long chunkId, Long documentId, String title, Integer docType, String docTypeLabel,
                              String docVersion, String brand, String deviceModel, String source,
                              String heading, String sectionPath, Integer pageNo, String content,
-                             double score, double similarity, double lexicalScore,
+                             double score, double similarity, double lexicalScore, double lexicalCoverage,
                              String trustLevel, boolean instructionRisk) {
 }

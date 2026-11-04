@@ -23,7 +23,18 @@ public class PlainTextDocumentParser implements DocumentParser {
 
     @Override
     public ParsedDocument parse(InputStream in, KnowledgeFileType type) throws IOException {
-        String raw = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        // 严格解码：坏字节必须报错，不能静默替换成 U+FFFD 后把"乱码"当知识入库
+        byte[] bytes = in.readAllBytes();
+        String raw;
+        try {
+            raw = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(bytes))
+                    .toString();
+        } catch (java.nio.charset.CharacterCodingException ex) {
+            throw new IOException("文本不是合法 UTF-8，无法解析");
+        }
         if (raw.startsWith("\uFEFF")) {
             raw = raw.substring(1);
         }

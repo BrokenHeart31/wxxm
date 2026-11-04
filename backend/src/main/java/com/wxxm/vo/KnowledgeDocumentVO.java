@@ -14,9 +14,27 @@ public record KnowledgeDocumentVO(Long documentId, String title, Integer docType
                                   Integer status, String statusLabel, String parseError, Integer chunkCount,
                                   String embeddingModel, Integer embeddingDim, String parsedAt,
                                   String indexedAt, Boolean enabled, String createdBy, String createdAt,
-                                  String updatedAt) {
+                                  String updatedAt, Boolean needsReindex) {
 
     public static KnowledgeDocumentVO of(KbDocument d) {
+        return of(d, null, null);
+    }
+
+    /**
+     * 带"是否需要重建"判定的视图（`T-P403` 二轮）。
+     *
+     * <p>`needsReindex=true` 表示这篇文档的索引不属于当前 embedding 模型（或维度不同），
+     * 在检索里**看不到**它。管理页必须能一眼看出这件事，否则换模型后会出现
+     * "文档还在列表里、检索却搜不到"的困惑。
+     *
+     * @param d            实体
+     * @param currentModel 当前模型标识（null = 不做判定，字段返回 null）
+     * @param currentDim   当前维度
+     */
+    public static KnowledgeDocumentVO of(KbDocument d, String currentModel, Integer currentDim) {
+        Boolean needsReindex = currentModel == null ? null
+                : !(currentModel.equals(d.embeddingModel)
+                    && d.embeddingDim != null && d.embeddingDim.equals(currentDim));
         return new KnowledgeDocumentVO(d.id, d.title, d.docType, typeLabel(d.docType),
                 d.brand, d.deviceModel, d.docVersion, d.source, d.fileName, d.mimeType, d.sizeBytes, d.fileHash,
                 d.status, statusLabel(d.status), d.parseError,
@@ -25,7 +43,7 @@ public record KnowledgeDocumentVO(Long documentId, String title, Integer docType
                 d.indexedAt == null ? null : d.indexedAt.toString(),
                 d.enabled != null && d.enabled == 1, d.createdBy,
                 d.createdAt == null ? null : d.createdAt.toString(),
-                d.updatedAt == null ? null : d.updatedAt.toString());
+                d.updatedAt == null ? null : d.updatedAt.toString(), needsReindex);
     }
 
     /** 文档类型标签（1~6）。 */

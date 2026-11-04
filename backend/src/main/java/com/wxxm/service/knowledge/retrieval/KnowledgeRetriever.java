@@ -25,8 +25,12 @@ import java.util.Map;
  *       这是它比"加权求和"更不容易被数据分布带偏的原因。</li>
  * </ul>
  *
- * <p>阈值：`similarity >= minSimilarity` **或** `lexical >= minLexical` 才算命中；
+ * <p>阈值：`similarity >= minSimilarity` **或** `coverage >= minCoverage` 才算命中；
  * 都不满足时返回空结果且 `matched=false`——"没搜到"与"检索失败"是两件事。
+ *
+ * <p>为什么门控不看归一化词法分数：它按"本轮最高分"归一，最高分恒为 1.0，
+ * 只共享了"怎么/处理"这类高频词的块也能拿满分，因此它只能用于**排序**，
+ * 不能用来判断"像不像"。绝对量是 IDF 加权覆盖率（见 {@link #bm25}）。
  *
  * <p>可见性：候选由 `KbChunkMapper#findSearchCandidates` 过滤（文档已索引、启用、未删除；
  * 品牌/型号精确匹配**或**通用文档）。已停用文档的 chunk **不会**进入候选。
@@ -62,7 +66,11 @@ public class KnowledgeRetriever {
     public Outcome search(String query, String brand, String deviceModel, List<Integer> docTypes, int topK) {
         KnowledgeProperties.Retrieval cfg = properties.getRetrieval();
         int limit = Math.max(100, cfg.getCandidateLimit());
-        List<KbChunkRow> candidates = chunkMapper.findSearchCandidates(brand, deviceModel, docTypes, limit);
+        // 模型/维度作为**检索条件**下发：候选集在 SQL 层就只含单一模型的向量（ADR-0071）
+        String modelId = embeddingProvider.modelId();
+        int dimension = embeddingProvider.dimension();
+        List<KbChunkRow> candidates = chunkMapper.findSearchCandidates(brand, deviceModel, docTypes,
+                modelId, dimension, limit);
         if (candidates.isEmpty()) {
             return new Outcome(List.of(), 0);
         }
@@ -75,16 +83,19 @@ public class KnowledgeRetriever {
         }
         double queryNorm = EmbeddingVector.norm(queryVector);
 
-        Map<Long, Double> lexical = bm25(query, candidates);
-        double maxLexical = lexical.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
+        Lexical lexical = bm25(query, candidates);
+        double maxLexical = lexical.scores.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
         Map<Long, Double> cosine = cosine(queryVector, queryNorm, candidates);
 
         List<Scored> scored = new ArrayList<>(candidates.size());
         for (KbChunkRow row : candidates) {
             double cos = cosine.getOrDefault(row.chunkId, 0.0);
-            double rawLexical = lexical.getOrDefault(row.chunkId, 0.0);
+            double rawLexical = lexical.scores.getOrDefault(row.chunkId, 0.0);
             double normalizedLexical = maxLexical <= 0 ? 0 : rawLexical / maxLexical;
-            scored.add(new Scored(row, cos, normalizedLexical));
+            // 覆盖率是**绝对量**：查询里有多少（按 IDF 加权）真在这个块里出现过。
+            // 归一化词法分数永远是"本轮最高=1.0"，无法用来判断"到底像不像"，覆盖率可以。
+            double coverage = lexical.coverage.getOrDefault(row.chunkId, 0.0);
+            scored.add(new Scored(row, cos, normalizedLexical, coverage));
         }
         // RRF：分别按两路得分排名，再按 1/(k+rank) 求和
         List<Scored> byVector = scored.stream()
@@ -100,7 +111,8 @@ public class KnowledgeRetriever {
         applyRanks(byLexical, cfg.getRrfK(), fused);
 
         List<Scored> matched = scored.stream()
-                .filter(s -> s.similarity >= cfg.getMinSimilarity() || s.lexical >= cfg.getMinLexical())
+                .filter(s -> s.similarity >= cfg.getMinSimilarity()
+                        || s.coverage >= cfg.getMinCoverage())
                 .peek(s -> s.fused = fused.getOrDefault(s.row.chunkId, 0.0))
                 .sorted(Comparator.comparingDouble((Scored s) -> s.fused).reversed())
                 .limit(topK)
@@ -115,12 +127,22 @@ public class KnowledgeRetriever {
         }
     }
 
-    /** BM25（k1=1.2 / b=0.75）。语料 = 本次候选集，适合"先过滤后打分"的小规模检索。 */
-    private static Map<Long, Double> bm25(String query, List<KbChunkRow> candidates) {
+    /**
+     * BM25（k1=1.2 / b=0.75）+ **IDF 加权查询覆盖率**。
+     *
+     * <p>语料 = 本次候选集，适合"先过滤后打分"的小规模检索。
+     *
+     * <p>为什么要额外算覆盖率：`score / max(score)` 这种归一化让"本轮最高分"恒等于 1.0，
+     * 于是一个只共享了"怎么/处理"这类高频词的块也能拿到 1.0，`minLexical` 形同虚设。
+     * 覆盖率回答的是另一个问题——"查询里的实词有多少真的出现在这个块里"，
+     * 它与候选集无关，可以作为绝对门限（P4 二轮用评测集实测出来的）。
+     */
+    private static Lexical bm25(String query, List<KbChunkRow> candidates) {
         List<String> queryTokens = KnowledgeTokenizer.tokenize(query);
         Map<Long, Double> scores = new HashMap<>();
+        Map<Long, Double> coverage = new HashMap<>();
         if (queryTokens.isEmpty()) {
-            return scores;
+            return new Lexical(scores, coverage);
         }
         int n = candidates.size();
         Map<Long, List<String>> docs = new HashMap<>(n);
@@ -135,6 +157,15 @@ public class KnowledgeRetriever {
             }
         }
         double avgLength = totalLength / Math.max(1, n);
+        java.util.Set<String> distinctQuery = new java.util.LinkedHashSet<>(queryTokens);
+        Map<String, Double> queryIdf = new HashMap<>();
+        double totalIdf = 0;
+        for (String token : distinctQuery) {
+            int docFrequency = df.getOrDefault(token, 0);
+            double idf = Math.log(1 + (n - docFrequency + 0.5) / (docFrequency + 0.5));
+            queryIdf.put(token, idf);
+            totalIdf += idf;
+        }
         for (KbChunkRow row : candidates) {
             List<String> tokens = docs.get(row.chunkId);
             if (tokens.isEmpty()) {
@@ -145,21 +176,34 @@ public class KnowledgeRetriever {
                 tf.merge(token, 1, Integer::sum);
             }
             double score = 0;
-            for (String token : queryTokens) {
+            double matchedIdf = 0;
+            for (String token : distinctQuery) {
                 Integer frequency = tf.get(token);
                 if (frequency == null) {
                     continue;
                 }
-                int docFrequency = df.getOrDefault(token, 0);
-                double idf = Math.log(1 + (n - docFrequency + 0.5) / (docFrequency + 0.5));
+                double idf = queryIdf.get(token);
+                matchedIdf += idf;
                 score += idf * (frequency * (K1 + 1))
                         / (frequency + K1 * (1 - B + B * tokens.size() / avgLength));
+            }
+            if (totalIdf > 0) {
+                coverage.put(row.chunkId, matchedIdf / totalIdf);
             }
             if (score > 0) {
                 scores.put(row.chunkId, score);
             }
         }
-        return scores;
+        return new Lexical(scores, coverage);
+    }
+
+    /**
+     * 词法通道结果。
+     *
+     * @param scores   BM25 原始分
+     * @param coverage IDF 加权查询覆盖率（0~1，与候选集无关）
+     */
+    private record Lexical(Map<Long, Double> scores, Map<Long, Double> coverage) {
     }
 
     /** 余弦：只比较与当前模型/维度一致的向量；不一致的块视为"没有向量通道得分"。 */
@@ -197,12 +241,15 @@ public class KnowledgeRetriever {
         public final KbChunkRow row;
         public final double similarity;
         public final double lexical;
+        /** IDF 加权查询覆盖率（门控用；不对外暴露，避免把内部阈值语义写进契约）。 */
+        public final double coverage;
         public double fused;
 
-        Scored(KbChunkRow row, double similarity, double lexical) {
+        Scored(KbChunkRow row, double similarity, double lexical, double coverage) {
             this.row = row;
             this.similarity = similarity;
             this.lexical = lexical;
+            this.coverage = coverage;
         }
     }
 }

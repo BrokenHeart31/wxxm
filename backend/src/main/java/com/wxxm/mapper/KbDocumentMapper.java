@@ -1,6 +1,7 @@
 package com.wxxm.mapper;
 
 import com.wxxm.entity.KbDocument;
+import com.wxxm.vo.KbIndexStats;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
@@ -175,4 +176,64 @@ public interface KbDocumentMapper {
              WHERE id = #{id} AND deleted_at IS NULL AND enabled = 1
             """)
     int supersede(@Param("id") Long id, @Param("actor") String actor);
+
+    /**
+     * 索引一致性统计（`T-P403` 二轮）：按"当前模型"把可用文档分成四类。
+     *
+     * <p>`stale` 的定义是关键：**已索引但用的是别的模型**。这些文档的片段在库里还在，
+     * 但检索按模型过滤后看不到它们——必须让运维看得见"有多少知识因为换模型暂时不可检索"，
+     * 否则切换模型就是一次无声的覆盖度下降。
+     *
+     * <p>只统计 `enabled=1`：停用文档本来就不参与检索，把它们算进 stale 会虚高告警。
+     */
+    @Select("""
+            SELECT COUNT(*) AS total,
+                   CAST(SUM(CASE WHEN status = 2 AND embedding_model = #{modelId}
+                                       AND embedding_dim = #{dimension} THEN 1 ELSE 0 END) AS SIGNED) AS indexed,
+                   CAST(SUM(CASE WHEN status = 2 AND (embedding_model IS NULL
+                                                      OR embedding_model <> #{modelId}
+                                                      OR embedding_dim IS NULL
+                                                      OR embedding_dim <> #{dimension}) THEN 1 ELSE 0 END)
+                        AS SIGNED) AS stale,
+                   CAST(SUM(CASE WHEN status = 3 THEN 1 ELSE 0 END) AS SIGNED) AS failed,
+                   CAST(SUM(CASE WHEN status IN (0, 1) THEN 1 ELSE 0 END) AS SIGNED) AS pending
+              FROM kb_document
+             WHERE deleted_at IS NULL AND enabled = 1
+            """)
+    KbIndexStats indexStats(@Param("modelId") String modelId, @Param("dimension") int dimension);
+
+    /**
+     * 批量重建的待办文档（`T-P403` 二轮）。
+     *
+     * <p>`scope=STALE` 只取"模型不一致或上次失败"的文档——这是**可恢复**的关键：
+     * 中断后重跑同一条命令，只会继续处理没做完的部分，不会重复插入片段
+     * （单篇替换本身是"先删后插"的单事务，见 `KnowledgeIndexStore#replaceIndex`）。
+     *
+     * @param scope      STALE / ALL / BRAND / DOC_TYPE
+     * @param scopeValue BRAND 时为品牌，DOC_TYPE 时为类型码
+     * @param modelId    当前模型标识
+     * @param dimension  当前维度
+     * @param limit      单次上限（防止一个请求跑几千篇）
+     */
+    @Select("""
+            <script>
+            SELECT id, title, doc_type, brand, device_model, doc_version, status, chunk_count,
+                   embedding_model, embedding_dim
+              FROM kb_document
+             WHERE deleted_at IS NULL AND enabled = 1
+             <if test="scope == 'BRAND'"> AND brand = #{scopeValue}</if>
+             <if test="scope == 'DOC_TYPE'"> AND doc_type = CAST(#{scopeValue} AS SIGNED)</if>
+             <if test="scope == 'STALE'">
+               AND (status = 3 OR embedding_model IS NULL OR embedding_model &lt;&gt; #{modelId}
+                    OR embedding_dim IS NULL OR embedding_dim &lt;&gt; #{dimension})
+             </if>
+             ORDER BY id ASC
+             LIMIT #{limit}
+            </script>
+            """)
+    List<KbDocument> findRebuildCandidates(@Param("scope") String scope,
+                                           @Param("scopeValue") String scopeValue,
+                                           @Param("modelId") String modelId,
+                                           @Param("dimension") int dimension,
+                                           @Param("limit") int limit);
 }

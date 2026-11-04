@@ -5,6 +5,7 @@ import com.wxxm.service.knowledge.embed.EmbeddingProvider;
 import com.wxxm.service.knowledge.retrieval.KnowledgeRetriever;
 import com.wxxm.vo.KnowledgeDocumentVO;
 import com.wxxm.vo.KnowledgeHitVO;
+import com.wxxm.vo.KnowledgeIndexStatusVO;
 import com.wxxm.vo.KnowledgeSearchResponse;
 import org.springframework.stereotype.Service;
 
@@ -27,14 +28,17 @@ public class KnowledgeSearchService {
     private final KnowledgeRetriever retriever;
     private final EmbeddingProvider embeddingProvider;
     private final PromptInjectionDetector injectionDetector;
+    private final KnowledgeIndexStatusService indexStatusService;
     private final com.wxxm.config.KnowledgeProperties properties;
 
     public KnowledgeSearchService(KnowledgeRetriever retriever, EmbeddingProvider embeddingProvider,
                                   PromptInjectionDetector injectionDetector,
+                                  KnowledgeIndexStatusService indexStatusService,
                                   com.wxxm.config.KnowledgeProperties properties) {
         this.retriever = retriever;
         this.embeddingProvider = embeddingProvider;
         this.injectionDetector = injectionDetector;
+        this.indexStatusService = indexStatusService;
         this.properties = properties;
     }
 
@@ -67,6 +71,7 @@ public class KnowledgeSearchService {
         int requested = topK == null ? properties.getRetrieval().getTopK() : topK;
         int limit = Math.max(1, Math.min(requested, properties.getRetrieval().getMaxTopK()));
 
+        KnowledgeIndexStatusVO.Brief index = indexStatusService.brief();
         KnowledgeRetriever.Outcome outcome = retriever.search(trimmed, brand, deviceModel, docTypes, limit);
         List<KnowledgeHitVO> hits = outcome.hits().stream()
                 .map(scored -> new KnowledgeHitVO(
@@ -75,11 +80,12 @@ public class KnowledgeSearchService {
                         scored.row.brand, scored.row.deviceModel, scored.row.source,
                         scored.row.heading, scored.row.sectionPath, scored.row.pageNo, scored.row.content,
                         round(scored.fused), round(scored.similarity), round(scored.lexical),
+                        round(scored.coverage),
                         "UNTRUSTED_DOCUMENT", injectionDetector.risky(scored.row.content)))
                 .toList();
         return new KnowledgeSearchResponse(trimmed, !hits.isEmpty(),
                 KnowledgeSearchResponse.DEFAULT_DISCLAIMER, embeddingProvider.semantic(),
-                embeddingProvider.modelId(), outcome.candidates(), hits);
+                embeddingProvider.modelId(), embeddingProvider.revision(), outcome.candidates(), index, hits);
     }
 
     private static double round(double value) {

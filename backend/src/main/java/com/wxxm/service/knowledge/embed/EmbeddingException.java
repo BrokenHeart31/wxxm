@@ -50,9 +50,22 @@ public class EmbeddingException extends RuntimeException {
         }
     }
 
-    /** 响应不可解析 / 空向量。 */
+    /** 响应不可解析 / 空向量 / 数量不符 / 数值非法。 */
     public static class BadResponse extends EmbeddingException {
         public BadResponse(String message) {
+            super(message);
+        }
+    }
+
+    /**
+     * 模型不存在（`T-P403 二轮`）。
+     *
+     * <p>与 {@link Unavailable} 分开：服务是活的、只是没有这个模型，运维动作是
+     * `ollama pull <model>` 而不是"检查服务是否启动"。两者都让索引失败，
+     * 但把"模型没拉"报成"服务挂了"会让人查错方向。
+     */
+    public static class ModelNotFound extends EmbeddingException {
+        public ModelNotFound(String message) {
             super(message);
         }
     }

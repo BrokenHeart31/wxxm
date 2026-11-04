@@ -70,17 +70,78 @@ public enum KnowledgeFileType {
         throw new BadRequestException("仅支持 PDF / DOCX / TXT / Markdown 知识文档");
     }
 
-    /** 纯文本没有魔数：至少要"像文本"（无 NUL、UTF-8 可解码）。 */
+    /**
+     * 纯文本没有魔数：至少要"像文本"（无 NUL、UTF-8 可解码）。
+     *
+     * <p><b>为什么不能直接 `new String(head, UTF_8)` 再看有没有 U+FFFD</b>：
+     * `head` 是**前 512 字节**的切片，截断点很可能落在一个 3 字节汉字中间
+     * （512 % 3 ≠ 0），于是任何一个纯中文文档都有约 1/3 的概率被判成"不是合法 UTF-8"。
+     * 这个缺陷在 P4 二轮跑评测语料时暴露：22 篇里 16 篇被 400 拒绝，而文件本身完全正常。
+     * 正确做法是"校验到最后一个完整字符"，只允许**末尾**是不完整的截断序列。
+     */
     private static void requireLooksLikeText(byte[] head, String label) {
         for (byte b : head) {
             if (b == 0) {
                 throw new BadRequestException(label + " 内容含二进制字节，拒绝导入");
             }
         }
-        String decoded = new String(head, StandardCharsets.UTF_8);
-        if (decoded.indexOf('\uFFFD') >= 0) {
+        if (!isUtf8Prefix(head)) {
             throw new BadRequestException(label + " 不是合法 UTF-8 文本");
         }
+    }
+
+    /**
+     * 是否为合法的 UTF-8 前缀（允许末尾是被 512 字节截断的不完整字符）。
+     *
+     * @param bytes 字节
+     * @return true = 除末尾截断外均为合法 UTF-8
+     */
+    static boolean isUtf8Prefix(byte[] bytes) {
+        int i = 0;
+        while (i < bytes.length) {
+            int first = bytes[i] & 0xFF;
+            if (first < 0x80) {
+                i++;
+                continue;
+            }
+            int need;
+            int minCodePoint;
+            if ((first & 0xE0) == 0xC0) {
+                need = 1;
+                minCodePoint = 0x80;
+            } else if ((first & 0xF0) == 0xE0) {
+                need = 2;
+                minCodePoint = 0x800;
+            } else if ((first & 0xF8) == 0xF0) {
+                need = 3;
+                minCodePoint = 0x10000;
+            } else {
+                return false;
+            }
+            if (i + need >= bytes.length) {
+                // 末尾被截断：剩下的字节必须都是合法续字节（10xxxxxx），否则是真的坏数据
+                for (int k = i + 1; k < bytes.length; k++) {
+                    if ((bytes[k] & 0xC0) != 0x80) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            int codePoint = first & (0x3F >> need);
+            for (int k = 1; k <= need; k++) {
+                int next = bytes[i + k] & 0xFF;
+                if ((next & 0xC0) != 0x80) {
+                    return false;
+                }
+                codePoint = (codePoint << 6) | (next & 0x3F);
+            }
+            if (codePoint < minCodePoint || codePoint > 0x10FFFF
+                    || (codePoint >= 0xD800 && codePoint <= 0xDFFF)) {
+                return false;
+            }
+            i += need + 1;
+        }
+        return true;
     }
 
     /**

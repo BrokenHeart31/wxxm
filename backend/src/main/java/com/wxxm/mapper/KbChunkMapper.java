@@ -73,7 +73,13 @@ public interface KbChunkMapper {
     long countSearchable(@Param("documentId") Long documentId);
 
     /**
-     * 检索候选（按可见性与元数据过滤，**不做相似度**）。
+     * 检索候选（按可见性 + **模型一致性** + 元数据过滤，**不做相似度**）。
+     *
+     * <p><b>为什么模型过滤必须在 SQL 里</b>：换 embedding 模型时库里会同时存在两种维度的向量
+     * （旧的 hashing 384 维与新的 bge-m3 1024 维）。若只在 Java 侧"跳过不一致的块"，
+     * 这些块仍会进入 BM25 通道参与排序，结果是"新模型检索里混着旧模型的词法命中"——
+     * 一个能跑、能出结果、但没人能解释的混合态。放进 SQL 后，一次检索的候选集
+     * **从构造上**只含单一模型、单一维度的向量（`ADR-0071`）。
      *
      * <p>品牌/型号过滤采用"精确匹配 **或** 通用文档（NULL）"：维修手册常有不分型号的通用章节，
      * 一刀切排除会让通用 SOP 永远搜不到。上限由服务层传入（防止全表载入堆）。
@@ -88,6 +94,8 @@ public interface KbChunkMapper {
               JOIN kb_document d ON d.id = c.document_id
              WHERE d.status = 2 AND d.enabled = 1 AND d.deleted_at IS NULL
                AND c.block_type IN (1,2)
+               AND c.embedding_model = #{modelId}
+               AND c.embedding_dim = #{dimension}
              <if test="brand != null and brand != ''">
                AND (d.brand IS NULL OR d.brand = #{brand})
              </if>
@@ -105,5 +113,18 @@ public interface KbChunkMapper {
     List<KbChunkRow> findSearchCandidates(@Param("brand") String brand,
                                           @Param("deviceModel") String deviceModel,
                                           @Param("docTypes") List<Integer> docTypes,
+                                          @Param("modelId") String modelId,
+                                          @Param("dimension") int dimension,
                                           @Param("limit") int limit);
+
+    /** 当前模型下可检索的片段总数（索引状态接口用；不含其它模型的块）。 */
+    @Select("""
+            SELECT COUNT(*)
+              FROM kb_chunk c
+              JOIN kb_document d ON d.id = c.document_id
+             WHERE d.status = 2 AND d.enabled = 1 AND d.deleted_at IS NULL
+               AND c.block_type IN (1,2)
+               AND c.embedding_model = #{modelId} AND c.embedding_dim = #{dimension}
+            """)
+    long countSearchableByModel(@Param("modelId") String modelId, @Param("dimension") int dimension);
 }

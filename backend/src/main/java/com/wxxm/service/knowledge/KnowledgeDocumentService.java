@@ -150,7 +150,7 @@ public class KnowledgeDocumentService {
                 document.id, document.docType, scanned.size(), scanned.sha256());
 
         index(document, type, actor);
-        return KnowledgeDocumentVO.of(documentMapper.findById(document.id));
+        return view(documentMapper.findById(document.id));
     }
 
     /**
@@ -166,7 +166,7 @@ public class KnowledgeDocumentService {
         }
         KnowledgeFileType type = typeOf(document.mimeType);
         index(document, type, AuditActor.current());
-        return KnowledgeDocumentVO.of(documentMapper.findById(id));
+        return view(documentMapper.findById(id));
     }
 
     /**
@@ -181,9 +181,24 @@ public class KnowledgeDocumentService {
         if (enabled && (document.chunkCount == null || document.chunkCount == 0)) {
             throw KnowledgeConflictException.state("文档没有可检索的片段，请先重建索引");
         }
+        // 启用旧模型索引的文档 = 让它以"检索永远搜不到"的状态回到可用列表，必须拦住
+        if (enabled && !indexedWithCurrentModel(document)) {
+            throw KnowledgeConflictException.state("该文档的索引不属于当前 embedding 模型（当前 "
+                    + embedding.modelId() + "），请先重建索引再启用");
+        }
         documentMapper.updateEnabled(id, enabled ? 1 : 0, enabled ? 2 : 4, AuditActor.current());
         log.info("知识文档{} documentId={}", enabled ? "启用" : "停用", id);
-        return KnowledgeDocumentVO.of(documentMapper.findById(id));
+        return view(documentMapper.findById(id));
+    }
+
+    /** 统一出口：所有对外视图都带"是否需重建"的判定（模型口径只有一处）。 */
+    private KnowledgeDocumentVO view(KbDocument document) {
+        return KnowledgeDocumentVO.of(document, embedding.modelId(), embedding.dimension());
+    }
+
+    private boolean indexedWithCurrentModel(KbDocument document) {
+        return embedding.modelId().equals(document.embeddingModel)
+                && document.embeddingDim != null && document.embeddingDim == embedding.dimension();
     }
 
     /**
@@ -205,7 +220,7 @@ public class KnowledgeDocumentService {
         List<KbDocument> rows = documentMapper.list(blankToNull(keyword), status, docType,
                 blankToNull(brand), enabledFilter, page.offset(), (int) page.size());
         long total = documentMapper.count(blankToNull(keyword), status, docType, blankToNull(brand), enabledFilter);
-        return PageResult.of(rows.stream().map(KnowledgeDocumentVO::of).toList(), total, page.current(), page.size());
+        return PageResult.of(rows.stream().map(this::view).toList(), total, page.current(), page.size());
     }
 
     /**
@@ -220,7 +235,7 @@ public class KnowledgeDocumentService {
         List<KnowledgeChunkVO> chunks = includeChunks
                 ? chunkMapper.findByDocument(id).stream().map(KnowledgeChunkVO::of).toList()
                 : List.of();
-        return new Detail(KnowledgeDocumentVO.of(document), chunks);
+        return new Detail(view(document), chunks);
     }
 
     // ================================================================ 内部

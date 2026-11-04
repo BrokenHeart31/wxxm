@@ -25,6 +25,19 @@ public interface EmbeddingProvider {
     int dimension();
 
     /**
+     * 模型版本 / 构建标识（如 Ollama 的 `sha256:…` digest）。
+     *
+     * <p>为什么需要它：`bge-m3` 是**可变标签**，同一个名字可能对应不同构建。
+     * 只记名字无法证明"索引是用哪个构建算的"，换构建时也就无法判断要不要重建。
+     * 取不到时返回 {@code null}（不阻断索引，但状态接口会显示"版本未知"）。
+     *
+     * @return 版本标识或 null
+     */
+    default String revision() {
+        return null;
+    }
+
+    /**
      * 是否具备语义能力。
      *
      * <p>{@code false} 表示"确定性词法向量"（离线特征哈希），只能做字面相似；

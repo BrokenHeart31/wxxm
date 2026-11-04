@@ -138,10 +138,18 @@ public class KnowledgeProperties {
 
         private int topK = 5;
         private int maxTopK = 20;
-        /** 向量余弦阈值（低于它且词法也低 → 判为"没有相关内容"）。 */
-        private double minSimilarity = 0.25;
-        /** BM25 归一化阈值（0~1）。 */
-        private double minLexical = 0.2;
+        /**
+         * 向量余弦下限：达到它即视为命中（BGE-M3 的绝对值偏低且压缩，
+         * 0.55 是评测集标定结果，见 `docs/test/2026-11-04-t404-retrieval-eval.md`）。
+         */
+        private double minSimilarity = 0.55;
+        /**
+         * IDF 加权查询覆盖率下限（0~1）：字面证据足够时，即使余弦不高也算命中。
+         *
+         * <p>它替代了原先的"归一化词法分数阈值"——后者按本轮最高分归一，恒有 1.0，
+         * 无法判断相关性，只能排序（`ADR-0071`）。
+         */
+        private double minCoverage = 0.18;
         /** 单次检索载入的候选块上限（防止全表进堆）。 */
         private int candidateLimit = 2000;
         /** RRF 常数（经验值 60，越大越平滑）。 */
@@ -171,12 +179,12 @@ public class KnowledgeProperties {
             this.minSimilarity = minSimilarity;
         }
 
-        public double getMinLexical() {
-            return minLexical;
+        public double getMinCoverage() {
+            return minCoverage;
         }
 
-        public void setMinLexical(double minLexical) {
-            this.minLexical = minLexical;
+        public void setMinCoverage(double minCoverage) {
+            this.minCoverage = minCoverage;
         }
 
         public int getCandidateLimit() {

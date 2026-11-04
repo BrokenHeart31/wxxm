@@ -1,12 +1,19 @@
 package com.wxxm.controller;
 
 import com.wxxm.common.R;
+import com.wxxm.common.audit.AuditActor;
 import com.wxxm.dto.KnowledgeSearchRequest;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.knowledge.KnowledgeDocumentService;
 import com.wxxm.service.knowledge.KnowledgeImportMeta;
+import com.wxxm.service.knowledge.KnowledgeIndexStatusService;
+import com.wxxm.service.knowledge.KnowledgeOrderSuggestionService;
+import com.wxxm.service.knowledge.KnowledgeRebuildService;
 import com.wxxm.service.knowledge.KnowledgeSearchService;
 import com.wxxm.vo.KnowledgeDocumentVO;
+import com.wxxm.vo.KnowledgeIndexRunVO;
+import com.wxxm.vo.KnowledgeIndexStatusVO;
+import com.wxxm.vo.KnowledgeOrderSuggestionVO;
 import com.wxxm.vo.KnowledgeSearchResponse;
 import com.wxxm.vo.PageResult;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +27,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 /**
  * 知识库端点（`T-P401`~`T-P405`；契约 `v2.5` §10）。
@@ -36,10 +45,19 @@ public class KnowledgeController {
 
     private final KnowledgeDocumentService documentService;
     private final KnowledgeSearchService searchService;
+    private final KnowledgeIndexStatusService indexStatusService;
+    private final KnowledgeRebuildService rebuildService;
+    private final KnowledgeOrderSuggestionService orderSuggestionService;
 
-    public KnowledgeController(KnowledgeDocumentService documentService, KnowledgeSearchService searchService) {
+    public KnowledgeController(KnowledgeDocumentService documentService, KnowledgeSearchService searchService,
+                               KnowledgeIndexStatusService indexStatusService,
+                               KnowledgeRebuildService rebuildService,
+                               KnowledgeOrderSuggestionService orderSuggestionService) {
         this.documentService = documentService;
         this.searchService = searchService;
+        this.indexStatusService = indexStatusService;
+        this.rebuildService = rebuildService;
+        this.orderSuggestionService = orderSuggestionService;
     }
 
     /**
@@ -118,10 +136,71 @@ public class KnowledgeController {
     }
 
     /**
+     * 索引状态：当前模型、维度、覆盖度、需重建篇数（`T-P403` 二轮）。
+     *
+     * <p>为什么需要这个端点：换 embedding 模型时，未重建的文档**按设计**检索不到
+     * （模型一致性过滤在 SQL 层）。没有状态页，运维只能看到"结果变少了"。
+     */
+    @GetMapping("/index-status")
+    @PreAuthorize("hasAuthority('kb:read')")
+    public R<KnowledgeIndexStatusVO> indexStatus() {
+        return R.ok(indexStatusService.status());
+    }
+
+    /**
+     * 发起批量重建（异步；立即返回 runId）。
+     *
+     * <p>`scope=STALE`（默认）只处理"模型不一致或上次失败"的文档，因此重复调用是安全的：
+     * 中途失败后原样再发一次即可续做（单篇替换是单事务，不会重复插入片段）。
+     */
+    @PostMapping("/reindex")
+    @PreAuthorize("hasAuthority('kb:manage')")
+    public R<KnowledgeIndexRunVO> rebuild(@RequestBody(required = false) RebuildRequest request) {
+        RebuildRequest body = request == null ? new RebuildRequest(null, null, null) : request;
+        return R.ok(rebuildService.start(body.scope(), body.scopeValue(), body.maxDocs(),
+                AuditActor.current()));
+    }
+
+    /** 重建任务进度。 */
+    @GetMapping("/reindex/{runId}")
+    @PreAuthorize("hasAuthority('kb:manage')")
+    public R<KnowledgeIndexRunVO> rebuildStatus(@PathVariable("runId") Long runId) {
+        return R.ok(rebuildService.status(runId));
+    }
+
+    /**
+     * 工单上下文知识助手（`T-P403` 二轮）：围绕一张工单检索维修资料。
+     *
+     * <p>权限是"`kb:read` **且** 能读这张工单"——由服务层调 `OrderAccessGuard` 完成，
+     * 不能只靠注解（注解只管功能码，不管数据范围）。
+     */
+    @GetMapping("/orders/{orderId}/suggest")
+    @PreAuthorize("hasAuthority('kb:read')")
+    public R<KnowledgeOrderSuggestionVO> suggestForOrder(
+            @PathVariable("orderId") Long orderId,
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "docTypes", required = false) List<Integer> docTypes,
+            @RequestParam(name = "topK", required = false) Integer topK,
+            @RequestParam(name = "applyScope", required = false) Boolean applyScope,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return R.ok(orderSuggestionService.suggest(orderId, query, docTypes, topK, applyScope, principal));
+    }
+
+    /**
      * 启停请求体。
      *
      * @param enabled true 启用 / false 停用
      */
     public record EnableRequest(Boolean enabled) {
+    }
+
+    /**
+     * 批量重建请求体。
+     *
+     * @param scope      STALE（默认）/ ALL / BRAND / DOC_TYPE
+     * @param scopeValue BRAND 时为品牌，DOC_TYPE 时为 1~6
+     * @param maxDocs    本次最多处理篇数（1~500）
+     */
+    public record RebuildRequest(String scope, String scopeValue, Integer maxDocs) {
     }
 }
