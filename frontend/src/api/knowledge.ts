@@ -26,6 +26,8 @@ export interface KnowledgeDocument {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  /** 索引是否属于当前 embedding 模型（false = 重建前检索不到）。 */
+  needsReindex: boolean | null;
 }
 
 /** 知识片段。 */
@@ -65,6 +67,16 @@ export interface KnowledgeHit {
   instructionRisk: boolean;
 }
 
+/** 索引状态摘要（检索响应里携带）。 */
+export interface KnowledgeIndexBrief {
+  modelId: string;
+  dimension: number;
+  semantic: boolean;
+  indexedDocs: number;
+  staleDocs: number;
+  warning: string | null;
+}
+
 /** 检索响应（`disclaimer` 由后端下发）。 */
 export interface KnowledgeSearchResult {
   query: string;
@@ -72,8 +84,65 @@ export interface KnowledgeSearchResult {
   disclaimer: string;
   semantic: boolean;
   embeddingModel: string;
+  embeddingRevision: string | null;
   candidates: number;
+  index: KnowledgeIndexBrief;
   hits: KnowledgeHit[];
+}
+
+/** 重建任务。 */
+export interface KnowledgeIndexRun {
+  runId: number;
+  modelId: string;
+  modelRevision: string | null;
+  dimension: number;
+  scope: string;
+  scopeValue: string | null;
+  totalDocs: number;
+  succeededDocs: number;
+  failedDocs: number;
+  skippedDocs: number;
+  chunksIndexed: number;
+  status: number;
+  statusLabel: string;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  createdBy: string;
+}
+
+/** 索引状态（`GET /knowledge/index-status`）。 */
+export interface KnowledgeIndexStatus {
+  modelId: string;
+  modelRevision: string | null;
+  dimension: number;
+  semantic: boolean;
+  totalDocs: number;
+  indexedDocs: number;
+  staleDocs: number;
+  failedDocs: number;
+  pendingDocs: number;
+  searchableChunks: number;
+  consistent: boolean;
+  warning: string | null;
+  lastRun: KnowledgeIndexRun | null;
+}
+
+/** 工单上下文知识助手响应。 */
+export interface KnowledgeOrderSuggestion {
+  orderId: number;
+  context: {
+    brand: string | null;
+    deviceModel: string | null;
+    deviceLabel: string | null;
+    faultType: string | null;
+    faultDescription: string | null;
+    diagnosis: string | null;
+  };
+  suggestedQuery: string;
+  query: string;
+  scopeApplied: boolean;
+  search: KnowledgeSearchResult;
 }
 
 export interface KnowledgeListQuery extends Query {
@@ -139,5 +208,31 @@ export const knowledgeApi = {
 
   search(input: { query: string; brand?: string; deviceModel?: string; docTypes?: number[]; topK?: number }) {
     return request<KnowledgeSearchResult>("/knowledge/search", { method: "POST", body: input });
+  },
+
+  /** 索引状态：当前模型 / 覆盖度 / 需重建篇数。 */
+  indexStatus() {
+    return request<KnowledgeIndexStatus>("/knowledge/index-status");
+  },
+
+  /** 发起批量重建（异步，返回 runId）。 */
+  rebuild(input: { scope?: string; scopeValue?: string; maxDocs?: number } = {}) {
+    return request<KnowledgeIndexRun>("/knowledge/reindex", { method: "POST", body: input });
+  },
+
+  rebuildStatus(runId: number) {
+    return request<KnowledgeIndexRun>(`/knowledge/reindex/${runId}`);
+  },
+
+  /** 工单上下文检索（服务端读工单、做数据权限校验）。 */
+  suggestForOrder(orderId: number, input: { q?: string; docTypes?: number[]; topK?: number; applyScope?: boolean } = {}) {
+    return request<KnowledgeOrderSuggestion>(`/knowledge/orders/${orderId}/suggest`, {
+      query: {
+        q: input.q,
+        docTypes: input.docTypes?.length ? input.docTypes.join(",") : undefined,
+        topK: input.topK,
+        applyScope: input.applyScope
+      }
+    });
   }
 };

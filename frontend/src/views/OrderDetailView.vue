@@ -22,6 +22,7 @@ import OrderStatusStepper from "@/components/domain/OrderStatusStepper.vue";
 import TimelineList from "@/components/domain/TimelineList.vue";
 import QuoteComposer from "@/components/domain/QuoteComposer.vue";
 import QcSubmitPanel from "@/components/domain/QcSubmitPanel.vue";
+import KnowledgeAssistantPanel from "@/components/domain/KnowledgeAssistantPanel.vue";
 import PartLedgerPanel from "@/components/domain/PartLedgerPanel.vue";
 import AfterSalesPanel from "@/components/domain/AfterSalesPanel.vue";
 import AttachmentPanel from "@/components/domain/AttachmentPanel.vue";
@@ -40,7 +41,8 @@ const forbidden = ref(false);
 const detail = ref<OrderDetail | null>(null);
 const timeline = ref<TimelineItem[]>([]);
 const quotes = ref<QuoteVersion[]>([]);
-const tab = ref<"overview" | "timeline" | "quotes" | "quality" | "parts" | "attachments" | "aftersales">("overview");
+type TabKey = "overview" | "timeline" | "quotes" | "quality" | "parts" | "attachments" | "aftersales" | "knowledge";
+const tab = ref<TabKey>("overview");
 
 const actionOpen = ref(false);
 const selectedAction = ref<ActionMeta | null>(null);
@@ -69,15 +71,28 @@ const blockedActions = computed(() =>
   allowedActions.value.filter((meta) => !!meta.unsupportedReason || !auth.hasPerm(meta.permission))
 );
 
-const tabs = [
-  { key: "overview", label: "概览" },
-  { key: "timeline", label: "时间线" },
-  { key: "quotes", label: "报价" },
-  { key: "parts", label: "配件" },
-  { key: "quality", label: "质检与报告" },
-  { key: "attachments", label: "附件" },
-  { key: "aftersales", label: "售后" }
-] as const;
+const canReadKnowledge = computed(() => auth.hasPerm("kb:read"));
+
+/**
+ * 分区 tab（`T-P403` 二轮加"维修资料"）。
+ *
+ * <p>按权限过滤而不是渲染后再禁用：没有 `kb:read` 的角色（如财务）不应看到"维修资料"
+ * 这个入口——点进去必然 403，属于假入口。
+ */
+const tabs = computed(() =>
+  (
+    [
+      { key: "overview", label: "概览", perm: null },
+      { key: "timeline", label: "时间线", perm: null },
+      { key: "quotes", label: "报价", perm: null },
+      { key: "parts", label: "配件", perm: null },
+      { key: "knowledge", label: "维修资料", perm: "kb:read" },
+      { key: "quality", label: "质检与报告", perm: null },
+      { key: "attachments", label: "附件", perm: null },
+      { key: "aftersales", label: "售后", perm: null }
+    ] as { key: TabKey; label: string; perm: string | null }[]
+  ).filter((item) => !item.perm || auth.hasPerm(item.perm))
+);
 
 /** 交付签名件（`biz_type=3`）：只有这些能作为 `DELIVER` 的 `signatureAttachmentId`。 */
 const signatureAttachments = computed(() =>
@@ -110,18 +125,19 @@ function onTabKeydown(event: KeyboardEvent, index: number): void {
     return;
   }
   event.preventDefault();
+  const list = tabs.value;
   let next = index;
   if (event.key === "ArrowRight") {
-    next = (index + 1) % tabs.length;
+    next = (index + 1) % list.length;
   } else if (event.key === "ArrowLeft") {
-    next = (index - 1 + tabs.length) % tabs.length;
+    next = (index - 1 + list.length) % list.length;
   } else if (event.key === "Home") {
     next = 0;
   } else if (event.key === "End") {
-    next = tabs.length - 1;
+    next = list.length - 1;
   }
-  tab.value = tabs[next].key;
-  document.getElementById(`tab-${tabs[next].key}`)?.focus();
+  tab.value = list[next].key;
+  document.getElementById(`tab-${list[next].key}`)?.focus();
 }
 
 /** 写操作权限（后端仍会二次校验；这里只决定按钮是否出现与"无权限"说明）。 */
@@ -506,6 +522,10 @@ watch(orderId, () => void load());
           </div>
         </article>
         </template>
+      </section>
+
+      <section v-else-if="tab === 'knowledge'" :id="`panel-knowledge`" role="tabpanel" :aria-labelledby="`tab-knowledge`" class="stack">
+        <KnowledgeAssistantPanel v-if="canReadKnowledge" :order-id="orderId" :can-read="canReadKnowledge" />
       </section>
 
       <section v-else-if="tab === 'parts'" :id="`panel-parts`" role="tabpanel" :aria-labelledby="`tab-parts`" class="stack">
