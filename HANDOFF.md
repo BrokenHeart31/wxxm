@@ -1,126 +1,125 @@
 # HANDOFF.md · 最近一次交接
 
 > **只保留最近一次交接**。历史交接移入 `docs/archive/handoff/`。
-> 规模预算 ≤ 150 行。本轮：**`T-P316` 附件病毒扫描（2026-11-04）**。
+> 规模预算 ≤ 150 行。本轮：**P4 首轮 · 知识库基础能力（2026-11-04）**。
 
 ---
 
 ## 0. 三十秒版
 
-**附件上传现在会先扫描，扫不过就拒收——但"能检出真实病毒"这件事本机没有验证过。**
+**知识库能用了：管理员导入 PDF/DOCX/TXT/MD，系统解析、分块、建向量索引，技师能检索到片段和来源。**
+**但"语义"这件事本机没有验证：没有 embedding 模型，用的是 `hashing` 词法向量（`semantic=false`）。**
 
 | 项 | 值 |
 |---|---|
-| P2 冻结点 | **`9423db6`** —— `git diff 9423db6..HEAD -- db/ scripts/` **仍为空**（本轮 0 文件） |
-| 分支 | `feat/p3-frontend-experience`（P3.5 增量仍在此分支） |
-| 远端 | `main`=`1c1194c`（`ls-remote` 实测）；**全部提交仅在本地，未推送** |
-| 本轮交付 | `T-P316` ✅：`ScanProvider` + ClamAV 客户端 + 上传链路改造 + `ADR-0069` |
-| 扫描策略 | **同步、拒收、fail-closed**；无扫描状态列、无隔离队列、无人工放行 |
-| 默认 provider | **`clamav`**（`127.0.0.1:3310`，TCP 仅回环）；`fake` 仅非 prod |
-| 真实引擎 | **未执行**（`R69`）：本机无 clamd/Docker，`ClamAVLiveIT` = Skipped |
+| P2 冻结点 | **`9423db6`** —— `db/migrations/V1~V9` **一字未改**；只新增 V10 |
+| 分支 / 远端 | `feat/p3-frontend-experience`；`main=1c1194c`（未推送） |
+| 本轮交付 | `T-P401` ✅ / `T-P402` ✅ / `T-P403` 🔵（功能可用，缺压测）/ `T-P405` 🔵（检索侧）/ `T-P404` ⬜ |
+| 数据库 | V10：`kb_document`（15 列）/ `kb_chunk`（18 列）；菜单 40 / 授权 118 |
+| 契约 | `v2.5`：端点 38→**44**、权限码 35→**37**、业务码 +4601/4603/4604 |
+| 检索 | 向量（BLOB float32 + 余弦）+ BM25 + RRF；品牌/型号/类型硬过滤 |
 
-**下一轮唯一入口：`R69` —— 在具备 docker 或既有 clamd 的机器上跑 `bash tools/clamav/run-live-test.sh`，把"能检出 EICAR"从"设计如此"变成"本机实测"。**
+**下一轮唯一入口：真实 embedding 接入 + 评测集（`T-P404`），否则"语义检索"永远只是接口承诺。**
 
 ## 1. 本轮完成了什么
 
 | # | 产出 | 位置 |
 |---|---|---|
-| 1 | **`ScanProvider` 五值结论**（不是 boolean）：只有 `CLEAN` 可入库 | `service/attachment/scan/{ScanProvider,ScanStatus,ScanResult,ScanReadiness}.java` |
-| 2 | **`ClamAvScanProvider`**：`zINSTREAM` 分块协议、NUL 终止、三档超时、空/半截/乱码响应一律 ERROR | `ClamAvScanProvider.java`、`ClamdTransport.java`（unix socket / TCP） |
-| 3 | **就绪探测**：PING + VERSION（病毒库版本/日期/7 天新鲜度）+ 满额 10MB `StreamMaxLength` 实测 | 同上 `readiness()` |
-| 4 | **`FakeScanProvider`**：echo/五种固定模式；**prod 下装配失败** | `FakeScanProvider.java`、`config/AttachmentScanConfig.java` |
-| 5 | **上传链路改造**：大小→魔数→权限→**扫描**→去重→存储→落库；扫描前零写入 | `AttachmentService#upload` |
-| 6 | **错误语义**：`4501/422`、`4502~4504/503`（4503 + `Retry-After`） | `common/exception/*Scan*`、`GlobalExceptionHandler` |
-| 7 | **回滚清理**：`store` 后事务失败，仅在"写前不存在 + 无行引用"时删对象 | `AttachmentService#registerRollbackCleanup` |
-| 8 | **测试**：协议级 20 条（真实 socket）+ 装配 11 + fake 7 + 异常映射 4 + IT 8 + E2E 2 | `src/test/**`、`frontend/e2e/attachment-scan.spec.ts` |
+| 1 | `V10__knowledge_base.sql`：两表 + `kb:read`/`kb:manage` + 断言 | `db/migrations/` |
+| 2 | 解析器：PDFBox / POI / TXT / Markdown（按页、标题、表格） | `service/knowledge/parse/**` |
+| 3 | 结构分块：章节分组、父块+子块、表格独立、噪声标题过滤 | `service/knowledge/chunk/ChunkSplitter` |
+| 4 | Embedding 抽象：Ollama（默认）/ hashing（非 prod） | `service/knowledge/embed/**` |
+| 5 | 向量索引与检索：BLOB + 余弦 + BM25 + RRF | `service/knowledge/retrieval/**`、`KnowledgeIndexStore` |
+| 6 | 上传复用安全链：抽出 `ScanGate`（附件/知识共用） | `service/attachment/ScanGate` |
+| 7 | 6 个端点 + 权限 + 前端两页（列表/检索/导入/详情） | `KnowledgeController`、`KnowledgeView.vue`、`KnowledgeDetailView.vue` |
+| 8 | 案例脱敏、提示词注入标注、后端 disclaimer | `Desensitizer`、`PromptInjectionDetector`、`KnowledgeSearchResponse` |
 
 ## 2. Git 状态
 
 | 项 | 值 |
 |---|---|
-| 冻结面 | `db/`、`scripts/` **0 变更** |
 | `wxxm` / `lims` | **未被写入**（`wxxm` 无业务表；`lims` 是上游） |
-| `wxxm_test` | **893 单 / 383 附件**（本轮 E2E 零写入）；`sys_user` 5 行 |
-| 隔离库 | `wxxm_e2e_20261103_102109`：1103 → **1173 单 / 497 → 536 附件**（两轮 +35/+20、+35/+19） |
+| `wxxm_test` | 893 单 / 383 附件（不变）；`kb_document` **0 行**（未导入演示知识） |
+| 隔离库 | `wxxm_e2e_20261104`（由 `wxxm_test` 克隆，含 V10）：1033 单 / 458 附件 |
+| 触发器 | `wxxm_test` 7/7 DEFINER=`wxxm_migrator`，0 不匹配 |
 
 ## 3. 验证结果（本轮真跑）
 
 | 项 | 结果 | 说明 |
 |---|---|---|
-| 后端单测 | ✅ **217/217** | 179 → 217（+42 新增，−4 被删除的 `AttachmentDigest` 用例） |
-| 后端集成 | ✅ **250 通过 / 5 skipped**（共执行 255） | 241 → 255；5 条 skip 全属 `ClamAVLiveIT`（真实 clamd），不计通过 |
-| 浏览器 E2E | ✅ **75/75**（0 failed/flaky/skip，rc=0） | 隔离库；`T-P316` +2 |
-| 附件对账 | ✅ 3 缺失（全为 `R59`）/ 0 孤儿 / 0 不符 | `tools/verify-attachments.sh` |
-| 真实 ClamAV | ❌ **未执行** | 无引擎，`ClamAVLiveIT` Skipped；不计通过 |
-| 前端 | ⏸ **未跑**（源码未改） | 只加了 1 个 e2e spec |
+| 后端单测 | ✅ **232/232** | 217 → 232（+15） |
+| 后端集成 | ✅ **266 执行 / 261 通过 / 5 skipped** | 255 → 266（+`KnowledgeIT` 11） |
+| 浏览器 E2E | ✅ **77/77**（0 skip，rc=0） | 75 → 77；共享库零写入 |
+| 迁移 | ✅ 隔离库 V1→V10 + 正式库 V10 + 二跑 `up to date` | 见 STATUS §3 |
+| 前端 | ✅ `vue-tsc` 0 错、`vite build` 通过 | — |
+| 真实 embedding | ❌ **未执行**（无模型） | `R72` |
+| 真实 ClamAV | ❌ **未执行** | `R69` |
 
 ## 4. 未解决问题与风险（按优先级）
 
-1. **`R69` 真实引擎未验证** —— 这是本轮**唯一**的能力缺口，不是设计缺口。
-2. **`R70` 回滚清理并发窗口** —— 同内容并发 + 一方回滚时可能删掉另一方的对象；后果是下载 404（可重传）。
-3. **`R71` 病毒库新鲜度** —— 默认 7 天，离线环境会让上传全 503；部署必须保证 `freshclam`。
-4. **`T-P314` 清理未授权**（`wxxm_test` 893 单中 616 张是 `E2E 客户 *`）。
-5. **`R68` 的 900MB 产物**：本轮又新增一轮 trace，**只决策未清理**。
-6. **`R58`/`R59`/`R57`** 未修；`R63`/`R64` 样本依赖型 flaky 未修。
-7. **`T-P307`** HTTP 层异常分类断言未做（本轮新增 4 类扫描异常的映射已有单测，但"HTTP 层"整体断言仍缺）。
+1. **`R72` 无真实 embedding**：本机只有词法向量，同义词/跨表述检索弱；不能宣称"语义检索已验证"。
+2. **`R73` 无评测集**：`T-P404` 未做，检索质量没有 recall@5/nDCG@10 基线。
+3. **`R74` 无压测选型**：2 万块以上是否需要升 R2 没有数据。
+4. **`R75` 全局知识**：无网点/品牌级访问隔离（当前 `kb:read` 即可读全部）。
+5. `R69` 真实 ClamAV、`R70` 回滚清理窗口、`R71` 病毒库过期策略（同上一轮）。
+6. `T-P314` 清理未授权；`R56/R58/R59/R57` 未修；`R68` 产物 >1GB 未清理。
+7. `T-P307` HTTP 层异常分类断言未做（知识库新增异常只到 handler 单测）。
 
 ## 5. 明确没做的事
 
 | 没做 | 原因 |
 |---|---|
 | `git push` | 未获授权 |
-| 真实 clamd 实跑 | 环境不具备（无 docker/clamd，镜像源不可达） |
-| `scan_status` / 隔离区 / 异步队列 / 人工放行 | 产品决策明确排除（`ADR-0069`），且需解冻 `db/` |
-| MinIO / S3 | 无基础设施；`R50` 未关闭 |
-| 按 `sha256` 缓存扫描结果 | 会引入隐式"以前扫过"状态；当前每次真扫 |
-| 附件删除端点 | 契约冻结 |
-| 前端源码改动 | 422/503 已有通用错误提示通道，无需改 UI |
+| LLM 生成式回答 / 引用卡 / SSE | P5（`T-P501`~`T-P504`） |
+| 真实 embedding 模型接入 | 本机无模型、镜像不可达 |
+| 向量数据库 | 千级块用不上（`ADR-0070`） |
+| OCR | 扫描件 PDF 明确失败，需另立任务 |
+| 文档删除 | 只有停用；删除涉及审计口径 |
+| 异步索引队列 | 无产品需求，会引入"待索引"持久状态 |
+| 知识库演示数据 | 未往 `wxxm_test` 导入演示知识（避免污染基线） |
 
 ## 6. 下一轮从哪开始（唯一入口）
 
 ```
-R69 真实 ClamAV 实测（需 docker 或既有 clamd）
-   bash tools/clamav/run-live-test.sh
-   |  通过标准：ClamAVLiveIT 4 条全绿（就绪/干净/EICAR/停服）
+真实 embedding：ollama pull bge-m3 → WXXM_KB_EMBEDDING_PROVIDER=ollama → 逐篇 reindex
+   |  通过标准：同一问题在 hashing 与 bge-m3 下各跑一遍，语义同义查询（"花屏"≈"显示异常"）能召回
    v
-T-P319（R57 owner_type，需解冻 db/）/ T-P314 清理（需授权）/ T-P309 CI 门禁
+T-P404 评测集（≥50 条）+ recall@5 / nDCG@10 基线
+   v
+T-P403 压测（1k/1万/5万块）→ 决定是否升 R2
 ```
 
-**E2E 命令**：`bash tools/e2e/run-e2e.sh`（隔离库 8082/5175，**自动以 `fake` 扫描启动**，不碰 8081 与 `wxxm_test`）
-**本地起服务**：未接 clamd 时上传必然 503；开发要演示上传请显式
-`WXXM_ATTACHMENT_SCAN_PROVIDER=fake WXXM_ATTACHMENT_SCAN_FAKE_MODE=echo`（**仅限本机**）。
+**E2E**：`bash tools/e2e/run-e2e.sh`（隔离 schema `wxxm_e2e_20261104`；自动 `fake` 扫描 + `hashing` 向量）
+**本地起服务**：开发环境需显式 `WXXM_KB_EMBEDDING_PROVIDER=hashing`（否则默认 ollama 连不上 → 导入/检索 503）
 
-### 6.1 启动前必读（按序，≤15 分钟）
+### 6.1 启动前必读（≤15 分钟）
 
-1. `STATUS.md §1` + `§6`（**`R69` 是本轮新增**）。
-2. `docs/design/31-attachment-scan.md`（链路、五值语义、超时、回滚清理、残余竞态）。
-3. `ADR-0069`（为什么是同步拒收、为什么不加扫描态列）。
-4. `ADR-0061`（附件安全四条）——**任何存储/扫描改动都不得放松**。
-5. `docs/design/27`（§一 已标注"决策过程，不再作为实施依据"）。
+1. `STATUS.md §1` + `§6`（**`R72`~`R75` 是本轮新增**）。
+2. `docs/design/32-knowledge-base.md`（链路、分块、向量、检索、安全边界）。
+3. `ADR-0070`（为什么 BLOB、为什么双路、为什么不生成）。
+4. `ADR-0069`/`ADR-0067`（扫描与存储被复用，不得绕过）。
 
 ### 6.2 启动门禁
 
 | # | 门禁 | 判据 |
 |---|---|---|
 | 1 | 工作区清洁 | `git status --short` 为空 |
-| 2 | 冻结面未动 | `git diff 9423db6..HEAD -- db/ scripts/` 为空 |
-| 3 | 远端状态 | `git ls-remote --heads origin`（**不要**用 `git rev-parse origin/…`） |
-| 4 | 后端基线 | `mvn -o -B test` = **217**；`-Pit` = **255 执行（250 通过 + 5 skipped）** |
-| 5 | E2E 前置 | 设 `MYSQL_BIN`；`_logs/e2e.env` 提供 schema 与口令；**扫描 provider 必须是 fake**（脚本已默认） |
-| 6 | 端口 | 后端 8081（**8080 是上游 lims**）；前端 5174；E2E 8082/5175 |
-| 7 | 账号 | `WXXM_DB_USER=wxxm_app` + `WXXM_DB_PASSWORD`；测试用 `WXXM_IT_*` |
-| 8 | 附件根 | `WXXM_ATTACHMENT_ROOT`（默认 `_data/attachments`）；provider 只能配 `local` |
-| 9 | 扫描 | 生产/预发：`clamav` 可达且签名 < 7 天；本地无引擎属**预期**（上传 503） |
+| 2 | 冻结面 | `git diff 9423db6..HEAD -- db/migrations/V1__*.sql ... V9__*.sql` 为空 |
+| 3 | 后端基线 | `mvn -o -B test` = **232**；`-Pit` = **266（261 + 5 skipped）** |
+| 4 | E2E 前置 | `MYSQL_BIN`、`_logs/e2e.env`；schema 必须 `wxxm_e2e_*` |
+| 5 | embedding | 生产：ollama + `bge-m3`；本地：显式 `hashing` |
+| 6 | 扫描 | 生产：clamd 可达且签名 <7 天；本地无引擎属预期（上传 503） |
+| 7 | 迁移 | migrator 处于 **LOCKED**；新迁移需按设计 32 §8 解锁/扩权/缩权/锁定 |
+| 8 | 端口 | 后端 8081、前端 5174、E2E 8082/5175 |
 
 ## 7. 开工前必须知道的约束
 
-1. **P2 冻结基线不可改**（`db/`、`scripts/`）；新增运维脚本放 `tools/`。
+1. **P2 冻结**：不得改 V1~V9、不得改 P2 业务规则；新结构只加版本。
 2. **单一写入者**：同一时间只允许一个 Agent 改 `backend/**` / `frontend/**` / `db/**`。
-3. **附件安全四条**（`ADR-0061`）+ **扫描一条**（`ADR-0069`）：只有 `CLEAN` 能进正式存储与业务链路。
-   **禁止**新增任何"仅告警继续"的分支；禁止把 `ScanStatus` 改回 boolean。
-4. **`storage_key` 是数据事实**：不得改格式、不得批量改写、不得进日志/出网。
-5. **Provider 选择只由配置决定**：不得按请求参数选实现；不得静默回退到 fake 或 local。
-6. **`_logs` 已 900MB+**：新增产物前先想清楚放哪；不要用批量删除清理。
-7. **审计主体永远是 `ptype:id`**；禁止把历史 `STAFF:{id}` 改写成用户名。
-8. **`wxxm_test` 无任何外键**：删除类操作必须前后逐表对账。
-9. **契约冻结**：新增端点/字段/业务码先立 ADR + 改 `docs/api` 并重算 LF 归一化哈希；本轮只加错误码（`v2.4`）。
+3. **附件安全四条 + 扫描一条**：知识导入同样必须过 `ScanGate`，禁止"知识库不走扫描"的例外。
+4. **`storage_key` 不出网**：知识文档的 `kb/...` 键同样只进服务端。
+5. **维度纪律**：换 embedding = 改维度 + 全量重建；不同模型向量不得混检。
+6. **"没搜到"是 200**：不要把它改成 404/500，否则前端会把"没有内容"显示成"系统坏了"。
+7. **不得把 `hashing` 说成语义模型**：API/UI/报告三处都必须保留 `semantic=false` 的事实。
+8. **契约变更五件套**：DTO/VO → 前端 `api/*.ts` → 契约文档（含哈希）→ 测试 → 台账。
+9. **`_logs` 已 >1GB**：新增产物前先想清楚放哪；不要批量删除。

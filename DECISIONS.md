@@ -109,21 +109,13 @@
 - **排除**: 只用 JSON 内字符串（无法 join）；纯应用层不可变（Mapper 直写可绕过）；用 `CHECK` 代替触发器（`CHECK` 不能引用 `OLD`）；触发器只判 `ISSUED`（已实测的漏洞）；汇总沿用 `12,2`（溢出）。
 
 ## ADR-0043 · 迁移工具与唯一迁移链：Flyway 12.4.0 + `db/migrations/`
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: `ADR-0006` 只规定"只保留迁移链"，未定工具。需要校验和、已执行/待执行识别、漂移检测，且必须与 P1 的 `spring-boot-starter-flyway` 同源，否则将来集成时版本分叉。
-- **Decision**: 选定 **Flyway 12.4.0**（= `spring-boot-dependencies-4.1.2` 托管版本，Apache-2.0），迁移目录 `db/migrations/`，由 `db/` 下的 `flyway-maven-plugin` 驱动；**显式 `<encoding>UTF-8</encoding>` + JDBC `characterEncoding=utf8`**（GBK 平台会读坏中文 COMMENT，已实测）。**禁止**再建 `schema.sql`、手写初始化脚本或第二套迁移链。
-- **Consequences**: 迁移历史可追踪、可识别校验和不匹配；P1 后端直接复用同一目录与同一版本。代价：改结构必须新增版本文件，已执行文件视为不可变历史。
-- **排除**: Flyway 13.x（与 Boot 4.1.2 托管版本分叉）；手写 `schema_version`（无校验和、无法识别漂移）；Liquibase（新 DSL，无额外收益）。
-
+- **Status**: Accepted · **Date**: 2026-10-27 · 细节见 `db/README.md`
+- **现行约束**: 唯一迁移链 Flyway **12.4.0**（与 Boot 4.1.2 托管版本同源）、目录 `db/migrations/`、显式 UTF-8；**禁止** `schema.sql`、手写初始化脚本或第二套链。已执行文件视为不可变历史，改结构只能新增版本。
 # 第五轮：API 契约层（2026-10-27 `T-P103`，契约见 `docs/api/api-spec.md`）
 
 ## ADR-0044 · HTTP 状态分层、幂等冲突语义与权限码注册表
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: `AGENTS.md §6.2` 只规定"安全层返回真 401/403、业务异常可 HTTP 200 + body.code"，未覆盖并发冲突与幂等冲突；`api-spec v1` 把所有失败都塞进 200，导致"版本过期可重试"与"请求构造错误不可重试"在客户端无法区分。权限码散落在 `api-spec`、`07`、`db/seed` 三处且互不相同（种子 13 个 vs 契约 32 个进 `sys_menu`），无唯一权威。
-- **Decision**: ① **两层分工**：HTTP 状态表达"协议/身份/并发"结果，`code` 表达业务语义。业务规则拒绝（终态、非法边、前置不满足、库存不足、退款超限）一律 **HTTP 200 + `code≠0`**；`409` 仅用于并发冲突（`4106` 版本不匹配、`4202` 幂等处理中），`422` 仅用于"幂等键已用于不同请求体"，`400/401/403/404/500` 语义不变。② **不新增业务码**：幂等两种冲突统一 `4202`，靠 `data.reason`（`IDEMPOTENCY_IN_PROGRESS` / `IDEMPOTENCY_KEY_REUSED`）机器可判别；前者配 `Retry-After: 1`。`request_hash` 统一按 `09 §1.7` 规范化后取 `SHA-256(method\npath\nbody)`。③ **权限码唯一权威**为 `docs/api/api-spec.md §4` 注册表；`db/seed` 的 13 个码是演示骨架、与契约不一致，**必须在 `T-P104` 用 `V9` 补齐 `sys_menu`/`sys_role_menu`**；`CUSTOMER` 是主体类型（小程序令牌 scope），**不是** RBAC 角色。
-- **Consequences**: 前端拦截器按 `HTTP + code + data.reason` 三分支（成功 / 提示 / 退避重试 / 报缺陷），禁止"HTTP 200 即成功"；错误码保持稳定，不因语义细分膨胀。代价是 `V9` 成为后端权限落地的前置阻塞项。
-- **排除**: 全量语义化 4xx（业务拒绝与请求错误混为一谈，且违反 `AGENTS.md §6.2` 已 Accepted 的约定）；新增 `4203`（与 `ADR-0040`/`08 §3` 的"复用 4202、不新增凑数码"冲突）；把 `CUSTOMER` 塞进 `sys_role`（客户不是内部岗位，会把 RBAC 与主体类型混为一谈）。
-
+- **Status**: Accepted · **Date**: 2026-10-27 · 细化见 `api-spec §3`、`ADR-0052`
+- **现行约束**: HTTP 表达协议/身份/并发，`code` 表达业务语义；业务拒绝默认 `200 + code≠0`；`409` 仅并发冲突（`4106`/`4202`+`IDEMPOTENCY_IN_PROGRESS`），`422` 仅"幂等键用于不同请求体"（`4202`+`IDEMPOTENCY_KEY_REUSED`）；**权限码唯一权威**是 `api-spec §4`，`CUSTOMER` 是主体类型不是 RBAC 角色。
 # 第六轮：数据库权限收敛（2026-10-28 `T-P111`，设计见 `docs/design/10-rbac-v9-design.md`）
 
 ## ADR-0045 · RBAC 基础数据由版本化迁移拥有（`V9` vs `R__` 所有权）
@@ -134,12 +126,8 @@
 - **排除**: 权限矩阵留在 `R__`（生产无权限数据 + 全新库无 role_id）；只让 `V9` 补 `sys_menu` 而角色仍归 `R__`（同上）；清空 `sys_menu`/`sys_role_menu` 后重灌（掩盖差异、丢授权历史）。
 
 ## ADR-0046 · 附件单归属采用"`biz_id` 三态哨兵"（方案 A）：数据库只保证单值，不保证语义
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: `api-spec §1.1` 已冻结 `biz_type=1` 的三态生命周期（`0` 暂存 → `order.id` 订单池 → `diagnosis_revision.id` 诊断证据）与"任一时刻只有一个 owner"。但 `biz_id` 是多态列，普通外键指不到两张表，`CHECK` 也不能跨表校验。可选只有"零 DDL + 服务层校验"与"新增 `attachment_ref` 归属表 + 部分唯一索引"。
-- **Decision**: 选**方案 A（零 DDL）**：迁移注释固化三态语义，绑定一律走单语句 CAS `UPDATE attachment SET biz_id=:to WHERE id IN (...) AND biz_id=:from AND uploaded_by=:me AND biz_type=1`，影响 0 行 → `403`；所有权/跨单/权限校验留在服务层，由反例测试固化。**方案 B 排除**：需新增表 + 双写 + 改已冻结契约 + 改验收矩阵，而它同样无法保证 `owner_id` 指向的行存在或属于本单，收益仅"多归属可查"，对本场景无新增保证。
-- **Consequences**: **数据库保证** ① `biz_id` 单列单值——"同一附件不同时属于订单池与某诊断版本"由列的单值性成立；② CAS 的"判定 + 写入"是单语句原子操作，并发认领至多一方成功。**数据库不保证**：`biz_id` 指向的行存在、属于本单/本网点、转换方向合法、调用方有权限、同 `sha256` 不重复入库（`idx_att_sha` 是普通索引）。**因此不得宣称"数据库已保证单归属语义"。**
-- **排除**: 新增 `attachment_ref` + 部分唯一索引（爆炸半径大且仍不保证引用完整性）；靠触发器兜业务归属（读不到"本单"语义，且本轮明令不得以"加个触发器"宣称归属问题已解决）。
-
+- **Status**: Accepted · **Date**: 2026-10-28 · 语义细节见 `api-spec §1.1`
+- **现行约束**: 零 DDL；`biz_type=1` 三态 `0 → order.id → revision.id`；绑定走单语句 CAS（`WHERE biz_id=:from AND uploaded_by=:me`），0 行即 `403`。**数据库只保证 `biz_id` 单值**，不保证引用存在/属于本单/方向合法/权限——**不得**宣称"数据库已保证单归属语义"。
 # 第七轮：后端公共骨架与开发期口令（2026-10-28 `T-P104` / `T-P112`，验证见 `docs/test/2026-10-28-t-p104-backend-skeleton.md`）
 
 ## ADR-0047 · 开发期口令分两层：演示口令与测试口令互不混用
@@ -187,12 +175,8 @@
 - **不改**: `ADR-0044 ②`（幂等 `4202` 的 409/422、`data.reason`、`Retry-After`）与 ③（权限码唯一权威、权限不足真实 403）**一字不动**。
 
 ## ADR-0053 · `sys_menu.status` 只管渲染，`sys_role.status=0` 授权整体失效
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: `STATUS.md R17` 记录"`sys_menu.status=0` 语义未定义"，`T-P107` 要求写死。现状 `RbacMapper` 两条 SQL **都不过滤** `sys_menu.status`/`sys_role.status`，且已有反例测试 `shouldLoadPermsOfDisabledMenu`（`AuthFlowIT.java:219`）把"停用菜单仍加载权限"当预期。若两者都参与鉴权 → 在 UI 里制造"关掉一个按钮就撤掉 API 权限"的隐式耦合；若两者都不参与 → "停用角色"这个动作**完全没有效果**，是真实后门。
-- **Decision**: 选 **A**。① `sys_menu.status` **只管前端菜单/按钮渲染，不参与鉴权**——权限码只来自 `sys_role_menu` + `sys_menu.perm_code`（该表同时存目录 `menu_type=1/2` 与权限点 `3`，把 `status` 读成"权限开关"是把两件事混成一个字段）。② `sys_role.status=0` → **该角色授权整体失效**：`RbacMapper` 两条 SQL 均加 `JOIN sys_role r ON r.id = ur.role_id AND r.status = 1`。③ 已有反例测试**断言不变、改名升格为正例**（实现名 `shouldStillLoadPermsOfDisabledMenuRow`；`T-P115` R2 的 `QA115R2-D01` 已把本条原拟名 `…BecauseStatusIsUiOnly` 更正为实际名），并**成对新增**两条：停用角色 → `perms` 为空且接口 403；停用菜单 → `/auth/me` 仍含该权限码且 `GET /api/parts` 仍 200（**用真实业务接口而非 `/probe` 探针**——探针属 `R24` 待删，不该被新测试依赖）。
-- **Consequences**: "停用角色"在 DB 层立即生效（`GET /auth/me` 实时，`ADR-0048`）；API 侧仍受 claims 影响，最坏 30 分钟（`ADR-0048` 已披露）。代价：`V9` 之后若有人想用 `sys_menu.status=0` "临时禁用某接口"会失效——必须用"删 `sys_role_menu` 授权"表达，语义更准。`api-spec §4.2` 加一行状态位语义注（不改注册表 35 码 / 矩阵 32 行）。
-- **排除**: B（两者都参与鉴权：让渲染状态变成鉴权开关，且推翻已有测试与 `V9` 的"status 一律 1"口径）；只改 `sys_menu` 不改 `sys_role`（停用角色无效果，留后门）；代码里硬编码"停用角色仍可只读"（无业务依据）。
-
+- **Status**: Accepted · **Date**: 2026-10-28 · 反例测试见 `AuthFlowIT`
+- **现行约束**: `sys_menu.status` **不参与鉴权**（只影响前端渲染）；`sys_role.status=0` → 该角色授权整体失效（`RbacMapper` 两条 SQL 均 `JOIN sys_role ... AND r.status=1`）。想临时禁用接口必须删 `sys_role_menu` 授权，不能改菜单状态。
 # 第八轮：P2 演示数据的所有权（2026-10-28，草案评审，`T-P207` 开工前定）
 
 ## ADR-0054 · 演示数据不得进 Flyway 链：`db/seed/demo/` + 独立脚本 + 非种子配件
@@ -272,9 +256,7 @@
 
 ## ADR-0068 · E2E 资源默认累积、重建做成显式开关，产物与数据库分开治理（`R68`）
 - **Status**: Accepted · 2026-11-03 · 分析与三策比较见 `docs/design/30-e2e-resource-policy.md`
-- **现行约束**: 默认**累积**不每轮销毁；重建是显式 `--recreate`（触发条件：订单数 > 2000 或单轮增量 > 2×）；拒绝"复用+逐表重置"（全库 0 外键，删错不报错）；每轮写 `run-meta.json` + `raw-<runId>.json`；产物四分类、`_logs/e2e-run` 保留最近 3 轮，清理须显式执行。
-- **Consequences/边界**: 计数与归因可自证；数据库增长可忽略（+0.3 MB/轮），治理重点是产物（+211~241 MB/轮）。样本依赖型 flaky（`R63`/`R64`）须用固定样本修，不能靠重建库掩盖。
-
+- **现行约束**: 默认累积；重建是显式 `--recreate`（订单 > 2000 或单轮增量 > 2×）；拒绝"逐表重置"；每轮写 `run-meta.json`；产物保留最近 3 轮，清理须显式执行。数据库增长可忽略（+0.3 MB/轮），重点是产物（+211~241 MB/轮）。
 # 第十六轮：附件病毒扫描（2026-11-04 `T-P316`）
 
 ## ADR-0069 · 附件扫描采用**同步扫描 + 非 CLEAN 即拒收**（fail-closed），不引入扫描状态与隔离队列（`R49`）
@@ -293,3 +275,18 @@
   - **没有**"待扫描/已隔离"状态，也没有人工放行与重试队列：误报只能换文件重传。将来若需要，必须新立 ADR + 数据模型 + 迁移，不得在本轮基础上"顺手加字段"。
   - 回滚清理只在"写前对象不存在且回滚后无行引用该键"时删除，避免误删内容寻址共享对象；残余竞态窗口已在设计 31 §6 声明。
 - **排除**: 异步扫描 + 扫描态列（产品决策排除且需解冻 `db/`）；"仅告警仍入库"；扫描失败静默放行；`clamscan` 进程化（每请求一次全库加载）；用 boolean 表达结论；把 clamd 设为启动强制依赖（扫描服务重启=业务全停）。
+
+# 第十七轮：P4 知识库基础能力（2026-11-04 `T-P401`~`T-P405`）
+
+## ADR-0070 · 知识库采用"结构感知分块 + BLOB 向量 + 双路召回"，不引入向量数据库、不做生成式回答
+- **Status**: Accepted · **Date**: 2026-11-04 · 实施见 `docs/design/32-knowledge-base.md`
+- **Context**: P4 首轮要求"真能导入、建索引、检索并给来源"。三个硬事实：① MySQL **8.0.44 无 `VECTOR`**（实测 1064）；② 本机**无 embedding 模型**（Ollama 零模型、镜像源不可达）；③ P5 才做模型接入，本轮不得实现生成。
+- **Decision**:
+  1. **复用而不重造**：文件走 `AttachmentStorage`（键 `kb/…`）、内容走 `ScanGate`（T-P316 抽出的公共闸门），知识库不自建上传/存储；新增 `kb_document`/`kb_chunk` 两表，**不改** `attachment` 与 V1~V9。
+  2. **分块**：按标题分章、段落合并、表格独立、父块（章节）+子块；`maxChars=900 / overlap=120`；纯数字与句末带标点的行**不算标题**。
+  3. **向量**：`float32 小端` BLOB + 范数，应用层余弦（R1 档）；候选先按可见性/品牌/型号/类型过滤再打分，上限 2000；**不引入** 向量数据库。
+  4. **Embedding**：`EmbeddingProvider` 抽象，默认 `ollama`；`hashing`（词法向量）仅非 `prod`，且 `semantic=false` 必须透出到 API/日志；换模型 = 改维度 + 逐篇 `reindex`，维度不符直接失败。
+  5. **召回**：BM25 + 余弦双路，**RRF** 融合（k=60）；阈值 `cos≥0.25` 或 `lexical≥0.2`；无命中返回 `200 + matched=false`，依赖不可用返回 `503 + 4603`。
+  6. **安全**：案例必须先声明脱敏并二次模式替换；检索结果标 `UNTRUSTED_DOCUMENT` 与 `instructionRisk`；`kb:read`/`kb:manage` 两个权限码；停用/旧版本的 chunk 在 SQL 层被排除；`disclaimer` 由后端下发（`T-P405`）。
+- **Consequences**: 千级块规模零新组件、可离线、可解释；2 万块或 P95>800ms 时按设计 04 §3 升 R2（换实现不动业务）。代价：无模型时检索质量仅字面级；换 embedding 需全量重建；同步索引使导入请求变长（≤10MB 文档可接受）。
+- **排除**: MySQL `VECTOR` 列（版本不支持）；Qdrant/pgvector（规模不到、运维成本）；把 `hashing` 说成"语义检索"（会在 UI 上误导）；把知识文档塞进 `attachment.biz_type` 闭集（要改 P2 冻结表）；本轮做异步索引队列/隔离区（无产品需求，且会引入"待索引"持久状态）。

@@ -17,6 +17,7 @@
 
 | **`v2.3`（`ADR-0061`，2026-11-02）** | **只增不改**：① 新增 `GET /api/attachments/{id}`（附件下载/预览，`attachment:upload` 持有者可读，按附件归属反查工单复用 `OrderAccessGuard` 读权限；暂存件仅上传人可见）；端点总数 **37 → 38**（附件 1 → 2，仍属 `B6`）；② `GET /api/orders/{id}` 增两个**只读**字段 `attachments[]` 与 `nffApproval`（`delivery`/`NFF_CLOSE` 的载荷来源，与 `ADR-0059` 同型）。**未改**：权限码（35 个）、业务码、状态机、13 动作/17 边、幂等 scope、DDL。 |
 | **`v2.4`（`ADR-0069`，2026-11-04）** | **只增不改的错误语义**：新增 `4501`（附件检出恶意内容，**HTTP 422**）与 `4502/4503/4504`（扫描服务不可用 / 超时 / 结论不可信，**HTTP 503**；`4503` 带 `Retry-After: 1`），用于 `POST /api/attachments` 的**同步扫描、非 CLEAN 即拒收**。扫描失败**不产生 `attachment` 行、不写正式存储**。**未改**：端点数量（38）、请求/响应字段、权限码（35 个）、状态机、13 动作/17 边、幂等 scope、DDL。 |
+| **`v2.5`（`ADR-0070`，2026-11-04）** | **只增不改的 P4 首轮**：① 新增 6 个知识库端点（导入/列表/详情/重建/启停/检索），端点总数 **38 → 44**；② 权限码 **35 → 37**（`kb:read`/`kb:manage`），角色矩阵 32 → 34 行；③ 业务码新增 `4601~4604`（重复 409 / 状态冲突 409 / 检索依赖不可用 503）。**未改**：既有端点、字段、状态机、13 动作/17 边、幂等 scope、既有业务码语义。 |
 ---
 ## 1. 通用约定
 
@@ -278,6 +279,10 @@ Content-Type: application/json;charset=UTF-8
 | 4502 | 扫描服务不可用 | clamd 未启动 / 连接失败 / 病毒库未就绪 | **503** |
 | 4503 | 扫描超时 | 超过扫描整体时限（响应带 `Retry-After: 1`） | **503** |
 | 4504 | 扫描结论不可信 | 空响应 / 无终止符 / 无法解析 / 检出却无签名名 | **503** |
+| 4601 | 知识文档重复 | 同 `file_hash + doc_version` 已存在（`data.existingDocumentId`） | **409** |
+| 4602 | 知识解析失败 | 已接收但无可提取文本（**实际用 200 + 文档 status=3**，保留码位供将来使用） | 200 |
+| 4603 | 检索依赖不可用 | embedding 服务连不上/超时，检索**未执行** | **503** |
+| 4604 | 知识文档状态冲突 | 对已停用文档重建索引 / 启用无片段的文档 | **409** |
 
 > **`4202` 的 4 个 `data.reason`**（`C-03`/`C-04`）见 §3.1 表；其中 `CONCURRENT_INSERT_CONFLICT` 与 `IDEMPOTENCY_IN_PROGRESS` 都是 `409`（都可退避重试），`BIZ_KEY_CONFLICT` 与 `IDEMPOTENCY_KEY_REUSED` 都是 `422`（都不可重试）—— **状态码只回答"能不能重试"，`code` 只回答"哪一类问题"，`data.reason` 回答"具体哪一条"**。
 >
@@ -288,7 +293,7 @@ Content-Type: application/json;charset=UTF-8
 ---
 ## 4. 权限码注册表与角色矩阵（`C1`）
 
-### 4.1 注册表（**契约权威，35 个**）
+### 4.1 注册表（**契约权威，37 个**）
 
 | # | 权限码 | 语义 | # | 权限码 | 语义 |
 |---:|---|---|---:|---|---|
@@ -310,8 +315,9 @@ Content-Type: application/json;charset=UTF-8
 | 16 | `quote:discount` | 在报价里填折扣字段 | 33 | `device:write` | 改设备信息 |
 | 17 | `quote:approve` | 审批折扣（`biz_type=2`） | 34 | `attachment:upload` | 上传附件 |
 | — | — | — | **35** | `quote:reject:self` | 客户**本人**拒绝报价（仅 `CUSTOMER` 令牌 scope，**不进 `sys_menu`**） |
+| 36 | `kb:read` | 知识检索/列表/详情 | 37 | `kb:manage` | 知识导入/重建/启停 |
 
-> 客户侧**三个** `*:self` 码（`order:read:self`、`order:create:self`、`quote:reject:self`）**不由 `sys_menu` 承载**（客户不是 RBAC 主体），由令牌 scope 直接授予，故注册表 **35 个**、角色矩阵 **32 行**（35 − 3）。
+> 客户侧**三个** `*:self` 码（`order:read:self`、`order:create:self`、`quote:reject:self`）**不由 `sys_menu` 承载**（客户不是 RBAC 主体），由令牌 scope 直接授予，故注册表 **37 个**、角色矩阵 **34 行**（37 − 3）。
 
 ### 4.2 角色矩阵（`✔` 授予 / `✖` 不授予）
 
@@ -344,6 +350,8 @@ Content-Type: application/json;charset=UTF-8
 | `after_sales:create` | ✔ | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
 | `after_sales:read` | ✔ | ✔ | ✔ | ✖ | ✖ | ✖ | ✔ |
 | `after_sales:handle` | ✔ | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
+| `kb:read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ |
+| `kb:manage` | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
 | `finance:refund` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ | ✔ |
 | `customer:read` | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ | ✔ |
 | `device:read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ |
@@ -515,7 +523,7 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 
 > 状态动作的唯一入口是 `POST /api/orders/{id}/actions`，其 **13 个 action / 17 条边**的逐条规格（边、最小权限、payload、服务端前置、失败码、审计、`ROLLBACK_STEP` 五条边、`QC_RETURN` 与 `B4` 的区分、NFF 六条前置）**全部在 `endpoints-order.md §12`**，本文件不再重复（`AGENTS §3.1` 职责唯一）。
 > 客户端的硬约束只有两条：**只传 `action` + `payload`**（禁 `fromStatus`/`toStatus`/`targetStatus`），**服务端按当前状态唯一确定起点**。
-## 8. 端点总览（**38 个**，逐行数出；含批次标记）
+## 8. 端点总览（**44 个**，逐行数出；含批次标记）
 
 | 批 | # | 方法 | 路径 | 最小权限 | 幂等 scope | 端点册 |
 |---:|---:|---|---|---|---|---|
@@ -557,9 +565,15 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 | **B6** | 36 | POST | `/api/orders/{id}/parts/releases` | `part:issue` | `part:release` | `quote-part §12` |
 | 后置 | 37 | POST | `/api/mini/auth/login` | — | 无 | 本节 §2（`T-P701`） |
 | **B6** | 38 | GET | `/api/attachments/{id}` | 登录即可（按归属复用工单读权限） | 无 | `qc-report §9.1` |
+| **B9** | 39 | POST | `/api/knowledge/documents` | `kb:manage` | 无（`file_hash+version` 去重） | `knowledge §1` |
+| **B9** | 40 | GET | `/api/knowledge/documents` | `kb:read` | 无 | `knowledge §2` |
+| **B9** | 41 | GET | `/api/knowledge/documents/{id}` | `kb:read` | 无 | `knowledge §3` |
+| **B9** | 42 | POST | `/api/knowledge/documents/{id}/reindex` | `kb:manage` | 无 | `knowledge §4` |
+| **B9** | 43 | PATCH | `/api/knowledge/documents/{id}` | `kb:manage` | 无 | `knowledge §5` |
+| **B9** | 44 | POST | `/api/knowledge/search` | `kb:read` | 无（只读） | `knowledge §6` |
 
-> **计数口径（按上表逐行数出）**：合计 **38** 行 = 认证 5（`B1` 4 + `T-P701` 1）+ 主数据 4 + 报修单 5 + 诊断 2 + 保修 2 + 审批 1 + `actions` 1 + 报价 4 + 配件 **4**（含 `parts/releases`）+ 质检 1 + 报告 4 + 售后 3 + 附件 **2**（上传 + 下载）。
-> **首批（`B1`~`B8`）= 37 个**；`POST /api/mini/auth/login` 属 `T-P701` **后置**。分册对应：本文件 5（4 认证 + 1 后置）/ `endpoints-order.md` 11 / `endpoints-quote-part.md` **12** / `endpoints-qc-report.md` **10**（9 + 附件下载）。
+> **计数口径（按上表逐行数出）**：合计 **44** 行 = 既有 38 + 知识库 **6**（`B9`）。
+> **首批（`B1`~`B9`）= 43 个**；`POST /api/mini/auth/login` 属 `T-P701` **后置**。分册对应：本文件 5（4 认证 + 1 后置）/ `endpoints-order.md` 11 / `endpoints-quote-part.md` **12** / `endpoints-qc-report.md` **10** / **`endpoints-knowledge.md` 6**。
 
 ---
 ## 9. 首批实施顺序与完成条件
