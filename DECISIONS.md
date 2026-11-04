@@ -241,60 +241,55 @@
 # 第十四轮：P3 前端收口（2026-11-02 `T-P310`/`T-P311`/`T-P312`）
 
 ## ADR-0061 · 附件走"本地盘 + 内容寻址 + 只读补口"，不新增归属表、不做签名 URL
-- **Status**: Accepted · **Date**: 2026-11-02
-- **Context**: `ADR-0046` 已定"`biz_id` 三态哨兵"的单归属语义，但 `POST /api/attachments` 一直是唯一未实现的契约端点（`R43`），交付（`DELIVER`）因此缺签名件、`NFF_CLOSE` 缺审批凭据（`R37`）。同时暴露三个必须一次说清的问题：① 文件存哪里、键怎么生成；② 下载怎么鉴权（`storage_key` 一旦出网就等于给出可枚举路径）；③ 前端拿不到"已绑定本单的签名件"和"已通过的 NFF 审批"，只能伪造 id。
-- **Decision**:
-  1. **存储**：本地盘 + 内容寻址键 `att/{yyyyMMdd}/{sha256}{ext}`（`endpoints-qc-report §9 ⑭` 原规则），根目录 `wxxm.attachment.root`（默认 `_data/`，gitignored），启动时不可写即**拒绝启动**；先落盘再写库，落盘失败事务回滚（不留"有元数据没文件"的孤儿）；`storage_key` **永不出网**。
-  2. **类型判定**：只信**魔术字节**（JPEG/PNG/WebP/PDF），客户端 `Content-Type` 只用于"声明与内容是否一致"的反查（不一致即 `400`），扩展名由嗅探结果决定而非用户文件名。
-  3. **下载**：只接受 `attachment.id`，反查归属工单并复用 `OrderAccessGuard#requireRead`；暂存件（`biz_id=0`）**仅上传人本人**；响应固定带 `nosniff` + `CSP: sandbox`，`Content-Disposition` 默认 `attachment`，仅图片在 `inline=true` 时内联。
-  4. **读取补口**：`GET /orders/{id}` 增两个只读字段 `attachments[]` 与 `nffApproval`（沿用 `ADR-0059` 的"只读补口、不加端点"模式），前端据此渲染附件列表、选签名件、取 `approvalId`。契约 `v2.2 → v2.3`，端点 37 → 38（仅加下载）。
-- **Consequences**: `R43`/`R37` 的"前端无法交付/NFF"闭环；交付与 NFF 的载荷全部来自服务端数据，前端不再有手填 id 的入口。代价：`attachment` 行与磁盘文件的一致性只能靠"先盘后库 + 事务回滚"保证，**已登记边界**——若进程在"落盘成功、事务提交前"崩溃，会留下无库行的孤儿文件（由后续清理任务处理，不在本轮伪造"已自动清理"）。
-- **排除**:
-  - **新增 `attachment_ref`/`blob` 存储抽象**：与 `ADR-0046` 冲突，且首版没有多归属需求；
-  - **签名 URL / 直连静态目录**：需要公网静态服务与密钥轮换，且新增一条绕过业务权限的访问路径；
-  - **按扩展名判类型**：`evil.pdf` 可以是 HTML，扩展名来自用户，不能作安全判据；
-  - **病毒扫描**：本机无引擎、无隔离沙箱，本轮**不写"已做病毒扫描"**（见 `STATUS §6` 风险）；
-  - **上传后立即改绑业务对象**：绑定仍由各业务端点用条件更新完成（`ADR-0046`），上传端点只写 `0` 或已存在的目标 id。
+- **Status**: Accepted · **Date**: 2026-11-02 · 实施语境见 `docs/design/27`、`docs/design/29`
+- **现行约束（四条安全边界，任何存储/扫描改动都不得放松）**：① 存储=本地盘+内容寻址 `att/{yyyyMMdd}/{sha256}{ext}`，`storage_key` **永不出网**；② 类型只信**魔术字节**（JPEG/PNG/WebP/PDF），扩展名由嗅探决定；③ 下载只认 `attachment.id`，反查归属工单复用读权限，暂存件仅上传人；④ 响应固定 `nosniff` + `CSP: sandbox` + `Content-Disposition: attachment`（仅图片可 `inline`）。
+- **Consequences**: 契约 `v2.2→v2.3`（端点 37→38，只加下载）；交付/NFF 载荷全部来自服务端。边界：落盘成功而事务提交前崩溃会留孤儿文件（`R51`，由对账工具暴露）。
+- **排除**: 新增归属/引用表；签名 URL 或直连静态目录；按扩展名判类型。（"病毒扫描"原属本条排除项，已由 `ADR-0069` 落地）
 
 ## ADR-0062 · "交付/NFF"用专用弹窗，不进通用动作抽屉；CLS 用"骨架同形 + 固定槽位"治理
 - **Status**: Accepted · 2026-11-02 · **正文已归档**（`docs/archive/decisions/implemented-0062.md`）· 现行约束：`DELIVER`/`NFF_CLOSE` 走专用弹窗（`ACTION_META.dialog`），其它动作仍走抽屉，**最终判定在服务端**；CLS 治理=骨架同形同高 + 固定槽位 + 骨架行数=每页条数。
 
 ## ADR-0063 · 真人读屏改为**产品决策豁免**，自动化无障碍为默认门禁
 - **Status**: **Accepted**（产品负责人决定，2026-11-02）
-- **Context**: `T-P313` 连续三轮无法取得读屏环境（未装 NVDA/JAWS、无离线包、7 条获取路径全断、讲述人语音不可捕获）；继续把 NVDA 实测当门槛会使 P3 无限期阻塞，而把"未执行"写成"已通过"会污染证据链。
-- **Decision**: ① 默认验收**不要求**真人读屏，`T-P313` 记 `🚫豁免`，**不记通过、不记完成**；② 默认门禁改为四件套：axe 严格 0 violations + 可访问性树快照 + 键盘走查 + E2E 中的 role/可访问名断言；③ 全仓统一表述"读屏未执行，按 `ADR-0063` 豁免"，**禁止**写"已完全验证"；④ 既有无障碍资产**不得删除**；⑤ 本豁免**只覆盖真人读屏一项**，不豁免 `T-P303` 其他条目。
-- **Consequences**: P3 可收口。未验证项须作为能力边界声明：播报语序、重复播报、表单错误关联播报、表格行列播报、`aria-live` 打断行为。
-- **排除**: 用 AX 树/axe 冒充读屏；用 SAPI 自造朗读器（证明的是自制工具）；继续等外部环境。
-- **复查条件**: 进入需要 WCAG 合规声明（对外交付/第三方审计）时自动失效，须重新评估。
+- **现行约束**: `T-P313` 记 `🚫豁免`，**不记通过**；默认门禁=axe 0 violations + AX 树快照 + 键盘走查 + E2E 的 role/可访问名断言；全仓统一表述"读屏未执行，按 `ADR-0063` 豁免"，禁止写"已完全验证"；本豁免只覆盖真人读屏一项。**复查条件**：需要 WCAG 合规声明时自动失效。
 
 ## ADR-0064 · 应用运行账号与应用测试账号分离（`R16`）
 - **Status**: Accepted · 2026-11-02 · 实测见 `docs/test/2026-11-02-p35-r16-account.md`
-- **Decision**: 五类账号互不复用：`root`（DBA/置备）、`wxxm_migrator`（迁移，`ADR-0056`）、**`wxxm_app`**（运行，仅 4 项 DML）、**`wxxm_it`**（集成测试，同权限独立口令）、`wxxm_demo`（逐表授权）。**不授** DDL/`CREATE USER`/`GRANT OPTION`/`SUPER`/`FILE`/`SHUTDOWN`，**不授**跨 schema。
-- **Consequences**: 越权 9/9 被拒；代价是换机须先置备、口令变量改为 `WXXM_DB_PASSWORD`（旧 `DB_PASSWORD` **故意失效**以强制 fail-fast）。
-- **排除**: 保留 root + 库名断言；授 `ALL PRIVILEGES`；测试与运行共用账号。
+- **现行约束**: 五类账号不复用（`root` / `wxxm_migrator` / **`wxxm_app`** 仅 4 项 DML / **`wxxm_it`** 独立口令 / `wxxm_demo` 逐表授权），**不授** DDL、`CREATE USER`、`GRANT OPTION`、跨 schema；越权 9/9 被拒；应用口令变量为 `WXXM_DB_PASSWORD`（旧 `DB_PASSWORD` 故意失效）。
 
 ## ADR-0065 · 审计主体以稳定 `ptype:id` 为准，显示名不作为身份（`R42`）
 - **Status**: Accepted · 2026-11-02 · 分析见 `docs/design/26-audit-identity.md`
-- **Decision**: ① 审计主体**统一 `ptype:id`**，不改；② **不把 username 放进 JWT 当身份**（可改可复用）；③ 显示名只在**读取时**按 id 关联 `sys_user`，UI 须区分"当前名称"与"操作时名称"；④ 需要"操作时名称快照"另立任务加列；⑤ 本轮不改 DDL。
-- **Consequences**: 历史归属永久可追、改名不污染历史；代价是审计页多一次关联，员工软删后应显示"已停用员工 #id"。
-- **排除**: 把 username 补进 JWT；只存 username 不存 id；**把历史 `STAFF:{id}` 批量改写成用户名（明确禁止：会把"当时是谁"篡改成"现在叫什么"）**。
+- **现行约束**: 审计主体统一 `ptype:id`；**不把 username 放进 JWT 当身份**；显示名只在读取时按 id 关联 `sys_user`，UI 须区分"当前名称"与"操作时名称"；**禁止**把历史 `STAFF:{id}` 批量改写成用户名；需要"操作时名称快照"另立任务加列。
 
 ## ADR-0066 · 附件对账工具只读，且只对 `provider=local` 成立（`T-P318` / `T-P317`）
-- **Status**: Accepted · 2026-11-02 落地（`T-P318`）· 2026-11-03 补适用范围（`T-P317`）
-- **Context**: `tools/verify-attachments.sh` 直接读文件系统、不经 Provider 接口。存储抽象后，"本地目录没有"不再等价于"对象存储里没有"；若不声明，MISSING_FILE 会被误读为全局对象缺失。
-- **Decision**: ① 工具**只读**，默认 dry-run，不删除/移动/修复；② 只在 `provider=local` 下有效，检测到非 local 直接 `exit 2` **拒绝出报告**；③ 输出脱敏（键前 12 位 + 扩展名），不输出绝对路径与原始文件名。
-- **Consequences**: 对账结论的适用范围可自证；非 local provider 的完整性校验需各自实现（当前未实现）。
-- **排除**: 让脚本猜 provider（无凭据无法判断）；对非 local 也输出 MISSING_FILE（会被误读成对象存储缺对象）。
+- **Status**: Accepted · 2026-11-02 落地 · 2026-11-03 补适用范围
+- **现行约束**: `tools/verify-attachments.sh` 只读、默认 dry-run；只在 `provider=local` 下有效，非 local 直接 `exit 2` **拒绝出报告**；输出脱敏（键前 12 位 + 扩展名），不出绝对路径与原始文件名。
 
 ## ADR-0067 · 附件存储抽 `AttachmentStorage` 接口，本轮只交付 local 实现（`R50`）
 - **Status**: Accepted · 2026-11-03 · 实施与差异对照见 `docs/design/29-attachment-storage-abstraction.md`
-- **Decision**: ① 业务层只依赖 `AttachmentStorage`（`store/open/exists/stat/delete/verifyAvailable/provider`），**不出现** `Path`/`Files`/绝对路径；② `storage_key` 规则与历史值**一字不改**（`att/{yyyyMMdd}/{sha256}{ext}`，0 行数据被改写），非 `att/` 形态的旧键（`demo/`、`p2demo/`）仍可解析；③ 实现由 `wxxm.attachment.storage.provider` 选择，默认 `local`，**未知值或 `minio`/`s3` 一律启动失败**，不静默回退；④ 写入**边写边算** SHA-256 与字节数并与声明比对，失败清理临时文件（不留半成品）；下载改**流式**（不再整文件进堆）；⑤ 启动探针从 `SchemaReadinessChecker` 移入 provider（`verifyAvailable`）；⑥ MinIO/S3 **不实现、不加依赖、不建空壳类**。
-- **Consequences**: 换后端时业务层零改动；local 布局与历史一致，`verify-attachments.sh` 与 `security-attachments.spec.ts`（直接改本地文件）继续可用。**代价/边界**：多实例共享存储**仍不成立**（`R50` 未关闭）；上传对大文件要读两遍流（10MB 上限下可接受，换 100MB 需改成 staging + 单遍哈希）。
-- **排除**: 保留具体类只加 `@ConditionalOnProperty`（业务层仍认本地盘）；引入 minio-java/aws-sdk 但只写空壳实现（"类名存在"不等于"能用"）；把 `storage_key` 改成 URL 或加 bucket 列（数据与实现耦合）；为兼容非 local 而让业务层分支判断 provider。
+- **现行约束**: 业务层只依赖 `AttachmentStorage`（`store/open/exists/stat/delete/verifyAvailable/provider`），**不出现** `Path`/`Files`/绝对路径；`storage_key` 规则与历史值**一字不改**（非 `att/` 旧键仍可解析）；实现由 `wxxm.attachment.storage.provider` 选择，默认 `local`，**未知值或 `minio`/`s3` 一律启动失败**；写入边写边算 SHA-256 与字节数、失败清临时文件；下载流式；启动探针移入 provider。
+- **Consequences/边界**: 换后端时业务层零改动；**多实例共享存储仍不成立**（`R50` 未关闭）；MinIO/S3 无依赖、无空壳类。
 
 ## ADR-0068 · E2E 资源默认累积、重建做成显式开关，产物与数据库分开治理（`R68`）
 - **Status**: Accepted · 2026-11-03 · 分析与三策比较见 `docs/design/30-e2e-resource-policy.md`
-- **Context**: `R68` 的数字口径对不上（+140/+76 vs "每轮 +35/+19"）。实测重建：10:29–10:59 共执行 **4 次**（其中 1 次失败重跑），每次 +35 单 / +19 附件，报告把前 3 次记成了"一轮"。同时测出真正的增长源不是数据库（+0.3 MB/轮）而是 Playwright 产物（**+211~241 MB/轮**，`_logs` 已 899 MB / 37,739 文件）。
-- **Decision**: ① **默认累积（策略 C）**，不每轮销毁；② **重建（策略 A）作为显式 `--recreate` 开关**，走 `T-P305` 已验证的备份恢复，触发条件：schema 订单数 > 2000（≈基线+30 轮）或单轮增量异常（>2×）；③ **拒绝策略 B**（复用+逐表重置）：全库 0 外键（`R58`），删错不报错，等于把已知缺陷常态化；④ `run-e2e.sh` 每轮写 `run-meta.json`（前后计数+增量+产物目录）与 `raw-<runId>.json`，口径不再靠事后反推；⑤ 产物四分类（入库证据 / 本地日志 / 可清理临时产物 / 永久报告），`_logs/e2e-run` 保留最近 3 轮，清理须 owner 显式执行。**本轮不执行任何清理**。
-- **Consequences**: 计数与归因可自证；数据库增长可忽略，治理重点落在产物轮转。代价：schema 仍会漂移（`R63`/`R64` 类样本依赖型 flaky 需用"固定样本"修，不能靠重建库掩盖）。
-- **排除**: 每轮默认重建（为 0.3 MB 销毁上一轮诊断现场）；逐表 DELETE 重置（无外键兜底）；只调大 `_logs` 所在盘/不治理产物（增长是 700 倍量级差）；为省产物体积而关掉 trace（失败时没有现场，等于用可诊断性换磁盘）。
+- **现行约束**: 默认**累积**不每轮销毁；重建是显式 `--recreate`（触发条件：订单数 > 2000 或单轮增量 > 2×）；拒绝"复用+逐表重置"（全库 0 外键，删错不报错）；每轮写 `run-meta.json` + `raw-<runId>.json`；产物四分类、`_logs/e2e-run` 保留最近 3 轮，清理须显式执行。
+- **Consequences/边界**: 计数与归因可自证；数据库增长可忽略（+0.3 MB/轮），治理重点是产物（+211~241 MB/轮）。样本依赖型 flaky（`R63`/`R64`）须用固定样本修，不能靠重建库掩盖。
+
+# 第十六轮：附件病毒扫描（2026-11-04 `T-P316`）
+
+## ADR-0069 · 附件扫描采用**同步扫描 + 非 CLEAN 即拒收**（fail-closed），不引入扫描状态与隔离队列（`R49`）
+- **Status**: Accepted · **Date**: 2026-11-04 · 实施与边界见 `docs/design/31-attachment-scan.md`
+- **Context**: `R49` 自 P3 起挂账。2026-11-02 的设计稿（`docs/design/27 §1.3`）提出"先落盘 → `scan_status` 四态 → 后台轮询 → 隔离区"，**未实施**。本轮产品决策改为：同步扫描、非 CLEAN 一律拒收、不加扫描状态字段、不改历史迁移、不做持久化隔离队列与人工放行。
+- **Decision**:
+  1. **顺序**：大小 → 魔数 → 归属权限 → **扫描** → 暂存去重 → `store` → 落库；扫描之前**不写正式存储、不写 `attachment` 行**。
+  2. **结论是五值闭集**（`CLEAN/INFECTED/UNAVAILABLE/TIMEOUT/ERROR`），**不是 boolean**；只有 `CLEAN` 可入库；`INFECTED` 必须带签名名，否则归 `ERROR`。
+  3. **HTTP 语义**：`INFECTED→422+4501`；`UNAVAILABLE→503+4502`；`TIMEOUT→503+4503+Retry-After:1`；`ERROR→503+4504`。签名名、协议原文、socket 路径**不出网**。
+  4. **引擎**：`clamd` 常驻 + `INSTREAM`（4 字节大端长度分块 + 零终止）；优先 unix socket，TCP **只允许回环**（非回环须显式 `allow-remote-tcp`）；**禁止**每次上传起 `clamscan` 进程。
+  5. **配置**：`wxxm.attachment.scan.provider` 默认 `clamav`；`fake` 仅限非 `prod`（`prod` 下启动失败）；未知值启动失败；无任何请求参数可切换实现。
+  6. **可用性**：扫描服务**不是启动强制依赖**（应用可起、其它业务可用），但上传必须 `503`；**不存在**"不可用时降级为不扫描"的分支。
+  7. **取代**：设计 27 §1.3 的 `scan_status/scan_engine/scanned_at` 与"后台轮询 + 隔离区"**不再采用**；历史 ADR 不改写。
+- **Consequences**:
+  - 上传多一次扫描（≤10MB，整体超时 30s）；扫描服务故障时**上传不可用**，其余业务不受影响。
+  - **没有**"待扫描/已隔离"状态，也没有人工放行与重试队列：误报只能换文件重传。将来若需要，必须新立 ADR + 数据模型 + 迁移，不得在本轮基础上"顺手加字段"。
+  - 回滚清理只在"写前对象不存在且回滚后无行引用该键"时删除，避免误删内容寻址共享对象；残余竞态窗口已在设计 31 §6 声明。
+- **排除**: 异步扫描 + 扫描态列（产品决策排除且需解冻 `db/`）；"仅告警仍入库"；扫描失败静默放行；`clamscan` 进程化（每请求一次全库加载）；用 boolean 表达结论；把 clamd 设为启动强制依赖（扫描服务重启=业务全停）。

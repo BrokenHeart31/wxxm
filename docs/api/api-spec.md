@@ -16,6 +16,7 @@
 | **`v2.2`（`ADR-0052`，2026-10-28）** | **仅收窄「非法状态迁移」的 HTTP 语义**：`POST /api/orders/{id}/actions` 上的 `4101`/`4102` 由 `HTTP 200` 改为**真实 `HTTP 400`**，`400` 响应 `data` 必须含 `currentStatus` 与 `allowedActions[]`（终态另有 `terminal=true`）。**其余语义一字未动**：业务前置不满足（`4103/4104/4105/4107/4108/4201/4401/4402`）仍 `HTTP 200 + code`；`409`（`4106`、`4202`+`IDEMPOTENCY_IN_PROGRESS`）与 `422`（`4202`+`IDEMPOTENCY_KEY_REUSED`/`BIZ_KEY_CONFLICT`）不变；`401/403/404/500` 不变；权限码注册表（35 个）与角色矩阵零改动。改动范围仅 §1 一行、§3.1、§3.2 |
 
 | **`v2.3`（`ADR-0061`，2026-11-02）** | **只增不改**：① 新增 `GET /api/attachments/{id}`（附件下载/预览，`attachment:upload` 持有者可读，按附件归属反查工单复用 `OrderAccessGuard` 读权限；暂存件仅上传人可见）；端点总数 **37 → 38**（附件 1 → 2，仍属 `B6`）；② `GET /api/orders/{id}` 增两个**只读**字段 `attachments[]` 与 `nffApproval`（`delivery`/`NFF_CLOSE` 的载荷来源，与 `ADR-0059` 同型）。**未改**：权限码（35 个）、业务码、状态机、13 动作/17 边、幂等 scope、DDL。 |
+| **`v2.4`（`ADR-0069`，2026-11-04）** | **只增不改的错误语义**：新增 `4501`（附件检出恶意内容，**HTTP 422**）与 `4502/4503/4504`（扫描服务不可用 / 超时 / 结论不可信，**HTTP 503**；`4503` 带 `Retry-After: 1`），用于 `POST /api/attachments` 的**同步扫描、非 CLEAN 即拒收**。扫描失败**不产生 `attachment` 行、不写正式存储**。**未改**：端点数量（38）、请求/响应字段、权限码（35 个）、状态机、13 动作/17 边、幂等 scope、DDL。 |
 ---
 ## 1. 通用约定
 
@@ -273,6 +274,10 @@ Content-Type: application/json;charset=UTF-8
 | 4301/4302 | 模型服务不可用 / 超时 | 助手接口（**本轮未实现**，不影响主流程） | 200 |
 | 4401 | 退款金额超限 | `refundAmount > paid_amount` | 200 |
 | 4402 | 售后事件状态不允许 | 已关闭事件再动作 | 200 |
+| 4501 | 附件检出恶意内容 | 上传附件被扫描判定为威胁（`data.reason=ATTACHMENT_INFECTED`） | **422** |
+| 4502 | 扫描服务不可用 | clamd 未启动 / 连接失败 / 病毒库未就绪 | **503** |
+| 4503 | 扫描超时 | 超过扫描整体时限（响应带 `Retry-After: 1`） | **503** |
+| 4504 | 扫描结论不可信 | 空响应 / 无终止符 / 无法解析 / 检出却无签名名 | **503** |
 
 > **`4202` 的 4 个 `data.reason`**（`C-03`/`C-04`）见 §3.1 表；其中 `CONCURRENT_INSERT_CONFLICT` 与 `IDEMPOTENCY_IN_PROGRESS` 都是 `409`（都可退避重试），`BIZ_KEY_CONFLICT` 与 `IDEMPOTENCY_KEY_REUSED` 都是 `422`（都不可重试）—— **状态码只回答"能不能重试"，`code` 只回答"哪一类问题"，`data.reason` 回答"具体哪一条"**。
 >

@@ -214,19 +214,19 @@ generatedBy, generatedAt
 
 | # | 项 | 内容 |
 |---|---|---|
-| ① | 方法与路径 | `POST /api/attachments`（`multipart/form-data`；**无 `Idempotency-Key`**，按 `sha256` 去重） |
-| ② | 职责 | 上传文件到存储、写 `attachment` 元数据；**支持"业务对象尚未创建"的暂存上传**（建单前先传证据图） |
+| ① | 方法与路径 | `POST /api/attachments`（`multipart/form-data`；**无 `Idempotency-Key`**，按 `sha256` 去重；**同步病毒扫描**，`ADR-0069`） |
+| ② | 职责 | **扫描通过后**上传文件到存储、写 `attachment` 元数据；**支持"业务对象尚未创建"的暂存上传**（建单前先传证据图） |
 | ③ | 认证与权限 | `attachment:upload`（全部内部角色；小程序客户由 `order:create:self` 隐式允许，`uploaded_by` 记 `ptype:CUSTOMER:id`） |
 | ④ | 请求字段 | `file 必填`（multipart part）、`bizType 必填∈{1,2,3,4,5}`、`bizId?`。**禁止**：`storageKey`、`sha256`、`sizeBytes`、`contentType`（服务端从文件读取，客户端传值即伪造）、`uploadedBy` |
-| ⑤ | 服务端业务校验 | **单文件 `0 < size_bytes ≤ 10MB`**（`C-12`：`size=0` 或 `>10MB` 一律写库前 `400`，**不得**让 `ck_att_size` 的 `3819` 冒成 `500`）；`content_type ∈ {image/jpeg, image/png, image/webp, application/pdf}`（首版白名单）；`file_name ≤255`；`bizType` 与目标业务必须匹配（诊断证据=1、质检=2、交付签名=3、售后=4、客户证件=5）；**`biz_type=1` 未传 `bizId` → 写 `biz_id=0` 暂存**（三态生命周期见 `api-spec §1.1`：`0` → `order.id` → `diagnosis_revision.id`）；**其余 `biz_type` 必须带已存在的 `bizId`**（否则 `400`） |
+| ⑤ | 服务端业务校验 | **单文件 `0 < size_bytes ≤ 10MB`**（`C-12`：`size=0` 或 `>10MB` 一律写库前 `400`，**不得**让 `ck_att_size` 的 `3819` 冒成 `500`）；`content_type ∈ {image/jpeg, image/png, image/webp, application/pdf}`（首版白名单）；`file_name ≤255`；`bizType` 与目标业务必须匹配（诊断证据=1、质检=2、交付签名=3、售后=4、客户证件=5）；**`biz_type=1` 未传 `bizId` → 写 `biz_id=0` 暂存**（三态生命周期见 `api-spec §1.1`：`0` → `order.id` → `diagnosis_revision.id`）；**其余 `biz_type` 必须带已存在的 `bizId`**（否则 `400`）；**内容必须通过病毒扫描**（`ADR-0069`）：只有 `CLEAN` 才继续，`INFECTED`/`UNAVAILABLE`/`TIMEOUT`/`ERROR` 一律拒收，且**不产生 `attachment` 行、不写正式存储** |
 | ⑥ | 状态与动作前置 | 无（暂存上传无状态前置）；`bizId` 提供时目标对象必须存在（否则 `404`） |
-| ⑦ | 涉及表与预期变更 | `attachment`（INSERT：`biz_type`、`biz_id`（0 或目标 id）、`file_name`、`content_type`、`size_bytes`、`sha256`、`storage_key`、`uploaded_by`）。**不写业务表** |
-| ⑧ | 事务边界 | 单事务写 `attachment` 一行；存储写入在事务**外**（先落盘再写库，落盘失败 → `500` 且无库记录）。**绑定是另一个事务**：由业务端点（建单/`PATCH`/诊断/质检/售后）用 `UPDATE attachment SET biz_id=? WHERE id IN (...) AND biz_id=?expectedFrom AND uploaded_by=:me AND biz_type=:expected`（条件更新，0 行 → `403`/`4103`）；`biz_type=1` 的 `expectedFrom` 依次为 `0`（建单）→ `order.id`（诊断改绑），**同一时刻 owner 唯一**（`C-01`） |
+| ⑦ | 涉及表与预期变更 | **扫描通过后**才 `attachment`（INSERT：`biz_type`、`biz_id`（0 或目标 id）、`file_name`、`content_type`、`size_bytes`、`sha256`、`storage_key`、`uploaded_by`）。**不写业务表**；**不新增扫描状态列**（`ADR-0069`） |
+| ⑧ | 事务边界 | 单事务：**扫描（无 DB 写入）→ INSERT `attachment` → 落盘**；落盘失败 → 事务回滚（不留"有元数据没文件"的行），回滚后仅当"写前对象不存在且无任何行引用该键"时删除本次新写入的对象（`R51` 孤儿清理）。**绑定是另一个事务**：由业务端点（建单/`PATCH`/诊断/质检/售后）用 `UPDATE attachment SET biz_id=? WHERE id IN (...) AND biz_id=?expectedFrom AND uploaded_by=:me AND biz_type=:expected`（条件更新，0 行 → `403`/`4103`）；`biz_type=1` 的 `expectedFrom` 依次为 `0`（建单）→ `order.id`（诊断改绑），**同一时刻 owner 唯一**（`C-01`） |
 | ⑨ | 幂等 / 并发 / 重试 | **不用幂等键**：`sha256` 相同 + `uploaded_by` 相同 + `biz_id=0` → 返回已有行（`deduped=true`）。`idx_att_sha` **不是唯一索引**，去重只在服务层（**已知边界**：并发同文件可能插两行） |
 | ⑩ | 返回结构 | `{attachmentId,fileName,contentType,sizeBytes,sha256,bizType,bizId,deduped}` |
-| ⑪ | HTTP + 业务码 | `200`/`0`；`400`（超 10MB / MIME 不在白名单 / `bizType` 非法）；`403`；`404`（`bizId` 不存在）；`500`（落盘失败） |
-| ⑫ | 审计与日志 | `attachment.uploaded_by`、`created_by/at`；日志记 `attachmentId`、`sha256`、`sizeBytes`、`bizType`（**不记文件内容**）；**绑定失败（`biz_id≠0` 或 `uploaded_by≠本人` 或 `biz_type` 不匹配）以 `403` 记安全日志**（记 `attachmentId` + 尝试绑定的 `biz_id`，用于排查越权绑定） |
-| ⑬ | 自动化测试名 | `shouldUploadUnboundAttachmentWithBizIdZero`、`shouldDedupeBySha256`、`shouldRejectFileOver10Mb`、`shouldRejectDisallowedMime`、`shouldBindOnlyOwnUnboundAttachment`、`shouldRejectBindingOthersAttachment` |
+| ⑪ | HTTP + 业务码 | `200`/`0`；`400`（超 10MB / MIME 不在白名单 / `bizType` 非法 / 上传流中断）；`403`；`404`（`bizId` 不存在）；**`422` + `4501`（检出恶意内容，`data.reason=ATTACHMENT_INFECTED`）**；**`503` + `4502`（扫描服务不可用）**；**`503` + `4503` + `Retry-After: 1`（扫描超时）**；**`503` + `4504`（扫描结论不可信）**；`500`（落盘失败）。四种扫描拒绝的 `data` 统一含 `{reason, scanStatus, retryable}`，**不含签名名与协议原文** |
+| ⑫ | 审计与日志 | `attachment.uploaded_by`、`created_by/at`；日志记 `attachmentId`（成功时）、`sha256`、`sizeBytes`、`bizType`、**扫描结论类别与耗时**、`stored=true/false`（**不记文件内容、文件名、`storage_key`、绝对路径、socket 路径**）；**绑定失败（`biz_id≠0` 或 `uploaded_by≠本人` 或 `biz_type` 不匹配）以 `403` 记安全日志**（记 `attachmentId` + 尝试绑定的 `biz_id`，用于排查越权绑定） |
+| ⑬ | 自动化测试名 | `shouldUploadStagedAttachmentWithBizIdZero`、`shouldDedupeSameContentBySameUploader`、`shouldRejectOversizeFile`、`shouldRejectForgedContentType`、`shouldBindSignatureAndExposeInOrderDetail`、`shouldEnforceDownloadOwnershipAndHeaders`（`AttachmentIT`）；`shouldRejectInfectedFileWithoutAnyTrace`、`shouldRejectWhenScannerUnavailable`、`shouldRejectWhenScannerTimeout`、`shouldRejectWhenScannerProtocolError`、`shouldPersistCleanPdfWithConsistentKeyAndHash`、`shouldClaimStagedAttachmentIntoNewOrder`、`shouldBindCleanAttachmentToDiagnosisRevision`、`shouldRejectBrokenUploadStream`（`AttachmentScanIT`） |
 | ⑭ | 字段映射 | `file→storage_key`（服务端生成，规则 `att/{yyyyMMdd}/{sha256}`）、`file.name→file_name`、`file.type→content_type`、`file.size→size_bytes`、`sha256→sha256`、`bizType→biz_type`、`bizId→biz_id`（缺省 `0`）、`uploadedBy→uploaded_by`（=token 主体） |
 
 **`biz_type` → 绑定对象（含三态说明；`N3` 依赖 `biz_type=1` 的终态 owner）**
