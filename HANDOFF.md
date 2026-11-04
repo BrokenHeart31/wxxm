@@ -48,7 +48,7 @@
 | 项 | 结果 | 说明 |
 |---|---|---|
 | 后端单测 | ✅ **217/217** | 179 → 217（+42 新增，−4 被删除的 `AttachmentDigest` 用例） |
-| 后端集成 | ✅ **249 通过 / 5 skipped**（共执行 254） | 241 → 254；5 条 skip 全属 `ClamAVLiveIT`（真实 clamd），不计通过 |
+| 后端集成 | ✅ **250 通过 / 5 skipped**（共执行 255） | 241 → 255；5 条 skip 全属 `ClamAVLiveIT`（真实 clamd），不计通过 |
 | 浏览器 E2E | ✅ **75/75**（0 failed/flaky/skip，rc=0） | 隔离库；`T-P316` +2 |
 | 附件对账 | ✅ 3 缺失（全为 `R59`）/ 0 孤儿 / 0 不符 | `tools/verify-attachments.sh` |
 | 真实 ClamAV | ❌ **未执行** | 无引擎，`ClamAVLiveIT` Skipped；不计通过 |
@@ -105,7 +105,7 @@ T-P319（R57 owner_type，需解冻 db/）/ T-P314 清理（需授权）/ T-P309
 | 1 | 工作区清洁 | `git status --short` 为空 |
 | 2 | 冻结面未动 | `git diff 9423db6..HEAD -- db/ scripts/` 为空 |
 | 3 | 远端状态 | `git ls-remote --heads origin`（**不要**用 `git rev-parse origin/…`） |
-| 4 | 后端基线 | `mvn -o -B test` = **217**；`-Pit` = **254 执行（249 通过 + 5 skipped）** |
+| 4 | 后端基线 | `mvn -o -B test` = **217**；`-Pit` = **255 执行（250 通过 + 5 skipped）** |
 | 5 | E2E 前置 | 设 `MYSQL_BIN`；`_logs/e2e.env` 提供 schema 与口令；**扫描 provider 必须是 fake**（脚本已默认） |
 | 6 | 端口 | 后端 8081（**8080 是上游 lims**）；前端 5174；E2E 8082/5175 |
 | 7 | 账号 | `WXXM_DB_USER=wxxm_app` + `WXXM_DB_PASSWORD`；测试用 `WXXM_IT_*` |

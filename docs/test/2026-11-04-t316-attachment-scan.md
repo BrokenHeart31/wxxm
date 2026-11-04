@@ -60,7 +60,7 @@
 | 扫描先于正式存储 | `scanOrReject` 在 `storage.store` 之前，失败直接抛 | `shouldRejectInfectedFileWithoutAnyTrace`（断言 `storage.exists(key)==false`） |
 | 扫描先于库记录 | 同上；`INSERT` 在扫描之后 | 同上 + 三个 503 用例（`attachment` 计数不变） |
 | 不产生悬空行 | 落盘失败 → 事务回滚 | 既有 `AttachmentIT` + `LocalAttachmentStorageContractTest` |
-| 回滚清理正式文件 | `afterCompletion(ROLLED_BACK)`：仅"写前不存在 + 无行引用"才删 | 代码审查 + 设计 31 §6（**未做**故障注入用例，见 §G） |
+| 回滚清理正式文件 | `afterCompletion(ROLLED_BACK)`：仅"写前不存在 + 无行引用"才删 | `shouldDeleteNewlyStoredObjectWhenTransactionRollsBack`（REQUIRES_NEW 内上传后强制回滚，断言对象不存在） |
 | 扫描字节 == 落盘字节 | 扫描同遍算 SHA-256；`store` 复算并比对 | `shouldPersistCleanPdfWithConsistentKeyAndHash`（键以 sha 结尾、大小一致） |
 | 不整文件进内存 | 12B 嗅探 + 两遍 64KB 缓冲流 | 代码审查（`AttachmentService` 无 `readAllBytes`/`getBytes`） |
 | 流中断 | `ScanInputException` → 400 | `shouldRejectBrokenUploadStream` |
@@ -93,16 +93,16 @@ BUILD SUCCESS
 ### E.2 集成测试（`mvn -o -B -Pit test`，真库）
 
 ```
-Tests run: 254, Failures: 0, Errors: 0, Skipped: 5
+Tests run: 255, Failures: 0, Errors: 0, Skipped: 5
 BUILD SUCCESS
 ```
 
-- **249 通过**；**5 skipped 全部来自 `ClamAVLiveIT`**（真实引擎，本机无 clamd）——**不计通过**。
-- 新增 `AttachmentScanIT` **8/8**：
+- **250 通过**；**5 skipped 全部来自 `ClamAVLiveIT`**（真实引擎，本机无 clamd）——**不计通过**。
+- 新增 `AttachmentScanIT` **9/9**：
   `shouldRejectInfectedFileWithoutAnyTrace`、`shouldRejectWhenScannerUnavailable`、
   `shouldRejectWhenScannerTimeout`、`shouldRejectWhenScannerProtocolError`、
   `shouldPersistCleanPdfWithConsistentKeyAndHash`、`shouldClaimStagedAttachmentIntoNewOrder`、
-  `shouldBindCleanAttachmentToDiagnosisRevision`、`shouldRejectBrokenUploadStream`。
+  `shouldBindCleanAttachmentToDiagnosisRevision`、`shouldDeleteNewlyStoredObjectWhenTransactionRollsBack`、`shouldRejectBrokenUploadStream`。
 - 既有 `AttachmentIT` 10/10、`AttachmentLegacyReadIT` 3/3 未回归。
 
 ### E.3 隔离 E2E（`bash tools/e2e/run-e2e.sh`）
@@ -166,9 +166,8 @@ run=20261104-084736 schema=wxxm_e2e_20261103_102109 Δ+35 单 / +20 附件
 | # | 事项 | 原因 | 建议 |
 |---|---|---|---|
 | 1 | **真实 ClamAV 实测**（`R69`） | 本机无引擎/容器、镜像源不可达 | 在具备 docker 或既有 clamd 的机器执行 `tools/clamav/run-live-test.sh`；通过后把 `R69` 关闭 |
-| 2 | **回滚清理的故障注入用例** | 需要"store 成功后提交失败"的可控注入点（如测试事务模板） | 下一轮用 `TransactionTemplate` + 强制回滚补 1 条 IT，断言对象被删且无行 |
-| 3 | **`R70` 并发清理窗口** | 需要引用计数/所有权表（新数据模型） | 若将来做异步或对象存储迁移，一并设计 |
-| 4 | **`R71` 病毒库新鲜度策略** | 默认 7 天在离线环境会让上传全 503 | 部署侧接 `freshclam` 定时任务并监控签名日期；不建议关检查 |
-| 5 | **`T-P307` HTTP 层异常分类断言** | 本轮只到 handler 单测 | 与既有 11 类异常一起补 HTTP 层断言 |
-| 6 | **遗留临时 schema `wxxm_t320_085645`** | 上轮验证残留，删除需授权 | 归入清理任务，先审计再删 |
-| 7 | 前端上传失败文案 | 422/503 已走通用错误通道，未做专属提示 | 可选：把 4501 映射为"文件未通过安全扫描"的专属提示 |
+| 2 | **`R70` 并发清理窗口** | 需要引用计数/所有权表（新数据模型） | 若将来做异步或对象存储迁移，一并设计 |
+| 3 | **`R71` 病毒库新鲜度策略** | 默认 7 天在离线环境会让上传全 503 | 部署侧接 `freshclam` 定时任务并监控签名日期；不建议关检查 |
+| 4 | **`T-P307` HTTP 层异常分类断言** | 本轮只到 handler 单测 | 与既有 11 类异常一起补 HTTP 层断言 |
+| 5 | **遗留临时 schema `wxxm_t320_085645`** | 上轮验证残留，删除需授权 | 归入清理任务，先审计再删 |
+| 6 | 前端上传失败文案 | 422/503 已走通用错误通道，未做专属提示 | 可选：把 4501 映射为"文件未通过安全扫描"的专属提示 |

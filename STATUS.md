@@ -26,7 +26,7 @@
 > - **代码冻结点**：`9423db6`，已通过最终独立 QA 定点确认（`docs/review/06-t-p215-final-confirmation.md`）。
 > - 该点之后**不得**改 `db/`、`scripts/` 与 P2 业务测试；`backend/` 若要改必须记录“冻结后变更”并重跑门禁。
 > - **P3 已发生三次后端变更**：① 附件端点 + 详情只读补口（`ADR-0061`）；② 畸形 multipart 映射（400）；③ **附件扫描前置（`ADR-0069`）**。
->   三次均已重跑门禁（本轮 217 单测 / 254 集成执行）；**状态机、白名单、业务码既有值、幂等 scope、历史迁移一字未改**（`git diff 9423db6..HEAD -- db/` 为空）。
+>   三次均已重跑门禁（本轮 217 单测 / 255 集成执行）；**状态机、白名单、业务码既有值、幂等 scope、历史迁移一字未改**（`git diff 9423db6..HEAD -- db/` 为空）。
 > - 冻结表示 **P2 业务闭环基线固定**，**不代表**整个项目完成或已上线。
 
 ## 2. 环境矩阵【已核实·2026-11-04】
@@ -61,7 +61,7 @@
 | 门禁 | 命令 | 结果 | 证据 |
 |---|---|---|---|
 | **后端单测** | `cd backend && mvn -o -B test` | ✅ **217/217**（`T-P316` 净 +42：协议 20 / 装配 11 / fake 7 / 异常映射 4；删除被扫描链路取代的 `AttachmentDigestTest` 3 + 1） | 本轮命令输出；`docs/test/2026-11-04-t316-attachment-scan.md §E` |
-| **后端集成（真库）** | `mvn -o -B -Pit test` | ✅ **254 执行 / 249 通过 / 5 skipped**（新增 `AttachmentScanIT` 8 全过；`ClamAVLiveIT` 5 条因无引擎全部 Skipped，**不计通过**） | 同上 |
+| **后端集成（真库）** | `mvn -o -B -Pit test` | ✅ **255 执行 / 250 通过 / 5 skipped**（新增 `AttachmentScanIT` 9 全过；`ClamAVLiveIT` 5 条因无引擎全部 Skipped，**不计通过**） | 同上 |
 | 扫描定向 | `-Dtest=AttachmentScanIT` | ✅ 8/8 | 同上 |
 | 协议定向 | `-Dtest=ClamAvScanProviderTest` | ✅ 20/20（真实 socket 伪 clamd） | 同上 |
 | **前端类型检查 / Lint** | `vue-tsc --noEmit` / `eslint .` | ⏸ 本轮未改前端源码（仅加 1 个 e2e spec） | — |

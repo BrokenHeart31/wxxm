@@ -1,5 +1,6 @@
 package com.wxxm.it;
 
+import com.wxxm.service.attachment.AttachmentService;
 import com.wxxm.service.attachment.AttachmentStorage;
 import com.wxxm.service.attachment.FileSignature;
 import com.wxxm.service.attachment.scan.FakeScanProvider;
@@ -10,6 +11,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.FilterInputStream;
@@ -260,6 +263,26 @@ class AttachmentScanIT extends AbstractOrderItSupport {
     // ---------------------------------------------------------------- 流中断
 
     @Test
+    @DisplayName("扫描通过但事务回滚：本次新写入的正式对象被清理（不留不可追溯文件）")
+    void shouldDeleteNewlyStoredObjectWhenTransactionRollsBack() {
+        byte[] content = ("%PDF-1.7\n% rollback-" + System.nanoTime() + "\n1 0 obj\n<<>>\nendobj\n%%EOF\n")
+                .getBytes(StandardCharsets.US_ASCII);
+        String key = keyOf(content, FileSignature.Kind.PDF);
+        MultipartFile file = new MockMultipartFile("file", "rb.pdf", "application/pdf", content);
+        AttachmentService service = attachmentServiceUnderTest();
+
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        assertThatThrownBy(() -> template.executeWithoutResult(status -> {
+            // 上传本身成功（落盘 + 插入），随后人为让事务失败：模拟"提交阶段出错"
+            service.upload(file, 1, null, null);
+            throw new IllegalStateException("forced rollback");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThat(storage.exists(key)).as("回滚后不得留下无 attachment 行的正式对象").isFalse();
+    }
+
+    @Test
     @DisplayName("上传流中途断开：400（客户端请求不完整），不是 500、也不是放行")
     void shouldRejectBrokenUploadStream() {
         byte[] content = CLEAN_PDF;
@@ -292,6 +315,8 @@ class AttachmentScanIT extends AbstractOrderItSupport {
 
     @Autowired
     private com.wxxm.service.attachment.AttachmentService attachmentService;
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     private com.wxxm.service.attachment.AttachmentService attachmentServiceUnderTest() {
         return attachmentService;
