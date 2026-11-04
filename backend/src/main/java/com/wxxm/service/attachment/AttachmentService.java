@@ -295,6 +295,11 @@ public class AttachmentService {
             throw new BadRequestException("读取上传内容失败");
         }
         long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+        if (result == null) {
+            // 契约上 provider 不得返回 null；真出现也按"结论不可信"拒绝，而不是 NPE 冒成 500
+            log.error("附件扫描返回 null provider={} bizType={} size={}", scanProvider.provider(), bizType, declared);
+            throw new ScanProtocolException();
+        }
         if (!result.allowsStorage()) {
             // 关键日志：结论类别 + 安全标识 + "未落存储"，不含文件名与路径
             log.warn("附件扫描拒绝 status={} provider={} bizType={} size={} threat={} ms={} stored=false",

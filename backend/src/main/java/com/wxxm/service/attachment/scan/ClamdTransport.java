@@ -43,7 +43,13 @@ abstract class ClamdTransport implements Closeable {
      */
     static ClamdTransport open(ClamAvSettings settings, int connectTimeout) throws IOException {
         if (settings.usesUnixSocket()) {
-            SocketChannel channel = SocketChannel.open(StandardProtocolFamily.UNIX);
+            SocketChannel channel;
+            try {
+                channel = SocketChannel.open(StandardProtocolFamily.UNIX);
+            } catch (UnsupportedOperationException ex) {
+                // 平台不支持 AF_UNIX（老 Windows / 精简 JRE）：等价于"这个 socket 连不上"
+                throw new IOException("当前平台不支持 unix domain socket", ex);
+            }
             try {
                 channel.connect(UnixDomainSocketAddress.of(settings.unixSocket()));
             } catch (IOException ex) {
