@@ -1,13 +1,9 @@
 package com.wxxm.service.attachment;
 
 import com.wxxm.common.audit.AuditActor;
-import com.wxxm.common.exception.AttachmentInfectedException;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.ForbiddenException;
 import com.wxxm.common.exception.NotFoundException;
-import com.wxxm.common.exception.ScanProtocolException;
-import com.wxxm.common.exception.ScanTimeoutException;
-import com.wxxm.common.exception.ScanUnavailableException;
 import com.wxxm.entity.AfterSalesCase;
 import com.wxxm.entity.Attachment;
 import com.wxxm.entity.Customer;
@@ -22,9 +18,6 @@ import com.wxxm.mapper.DiagnosisRevisionMapper;
 import com.wxxm.mapper.QcCheckMapper;
 import com.wxxm.mapper.RepairOrderMapper;
 import com.wxxm.security.AuthPrincipal;
-import com.wxxm.service.attachment.scan.ScanInputException;
-import com.wxxm.service.attachment.scan.ScanProvider;
-import com.wxxm.service.attachment.scan.ScanResult;
 import com.wxxm.service.attachment.scan.ScanStatus;
 import com.wxxm.service.order.OrderAccessGuard;
 import com.wxxm.vo.AttachmentVO;
@@ -36,18 +29,12 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.BufferedInputStream;
-import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 附件上传与读取（`endpoints-qc-report.md §9`，`T-P310`；存储抽象见 `T-P317`；扫描见 `T-P316`）。
@@ -103,7 +90,7 @@ public class AttachmentService {
 
     private final AttachmentMapper attachmentMapper;
     private final AttachmentStorage storage;
-    private final ScanProvider scanProvider;
+    private final ScanGate scanGate;
     private final OrderAccessGuard accessGuard;
     private final RepairOrderMapper repairOrderMapper;
     private final DiagnosisRevisionMapper diagnosisRevisionMapper;
@@ -114,7 +101,7 @@ public class AttachmentService {
 
     public AttachmentService(AttachmentMapper attachmentMapper,
                              AttachmentStorage storage,
-                             ScanProvider scanProvider,
+                             ScanGate scanGate,
                              OrderAccessGuard accessGuard,
                              RepairOrderMapper repairOrderMapper,
                              DiagnosisRevisionMapper diagnosisRevisionMapper,
@@ -124,7 +111,7 @@ public class AttachmentService {
                              StaffDirectory staffDirectory) {
         this.attachmentMapper = attachmentMapper;
         this.storage = storage;
-        this.scanProvider = scanProvider;
+        this.scanGate = scanGate;
         this.accessGuard = accessGuard;
         this.repairOrderMapper = repairOrderMapper;
         this.diagnosisRevisionMapper = diagnosisRevisionMapper;
@@ -162,7 +149,7 @@ public class AttachmentService {
         String uploader = AuditActor.current();
 
         // ③ 扫描（fail-closed）：非 CLEAN 直接抛出，此时**存储无文件、数据库无行**
-        String sha256 = scanOrReject(file, bizType);
+        String sha256 = scanGate.scan(file, "attachment", bizType).sha256();
 
         // ④ 暂存去重：同一上传人、同一内容、仍处暂存态才复用（已归属的图允许再传一份）
         Attachment existing = attachmentMapper.findStagedBySha(uploader, sha256, bizType);
@@ -263,78 +250,6 @@ public class AttachmentService {
         } catch (IOException ex) {
             throw new BadRequestException("读取上传内容失败");
         }
-    }
-
-    /**
-     * 扫描并计算 SHA-256（同一遍流），非 `CLEAN` 一律抛出。
-     *
-     * <p>这一遍的哈希就是内容寻址键与 `attachment.sha256` 的来源；落盘时 provider 会再算一次
-     * 并与之比对，因此"被扫描的字节"与"被保存的字节"必须是同一份，否则上传失败。
-     *
-     * @param file    上传文件
-     * @param bizType 业务类型（仅用于日志）
-     * @return 内容 SHA-256（小写 hex）
-     * @throws BadRequestException 上传流读取失败 / 实读字节数与声明不一致
-     */
-    private String scanOrReject(MultipartFile file, int bizType) {
-        long declared = file.getSize();
-        long startedAt = System.nanoTime();
-        MessageDigest digest = newSha256();
-        long actual;
-        ScanResult result;
-        try (InputStream raw = file.getInputStream();
-             CountingInputStream counting = new CountingInputStream(
-                     new BufferedInputStream(new java.security.DigestInputStream(raw, digest),
-                             STREAM_BUFFER_BYTES))) {
-            result = scanProvider.scan(counting, declared);
-            actual = counting.count();
-        } catch (ScanInputException | IOException ex) {
-            // 客户端断流 / 容器提前关闭：请求不完整，400（不是扫描服务故障）
-            log.warn("附件读取中断 bizType={} size={} reason={}", bizType, declared,
-                    ex.getClass().getSimpleName());
-            throw new BadRequestException("读取上传内容失败");
-        }
-        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
-        if (result == null) {
-            // 契约上 provider 不得返回 null；真出现也按"结论不可信"拒绝，而不是 NPE 冒成 500
-            log.error("附件扫描返回 null provider={} bizType={} size={}", scanProvider.provider(), bizType, declared);
-            throw new ScanProtocolException();
-        }
-        if (!result.allowsStorage()) {
-            // 关键日志：结论类别 + 安全标识 + "未落存储"，不含文件名与路径
-            log.warn("附件扫描拒绝 status={} provider={} bizType={} size={} threat={} ms={} stored=false",
-                    result.status(), scanProvider.provider(), bizType, declared,
-                    result.threatName(), elapsedMs);
-            throw reject(result);
-        }
-        if (actual != declared) {
-            log.warn("附件扫描字节数与声明不一致 bizType={} declared={} actual={}", bizType, declared, actual);
-            throw new BadRequestException("读取上传内容失败");
-        }
-        String sha256 = HexFormat.of().formatHex(digest.digest());
-        log.info("附件扫描通过 provider={} bizType={} size={} sha256={} ms={}",
-                scanProvider.provider(), bizType, declared, sha256, elapsedMs);
-        return sha256;
-    }
-
-    /**
-     * 把扫描结论翻译成 HTTP 语义明确的异常（`ADR-0069`）。
-     *
-     * @param result 非 CLEAN 结论
-     * @return 对应异常
-     */
-    private static RuntimeException reject(ScanResult result) {
-        if (result.status() == ScanStatus.INFECTED) {
-            return new AttachmentInfectedException(result.threatName());
-        }
-        if (result.status() == ScanStatus.UNAVAILABLE) {
-            return new ScanUnavailableException();
-        }
-        if (result.status() == ScanStatus.TIMEOUT) {
-            return new ScanTimeoutException();
-        }
-        // ERROR（以及任何将来新增的非 CLEAN 值）：结论不可信 → 拒绝，绝不回退放行
-        return new ScanProtocolException();
     }
 
     /**
@@ -521,51 +436,6 @@ public class AttachmentService {
                 ref == null ? null : ref.displayName(),
                 ref == null ? null : ref.active(),
                 row.createdAt == null ? null : row.createdAt.toString(), deduped);
-    }
-
-    private static MessageDigest newSha256() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("JVM 缺少 SHA-256", ex);
-        }
-    }
-
-    /**
-     * 计数流：统计**真正交给扫描器**的字节数，用于与声明大小对账。
-     *
-     * <p>放在缓冲流外层（而不是最底层），统计的是"扫描器读到了多少"，
-     * 而不是"底层文件被预读了多少"。
-     */
-    private static final class CountingInputStream extends FilterInputStream {
-
-        private long count;
-
-        private CountingInputStream(InputStream in) {
-            super(in);
-        }
-
-        @Override
-        public int read() throws IOException {
-            int value = super.read();
-            if (value >= 0) {
-                count++;
-            }
-            return value;
-        }
-
-        @Override
-        public int read(byte[] buffer, int offset, int length) throws IOException {
-            int read = super.read(buffer, offset, length);
-            if (read > 0) {
-                count += read;
-            }
-            return read;
-        }
-
-        long count() {
-            return count;
-        }
     }
 
     /**

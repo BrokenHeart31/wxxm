@@ -54,6 +54,14 @@ public final class ApiCode {
     public static final int REFUND_EXCEEDS = 4401;
     /** 售后事件状态不允许（HTTP 200）。 */
     public static final int AFTER_SALES_STATE = 4402;
+    /** 知识文档重复（同内容 + 同版本已存在，HTTP 409，`ADR-0070`）。 */
+    public static final int KNOWLEDGE_DUPLICATE = 4601;
+    /** 知识文档解析失败 / 无可提取内容（HTTP 200 + 文档状态=失败，`ADR-0070`）。 */
+    public static final int KNOWLEDGE_PARSE_FAILED = 4602;
+    /** 知识索引不可用（embedding 服务不可用 / 维度不符，HTTP 200 + 文档状态=失败）。 */
+    public static final int KNOWLEDGE_INDEX_FAILED = 4603;
+    /** 知识文档状态不允许该操作（如对已停用文档重建索引，HTTP 409）。 */
+    public static final int KNOWLEDGE_STATE_CONFLICT = 4604;
 
     private ApiCode() {
     }

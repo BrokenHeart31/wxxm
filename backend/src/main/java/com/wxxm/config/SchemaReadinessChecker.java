@@ -117,8 +117,11 @@ public class SchemaReadinessChecker implements ApplicationRunner {
                     + "）：" + ex.getMessage(), ex);
         }
 
+        // 取"最后一条成功执行"的版本，而不是 MAX(version)：版本号是字符串，'9' > '10'
         String current = jdbcTemplate.queryForObject(
-                "SELECT COALESCE(MAX(version), '0') FROM flyway_schema_history WHERE success = 1", String.class);
+                "SELECT version FROM flyway_schema_history WHERE success = 1 AND version IS NOT NULL "
+                        + "ORDER BY installed_rank DESC LIMIT 1",
+                String.class);
         log.info("startup checks OK: user={} db={} schemaVersion={} attachmentStorage={}",
                 currentUser, database, current, attachmentStorage.provider());
     }

@@ -13,6 +13,8 @@ import com.wxxm.common.exception.ForbiddenException;
 import com.wxxm.common.exception.IdempotencyInProgressException;
 import com.wxxm.common.exception.IllegalTransitionException;
 import com.wxxm.common.exception.KeyReusedException;
+import com.wxxm.common.exception.KnowledgeConflictException;
+import com.wxxm.common.exception.KnowledgeIndexUnavailableException;
 import com.wxxm.common.exception.NotFoundException;
 import com.wxxm.common.exception.ScanProtocolException;
 import com.wxxm.common.exception.ScanTimeoutException;
@@ -199,6 +201,30 @@ public class GlobalExceptionHandler {
     public ResponseEntity<R<Object>> handleBizKeyConflict(BizKeyConflictException ex) {
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
                 .body(R.error(ex.getCode(), ex.getMessage(), Map.of("reason", BizKeyConflictException.REASON)));
+    }
+
+    /**
+     * 知识库状态冲突（`4601`/`4604`）→ **HTTP 409**（`ADR-0070`）。
+     *
+     * <p>`4601` 的 `data` 带 `existingDocumentId`，前端可直接跳转到已存在文档；
+     * `4604` 说明当前状态不允许该操作（例如对已停用文档重建索引）。
+     */
+    @ExceptionHandler(KnowledgeConflictException.class)
+    public ResponseEntity<R<Object>> handleKnowledgeConflict(KnowledgeConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+    }
+
+    /**
+     * 检索依赖不可用（`4603`）→ **HTTP 503**（`ADR-0070`）。
+     *
+     * <p>与"没有搜到"区分：这里检索**没有执行**，客户端应重试或提示"知识服务暂不可用"。
+     */
+    @ExceptionHandler(KnowledgeIndexUnavailableException.class)
+    public ResponseEntity<R<Object>> handleKnowledgeUnavailable(KnowledgeIndexUnavailableException ex) {
+        log.warn("knowledge retrieval unavailable: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(R.error(ex.getCode(), "知识检索服务暂不可用，请稍后重试", null));
     }
 
     /** 同键首次仍在处理：409 + Retry-After（可退避重试）。 */
