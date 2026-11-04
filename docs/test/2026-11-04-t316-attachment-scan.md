@@ -110,7 +110,7 @@ BUILD SUCCESS
 ```
 stats: {"expected":75,"unexpected":0,"flaky":0,"skipped":0} actual=75
 ✅ 统计自洽（非空、无 unexpected、无 skip、rc=0）
-run=20261104-084736 schema=wxxm_e2e_20261103_102109 Δ+35 单 / +20 附件
+run=20261104-090222（最终 jar）schema=wxxm_e2e_20261103_102109 Δ+35 单 / +19 附件
 共享库 wxxm_test（只读核对）：repair_order=893 attachment=383   ← 零写入
 ```
 
@@ -124,6 +124,7 @@ run=20261104-084736 schema=wxxm_e2e_20261103_102109 Δ+35 单 / +20 附件
 | ClamAV 测试服务 | **无**；后端以 `WXXM_ATTACHMENT_SCAN_PROVIDER=fake`（echo）启动，启动日志有 WARN |
 | 统计 JSON | 非空、可解析、`skipped=0`、`rc=0` |
 | 新增用例 | `attachment-scan.spec.ts` 2 条：恶意 PDF → 422/4501 且存储无对象；干净 PDF → 200 且落盘键=sha |
+| 复跑 | **两次** 75/75：08:47 一轮（含改动前 jar）+ 09:02 一轮（**最终 jar**，证据以这一轮为准）；两轮均 0 skip / rc=0 |
 
 > `check-definer.sh` 不带参数时会扫描全部 `wxxm_*`，包括 `T-P320` 遗留的临时 schema `wxxm_t320_085645`，
 > 因此全库模式 rc=1。**本轮按 schema 定向检查**，结论为 `wxxm_test` 合规；遗留临时 schema 的清理需单独授权（不在本轮范围）。

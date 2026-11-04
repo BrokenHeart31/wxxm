@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261103000279
-  - heading "E2E Model-8570272951" [level=1]
+  - paragraph: WX20261104000039
+  - heading "E2E Model-5345796319" [level=1]
   - text: 维修中
-  - paragraph: E2E 客户 8570272951 · SN E2E-SN-8570272951
-  - paragraph: 客户 E2E 客户 8570272951 · 139****2729 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 5345796319 · SN E2E-SN-5345796319
+  - paragraph: 客户 E2E 客户 5345796319 · 139****7963 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "维修完成"
   - button "回退一步"
@@ -71,37 +71,37 @@
       - listitem:
         - strong: 建单受理
         - text: 正向流转
-        - time: 2026-11-03 14:01
+        - time: 2026-11-04 08:50
         - paragraph: 已受理
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-8570272951
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-5345796319
       - listitem:
         - strong: 开始诊断
         - text: 正向流转
-        - time: 2026-11-03 14:01
+        - time: 2026-11-04 08:50
         - paragraph: 已受理 → 诊断中
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-start-8570272951
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-start-5345796319
       - listitem:
         - strong: WARRANTY_DECISION
         - text: 字段变更
-        - time: 2026-11-03 14:01
+        - time: 2026-11-04 08:50
         - paragraph: 诊断中 → 诊断中
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-warranty-8570272951
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-warranty-5345796319
       - listitem:
         - strong: 提交诊断
         - text: 正向流转
-        - time: 2026-11-03 14:01
+        - time: 2026-11-04 08:50
         - paragraph: 诊断中 → 待客户确认
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-submit_d-70272951
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-submit_d-45796319
       - listitem:
         - strong: 发送报价
         - text: 字段变更
-        - time: 2026-11-03 14:01
+        - time: 2026-11-04 08:50
         - paragraph: 待客户确认 → 待客户确认
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-pre-send-8570272951
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-pre-send-5345796319
       - listitem:
         - strong: 确认报价
         - text: 正向流转
-        - time: 2026-11-03 14:01
+        - time: 2026-11-04 08:51
         - paragraph: 待客户确认 → 维修中
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-mw0a5nna-320kimi3
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-mw1ehvyy-ylu5jhs6
 - list

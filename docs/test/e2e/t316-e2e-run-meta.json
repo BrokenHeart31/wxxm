@@ -1,18 +1,18 @@
 {
-  "runId": "20261104-084736",
+  "runId": "20261104-090222",
   "schema": "wxxm_e2e_20261103_102109",
-  "artifacts": "artifacts-084736",
+  "artifacts": "artifacts-090222",
   "before": {
-    "repairOrder": 1103,
-    "attachment": 497
-  },
-  "after": {
     "repairOrder": 1138,
     "attachment": 517
   },
+  "after": {
+    "repairOrder": 1173,
+    "attachment": 536
+  },
   "delta": {
     "repairOrder": 35,
-    "attachment": 20
+    "attachment": 19
   },
   "stats": {
     "expected": 75,

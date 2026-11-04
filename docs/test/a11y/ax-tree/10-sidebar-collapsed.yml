@@ -24,89 +24,89 @@
   - paragraph: 运营
   - heading "运营总览" [level=1]
   - paragraph: 先看待处理调度（谁在等下一步），再看整体面。所有数字来自实时接口，不缓存、不估算。
-  - text: 更新于 08:48:06
+  - text: 更新于 09:02:48
   - button "刷新"
   - region "待处理调度":
     - heading "待处理调度" [level=2]
     - paragraph:
-      - strong: "526"
+      - strong: "543"
       - text: 单卡在下一步
-    - paragraph: 调度口径＝待确认 302 ＋ 待质检 63 ＋ 待交付 161； 「待处理 472」＝诊断中 107 ＋ 待确认 302 ＋ 待质检 63。 两个口径的成员不同，数字不相等是正常的，不是漏算。
+    - paragraph: 调度口径＝待确认 311 ＋ 待质检 65 ＋ 待交付 167； 「待处理 487」＝诊断中 111 ＋ 待确认 311 ＋ 待质检 65。 两个口径的成员不同，数字不相等是正常的，不是漏算。
     - article:
       - heading "待客户确认报价" [level=3]
-      - text: "302"
+      - text: "311"
       - list:
         - listitem:
-          - link "WX20261103000280 E2E 客户 8570582670 · Model-8570582670 18 小时前":
-            - /url: /orders/9991310
+          - link "WX20261104000040 E2E 客户 5346121013 · Model-5346121013 11 分钟前":
+            - /url: /orders/9991345
         - listitem:
-          - link "WX20261103000278 E2E 客户 8569809172 · Model-8569809172 18 小时前":
-            - /url: /orders/9991308
+          - link "WX20261104000038 E2E 客户 5345342222 · Model-5345342222 11 分钟前":
+            - /url: /orders/9991343
         - listitem:
-          - link "WX20261103000277 E2E 客户 8569528495 · Model-8569528495 18 小时前":
-            - /url: /orders/9991307
+          - link "WX20261104000037 E2E 客户 5345024476 · Model-5345024476 11 分钟前":
+            - /url: /orders/9991342
         - listitem:
-          - link "WX20261103000276 E2E 客户 8569125621 · Model-8569125621 18 小时前":
-            - /url: /orders/9991306
-      - link "查看全部 302 单 →":
+          - link "WX20261104000036 E2E 客户 5344546551 · Model-5344546551 12 分钟前":
+            - /url: /orders/9991341
+      - link "查看全部 311 单 →":
         - /url: /orders?status=30
     - article:
       - heading "待质检" [level=3]
-      - text: "63"
+      - text: "65"
       - list:
         - listitem:
-          - link "WX20261103000275 E2E 客户 8568848664 · Model-8568848664 18 小时前":
+          - link "WX20261104000035 E2E 客户 5344063749 · Model-5344063749 12 分钟前":
+            - /url: /orders/9991340
+        - listitem:
+          - link "WX20261104000032 E2E 客户 5342822799 · Model-5342822799 12 分钟前":
+            - /url: /orders/9991337
+        - listitem:
+          - link "WX20261103000275 E2E 客户 8568848664 · Model-8568848664 19 小时前":
             - /url: /orders/9991305
         - listitem:
-          - link "WX20261103000272 E2E 客户 8567815828 · Model-8567815828 18 小时前":
+          - link "WX20261103000272 E2E 客户 8567815828 · Model-8567815828 19 小时前":
             - /url: /orders/9991302
-        - listitem:
-          - link "WX20261103000235 E2E 客户 8522803835 · Model-8522803835 18 小时前":
-            - /url: /orders/9991270
-        - listitem:
-          - link "WX20261103000232 E2E 客户 8521773684 · Model-8521773684 18 小时前":
-            - /url: /orders/9991267
-      - link "查看全部 63 单 →":
+      - link "查看全部 65 单 →":
         - /url: /orders?status=50
     - article:
       - heading "待交付" [level=3]
-      - text: "161"
+      - text: "167"
       - list:
         - listitem:
-          - link "WX20261103000273 E2E 客户 8568106916 · Model-8568106916 18 小时前":
-            - /url: /orders/9991303
+          - link "WX20261104000033 E2E 客户 5343225844 · Model-5343225844 12 分钟前":
+            - /url: /orders/9991338
         - listitem:
-          - link "WX20261103000267 E2E 客户 8566286443 · Model-8566286443 18 小时前":
-            - /url: /orders/9991297
+          - link "WX20261104000027 E2E 客户 5340902232 · Model-5340902232 12 分钟前":
+            - /url: /orders/9991332
         - listitem:
-          - link "WX20261103000265 E2E 客户 8565974363 · Model-8565974363 18 小时前":
-            - /url: /orders/9991295
+          - link "WX20261104000025 E2E 客户 5340554615 · Model-5340554615 12 分钟前":
+            - /url: /orders/9991330
         - listitem:
-          - link "WX20261103000262 E2E 客户 8565672892 · Model-8565672892 18 小时前":
-            - /url: /orders/9991292
-      - link "查看全部 161 单 →":
+          - link "WX20261104000022 E2E 客户 5340266182 · Model-5340266182 12 分钟前":
+            - /url: /orders/9991327
+      - link "查看全部 167 单 →":
         - /url: /orders?status=60
   - region "关键指标":
     - article:
       - text: 全部工单
-      - paragraph: "1103"
+      - paragraph: "1138"
       - paragraph: 八态合计（逐态 COUNT）
     - article:
       - text: 待处理
-      - paragraph: "472"
+      - paragraph: "487"
       - paragraph: 诊断中 + 待确认 + 待质检
     - article:
       - text: 维修中
-      - paragraph: "237"
+      - paragraph: "243"
       - paragraph: 报价已确认，正在维修
     - article:
       - text: 待交付
-      - paragraph: "161"
+      - paragraph: "167"
       - paragraph: 质检通过或 NFF 结案
     - article:
       - text: 平均交付时效
       - paragraph: 0.1 天
-      - paragraph: 基于 26 个已交付样本
+      - paragraph: 基于 27 个已交付样本
     - article:
       - text: 库存告警
       - paragraph: "0"
@@ -127,67 +127,67 @@
           - columnheader "质保"
           - columnheader "创建"
       - rowgroup:
-        - row "WX20261103000280 E2E 客户 8570582670 E2E Model-8570582670 待客户确认 在保 18 小时前":
-          - cell "WX20261103000280":
-            - link "WX20261103000280":
-              - /url: /orders/9991310
-          - cell "E2E 客户 8570582670"
-          - cell "E2E Model-8570582670"
+        - row "WX20261104000040 E2E 客户 5346121013 E2E Model-5346121013 待客户确认 在保 11 分钟前":
+          - cell "WX20261104000040":
+            - link "WX20261104000040":
+              - /url: /orders/9991345
+          - cell "E2E 客户 5346121013"
+          - cell "E2E Model-5346121013"
           - cell "待客户确认"
           - cell "在保"
-          - cell "18 小时前"
-        - row "WX20261103000279 E2E 客户 8570272951 E2E Model-8570272951 维修中 在保 18 小时前":
-          - cell "WX20261103000279":
-            - link "WX20261103000279":
-              - /url: /orders/9991309
-          - cell "E2E 客户 8570272951"
-          - cell "E2E Model-8570272951"
+          - cell "11 分钟前"
+        - row "WX20261104000039 E2E 客户 5345796319 E2E Model-5345796319 维修中 在保 11 分钟前":
+          - cell "WX20261104000039":
+            - link "WX20261104000039":
+              - /url: /orders/9991344
+          - cell "E2E 客户 5345796319"
+          - cell "E2E Model-5345796319"
           - cell "维修中"
           - cell "在保"
-          - cell "18 小时前"
-        - row "WX20261103000278 E2E 客户 8569809172 E2E Model-8569809172 待客户确认 在保 18 小时前":
-          - cell "WX20261103000278":
-            - link "WX20261103000278":
-              - /url: /orders/9991308
-          - cell "E2E 客户 8569809172"
-          - cell "E2E Model-8569809172"
+          - cell "11 分钟前"
+        - row "WX20261104000038 E2E 客户 5345342222 E2E Model-5345342222 待客户确认 在保 11 分钟前":
+          - cell "WX20261104000038":
+            - link "WX20261104000038":
+              - /url: /orders/9991343
+          - cell "E2E 客户 5345342222"
+          - cell "E2E Model-5345342222"
           - cell "待客户确认"
           - cell "在保"
-          - cell "18 小时前"
-        - row "WX20261103000277 E2E 客户 8569528495 E2E Model-8569528495 待客户确认 在保 18 小时前":
-          - cell "WX20261103000277":
-            - link "WX20261103000277":
-              - /url: /orders/9991307
-          - cell "E2E 客户 8569528495"
-          - cell "E2E Model-8569528495"
+          - cell "11 分钟前"
+        - row "WX20261104000037 E2E 客户 5345024476 E2E Model-5345024476 待客户确认 在保 11 分钟前":
+          - cell "WX20261104000037":
+            - link "WX20261104000037":
+              - /url: /orders/9991342
+          - cell "E2E 客户 5345024476"
+          - cell "E2E Model-5345024476"
           - cell "待客户确认"
           - cell "在保"
-          - cell "18 小时前"
-        - row "WX20261103000276 E2E 客户 8569125621 E2E Model-8569125621 待客户确认 在保 18 小时前":
-          - cell "WX20261103000276":
-            - link "WX20261103000276":
-              - /url: /orders/9991306
-          - cell "E2E 客户 8569125621"
-          - cell "E2E Model-8569125621"
+          - cell "11 分钟前"
+        - row "WX20261104000036 E2E 客户 5344546551 E2E Model-5344546551 待客户确认 在保 12 分钟前":
+          - cell "WX20261104000036":
+            - link "WX20261104000036":
+              - /url: /orders/9991341
+          - cell "E2E 客户 5344546551"
+          - cell "E2E Model-5344546551"
           - cell "待客户确认"
           - cell "在保"
-          - cell "18 小时前"
-        - row "WX20261103000275 E2E 客户 8568848664 E2E Model-8568848664 待质检 在保 18 小时前":
-          - cell "WX20261103000275":
-            - link "WX20261103000275":
-              - /url: /orders/9991305
-          - cell "E2E 客户 8568848664"
-          - cell "E2E Model-8568848664"
+          - cell "12 分钟前"
+        - row "WX20261104000035 E2E 客户 5344063749 E2E Model-5344063749 待质检 在保 12 分钟前":
+          - cell "WX20261104000035":
+            - link "WX20261104000035":
+              - /url: /orders/9991340
+          - cell "E2E 客户 5344063749"
+          - cell "E2E Model-5344063749"
           - cell "待质检"
           - cell "在保"
-          - cell "18 小时前"
+          - cell "12 分钟前"
   - complementary:
     - region "工单状态分布":
       - heading "工单状态分布" [level=2]
       - paragraph: 横轴为工单数量；每行都带文字标签，颜色仅作辅助。
       - figure "当前状态分布 按 repair_order.status 实时统计":
         - text: 当前状态分布 按 repair_order.status 实时统计
-        - img "当前状态分布：已受理 86单，诊断中 107单，待客户确认 302单，维修中 237单，待质检 63单，待交付 161单，已交付 26单，已取消 121单": 已受理 86单 诊断中 107单 待客户确认 302单 维修中 237单 待质检 63单 待交付 161单 已交付 26单 已取消 121单
+        - img "当前状态分布：已受理 89单，诊断中 111单，待客户确认 311单，维修中 243单，待质检 65单，待交付 167单，已交付 27单，已取消 125单": 已受理 89单 诊断中 111单 待客户确认 311单 维修中 243单 待质检 65单 待交付 167单 已交付 27单 已取消 125单
         - paragraph: 横轴：数量（单）；纵轴：工单状态。数据为当前实时查询结果。
     - region "库存风险":
       - heading "库存风险" [level=2]
