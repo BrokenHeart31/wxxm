@@ -1,7 +1,7 @@
 # STATUS.md · 当前可验证状态
 
 > **只写“现在有效”的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-11-04 · 更新者：主理人 Agent（P4 二轮：真实 embedding + 评测基线 + 工单维修资料）
+> 最后更新：2026-11-04 · 更新者：主理人 Agent（P4 **三轮独立审测**：规模压测 + 指标复算 + 链路验收）
 > 规模预算 ≤ 150 行。
 
 ---
@@ -10,10 +10,10 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；`db/` 仅新增 V10、V11 迁移，**未改 V1~V9**）/ P3 ✅ / P3.5 进行中 / **P4 二轮 ✅** |
-| 本轮交付（第十轮） | **真实语义检索**：bge-m3（1024 维）+ 模型一致性下推 SQL + 异步重建（V11）；**评测基线**：22 篇语料 / 60 条标注，Recall@5 0.491→0.815；**工单维修资料**：详情页新增检索分区 |
-| 任务状态 | `T-P401` ✅ / `T-P402` ✅ / `T-P403` 🔵（功能完成，压测待做）/ `T-P404` ✅ / `T-P405` 🔵（生成侧属 P5） |
-| 仍未完成 | `R74` 2 万块压测；`R76` 拒答/排序（需 reranker）；`R69` 真实 ClamAV；`T-P319`/`T-P306`/`T-P309`/`T-P314`/`T-P307` |
+| 当前阶段 | P1 ✅ / **P2 已冻结**（代码冻结点 `9423db6`；`db/` 仅新增 V10、V11 迁移，**未改 V1~V9**）/ P3 ✅ / P3.5 进行中 / **P4 二轮 ✅ / 三轮审测 ✅（结论：功能可结项，规模不可承诺）** |
+| 本轮交付（第十一轮） | **独立审测**：1k/10k/50k 压测（50k 默认 6.4 s → buffer pool 2 GB 后 **1.05 s**；但 96% 文档不可检索）；60 条指标独立复算**与报告零差异**；12 步链路验收 + 6 张截图；**7 项 P1** 见 `docs/review/10-p4-round3-independent-audit.md` |
+| 任务状态 | `T-P401` ✅ / `T-P402` ✅ / `T-P403` 🔵（功能完成，**50k 规模不达标**）/ `T-P404` ✅（指标已复算）/ `T-P405` 🔵（生成侧属 P5） |
+| 仍未完成 | **P1 修复**（候选截断 / 50k 延迟 / 型号归一化 / 重建并发与自愈 / 评测脚本失效）；`R69` 真实 ClamAV；`T-P319`/`T-P306`/`T-P309`/`T-P314`/`T-P307` |
 | 技术栈 | Spring Boot 4.1.2 + Java 17（JDK21 编译）+ MyBatis-Plus 3.5.18；PDFBox 2.0.31 / POI 4.1.2；**Ollama 0.40.11 + bge-m3**；Vue 3.5.44 |
 | 后端工程 | `backend/`；端口 8081；**47/48 契约端点已实现**（唯一未实现：`POST /api/mini/auth/login`，属 `T-P701`） |
 | 前端工程 | `frontend/`；`/knowledge` 列表+检索+导入、`/knowledge/:id` 详情、**工单详情「维修资料」分区**；`vue-tsc` 0 错 |
@@ -87,8 +87,8 @@
 
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
-| **R74** | `T-P403` 缺压测选型 | 2 万块以上是否仍用 R1 无数据；当前 136 块 84ms **不可外推** | 1k/1万/5万块候选加载与 P95 实测 |
-| **R76** | **无关问题拒答仅 3/6**；失败主要是排序（通用 SOP 输给具体机型手册） | `matched=false` 不能读作"知识库一定没有答案" | 引入 reranker（bge-reranker）或 LLM 判定，属 P5 模型层 |
+| **R74** | **已实测**：1k 68 ms / 10k 148 ms / 50k 默认配置 2.65 s（HTTP 6.4 s）；**`innodb_buffer_pool_size` 调到 2 GB 后 738 ms（HTTP 1.05 s）**；但候选窗口 2000 只覆盖 40/1001 篇，新增文档必然搜不到 | 容量结论依赖 DB 配置，须写部署基线；截断问题与性能无关 | 写部署基线（buffer pool ≥ 索引体积）+ 去 ORDER BY + 移出 COUNT + 改候选策略（报告 §C） |
+| **R76** | **已比较，结论为"不引入 reranker"**：本机 CPU 重排 top-50 >20 s（推断）；排序策略差异在噪声内；门控 0.60/0.18 可 5/6 拒答且 0 误拒，但样本仅 6 条 | 拒答仍不可宣称 | 建独立无答案集（≥30 条）后再定阈值（报告 §E） |
 | **R72** | ~~本机无 embedding 模型~~ | — | ✅ 已关闭：bge-m3 已安装并全量重建 |
 | **R73** | ~~评测集未做~~ | — | ✅ 已关闭：60 条标注 + 两套指标 |
 | **R75** | 知识库为全局资源，无网点维度 | 若要求"某网点专属知识"需加字段与过滤 | 新迁移 + `visibility`；本轮明确不做 |
@@ -112,5 +112,6 @@
 | **前端** | `views/{KnowledgeView,KnowledgeDetailView,OrderDetailView}.vue`、`components/domain/KnowledgeAssistantPanel.vue`、`api/knowledge.ts` |
 | **评测** | `docs/eval/kb-corpus/`（22 篇 + `manifest.json`）、`docs/eval/kb-queries.json`（60 条）、`tools/eval/{kb_eval.py,run-kb-eval.sh}`、`docs/test/eval/*.json` |
 | **测试报告** | **`docs/test/2026-11-04-t403-2-real-embedding.md`**、**`docs/test/2026-11-04-t404-retrieval-eval.md`** |
+| **三轮审测** | **`docs/review/10-p4-round3-independent-audit.md`**（A~I 九节 + P0/P1/P2/P3 清单）、`docs/test/perf/r74/*.json`、`docs/test/eval/{recompute-bge-m3,r76-ab}.json`、`docs/test/p4r3/flow.json`、`docs/test/screenshots/p4r3/*.png` |
 | **设计决策** | `docs/design/33-embedding-migration.md`、`DECISIONS.md`（`ADR-0071`） |
 | **治理** | `TODO.md`、`HANDOFF.md`、`docs/journal/2026-11-04-lead-p4-embedding-eval.md` |

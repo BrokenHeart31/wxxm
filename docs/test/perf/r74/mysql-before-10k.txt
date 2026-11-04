@@ -1,0 +1,6 @@
+Com_select	508378
+Handler_read_rnd_next	4921298
+Innodb_buffer_pool_bytes_data	117211136
+Innodb_buffer_pool_read_requests	45329756
+Innodb_buffer_pool_reads	1187
+Threads_connected	1

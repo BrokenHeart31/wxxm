@@ -1,0 +1,161 @@
+{
+  "results": [
+    {
+      "step": "1.1 空库索引状态",
+      "ok": true,
+      "detail": "totalDocs=0 indexed=0 chunks=0 consistent=False lastRun=None"
+    },
+    {
+      "step": "2.x 导入 xiaomi13-screen-sop.md",
+      "ok": true,
+      "detail": "http=200 code=0 status=2 chunks=7 975ms err=None"
+    },
+    {
+      "step": "2.x 导入 warranty-policy.md",
+      "ok": true,
+      "detail": "http=200 code=0 status=2 chunks=6 874ms err=None"
+    },
+    {
+      "step": "2.x 导入 qc-screen-standard.md",
+      "ok": true,
+      "detail": "http=200 code=0 status=2 chunks=6 821ms err=None"
+    },
+    {
+      "step": "3.1 空文档失败原因可见",
+      "ok": false,
+      "detail": "status=None parseError="
+    },
+    {
+      "step": "3.2 伪造 PDF 被拒",
+      "ok": false,
+      "detail": "http=400 code=400 msg=仅支持 PDF / DOCX / TXT / Markdown 知识文档"
+    },
+    {
+      "step": "4.1 检索命中目标 SOP",
+      "ok": true,
+      "detail": "121ms hits=1 top=小米 13 屏幕总成更换 SOP sec=总成更换 SOP > 适用范围与工具 page=None cov=0.1794 sim=0.7006"
+    },
+    {
+      "step": "4.2 命中带来源与版本",
+      "ok": true,
+      "detail": "source=内部培训材料（自编） version=v1"
+    },
+    {
+      "step": "4.3 Markdown 无页码（预期）",
+      "ok": true,
+      "detail": "pageNo=None"
+    },
+    {
+      "step": "4.4 域外问题是否拒答",
+      "ok": true,
+      "detail": "matched=False hits=0 top=-"
+    },
+    {
+      "step": "5.1 同文档无重复正文块",
+      "ok": true,
+      "detail": "chunks=14 distinct=14"
+    },
+    {
+      "step": "5.2 停用后检索不可见",
+      "ok": true,
+      "detail": "hits=0 仍含停用文档=False"
+    },
+    {
+      "step": "5.3 停用后仍可按 id 读取正文（审计保留）",
+      "ok": true,
+      "detail": "chunks 可读=14（不是缺陷，但需明确口径）"
+    },
+    {
+      "step": "6.1 同标题 v2（同内容）导入",
+      "ok": true,
+      "detail": "http=200 code=0 docId=54 chunks=7"
+    },
+    {
+      "step": "6.2 同标题 v3（改内容）导入",
+      "ok": true,
+      "detail": "http=200 code=0 docId=55"
+    },
+    {
+      "step": "6.3 同标题新版本自动停用旧版",
+      "ok": true,
+      "detail": "v1(enabled)=False 全部=[(55, 'v3', True), (54, 'v2', False), (51, 'v1', False)]"
+    },
+    {
+      "step": "6.4 改标题副本可导入（不同标题=不同文档）",
+      "ok": true,
+      "detail": "http=200 code=0 docId=56"
+    },
+    {
+      "step": "6.5 同一内容命中多条（旧版/副本残留）",
+      "ok": true,
+      "detail": "命中标题=['小米 13 屏幕总成更换 SOP', '小米 13 屏幕总成更换 SOP（改名副本）', '屏幕更换质检规范'] 同标题多条={'小米 13 屏幕总成更换 SOP': 5, '小米 13 屏幕总成更换 SOP（改名副本）': 4}"
+    },
+    {
+      "step": "7.1 发起全量重建",
+      "ok": 7,
+      "detail": "runId=7 totalDocs=4"
+    },
+    {
+      "step": "7.2 重复提交被拒（单飞）",
+      "ok": true,
+      "detail": "http=409 code=4604 msg=已有重建任务正在进行，请等待其完成或查看进度"
+    },
+    {
+      "step": "7.3 重建完成且计数自洽",
+      "ok": true,
+      "detail": "status=1 ok=4 failed=0 skipped=0 total=4 chunks=28"
+    },
+    {
+      "step": "7.4 进度是逐篇可见的",
+      "ok": true,
+      "detail": "采样到的进度点=[(0, 0, 0), (0, 1, 0), (0, 2, 0), (0, 3, 0), (1, 4, 0)]"
+    },
+    {
+      "step": "7.5 重建后索引数量对齐",
+      "ok": true,
+      "detail": "indexed=4 stale=0 failed=0 pending=0 chunks=28 consistent=True"
+    },
+    {
+      "step": "8.1 TECH 可检索",
+      "ok": true,
+      "detail": "http=200 hits=5"
+    },
+    {
+      "step": "8.2 TECH 不能导入（403）",
+      "ok": true,
+      "detail": "http=403 code=403"
+    },
+    {
+      "step": "8.3 TECH 不能重建（403）",
+      "ok": true,
+      "detail": "http=403 code=403"
+    },
+    {
+      "step": "8.4 未认证访问被拒（401）",
+      "ok": true,
+      "detail": "http=401"
+    },
+    {
+      "step": "9.1 工单上下文来自服务端",
+      "ok": true,
+      "detail": "orderId=9991100 device=E2E Model-6957932613 faultType=POWER 建议词=E2E Model-6957932613 POWER E2E 用例：屏幕闪烁（6"
+    },
+    {
+      "step": "9.2 工单检索返回结果或明确空",
+      "ok": true,
+      "detail": "190ms hits=1 matched=True"
+    },
+    {
+      "step": "9.3 工单查询参数已脱敏",
+      "ok": true,
+      "detail": "query=E2E Model-6957932613 POWER E2E 用例：屏幕闪烁（6957932613） E2E：按下电源无"
+    },
+    {
+      "step": "9.4 TECH 对同网点工单可检索",
+      "ok": true,
+      "detail": "http=200 code=0"
+    }
+  ],
+  "passed": 29,
+  "total": 31
+}

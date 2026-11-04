@@ -1,0 +1,133 @@
+{
+  "note": "合成数据仅用于性能测量，不得用于证明语义准确率；Java 夹具分项计时基于生产类",
+  "machine": "AMD Ryzen 7 8745H / 13.8GB / MySQL 8.0.44 / Ollama 0.40.11 / bge-m3 1024d",
+  "mysql": {
+    "innodb_buffer_pool_size_default_mb": 128,
+    "innodb_buffer_pool_size_tested_mb": 2048,
+    "kb_chunk_50k_data_mb": 392,
+    "kb_chunk_50k_index_mb": 5,
+    "tb_rows_50k": 50001
+  },
+  "inJvmMs": {
+    "1k-bp128": {
+      "candidates": 1000,
+      "sqlWithBlobP50": 27.129,
+      "sqlNoBlobP50": 11.636,
+      "bm25P50": 37.508,
+      "cosineP50": 1.675,
+      "totalP50": 68.354,
+      "totalP95": 78.274,
+      "allocMiB": 95.0
+    },
+    "10k-bp128": {
+      "candidates": 2000,
+      "sqlWithBlobP50": 65.085,
+      "sqlNoBlobP50": 35.498,
+      "bm25P50": 77.338,
+      "cosineP50": 3.123,
+      "totalP50": 147.47,
+      "totalP95": 167.364,
+      "allocMiB": 189.7
+    },
+    "50k-bp128-cold": {
+      "candidates": 2000,
+      "sqlWithBlobP50": 7973.25,
+      "sqlNoBlobP50": 5941.728,
+      "bm25P50": 81.368,
+      "cosineP50": 4.461,
+      "totalP50": 7999.782,
+      "totalP95": 8669.971,
+      "allocMiB": 189.8
+    },
+    "50k-bp128-warm": {
+      "candidates": 2000,
+      "sqlWithBlobP50": 2559.803,
+      "sqlNoBlobP50": 1412.992,
+      "bm25P50": 84.08,
+      "cosineP50": 5.219,
+      "totalP50": 2651.979,
+      "totalP95": 3401.237,
+      "allocMiB": 188.9
+    },
+    "50k-bp2g-warm": {
+      "candidates": 2000,
+      "sqlWithBlobP50": 664.241,
+      "sqlNoBlobP50": 377.124,
+      "bm25P50": 85.744,
+      "cosineP50": 4.942,
+      "totalP50": 737.675,
+      "totalP95": 770.891,
+      "allocMiB": 189.8
+    }
+  },
+  "http": {
+    "1k-bp128": {
+      "search_s": [
+        0.2,
+        0.191,
+        0.245
+      ],
+      "indexStatus_s": 0.016
+    },
+    "10k-bp128": {
+      "search_s": [
+        0.387,
+        0.36,
+        0.377
+      ],
+      "indexStatus_s": 0.026
+    },
+    "50k-bp128-cold": {
+      "search_s": [
+        17.26,
+        18.84,
+        19.32
+      ],
+      "indexStatus_s": 6.3
+    },
+    "50k-bp128-warm": {
+      "search_s": [
+        6.46,
+        6.48,
+        6.45
+      ],
+      "indexStatus_s": 0.91
+    },
+    "50k-bp2g-warm": {
+      "search_s": [
+        1.955,
+        1.113,
+        1.049,
+        1.103,
+        1.05
+      ],
+      "indexStatus_s": 0.12
+    }
+  },
+  "sqlVariants50kMs": {
+    "bp128-warm": {
+      "orderByDocChunk": 2270,
+      "noOrderBy": 800
+    },
+    "bp2g-warm": {
+      "orderByDocChunk": 1600,
+      "noOrderBy": 790,
+      "fullCount": 994
+    },
+    "bp128-cold_first_run": {
+      "orderByDocChunk": 6364,
+      "noOrderBy": 651,
+      "warning": "两次测量缓存状态不同，不可直接相减"
+    }
+  },
+  "candidateTruncation": {
+    "eligibleChunks": 50001,
+    "windowChunks": 2000,
+    "windowDocs": 40,
+    "totalDocs": 1001,
+    "needleDocId": 3116,
+    "needlePosition": 50001,
+    "needleFoundWithoutFilter": false,
+    "needleFoundWithFilter": true
+  }
+}

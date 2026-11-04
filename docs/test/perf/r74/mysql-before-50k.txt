@@ -1,0 +1,5 @@
+Com_select	508721
+Handler_read_rnd_next	8286749
+Innodb_buffer_pool_bytes_data	117293056
+Innodb_buffer_pool_read_requests	52872909
+Innodb_buffer_pool_reads	1674
