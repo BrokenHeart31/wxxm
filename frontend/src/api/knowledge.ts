@@ -137,6 +137,15 @@ export interface KnowledgeIndexStatus {
   searchableChunks: number;
   consistent: boolean;
   warning: string | null;
+  /** 服务端当前生效的检索参数（评测报告与排障用）。 */
+  retrieval: {
+    minSimilarity: number;
+    minCoverage: number;
+    rrfK: number;
+    topK: number;
+    batchSize: number;
+    maxScanChunks: number;
+  };
   lastRun: KnowledgeIndexRun | null;
 }
 

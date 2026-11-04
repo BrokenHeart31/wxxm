@@ -11,6 +11,7 @@ import FormField from "@/components/ui/FormField.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import PaginationBar from "@/components/ui/PaginationBar.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import KnowledgeIndexStatusPanel from "@/components/domain/KnowledgeIndexStatusPanel.vue";
 
 const DOC_TYPES = [
   { value: 1, label: "维修手册" },
@@ -242,13 +243,19 @@ onMounted(load);
       </template>
     </PageHeader>
 
+    <KnowledgeIndexStatusPanel :can-manage="canManage" @changed="load" />
+
     <section class="card search" aria-labelledby="kb-search-title">
       <div class="search__head">
         <h2 id="kb-search-title">语义检索</h2>
         <p class="muted">
-          向量 + BM25 双路召回（RRF 融合）。当前索引模型：{{
-            searchResult?.embeddingModel ?? "未知"
-          }}<span v-if="searchResult && !searchResult.semantic">（词法向量，非语义模型）</span>
+          向量 + BM25 双路召回（RRF 融合）。
+          <template v-if="searchResult">
+            本次结果来自 {{ searchResult.embeddingModel
+            }}<span v-if="!searchResult.semantic">（词法向量，非语义模型）</span>，
+            扫描 {{ searchResult.candidates }} 个片段。
+          </template>
+          <template v-else>索引模型见上方「索引状态」。</template>
         </p>
       </div>
       <form class="search__form" @submit.prevent="runSearch">
