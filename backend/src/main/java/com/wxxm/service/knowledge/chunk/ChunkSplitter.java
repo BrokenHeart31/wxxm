@@ -57,7 +57,9 @@ public class ChunkSplitter {
         Deque<Section> sections = new ArrayDeque<>();
         StringBuilder buffer = new StringBuilder();
         int[] range = new int[]{0, 0};
-        Integer bufferPage = null;
+        // 页码要跟着"这一块的第一个段落"走。用一元素数组是因为 Java 没有 out 参数，
+        // 而 flush 需要读到调用链上更新的值（旧实现直接用局部变量，永远是 null，见审测 P2-11）。
+        Integer[] bufferPage = new Integer[]{null};
         int[] seq = new int[]{0};
 
         for (ParsedDocument.Block block : document.blocks()) {
@@ -66,7 +68,7 @@ public class ChunkSplitter {
                 String heading = block.text().trim();
                 // 噪声标题（纯数字/单字）不单独成章：并入正文，避免制造空父块
                 if (heading.length() < 2 || heading.matches("^\\d{1,3}$")) {
-                    append(buffer, range, block, heading, null);
+                    append(buffer, range, bufferPage, block, heading);
                     continue;
                 }
                 while (!sections.isEmpty() && sections.peek().level >= block.level()) {
@@ -95,24 +97,38 @@ public class ChunkSplitter {
             }
             if (block.text().length() > maxChars) {
                 flush(chunks, buffer, range, bufferPage, sections, seq);
-                for (String piece : splitLongText(block.text())) {
+                for (Piece piece : splitLongText(block.text())) {
                     chunks.add(new ChunkSpec(seq[0]++, 1, currentHeading(sections), sectionPath(sections),
-                            piece, block.charStart(), block.charEnd(), block.pageNo(),
-                            TextSanitizer.estimateTokens(piece)));
+                            piece.text(), block.charStart() + piece.start(),
+                            block.charStart() + piece.end(), block.pageNo(),
+                            TextSanitizer.estimateTokens(piece.text())));
                 }
                 continue;
             }
-            append(buffer, range, block, block.text(), block.pageNo());
+            append(buffer, range, bufferPage, block, block.text());
         }
         flush(chunks, buffer, range, bufferPage, sections, seq);
         return chunks;
     }
 
-    private void append(StringBuilder buffer, int[] range, ParsedDocument.Block block, String text,
-                        Integer page) {
+    /**
+     * 把一段正文并入当前块。
+     *
+     * <p>页码取**这一块的第一个段落**所在页：一个块如果跨了两页，报起始页比报 null 有用——
+     * 读者至少要能翻到"从哪一页开始"。旧实现把页码参数丢掉，导致合并块的 `page_no` 恒为 NULL。
+     *
+     * @param buffer     缓冲
+     * @param range      字符区间（原地更新）
+     * @param bufferPage 当前块的页码（一元素数组，首段写入，后续段落不覆盖）
+     * @param block      来源段落
+     * @param text       追加的文本
+     */
+    private void append(StringBuilder buffer, int[] range, Integer[] bufferPage, ParsedDocument.Block block,
+                        String text) {
         if (buffer.isEmpty()) {
             range[0] = block.charStart();
             range[1] = block.charEnd();
+            bufferPage[0] = block.pageNo();
         } else {
             buffer.append('\n');
             range[1] = block.charEnd();
@@ -120,22 +136,28 @@ public class ChunkSplitter {
         buffer.append(text);
     }
 
-    private void flush(List<ChunkSpec> chunks, StringBuilder buffer, int[] range, Integer page,
+    private void flush(List<ChunkSpec> chunks, StringBuilder buffer, int[] range, Integer[] bufferPage,
                        Deque<Section> sections, int[] seq) {
         if (buffer.isEmpty()) {
             return;
         }
         String content = buffer.toString();
         chunks.add(new ChunkSpec(seq[0]++, 1, currentHeading(sections), sectionPath(sections),
-                content, range[0], range[1], page, TextSanitizer.estimateTokens(content)));
+                content, range[0], range[1], bufferPage[0], TextSanitizer.estimateTokens(content)));
         buffer.setLength(0);
         range[0] = 0;
         range[1] = 0;
+        bufferPage[0] = null;
     }
 
-    /** 长段落按句末切分，保留重叠；切点找不到句号时按上限硬切（仍带重叠）。 */
-    private List<String> splitLongText(String text) {
-        List<String> pieces = new ArrayList<>();
+    /**
+     * 长段落按句末切分，保留重叠；切点找不到句号时按上限硬切（仍带重叠）。
+     *
+     * <p>返回的每一片都带**相对本段落的字符区间**：命中片段要靠它回到原文的准确位置，
+     * 旧实现把所有切片都写成"整段落的区间"，点"定位原文"会跳到段落开头。
+     */
+    private List<Piece> splitLongText(String text) {
+        List<Piece> pieces = new ArrayList<>();
         int start = 0;
         while (start < text.length()) {
             int end = Math.min(text.length(), start + maxChars);
@@ -145,9 +167,16 @@ public class ChunkSplitter {
                     end = sentence;
                 }
             }
-            String piece = text.substring(start, end).trim();
-            if (!piece.isEmpty()) {
-                pieces.add(piece);
+            int from = start;
+            int to = end;
+            while (from < to && Character.isWhitespace(text.charAt(from))) {
+                from++;
+            }
+            while (to > from && Character.isWhitespace(text.charAt(to - 1))) {
+                to--;
+            }
+            if (to > from) {
+                pieces.add(new Piece(text.substring(from, to), from, to));
             }
             if (end >= text.length()) {
                 break;
@@ -155,6 +184,10 @@ public class ChunkSplitter {
             start = Math.max(end - overlapChars, start + 1);
         }
         return pieces;
+    }
+
+    /** 切片与其在本段落中的相对字符区间。 */
+    private record Piece(String text, int start, int end) {
     }
 
     private static int lastSentenceEnd(String text, int from, int to) {

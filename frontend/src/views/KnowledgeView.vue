@@ -268,6 +268,12 @@ onMounted(load);
 
       <p v-if="searchError" class="error" role="alert">{{ searchError }}</p>
       <template v-if="searchResult">
+        <p v-if="searchResult.truncated" class="warning" role="alert">
+          本次检索触发安全阀（已扫描 {{ searchResult.candidates }} 个片段），结果可能不完整。
+        </p>
+        <p v-if="searchResult.scopeMatch === 'GENERIC'" class="notice" role="status">
+          没有找到该机型专属资料，以下为通用资料——请按机型核对后再使用。
+        </p>
         <p v-if="!searchResult.matched" class="empty-hint">
           没有找到达到相关度阈值的内容（这不是检索失败）。可以换一个说法，或确认文档已索引且未停用。
         </p>
@@ -280,6 +286,10 @@ onMounted(load);
                 {{ hit.brand || "通用" }} / {{ hit.deviceModel || "通用" }}
               </span>
               <span v-if="hit.pageNo" class="muted">第 {{ hit.pageNo }} 页</span>
+              <StatusBadge
+                :label="hit.scopeMatch === 'MODEL' ? '本机型资料' : '通用资料'"
+                :tone="hit.scopeMatch === 'MODEL' ? 'success' : 'neutral'"
+              />
               <StatusBadge v-if="hit.instructionRisk" label="含指令性文本" tone="warning" />
             </div>
             <p class="hit__path">{{ hit.sectionPath || hit.heading || "（无章节）" }}</p>
@@ -429,6 +439,7 @@ onMounted(load);
 .empty-hint { margin: var(--space-3) 0 0; color: var(--color-text-muted); }
 .notice { margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-surface-muted); }
 .error { color: var(--color-danger); margin: var(--space-2) 0 0; }
+.warning { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-left: 3px solid var(--color-warning-border); background: var(--color-warning-soft); color: var(--color-warning); font-size: var(--text-sm); }
 .link { background: none; border: 0; padding: 0; color: var(--color-primary); cursor: pointer; font: inherit; text-align: left; }
 .link:hover { text-decoration: underline; }
 .small { font-size: var(--text-xs); }

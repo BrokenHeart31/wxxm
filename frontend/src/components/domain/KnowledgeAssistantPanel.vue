@@ -162,6 +162,13 @@ onMounted(() => {
     <p v-if="degradedNote" class="kb__notice" role="status">
       <AppIcon name="info" :size="13" />{{ degradedNote }}
     </p>
+    <p v-if="data?.search.truncated" class="kb__notice" role="alert">
+      <AppIcon name="info" :size="13" />本次检索触发安全阀（已扫描
+      {{ data.search.candidates }} 个片段），结果可能不完整。
+    </p>
+    <p v-if="data?.search.scopeMatch === 'GENERIC'" class="kb__notice" role="status">
+      <AppIcon name="info" :size="13" />该机型没有检索到专属手册，以下为通用资料，请按机型核对后使用。
+    </p>
 
     <LoadingState v-if="loading && !data" variant="cards" :rows="2" />
     <ErrorState v-else-if="error" :message="error" @retry="load(draft || undefined)" />
@@ -183,6 +190,9 @@ onMounted(() => {
               <span class="hit__type">{{ hit.docTypeLabel }}</span>
               <RouterLink :to="`/knowledge/${hit.documentId}`" class="hit__name">{{ hit.title }}</RouterLink>
               <span class="hit__version">{{ hit.docVersion }}</span>
+              <span class="hit__scope" :class="{ 'hit__scope--generic': hit.scopeMatch === 'GENERIC' }">
+                {{ hit.scopeMatch === "MODEL" ? "本机型" : "通用" }}
+              </span>
             </div>
             <span class="hit__score" :title="`向量余弦 ${hit.similarity} / 词法 ${hit.lexicalScore}`">
               相关度 {{ similarityPercent(hit.similarity) }}
@@ -248,6 +258,8 @@ onMounted(() => {
 .hit__name { color: var(--color-text); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 .hit__name:hover { color: var(--color-primary); }
 .hit__version { color: var(--color-text-tertiary); font-size: 10px; }
+.hit__scope { padding: 0 var(--space-2); border-radius: var(--radius-xs); background: var(--color-success-soft); color: var(--color-success); font-size: 10px; }
+.hit__scope--generic { background: var(--color-surface-sunken); color: var(--color-text-tertiary); }
 .hit__score { color: var(--color-text-tertiary); font-size: 10px; font-variant-numeric: tabular-nums; }
 .hit__meta { display: flex; flex-wrap: wrap; gap: var(--space-2); color: var(--color-text-tertiary); font-size: 10px; }
 .hit__risk { color: var(--color-warning); }

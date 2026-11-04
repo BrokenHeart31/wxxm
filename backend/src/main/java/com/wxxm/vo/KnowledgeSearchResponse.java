@@ -23,13 +23,26 @@ import java.util.List;
  * @param semantic          索引是否来自语义模型
  * @param embeddingModel    索引模型标识
  * @param embeddingRevision 模型构建标识（可空）
- * @param candidates        参与打分的候选块数
+ * @param candidates        本次实际扫描并打分的可见片段数（P4 四轮起 = 全量扫描量，不再是"截断后的候选数"）
+ * @param truncated         是否因安全阀提前结束（true = 结果可能不完整；正常规模恒为 false）
+ * @param scopeMatch        型号范围判定：`MODEL`（命中具体型号资料）/ `GENERIC`（只命中通用资料）/
+ *                          `NONE`（无命中）/ `UNSCOPED`（调用方没有按型号过滤）
  * @param index             索引状态摘要（模型/维度/覆盖度/告警）
  * @param hits              命中的片段（按融合得分降序）
  */
 public record KnowledgeSearchResponse(String query, boolean matched, String disclaimer, boolean semantic,
                                       String embeddingModel, String embeddingRevision, int candidates,
+                                      boolean truncated, String scopeMatch,
                                       KnowledgeIndexStatusVO.Brief index, List<KnowledgeHitVO> hits) {
+
+    /** 命中具体型号的资料。 */
+    public static final String SCOPE_MODEL = "MODEL";
+    /** 只命中通用资料（该型号没有专属手册时是正常结果，但必须让调用方知道）。 */
+    public static final String SCOPE_GENERIC = "GENERIC";
+    /** 没有命中。 */
+    public static final String SCOPE_NONE = "NONE";
+    /** 调用方没有按型号过滤，无法判定范围。 */
+    public static final String SCOPE_UNSCOPED = "UNSCOPED";
 
     /** 后端权威声明：前端漏渲染也成立（`T-P405`）。 */
     public static final String DEFAULT_DISCLAIMER =

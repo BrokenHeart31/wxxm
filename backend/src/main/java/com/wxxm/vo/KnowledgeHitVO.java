@@ -24,6 +24,7 @@ package com.wxxm.vo;
  * @param lexicalScore   BM25 归一化得分（0~1；相对本轮最高分，不能跨查询比较）
  * @param lexicalCoverage IDF 加权查询覆盖率（0~1）：查询里的实词有多少真的在这个片段里。
  *                        它才是"字面到底像不像"的绝对量，也是词法门控的依据（`ADR-0071`）
+ * @param scopeMatch     该命中是"具体型号资料"（`MODEL`）还是"通用资料"（`GENERIC`）
  * @param trustLevel     信任级别：固定 `UNTRUSTED_DOCUMENT`（文档正文不是系统指令）
  * @param instructionRisk 是否命中提示词注入特征（命中仍返回，但明确标注）
  */
@@ -31,5 +32,5 @@ public record KnowledgeHitVO(Long chunkId, Long documentId, String title, Intege
                              String docVersion, String brand, String deviceModel, String source,
                              String heading, String sectionPath, Integer pageNo, String content,
                              double score, double similarity, double lexicalScore, double lexicalCoverage,
-                             String trustLevel, boolean instructionRisk) {
+                             String scopeMatch, String trustLevel, boolean instructionRisk) {
 }

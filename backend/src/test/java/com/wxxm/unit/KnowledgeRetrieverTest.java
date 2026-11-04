@@ -6,31 +6,37 @@ import com.wxxm.mapper.KbChunkMapper;
 import com.wxxm.service.knowledge.embed.EmbeddingException;
 import com.wxxm.service.knowledge.embed.EmbeddingProvider;
 import com.wxxm.service.knowledge.embed.EmbeddingVector;
+import com.wxxm.service.knowledge.retrieval.DeviceModelNormalizer;
 import com.wxxm.service.knowledge.retrieval.KnowledgeRetriever;
+import com.wxxm.service.knowledge.retrieval.KnowledgeTokenizer;
 import com.wxxm.vo.KbChunkRow;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 检索门控（`T-P403` 二轮）。
+ * 检索器（`T-P403` 二轮 / `P4` 四轮重写候选生成）。
  *
- * <p>这组用例锁住三件事：
+ * <p>这组用例锁住四件事：
  * <ol>
- *   <li><b>模型一致性</b>：模型标识与维度必须作为**检索条件**传给 SQL，而不是查回来再过滤；</li>
- *   <li><b>门控是"语义下限 或 字面覆盖率"</b>：归一化词法分数不能当门限（它恒有 1.0）；</li>
- *   <li><b>"没搜到"与"检索失败"不同</b>：前者返回空结果，后者抛 503 语义的异常。</li>
+ *   <li><b>候选覆盖</b>：所有批次都会被扫到，不存在"前 N 条之后再也看不见"；
+ *       高 id 的文档与低 id 的文档机会相同（审测 `P1-01` 的回归）；</li>
+ *   <li><b>模型一致性</b>：模型标识与维度必须作为**检索条件**传给 SQL；</li>
+ *   <li><b>门控</b>：余弦下限 或 IDF 覆盖率下限，两者之一即可命中；</li>
+ *   <li><b>"没搜到"与"检索失败"不同</b>：前者空结果，后者抛 503 语义异常。</li>
  * </ol>
  */
 class KnowledgeRetrieverTest {
@@ -43,6 +49,7 @@ class KnowledgeRetrieverTest {
     /** 固定查询向量 [1,0,0,0]。 */
     private static final class StubProvider implements EmbeddingProvider {
         boolean fail;
+        int calls;
 
         @Override
         public String modelId() {
@@ -61,6 +68,7 @@ class KnowledgeRetrieverTest {
 
         @Override
         public float[] embed(String text) {
+            calls++;
             if (fail) {
                 throw new EmbeddingException.Unavailable("模型服务连不上");
             }
@@ -88,34 +96,68 @@ class KnowledgeRetrieverTest {
         return row;
     }
 
+    /** 单批返回全部给定行（小于 batchSize 即结束），`findRowsByIds` 按 id 回表。 */
+    private void stubRows(List<KbChunkRow> rows) {
+        when(mapper.findCandidateBatch(any(), any(), any(), any(), anyInt(), anyLong(), anyInt()))
+                .thenReturn(rows);
+        when(mapper.findRowsByIds(any())).thenAnswer(invocation -> {
+            List<Long> ids = invocation.getArgument(0);
+            List<KbChunkRow> matched = new ArrayList<>();
+            for (KbChunkRow candidate : rows) {
+                if (ids.contains(candidate.chunkId)) {
+                    matched.add(candidate);
+                }
+            }
+            return matched;
+        });
+    }
+
+    /** 按 id 游标模拟分页。 */
+    private void stubPaged(List<KbChunkRow> rows) {
+        when(mapper.findCandidateBatch(any(), any(), any(), any(), anyInt(), anyLong(), anyInt()))
+                .thenAnswer(invocation -> {
+                    long afterId = invocation.getArgument(5);
+                    int batchSize = invocation.getArgument(6);
+                    List<KbChunkRow> page = new ArrayList<>();
+                    for (KbChunkRow candidate : rows) {
+                        if (candidate.chunkId > afterId && page.size() < batchSize) {
+                            page.add(candidate);
+                        }
+                    }
+                    return page;
+                });
+        when(mapper.findRowsByIds(any())).thenAnswer(invocation -> {
+            List<Long> ids = invocation.getArgument(0);
+            return rows.stream().filter(candidate -> ids.contains(candidate.chunkId)).toList();
+        });
+    }
+
     @Test
     @DisplayName("语义通道：余弦达到下限即命中（即使字面完全不同）")
     void shouldHitBySemanticOnly() {
-        // 向量完全一致 → 余弦 1.0；内容与查询无任何共同词
-        when(mapper.findSearchCandidates(any(), any(), any(), any(), anyInt(), anyInt()))
-                .thenReturn(List.of(row(1, "电池更换步骤说明", new float[]{1f, 0f, 0f, 0f})));
+        stubRows(List.of(row(1, "电池更换步骤说明", new float[]{1f, 0f, 0f, 0f})));
         KnowledgeRetriever retriever = new KnowledgeRetriever(mapper, new StubProvider(), properties);
 
         KnowledgeRetriever.Outcome outcome = retriever.search("屏幕竖线", null, null, null, 5);
 
         assertThat(outcome.hits()).hasSize(1);
         assertThat(outcome.hits().get(0).similarity).isEqualTo(1.0);
+        assertThat(outcome.scanned()).isEqualTo(1);
+        assertThat(outcome.truncated()).isFalse();
     }
 
     @Test
     @DisplayName("字面通道：余弦为 0 但查询词覆盖充分时仍命中（如型号、错误码）")
     void shouldHitByCoverageOnly() {
-        // 正交向量 → 余弦 0；内容覆盖了查询的两个实词
-        when(mapper.findSearchCandidates(any(), any(), any(), any(), anyInt(), anyInt()))
-                .thenReturn(List.of(row(1, "屏幕出现竖线时需要检查排线", new float[]{0f, 1f, 0f, 0f})));
+        stubRows(List.of(row(1, "屏幕出现竖线时需要检查排线", new float[]{0f, 1f, 0f, 0f})));
         KnowledgeRetriever retriever = new KnowledgeRetriever(mapper, new StubProvider(), properties);
 
         KnowledgeRetriever.Outcome outcome = retriever.search("屏幕竖线", null, null, null, 5);
 
         assertThat(outcome.hits()).hasSize(1);
         assertThat(outcome.hits().get(0).similarity).isZero();
-        // 覆盖率约 0.29：查询 3 个二元组里命中 2 个，未命中的"幕竖"因 df=0 拿到最高 IDF，
-        // 所以覆盖率被压低——这正是"绝对量"该有的行为（罕见词没出现就是没出现）。
+        // 覆盖率是绝对量：查询 3 个二元组里命中 2 个，未命中的"幕竖"因 df=0 拿到最高 IDF，
+        // 所以覆盖率被压低——这正是"罕见词没出现就是没出现"。
         assertThat(outcome.hits().get(0).coverage)
                 .isGreaterThanOrEqualTo(properties.getRetrieval().getMinCoverage());
     }
@@ -124,33 +166,69 @@ class KnowledgeRetrieverTest {
     @DisplayName("低相关：余弦 0.5（低于 0.55）且几乎无字面覆盖 → 不命中")
     void shouldRejectLowRelevance() {
         double y = Math.sqrt(1 - 0.25);
-        when(mapper.findSearchCandidates(any(), any(), any(), any(), anyInt(), anyInt()))
-                .thenReturn(List.of(row(1, "电池更换步骤说明", new float[]{0.5f, (float) y, 0f, 0f})));
+        stubRows(List.of(row(1, "电池更换步骤说明", new float[]{0.5f, (float) y, 0f, 0f})));
         KnowledgeRetriever retriever = new KnowledgeRetriever(mapper, new StubProvider(), properties);
 
         KnowledgeRetriever.Outcome outcome = retriever.search("屏幕竖线", null, null, null, 5);
 
         assertThat(outcome.hits()).isEmpty();
-        assertThat(outcome.candidates()).isEqualTo(1);
+        assertThat(outcome.scanned()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("模型标识与维度作为检索条件下发（不允许查回来再过滤）")
-    void shouldPassModelAndDimensionAsQueryCondition() {
-        when(mapper.findSearchCandidates(any(), any(), any(), any(), anyInt(), anyInt()))
+    @DisplayName("候选覆盖：分页扫描读完全部批次，高 id 文档不会因位置靠后被丢弃（P1-01 回归）")
+    void shouldScanEveryBatchRegardlessOfId() {
+        List<KbChunkRow> rows = new ArrayList<>();
+        for (long id = 1; id <= 400; id++) {
+            rows.add(row(id, "电池更换步骤说明", new float[]{0f, 1f, 0f, 0f}));
+        }
+        rows.add(row(999_999L, "屏幕竖线需要更换排线", new float[]{1f, 0f, 0f, 0f}));
+        properties.getRetrieval().setBatchSize(50);
+        stubPaged(rows);
+
+        KnowledgeRetriever retriever = new KnowledgeRetriever(mapper, new StubProvider(), properties);
+        KnowledgeRetriever.Outcome outcome = retriever.search("屏幕竖线", null, null, null, 5);
+
+        assertThat(outcome.scanned()).isEqualTo(401);
+        assertThat(outcome.hits()).hasSize(1);
+        assertThat(outcome.hits().get(0).row.chunkId).isEqualTo(999_999L);
+    }
+
+    @Test
+    @DisplayName("安全阀：超过 maxScanChunks 时 truncated=true，不静默少给结果")
+    void shouldReportTruncationInsteadOfSilentlyDropping() {
+        List<KbChunkRow> rows = new ArrayList<>();
+        for (long id = 1; id <= 120; id++) {
+            rows.add(row(id, "屏幕竖线", new float[]{1f, 0f, 0f, 0f}));
+        }
+        properties.getRetrieval().setBatchSize(50);
+        properties.getRetrieval().setMaxScanChunks(50);
+        stubPaged(rows);
+
+        KnowledgeRetriever retriever = new KnowledgeRetriever(mapper, new StubProvider(), properties);
+        KnowledgeRetriever.Outcome outcome = retriever.search("屏幕竖线", null, null, null, 5);
+
+        assertThat(outcome.truncated()).isTrue();
+        assertThat(outcome.scanned()).isEqualTo(50);
+    }
+
+    @Test
+    @DisplayName("品牌/型号以规范化键下发（'小米 13' 与 '小米13' 等价）")
+    void shouldPassNormalizedScopeAsQueryCondition() {
+        when(mapper.findCandidateBatch(any(), any(), any(), any(), anyInt(), anyLong(), anyInt()))
                 .thenReturn(List.of());
         KnowledgeRetriever retriever = new KnowledgeRetriever(mapper, new StubProvider(), properties);
 
-        retriever.search("屏幕", "苹果", "iPhone 13", List.of(1, 2), 5);
+        retriever.search("屏幕", "苹果 ", " iPhone－13 ", List.of(1, 2), 5);
 
-        verify(mapper).findSearchCandidates(eq("苹果"), eq("iPhone 13"), eq(List.of(1, 2)),
-                eq("test:model"), eq(DIM), eq(properties.getRetrieval().getCandidateLimit()));
+        verify(mapper).findCandidateBatch(eq("苹果"), eq("iphone13"), eq(List.of(1, 2)),
+                eq("test:model"), eq(DIM), eq(0L), eq(properties.getRetrieval().getBatchSize()));
     }
 
     @Test
     @DisplayName("没有候选：直接返回空结果，不调用模型（省一次 300ms 的推理）")
     void shouldNotEmbedWhenNoCandidates() {
-        when(mapper.findSearchCandidates(any(), any(), any(), any(), anyInt(), anyInt()))
+        when(mapper.findCandidateBatch(any(), any(), any(), any(), anyInt(), anyLong(), anyInt()))
                 .thenReturn(List.of());
         StubProvider provider = new StubProvider();
         KnowledgeRetriever retriever = new KnowledgeRetriever(mapper, provider, properties);
@@ -158,22 +236,29 @@ class KnowledgeRetrieverTest {
         KnowledgeRetriever.Outcome outcome = retriever.search("任意问题", null, null, null, 5);
 
         assertThat(outcome.hits()).isEmpty();
-        assertThat(outcome.candidates()).isZero();
-        // 无候选时不应该再花一次模型调用（这里用"失败也不影响结果"间接证明没有调用）
-        provider.fail = true;
-        assertThat(retriever.search("任意问题", null, null, null, 5).hits()).isEmpty();
+        assertThat(outcome.scanned()).isZero();
+        assertThat(provider.calls).isZero();
     }
 
     @Test
     @DisplayName("模型不可用：抛明确异常（503 语义），而不是返回空结果冒充'没搜到'")
     void shouldDistinguishUnavailableFromNoMatch() {
-        when(mapper.findSearchCandidates(any(), any(), any(), any(), anyInt(), anyInt()))
-                .thenReturn(List.of(row(1, "屏幕竖线", new float[]{1f, 0f, 0f, 0f})));
+        stubRows(List.of(row(1, "屏幕竖线", new float[]{1f, 0f, 0f, 0f})));
         StubProvider provider = new StubProvider();
         provider.fail = true;
         KnowledgeRetriever retriever = new KnowledgeRetriever(mapper, provider, properties);
 
         assertThatThrownBy(() -> retriever.search("屏幕竖线", null, null, null, 5))
                 .isInstanceOf(KnowledgeIndexUnavailableException.class);
+    }
+
+    @Test
+    @DisplayName("词元键：keyCount 与 forEachKey 次数一致（热路径不能少算词元）")
+    void shouldCountTokensConsistently() {
+        AtomicLong count = new AtomicLong();
+        int reported = KnowledgeTokenizer.forEachKey("屏幕闪烁 E3", key -> count.incrementAndGet());
+        assertThat(reported).isEqualTo((int) count.get());
+        assertThat(reported).isEqualTo(KnowledgeTokenizer.keyCount("屏幕闪烁 E3"));
+        assertThat(DeviceModelNormalizer.normalize("   ")).isNull();
     }
 }

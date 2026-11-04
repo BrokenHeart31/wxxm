@@ -125,6 +125,44 @@ public interface KbDocumentMapper {
                @Param("brand") String brand,
                @Param("enabled") Integer enabled);
 
+    /**
+     * 刷新品牌/型号规范化键（`V12`）。
+     *
+     * <p>为什么在索引事务里写：规范化规则只在应用侧有一份实现（`DeviceModelNormalizer`），
+     * 每重建一次就把该文档的键对齐一次，历史数据不需要单独跑批处理。
+     *
+     * @param id        文档 id
+     * @param brandNorm 品牌规范化键（可空）
+     * @param modelNorm 型号规范化键（可空）
+     * @return 受影响行数
+     */
+    @Update("""
+            UPDATE kb_document SET brand_norm = #{brandNorm}, device_model_norm = #{modelNorm}
+             WHERE id = #{id}
+            """)
+    int updateScopeNorm(@Param("id") Long id, @Param("brandNorm") String brandNorm,
+                        @Param("modelNorm") String modelNorm);
+
+    /**
+     * 回收"索引中"状态超过租约的文档（`P1-06`）。
+     *
+     * <p>旧实现里进程崩溃会把文档永久留在 `status=1`：对检索不可见，而 `STALE` 的条件是
+     * "失败或模型不一致"，同模型重建时选不中它，只能人工逐篇重建。
+     * 现在把"索引中"视为一种带租约的临时态，超期即判失败（`status=3` + 原因），
+     * 下次 `STALE` 自然会捡起来。
+     *
+     * @param cutoff 早于此刻的"索引中"视为中断
+     * @param reason 写入 `parse_error` 的原因
+     * @return 被回收的文档数
+     */
+    @Update("""
+            UPDATE kb_document
+               SET status = 3, chunk_count = 0, indexed_at = NULL,
+                   parse_error = #{reason}, updated_at = NOW(3)
+             WHERE status = 1 AND updated_at < #{cutoff} AND deleted_at IS NULL
+            """)
+    int resetStaleIndexing(@Param("cutoff") LocalDateTime cutoff, @Param("reason") String reason);
+
     /** 索引开始：置"索引中"，清掉上一次的失败原因。 */
     @Update("""
             UPDATE kb_document
@@ -221,19 +259,46 @@ public interface KbDocumentMapper {
                    embedding_model, embedding_dim
               FROM kb_document
              WHERE deleted_at IS NULL AND enabled = 1
-             <if test="scope == 'BRAND'"> AND brand = #{scopeValue}</if>
+             <if test="scope == 'BRAND'"> AND brand_norm = #{scopeValueNorm}</if>
              <if test="scope == 'DOC_TYPE'"> AND doc_type = CAST(#{scopeValue} AS SIGNED)</if>
              <if test="scope == 'STALE'">
                AND (status = 3 OR embedding_model IS NULL OR embedding_model &lt;&gt; #{modelId}
                     OR embedding_dim IS NULL OR embedding_dim &lt;&gt; #{dimension})
              </if>
+             <if test="afterId != null"> AND id &gt; #{afterId}</if>
              ORDER BY id ASC
              LIMIT #{limit}
             </script>
             """)
-    List<KbDocument> findRebuildCandidates(@Param("scope") String scope,
-                                           @Param("scopeValue") String scopeValue,
-                                           @Param("modelId") String modelId,
-                                           @Param("dimension") int dimension,
-                                           @Param("limit") int limit);
+    List<KbDocument> findRebuildBatch(@Param("scope") String scope,
+                                      @Param("scopeValue") String scopeValue,
+                                      @Param("scopeValueNorm") String scopeValueNorm,
+                                      @Param("modelId") String modelId,
+                                      @Param("dimension") int dimension,
+                                      @Param("afterId") Long afterId,
+                                      @Param("limit") int limit);
+
+    /**
+     * 本次重建的**总篇数**（管理端"剩余"的基数）。
+     *
+     * <p>表是文档级（n×10²~10³），一次 COUNT 可忽略；不像 `kb_chunk` 那样是数万行。
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+              FROM kb_document
+             WHERE deleted_at IS NULL AND enabled = 1
+             <if test="scope == 'BRAND'"> AND brand_norm = #{scopeValueNorm}</if>
+             <if test="scope == 'DOC_TYPE'"> AND doc_type = CAST(#{scopeValue} AS SIGNED)</if>
+             <if test="scope == 'STALE'">
+               AND (status = 3 OR embedding_model IS NULL OR embedding_model &lt;&gt; #{modelId}
+                    OR embedding_dim IS NULL OR embedding_dim &lt;&gt; #{dimension})
+             </if>
+            </script>
+            """)
+    long countRebuildCandidates(@Param("scope") String scope,
+                                @Param("scopeValue") String scopeValue,
+                                @Param("scopeValueNorm") String scopeValueNorm,
+                                @Param("modelId") String modelId,
+                                @Param("dimension") int dimension);
 }

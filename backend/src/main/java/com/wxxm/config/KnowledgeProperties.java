@@ -14,6 +14,7 @@ public class KnowledgeProperties {
     private final Embedding embedding = new Embedding();
     private final Chunk chunk = new Chunk();
     private final Retrieval retrieval = new Retrieval();
+    private final Rebuild rebuild = new Rebuild();
 
     public Embedding getEmbedding() {
         return embedding;
@@ -25,6 +26,36 @@ public class KnowledgeProperties {
 
     public Retrieval getRetrieval() {
         return retrieval;
+    }
+
+    public Rebuild getRebuild() {
+        return rebuild;
+    }
+
+    /**
+     * `wxxm.knowledge.rebuild.*`：重建任务的租约。
+     *
+     * <p>为什么需要租约：进程崩溃后 `kb_index_run` 会留下 `status=0` 的记录，
+     * 没有租约就只能靠"无条件把 status=0 判死"，而那会误杀正在跑的任务（审测 `P1-05`）。
+     * 有了心跳，只有"心跳停了"才算中断。
+     */
+    public static class Rebuild {
+
+        /**
+         * 租约秒数：心跳超过这个时间没刷新，才允许判定任务中断。
+         *
+         * <p>默认 900 s，比"单篇 10MB 手册在 CPU 上向量化"的最坏耗时长得多；
+         * 调小能更快回收崩溃任务，但可能误判慢任务。
+         */
+        private int leaseSeconds = 900;
+
+        public int getLeaseSeconds() {
+            return leaseSeconds;
+        }
+
+        public void setLeaseSeconds(int leaseSeconds) {
+            this.leaseSeconds = leaseSeconds;
+        }
     }
 
     /** `wxxm.knowledge.embedding.*`。 */
@@ -150,8 +181,20 @@ public class KnowledgeProperties {
          * 无法判断相关性，只能排序（`ADR-0071`）。
          */
         private double minCoverage = 0.18;
-        /** 单次检索载入的候选块上限（防止全表进堆）。 */
-        private int candidateLimit = 2000;
+        /**
+         * 流式扫描的单批行数。
+         *
+         * <p>它**不是**候选上限：检索会把所有可见块都扫一遍（审测 `P1-01` 的修复要求），
+         * 这个值只决定"一次从数据库取多少行进内存"。调大省往返、费内存；调小反之。
+         */
+        private int batchSize = 500;
+        /**
+         * 单次检索的最大扫描块数（安全阀，不是截断策略）。
+         *
+         * <p>正常规模永远碰不到；一旦触发，响应里 `truncated=true` 并打 WARN，
+         * 让"结果可能不完整"成为可见事实，而不是静默地少给几条。
+         */
+        private int maxScanChunks = 200000;
         /** RRF 常数（经验值 60，越大越平滑）。 */
         private int rrfK = 60;
 
@@ -187,12 +230,20 @@ public class KnowledgeProperties {
             this.minCoverage = minCoverage;
         }
 
-        public int getCandidateLimit() {
-            return candidateLimit;
+        public int getBatchSize() {
+            return batchSize;
         }
 
-        public void setCandidateLimit(int candidateLimit) {
-            this.candidateLimit = candidateLimit;
+        public void setBatchSize(int batchSize) {
+            this.batchSize = batchSize;
+        }
+
+        public int getMaxScanChunks() {
+            return maxScanChunks;
+        }
+
+        public void setMaxScanChunks(int maxScanChunks) {
+            this.maxScanChunks = maxScanChunks;
         }
 
         public int getRrfK() {

@@ -63,6 +63,8 @@ export interface KnowledgeHit {
   score: number;
   similarity: number;
   lexicalScore: number;
+  /** MODEL = 本机型资料；GENERIC = 通用资料（该机型没有专属手册时也会返回它，但必须标出来）。 */
+  scopeMatch: "MODEL" | "GENERIC";
   trustLevel: string;
   instructionRisk: boolean;
 }
@@ -85,7 +87,12 @@ export interface KnowledgeSearchResult {
   semantic: boolean;
   embeddingModel: string;
   embeddingRevision: string | null;
+  /** 本次实际扫描并打分的可见片段数（不是"截断后的候选数"）。 */
   candidates: number;
+  /** true = 触发安全阀，结果可能不完整（正常规模恒为 false）。 */
+  truncated: boolean;
+  /** MODEL/GENERIC/NONE/UNSCOPED：整体型号范围判定。 */
+  scopeMatch: "MODEL" | "GENERIC" | "NONE" | "UNSCOPED";
   index: KnowledgeIndexBrief;
   hits: KnowledgeHit[];
 }
@@ -102,10 +109,15 @@ export interface KnowledgeIndexRun {
   succeededDocs: number;
   failedDocs: number;
   skippedDocs: number;
+  /** 剩余篇数（管理端进度用）。 */
+  remainingDocs: number;
   chunksIndexed: number;
   status: number;
   statusLabel: string;
   error: string | null;
+  lastDocumentId: number | null;
+  leaseOwner: string | null;
+  heartbeatAt: string | null;
   startedAt: string;
   finishedAt: string | null;
   createdBy: string;

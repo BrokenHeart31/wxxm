@@ -43,11 +43,14 @@ public class KnowledgeIndexStore {
      * @param model      embedding 模型标识
      * @param dimension  维度
      * @param actor      操作人
+     * @param brandNorm  品牌规范化键（`V12`；与块写入同事务，保证"能检索"与"能被过滤到"一致）
+     * @param modelNorm  型号规范化键（同上）
      * @return 写入的可检索子块数
      */
     @Transactional
     public int replaceIndex(Long documentId, List<ChunkSplitter.ChunkSpec> specs, List<float[]> vectors,
-                            String model, int dimension, String actor) {
+                            String model, int dimension, String actor,
+                            String brandNorm, String modelNorm) {
         chunkMapper.deleteByDocument(documentId);
         Long currentParent = null;
         int vectorIndex = 0;
@@ -78,6 +81,7 @@ public class KnowledgeIndexStore {
         }
         flush(buffer);
         documentMapper.markIndexed(documentId, searchable, model, dimension, LocalDateTime.now(), actor);
+        documentMapper.updateScopeNorm(documentId, brandNorm, modelNorm);
         return searchable;
     }
 

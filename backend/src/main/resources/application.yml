@@ -116,8 +116,14 @@ wxxm:
       # 语义下限（BGE-M3 余弦绝对值偏低，0.55 由评测集标定）与字面覆盖率下限（二选一即可命中）
       min-similarity: 0.55
       min-coverage: 0.18
-      candidate-limit: 2000
+      # 流式扫描的单批行数（不是候选上限：全部可见块都会被扫描打分）
+      batch-size: ${WXXM_KB_BATCH_SIZE:500}
+      # 安全阀：超过这个扫描量就提前结束并标记 truncated=true（正常规模碰不到）
+      max-scan-chunks: ${WXXM_KB_MAX_SCAN:200000}
       rrf-k: 60
+    rebuild:
+      # 心跳超过这么久没刷新，才允许把任务判定为中断（防止误杀正在跑的长任务）
+      lease-seconds: ${WXXM_KB_REBUILD_LEASE_SECONDS:900}
 
 logging:
   level:

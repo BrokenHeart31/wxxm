@@ -18,6 +18,7 @@ import com.wxxm.service.knowledge.embed.EmbeddingProvider;
 import com.wxxm.service.knowledge.parse.DocumentParser;
 import com.wxxm.service.knowledge.parse.DocumentParserRegistry;
 import com.wxxm.service.knowledge.parse.ParsedDocument;
+import com.wxxm.service.knowledge.retrieval.DeviceModelNormalizer;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.vo.KnowledgeChunkVO;
 import com.wxxm.vo.KnowledgeDocumentVO;
@@ -72,6 +73,7 @@ public class KnowledgeDocumentService {
     private final Desensitizer desensitizer;
     private final PromptInjectionDetector injectionDetector;
     private final KnowledgeIndexStore indexStore;
+    private final KnowledgeIndexStatusService statusService;
     private final com.wxxm.config.KnowledgeProperties properties;
 
     public KnowledgeDocumentService(KbDocumentMapper documentMapper, KbChunkMapper chunkMapper,
@@ -79,6 +81,7 @@ public class KnowledgeDocumentService {
                                     DocumentParserRegistry parsers, ChunkSplitter splitter,
                                     EmbeddingProvider embedding, Desensitizer desensitizer,
                                     PromptInjectionDetector injectionDetector, KnowledgeIndexStore indexStore,
+                                    KnowledgeIndexStatusService statusService,
                                     com.wxxm.config.KnowledgeProperties properties) {
         this.documentMapper = documentMapper;
         this.chunkMapper = chunkMapper;
@@ -90,6 +93,7 @@ public class KnowledgeDocumentService {
         this.desensitizer = desensitizer;
         this.injectionDetector = injectionDetector;
         this.indexStore = indexStore;
+        this.statusService = statusService;
         this.properties = properties;
     }
 
@@ -150,6 +154,7 @@ public class KnowledgeDocumentService {
                 document.id, document.docType, scanned.size(), scanned.sha256());
 
         index(document, type, actor);
+        statusService.invalidate();
         return view(documentMapper.findById(document.id));
     }
 
@@ -166,6 +171,7 @@ public class KnowledgeDocumentService {
         }
         KnowledgeFileType type = typeOf(document.mimeType);
         index(document, type, AuditActor.current());
+        statusService.invalidate();
         return view(documentMapper.findById(id));
     }
 
@@ -187,6 +193,7 @@ public class KnowledgeDocumentService {
                     + embedding.modelId() + "），请先重建索引再启用");
         }
         documentMapper.updateEnabled(id, enabled ? 1 : 0, enabled ? 2 : 4, AuditActor.current());
+        statusService.invalidate();
         log.info("知识文档{} documentId={}", enabled ? "启用" : "停用", id);
         return view(documentMapper.findById(id));
     }
@@ -265,13 +272,21 @@ public class KnowledgeDocumentService {
             }
             List<String> texts = specs.stream().filter(s -> s.blockType() != 3)
                     .map(ChunkSplitter.ChunkSpec::content).toList();
+            if (texts.isEmpty()) {
+                // 只有标题、没有正文：分块"成功"但一个可检索片段都没有。
+                // 旧实现会把它标成 status=2（已索引）+ chunkCount=0，管理员看到"已索引"却永远搜不到（审测 P2-08）。
+                fail(document.id, "文档只有标题、没有可检索正文（0 个片段），已判定为索引失败；请补充正文后重新导入", actor);
+                return;
+            }
             List<float[]> vectors = embedding.embedBatch(texts, properties.getEmbedding().getBatchSize());
             if (vectors.size() != texts.size()) {
                 fail(document.id, "向量数量与片段数量不一致（索引中止，未写入半篇索引）", actor);
                 return;
             }
             int searchable = indexStore.replaceIndex(document.id, specs, vectors,
-                    embedding.modelId(), embedding.dimension(), actor);
+                    embedding.modelId(), embedding.dimension(), actor,
+                    DeviceModelNormalizer.normalize(document.brand),
+                    DeviceModelNormalizer.normalize(document.deviceModel));
             supersedeOldVersions(document, actor);
             log.info("知识索引完成 documentId={} chunks={} model={} dim={} semantic={}",
                     document.id, searchable, embedding.modelId(), embedding.dimension(), embedding.semantic());

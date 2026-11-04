@@ -6,10 +6,11 @@ import com.wxxm.service.knowledge.embed.EmbeddingException;
 import com.wxxm.service.knowledge.embed.EmbeddingProvider;
 import com.wxxm.service.knowledge.embed.EmbeddingVector;
 import com.wxxm.vo.KbChunkRow;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,21 +26,32 @@ import java.util.Map;
  *       这是它比"加权求和"更不容易被数据分布带偏的原因。</li>
  * </ul>
  *
- * <p>阈值：`similarity >= minSimilarity` **或** `coverage >= minCoverage` 才算命中；
+ * <p><b>P4 四轮重写候选生成</b>（审测 `P1-01`）：原实现 `ORDER BY document_id, chunk_no LIMIT 2000`
+ * 在 5 万块时只覆盖前 40 篇文档，96% 的知识永远进不了候选集，且"谁被覆盖"取决于导入顺序。
+ * 现在改成**按主键游标流式扫描全部可见块**：
+ * <ol>
+ *   <li>每批 {@code batchSize} 行（默认 500），只保留统计量（id / 余弦 / 长度 / 查询词频），
+ *       正文与向量用完即弃——内存与"批次大小"成正比，与语料总量无关；</li>
+ *   <li>扫描结束后用**全量 df** 算 BM25，因此 IDF 是语料级而不是"候选集内"的；</li>
+ *   <li>两路各自排名后做 RRF，再按门控过滤、取 Top-K，最后按 id 回表取正文。</li>
+ * </ol>
+ *
+ * <p><b>为什么不做"提高 LIMIT"</b>：那只是把悬崖推后。这里没有"前 N 条"的概念，
+ * 只有"最多扫描多少条"的安全阀（{@code maxScanChunks}）。触发安全阀时响应里
+ * {@code truncated=true} 并打 WARN——**截断必须是可见事件，不能是静默行为**。
+ *
+ * <p>阈值：`cos >= minSimilarity` **或** `coverage >= minCoverage` 才算命中；
  * 都不满足时返回空结果且 `matched=false`——"没搜到"与"检索失败"是两件事。
- *
- * <p>为什么门控不看归一化词法分数：它按"本轮最高分"归一，最高分恒为 1.0，
- * 只共享了"怎么/处理"这类高频词的块也能拿满分，因此它只能用于**排序**，
- * 不能用来判断"像不像"。绝对量是 IDF 加权覆盖率（见 {@link #bm25}）。
- *
- * <p>可见性：候选由 `KbChunkMapper#findSearchCandidates` 过滤（文档已索引、启用、未删除；
- * 品牌/型号精确匹配**或**通用文档）。已停用文档的 chunk **不会**进入候选。
  */
 @Component
 public class KnowledgeRetriever {
 
+    private static final Logger log = LoggerFactory.getLogger(KnowledgeRetriever.class);
+
     private static final double K1 = 1.2;
     private static final double B = 0.75;
+    /** 初始数组容量（按需倍增）。 */
+    private static final int INITIAL_CAPACITY = 4096;
 
     private final KbChunkMapper chunkMapper;
     private final EmbeddingProvider embeddingProvider;
@@ -56,184 +68,390 @@ public class KnowledgeRetriever {
      * 检索。
      *
      * @param query       问题（非空）
-     * @param brand       品牌过滤（可空）
-     * @param deviceModel 型号过滤（可空）
+     * @param brand       品牌过滤（可空；内部做规范化）
+     * @param deviceModel 型号过滤（可空；内部做规范化）
      * @param docTypes    文档类型过滤（可空）
      * @param topK        返回条数（1~maxTopK）
-     * @return 命中与候选统计
+     * @return 命中、扫描量与是否触发安全阀
      * @throws com.wxxm.common.exception.KnowledgeIndexUnavailableException embedding 不可用
      */
     public Outcome search(String query, String brand, String deviceModel, List<Integer> docTypes, int topK) {
         KnowledgeProperties.Retrieval cfg = properties.getRetrieval();
-        int limit = Math.max(100, cfg.getCandidateLimit());
-        // 模型/维度作为**检索条件**下发：候选集在 SQL 层就只含单一模型的向量（ADR-0071）
+        String brandNorm = DeviceModelNormalizer.normalize(brand);
+        String modelNorm = DeviceModelNormalizer.normalize(deviceModel);
         String modelId = embeddingProvider.modelId();
         int dimension = embeddingProvider.dimension();
-        List<KbChunkRow> candidates = chunkMapper.findSearchCandidates(brand, deviceModel, docTypes,
-                modelId, dimension, limit);
-        if (candidates.isEmpty()) {
-            return new Outcome(List.of(), 0);
-        }
-        float[] queryVector;
-        try {
-            queryVector = embeddingProvider.embed(query);
-        } catch (EmbeddingException ex) {
-            throw new com.wxxm.common.exception.KnowledgeIndexUnavailableException(
-                    "检索所需的 embedding 服务不可用：" + ex.getMessage());
-        }
-        double queryNorm = EmbeddingVector.norm(queryVector);
 
-        Lexical lexical = bm25(query, candidates);
-        double maxLexical = lexical.scores.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
-        Map<Long, Double> cosine = cosine(queryVector, queryNorm, candidates);
+        // 查询向量**懒加载**：库里一条可见片段都没有时不应该白花一次模型推理
+        float[] queryVector = null;
+        double queryNorm = 0;
+        long[] queryKeys = KnowledgeTokenizer.distinctKeys(query);
+        KeyIndex keyIndex = new KeyIndex(queryKeys);
 
-        List<Scored> scored = new ArrayList<>(candidates.size());
-        for (KbChunkRow row : candidates) {
-            double cos = cosine.getOrDefault(row.chunkId, 0.0);
-            double rawLexical = lexical.scores.getOrDefault(row.chunkId, 0.0);
-            double normalizedLexical = maxLexical <= 0 ? 0 : rawLexical / maxLexical;
-            // 覆盖率是**绝对量**：查询里有多少（按 IDF 加权）真在这个块里出现过。
-            // 归一化词法分数永远是"本轮最高=1.0"，无法用来判断"到底像不像"，覆盖率可以。
-            double coverage = lexical.coverage.getOrDefault(row.chunkId, 0.0);
-            scored.add(new Scored(row, cos, normalizedLexical, coverage));
-        }
-        // RRF：分别按两路得分排名，再按 1/(k+rank) 求和
-        List<Scored> byVector = scored.stream()
-                .filter(s -> s.similarity > 0)
-                .sorted(Comparator.comparingDouble((Scored s) -> s.similarity).reversed())
-                .toList();
-        List<Scored> byLexical = scored.stream()
-                .filter(s -> s.lexical > 0)
-                .sorted(Comparator.comparingDouble((Scored s) -> s.lexical).reversed())
-                .toList();
-        Map<Long, Double> fused = new HashMap<>();
-        applyRanks(byVector, cfg.getRrfK(), fused);
-        applyRanks(byLexical, cfg.getRrfK(), fused);
-
-        List<Scored> matched = scored.stream()
-                .filter(s -> s.similarity >= cfg.getMinSimilarity()
-                        || s.coverage >= cfg.getMinCoverage())
-                .peek(s -> s.fused = fused.getOrDefault(s.row.chunkId, 0.0))
-                .sorted(Comparator.comparingDouble((Scored s) -> s.fused).reversed())
-                .limit(topK)
-                .toList();
-        return new Outcome(matched, candidates.size());
-    }
-
-    private static void applyRanks(List<Scored> ranked, int k, Map<Long, Double> fused) {
-        for (int i = 0; i < ranked.size(); i++) {
-            int rank = i + 1;
-            fused.merge(ranked.get(i).row.chunkId, 1.0 / (k + rank), Double::sum);
-        }
-    }
-
-    /**
-     * BM25（k1=1.2 / b=0.75）+ **IDF 加权查询覆盖率**。
-     *
-     * <p>语料 = 本次候选集，适合"先过滤后打分"的小规模检索。
-     *
-     * <p>为什么要额外算覆盖率：`score / max(score)` 这种归一化让"本轮最高分"恒等于 1.0，
-     * 于是一个只共享了"怎么/处理"这类高频词的块也能拿到 1.0，`minLexical` 形同虚设。
-     * 覆盖率回答的是另一个问题——"查询里的实词有多少真的出现在这个块里"，
-     * 它与候选集无关，可以作为绝对门限（P4 二轮用评测集实测出来的）。
-     */
-    private static Lexical bm25(String query, List<KbChunkRow> candidates) {
-        List<String> queryTokens = KnowledgeTokenizer.tokenize(query);
-        Map<Long, Double> scores = new HashMap<>();
-        Map<Long, Double> coverage = new HashMap<>();
-        if (queryTokens.isEmpty()) {
-            return new Lexical(scores, coverage);
-        }
-        int n = candidates.size();
-        Map<Long, List<String>> docs = new HashMap<>(n);
-        Map<String, Integer> df = new HashMap<>();
-        double totalLength = 0;
-        for (KbChunkRow row : candidates) {
-            List<String> tokens = KnowledgeTokenizer.tokenize(row.content);
-            docs.put(row.chunkId, tokens);
-            totalLength += tokens.size();
-            for (String token : new java.util.HashSet<>(tokens)) {
-                df.merge(token, 1, Integer::sum);
+        Accumulator acc = new Accumulator(keyIndex.size(), cfg.getMaxScanChunks());
+        long afterId = 0L;
+        int batchSize = Math.max(50, cfg.getBatchSize());
+        boolean truncated = false;
+        while (true) {
+            List<KbChunkRow> batch = chunkMapper.findCandidateBatch(brandNorm, modelNorm, docTypes, modelId,
+                    dimension, afterId, batchSize);
+            if (batch.isEmpty()) {
+                break;
             }
-        }
-        double avgLength = totalLength / Math.max(1, n);
-        java.util.Set<String> distinctQuery = new java.util.LinkedHashSet<>(queryTokens);
-        Map<String, Double> queryIdf = new HashMap<>();
-        double totalIdf = 0;
-        for (String token : distinctQuery) {
-            int docFrequency = df.getOrDefault(token, 0);
-            double idf = Math.log(1 + (n - docFrequency + 0.5) / (docFrequency + 0.5));
-            queryIdf.put(token, idf);
-            totalIdf += idf;
-        }
-        for (KbChunkRow row : candidates) {
-            List<String> tokens = docs.get(row.chunkId);
-            if (tokens.isEmpty()) {
-                continue;
-            }
-            Map<String, Integer> tf = new HashMap<>();
-            for (String token : tokens) {
-                tf.merge(token, 1, Integer::sum);
-            }
-            double score = 0;
-            double matchedIdf = 0;
-            for (String token : distinctQuery) {
-                Integer frequency = tf.get(token);
-                if (frequency == null) {
-                    continue;
+            if (queryVector == null) {
+                try {
+                    queryVector = embeddingProvider.embed(query);
+                } catch (EmbeddingException ex) {
+                    throw new com.wxxm.common.exception.KnowledgeIndexUnavailableException(
+                            "检索所需的 embedding 服务不可用：" + ex.getMessage());
                 }
-                double idf = queryIdf.get(token);
-                matchedIdf += idf;
-                score += idf * (frequency * (K1 + 1))
-                        / (frequency + K1 * (1 - B + B * tokens.size() / avgLength));
+                queryNorm = EmbeddingVector.norm(queryVector);
             }
-            if (totalIdf > 0) {
-                coverage.put(row.chunkId, matchedIdf / totalIdf);
+            for (KbChunkRow row : batch) {
+                acc.accept(row, queryVector, queryNorm, dimension, keyIndex);
+                afterId = row.chunkId;
             }
-            if (score > 0) {
-                scores.put(row.chunkId, score);
+            if (batch.size() < batchSize) {
+                // 取到不满一批 = 已经扫到末尾，没有剩余数据
+                break;
+            }
+            if (acc.size >= cfg.getMaxScanChunks()) {
+                // 上一批是满的，说明后面还有数据 —— 这才是真正的"被安全阀截断"
+                truncated = true;
+                break;
             }
         }
-        return new Lexical(scores, coverage);
+
+        if (truncated) {
+            log.warn("知识检索触发安全阀：已扫描 {} 块（maxScanChunks={}），结果可能不完整。"
+                            + "如果这是常态，说明知识库规模已超出 R1 架构的适用范围，需要评估向量索引。",
+                    acc.size, cfg.getMaxScanChunks());
+        }
+        if (acc.size == 0) {
+            return new Outcome(List.of(), 0, false);
+        }
+
+        acc.finish();
+        int[] vectorOrder = acc.orderByCosine();
+        int[] lexicalOrder = acc.orderByBm25();
+
+        float[] fused = new float[acc.size];
+        int rrfK = cfg.getRrfK();
+        for (int i = 0; i < vectorOrder.length; i++) {
+            fused[vectorOrder[i]] += 1.0f / (rrfK + i + 1);
+        }
+        for (int i = 0; i < lexicalOrder.length; i++) {
+            fused[lexicalOrder[i]] += 1.0f / (rrfK + i + 1);
+        }
+
+        int[] selected = acc.selectMatched(fused, cfg.getMinSimilarity(), cfg.getMinCoverage(), topK);
+        List<Long> ids = new ArrayList<>(selected.length);
+        for (int index : selected) {
+            ids.add(acc.ids[index]);
+        }
+        if (ids.isEmpty()) {
+            return new Outcome(List.of(), acc.size, truncated);
+        }
+        Map<Long, KbChunkRow> rows = new HashMap<>(ids.size() * 2);
+        for (KbChunkRow row : chunkMapper.findRowsByIds(ids)) {
+            rows.put(row.chunkId, row);
+        }
+        List<Scored> hits = new ArrayList<>(selected.length);
+        for (int index : selected) {
+            KbChunkRow row = rows.get(acc.ids[index]);
+            if (row == null) {
+                continue;
+            }
+            hits.add(new Scored(row, acc.cosine[index], acc.normalizedLexical[index], acc.coverage[index],
+                    fused[index]));
+        }
+        return new Outcome(hits, acc.size, truncated);
     }
 
     /**
-     * 词法通道结果。
+     * 查询词的键索引：把 64 位词元键映射到"第几个查询词"，用于逐块统计 tf。
      *
-     * @param scores   BM25 原始分
-     * @param coverage IDF 加权查询覆盖率（0~1，与候选集无关）
+     * <p>开放寻址小表：查询词一般 &lt; 30 个，一次查找最多两三次探测。
+     * 这样每个块只需 O(词元数) 次探测，不分配任何对象（旧实现每块都会建 HashMap 与大量 String）。
      */
-    private record Lexical(Map<Long, Double> scores, Map<Long, Double> coverage) {
+    private static final class KeyIndex {
+        private final long[] keys;
+        private final int[] slots;
+        private final int mask;
+        private final int size;
+
+        KeyIndex(long[] queryKeys) {
+            int capacity = Integer.highestOneBit(Math.max(4, queryKeys.length * 2 - 1)) * 2;
+            this.keys = new long[capacity];
+            this.slots = new int[capacity];
+            this.mask = capacity - 1;
+            java.util.Arrays.fill(slots, -1);
+            int assigned = 0;
+            for (long key : queryKeys) {
+                int slot = index(key, true);
+                if (slot >= 0 && slots[slot] < 0) {
+                    keys[slot] = key;
+                    slots[slot] = assigned++;
+                }
+            }
+            this.size = assigned;
+        }
+
+        int size() {
+            return size;
+        }
+
+        /** 查找；{@code insert=true} 时返回可写入的空槽（用于构建）。 */
+        int index(long key, boolean insert) {
+            int slot = (int) (key ^ (key >>> 32)) & mask;
+            for (int probe = 0; probe <= mask; probe++) {
+                int at = (slot + probe) & mask;
+                if (slots[at] < 0) {
+                    return insert ? at : -1;
+                }
+                if (keys[at] == key) {
+                    return at;
+                }
+            }
+            return -1;
+        }
     }
 
-    /** 余弦：只比较与当前模型/维度一致的向量；不一致的块视为"没有向量通道得分"。 */
-    private Map<Long, Double> cosine(float[] queryVector, double queryNorm, List<KbChunkRow> candidates) {
-        Map<Long, Double> scores = new HashMap<>();
-        for (KbChunkRow row : candidates) {
-            if (row.embedding == null || row.embeddingDim == null || row.embeddingNorm == null) {
-                continue;
+    /**
+     * 流式累加器：只保留统计量，不保留行。
+     *
+     * <p>内存 = N × (8B id + 4B cos + 4B len + 4B×Q tf + 4B fused)，
+     * 5 万块、20 个查询词约 5 MB；旧实现每次检索分配 190 MiB 且只覆盖 2000 块。
+     */
+    private static final class Accumulator {
+        long[] ids = new long[INITIAL_CAPACITY];
+        float[] cosine = new float[INITIAL_CAPACITY];
+        int[] length = new int[INITIAL_CAPACITY];
+        int[] tf;
+        float[] normalizedLexical;
+        float[] coverage;
+        float[] bm25;
+        int size;
+        final int querySize;
+        final int maxScan;
+        double totalIdf;
+
+        Accumulator(int querySize, int maxScan) {
+            this.querySize = querySize;
+            this.maxScan = maxScan;
+            this.tf = new int[INITIAL_CAPACITY * Math.max(1, querySize)];
+        }
+
+        void accept(KbChunkRow row, float[] queryVector, double queryNorm, int dimension, KeyIndex keyIndex) {
+            ensure(size + 1);
+            ids[size] = row.chunkId;
+            cosine[size] = (float) cosineOf(row, queryVector, queryNorm, dimension);
+            int tokens = KnowledgeTokenizer.forEachKey(row.content, key -> {
+                int slot = keyIndex.index(key, false);
+                if (slot >= 0) {
+                    tf[size * querySize + keyIndex.slots[slot]]++;
+                }
+            });
+            length[size] = tokens;
+            size++;
+        }
+
+        private void ensure(int needed) {
+            if (needed <= ids.length) {
+                return;
             }
-            if (!embeddingProvider.modelId().equals(row.embeddingModel)
-                    || row.embeddingDim != embeddingProvider.dimension()
-                    || row.embedding.length != row.embeddingDim * Float.BYTES) {
-                continue;
+            int capacity = Math.max(needed, ids.length * 2);
+            ids = java.util.Arrays.copyOf(ids, capacity);
+            cosine = java.util.Arrays.copyOf(cosine, capacity);
+            length = java.util.Arrays.copyOf(length, capacity);
+            tf = java.util.Arrays.copyOf(tf, capacity * Math.max(1, querySize));
+        }
+
+        /** 全量 df → idf → BM25 / 覆盖率 / 归一化词法分。 */
+        void finish() {
+            int n = size;
+            long totalLength = 0;
+            for (int i = 0; i < n; i++) {
+                totalLength += length[i];
             }
-            float[] vector = EmbeddingVector.decode(row.embedding, row.embeddingDim);
-            double value = EmbeddingVector.cosine(queryVector, queryNorm, vector, row.embeddingNorm);
-            if (value > 0) {
-                scores.put(row.chunkId, value);
+            double avgLength = Math.max(1.0, (double) totalLength / Math.max(1, n));
+            double[] idf = new double[querySize];
+            totalIdf = 0;
+            for (int q = 0; q < querySize; q++) {
+                int df = 0;
+                for (int i = 0; i < n; i++) {
+                    if (tf[i * querySize + q] > 0) {
+                        df++;
+                    }
+                }
+                idf[q] = Math.log(1 + (n - df + 0.5) / (df + 0.5));
+                totalIdf += idf[q];
+            }
+            bm25 = new float[n];
+            coverage = new float[n];
+            double maxScore = 0;
+            for (int i = 0; i < n; i++) {
+                double score = 0;
+                double matchedIdf = 0;
+                double norm = K1 * (1 - B + B * length[i] / avgLength);
+                for (int q = 0; q < querySize; q++) {
+                    int frequency = tf[i * querySize + q];
+                    if (frequency == 0) {
+                        continue;
+                    }
+                    matchedIdf += idf[q];
+                    score += idf[q] * (frequency * (K1 + 1)) / (frequency + norm);
+                }
+                bm25[i] = (float) score;
+                coverage[i] = totalIdf > 0 ? (float) (matchedIdf / totalIdf) : 0f;
+                if (score > maxScore) {
+                    maxScore = score;
+                }
+            }
+            normalizedLexical = new float[n];
+            if (maxScore > 0) {
+                for (int i = 0; i < n; i++) {
+                    normalizedLexical[i] = (float) (bm25[i] / maxScore);
+                }
             }
         }
-        return scores;
+
+        /** 向量通道排名（只保留余弦 > 0 的，与旧实现一致）。 */
+        int[] orderByCosine() {
+            return orderDescending(cosine, true);
+        }
+
+        /** 词法通道排名（只保留 BM25 > 0 的）。 */
+        int[] orderByBm25() {
+            return orderDescending(bm25, true);
+        }
+
+        private int[] orderDescending(float[] values, boolean positiveOnly) {
+            int count = 0;
+            for (int i = 0; i < size; i++) {
+                if (values[i] > 0) {
+                    count++;
+                }
+            }
+            int[] order = new int[count];
+            int at = 0;
+            for (int i = 0; i < size; i++) {
+                if (values[i] > 0) {
+                    order[at++] = i;
+                }
+            }
+            sortDescending(order, values);
+            return order;
+        }
+
+        /** 命中筛选：门控 + 按融合分取 Top-K，返回下标（已排序）。 */
+        int[] selectMatched(float[] fused, double minSimilarity, double minCoverage, int topK) {
+            int count = 0;
+            for (int i = 0; i < size; i++) {
+                if (cosine[i] >= minSimilarity || coverage[i] >= minCoverage) {
+                    count++;
+                }
+            }
+            if (count == 0) {
+                return new int[0];
+            }
+            int[] matched = new int[count];
+            float[] score = new float[count];
+            int at = 0;
+            for (int i = 0; i < size; i++) {
+                if (cosine[i] >= minSimilarity || coverage[i] >= minCoverage) {
+                    matched[at] = i;
+                    score[at] = fused[i];
+                    at++;
+                }
+            }
+            sortDescending(matched, score);
+            return java.util.Arrays.copyOf(matched, Math.min(topK, matched.length));
+        }
+
+        private static void sortDescending(int[] order, float[] values) {
+            // 三路快排的简化版：Top-K 场景下先按中位数划分，避免全量比较排序的常数开销
+            quickSort(order, values, 0, order.length - 1);
+        }
+
+        private static void quickSort(int[] order, float[] values, int low, int high) {
+            while (low < high) {
+                if (high - low < 12) {
+                    for (int i = low + 1; i <= high; i++) {
+                        int current = order[i];
+                        float score = values[current];
+                        int j = i - 1;
+                        while (j >= low && values[order[j]] < score) {
+                            order[j + 1] = order[j];
+                            j--;
+                        }
+                        order[j + 1] = current;
+                    }
+                    return;
+                }
+                int mid = (low + high) >>> 1;
+                float pivot = values[order[mid]];
+                int i = low;
+                int j = high;
+                while (i <= j) {
+                    while (values[order[i]] > pivot) {
+                        i++;
+                    }
+                    while (values[order[j]] < pivot) {
+                        j--;
+                    }
+                    if (i <= j) {
+                        int tmp = order[i];
+                        order[i] = order[j];
+                        order[j] = tmp;
+                        i++;
+                        j--;
+                    }
+                }
+                if (j - low < high - i) {
+                    quickSort(order, values, low, j);
+                    low = i;
+                } else {
+                    quickSort(order, values, i, high);
+                    high = j;
+                }
+            }
+        }
+
+        /** 直接从 float32 小端 BLOB 算余弦，避免每行 decode 出一个 float[1024]。 */
+        private static double cosineOf(KbChunkRow row, float[] queryVector, double queryNorm, int dimension) {
+            byte[] bytes = row.embedding;
+            if (bytes == null || bytes.length != dimension * Float.BYTES) {
+                return 0;
+            }
+            if (row.embeddingDim == null || row.embeddingDim != dimension) {
+                return 0;
+            }
+            double normB = row.embeddingNorm == null ? 0 : row.embeddingNorm;
+            if (queryNorm <= 0 || normB <= 0) {
+                return 0;
+            }
+            double dot = 0;
+            int offset = 0;
+            for (int i = 0; i < dimension; i++, offset += 4) {
+                int bits = (bytes[offset] & 0xFF)
+                        | ((bytes[offset + 1] & 0xFF) << 8)
+                        | ((bytes[offset + 2] & 0xFF) << 16)
+                        | ((bytes[offset + 3] & 0xFF) << 24);
+                dot += (double) queryVector[i] * Float.intBitsToFloat(bits);
+            }
+            return dot / (queryNorm * normB);
+        }
     }
 
     /**
      * 检索结果。
      *
-     * @param hits       命中（已排序）
-     * @param candidates 参与打分的候选数
+     * @param hits      命中（已排序）
+     * @param scanned   本次实际扫描并打分的可见片段数（候选量）
+     * @param truncated 是否因安全阀提前结束（true = 结果可能不完整，必须让调用方看到）
      */
-    public record Outcome(List<Scored> hits, int candidates) {
+    public record Outcome(List<Scored> hits, int scanned, boolean truncated) {
     }
 
     /** 单条打分中间态。 */
@@ -241,15 +459,16 @@ public class KnowledgeRetriever {
         public final KbChunkRow row;
         public final double similarity;
         public final double lexical;
-        /** IDF 加权查询覆盖率（门控用；不对外暴露，避免把内部阈值语义写进契约）。 */
+        /** IDF 加权查询覆盖率（门控用；不对外暴露阈值语义，但会随命中返回）。 */
         public final double coverage;
-        public double fused;
+        public final double fused;
 
-        Scored(KbChunkRow row, double similarity, double lexical, double coverage) {
+        Scored(KbChunkRow row, double similarity, double lexical, double coverage, double fused) {
             this.row = row;
             this.similarity = similarity;
             this.lexical = lexical;
             this.coverage = coverage;
+            this.fused = fused;
         }
     }
 }

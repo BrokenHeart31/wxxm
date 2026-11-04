@@ -28,5 +28,8 @@ public class KbChunkRow {
     public String docVersion;
     public String brand;
     public String deviceModel;
+    /** 规范化键（检索过滤与"是否命中具体型号"判定用；null = 通用文档）。 */
+    public String brandNorm;
+    public String deviceModelNorm;
     public String source;
 }
