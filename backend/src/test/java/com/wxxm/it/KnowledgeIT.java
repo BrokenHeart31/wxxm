@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -250,6 +251,40 @@ class KnowledgeIT {
         String tech = tokenOf(15, "TECH");
         MvcResult result = importMarkdown(tech, MANUAL, "IT 越权导入", null, null, "v1", 1, null);
         assertThat(result.getResponse().getStatus()).isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("型号规范化：'小米13' 与 '小米 13' 命中同一篇手册，并标注为本机型资料（P1-03）")
+    void shouldMatchModelRegardlessOfSpacing() throws Exception {
+        String manager = tokenOf(17, "MGR");
+        String tech = tokenOf(18, "TECH");
+        String manual = """
+                # 屏幕总成更换 SOP
+                ## 加热与预热
+                拆屏前用加热台把边框加热到 80 度，预热 3 分钟再下刀。
+                ## 复装
+                复装后做气密与触控自检。
+                """;
+        importMarkdown(manager, manual, "IT 型号手册", "小米", "小米 13", "v1", 3, null);
+
+        for (String spelling : List.of("小米13", "小米 13", "小米　　13")) {
+            String body = search(tech, """
+                    {"query":"加热台 预热 边框","brand":"小米","deviceModel":"%s","topK":5}
+                    """.formatted(spelling)).getResponse().getContentAsString(StandardCharsets.UTF_8);
+            assertThat((Boolean) JsonPath.read(body, "$.data.matched"))
+                    .as("deviceModel=%s 应命中", spelling).isTrue();
+            assertThat((String) JsonPath.read(body, "$.data.scopeMatch")).isEqualTo("MODEL");
+            assertThat((String) JsonPath.read(body, "$.data.hits[0].title")).isEqualTo("IT 型号手册");
+            assertThat((String) JsonPath.read(body, "$.data.hits[0].scopeMatch")).isEqualTo("MODEL");
+        }
+
+        // 不同型号不能被并进来：Pro 版没有手册时只应命中通用资料（或空）
+        String pro = search(tech, """
+                {"query":"加热台 预热 边框","brand":"小米","deviceModel":"小米 13 Pro","topK":5}
+                """).getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat((String) JsonPath.read(pro, "$.data.scopeMatch")).isNotEqualTo("MODEL");
+        String proHits = JsonPath.read(pro, "$.data.hits[*].title").toString();
+        assertThat(proHits).doesNotContain("IT 型号手册");
     }
 
     @Test
