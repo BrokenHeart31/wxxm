@@ -9,7 +9,7 @@
 #
 # 纪律：
 #   · 独立 schema（wxxm_kb_eval_<ts>），**不写 wxxm_test**；
-#   · 迁移走 Flyway（V1..V11），不手工建表；
+#   · 迁移走 Flyway（V1..V13），不手工建表；
 #   · 结束后缩权、锁迁移账号，schema 保留供复查（清理需显式 --drop）。
 set -u -o pipefail
 
@@ -67,7 +67,7 @@ trap cleanup EXIT
 
 [ -f "$JAR" ] || fail "缺少后端 jar：$JAR（先 mvn -DskipTests package）"
 
-log "== [1/6] 建隔离 schema ${SCHEMA}（从 wxxm_test 克隆，含 V1..V11）=="
+log "== [1/6] 建隔离 schema ${SCHEMA}（从 wxxm_test 克隆，含 V1..V13）=="
 # 为什么不跑 Flyway：migrate.sh 出于安全只允许 wxxm_test / wxxm_t113（T-P305 的硬约束）。
 # 克隆是 E2E 已验证的做法：结构与迁移历史一并复制，且知识库两张表在 wxxm_test 里是空的。
 q "DROP DATABASE IF EXISTS \`${SCHEMA}\`;"
@@ -83,7 +83,9 @@ VERSION=$(q "SELECT version FROM \`${SCHEMA}\`.flyway_schema_history WHERE succe
 KB_DOCS=$(q "SELECT COUNT(*) FROM \`${SCHEMA}\`.kb_document;")
 TRIGGERS=$(q "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='${SCHEMA}';")
 log "  schema version=${VERSION} 触发器=${TRIGGERS} 现有知识文档=${KB_DOCS}"
-[ "$VERSION" = "11" ] || fail "预期 V11，实际 ${VERSION}"
+# 版本断言只要求"不低于 V10"（知识库表引入版本）：后续迁移只增不改，
+# 硬编码具体版本会在每次迁移后误判（P5 一轮 V13 时踩到）。
+[ "${VERSION:-0}" -ge 10 ] 2>/dev/null || fail "预期知识库迁移版本 >= V10，实际 ${VERSION}"
 [ "$KB_DOCS" = "0" ] || fail "隔离库知识表非空（${KB_DOCS}），会污染评测"
 
 start_backend() {

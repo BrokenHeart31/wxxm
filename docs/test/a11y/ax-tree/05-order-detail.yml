@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261104000110
-  - heading "E2E Model-8107741281" [level=1]
+  - paragraph: WX20261103000039
+  - heading "E2E Model-6956807217" [level=1]
   - text: 维修中
-  - paragraph: E2E 客户 8107741281 · SN E2E-SN-8107741281
-  - paragraph: 客户 E2E 客户 8107741281 · 139****7412 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 6956807217 · SN E2E-SN-6956807217
+  - paragraph: 客户 E2E 客户 6956807217 · 139****8072 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "维修完成"
   - button "回退一步"
@@ -60,14 +60,14 @@
     - tab "时间线"
     - tab "报价"
     - tab "配件"
-    - tab "维修资料"
+    - tab "智能助手"
     - tab "质检与报告"
     - tab "附件"
     - tab "售后"
   - tabpanel "概览":
     - heading "故障与诊断" [level=2]
     - heading "客户描述" [level=3]
-    - paragraph: E2E 用例：屏幕闪烁（8107741281）
+    - paragraph: E2E 用例：屏幕闪烁（6956807217）
     - heading "诊断结论" [level=3]
     - term: 故障类型
     - definition: POWER
@@ -92,19 +92,19 @@
     - term: 应付总额
     - definition: ¥ 135.60
     - term: 发送时间
-    - definition: 2026-11-04 16:31
+    - definition: 2026-11-03 09:32
     - term: 快照哈希
-    - definition: 1c0ac862cfe0fa8fcd3c811e5670f3df0aa8e86364ff66abc2fd0233cec84cbd
+    - definition: 6cb798a4d6320551bc57282f19604e97b900f3ab9491031d15189d363aa44ef3
     - complementary:
       - heading "客户与设备" [level=2]
       - term: 客户
-      - definition: E2E 客户 8107741281（个人）
+      - definition: E2E 客户 6956807217（个人）
       - term: 联系电话
-      - definition: 139****7412
+      - definition: 139****8072
       - term: 设备
-      - definition: E2E Model-8107741281
+      - definition: E2E Model-6956807217
       - term: 序列号
-      - definition: E2E-SN-8107741281
+      - definition: E2E-SN-6956807217
       - term: 购买日期
       - definition: 2026-06-01
       - term: 购买渠道

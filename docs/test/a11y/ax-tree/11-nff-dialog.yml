@@ -14,11 +14,11 @@
   - term: 审批人
   - definition: 演示经理 (#2)（STAFF:2）
   - term: 审批时间
-  - definition: 2026-11-04T16:38:14.436+08:00
+  - definition: 2026-11-04T18:17:15.132+08:00
   - term: 审批意见
   - definition: E2E 主管同意 NFF 结案
   - term: 审批 id
-  - definition: "#9975243"
+  - definition: "#9975229"
   - paragraph: "未在此列出的两项前置（本单无已耗配件/未结预留、报价已作废）由服务端在提交时校验； 失败会返回 `4104` / `4105` 并写明原因，页面不会显示成功。"
   - contentinfo:
     - button "取消"

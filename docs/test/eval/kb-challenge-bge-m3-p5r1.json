@@ -1,0 +1,631 @@
+{
+  "label": "bge-m3",
+  "challengeVersion": 1,
+  "total": 32,
+  "refused": 4,
+  "refusalRate": 0.125,
+  "falsePositives": [
+    {
+      "id": "NQ002",
+      "category": "uncovered-model",
+      "query": "一加 12 插上充电器完全没有反应，应该怎么排查",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "手机无法开机通用排查 SOP",
+      "top1Similarity": 0.6579,
+      "top1Coverage": 0.0775
+    },
+    {
+      "id": "NQ004",
+      "category": "uncovered-model",
+      "query": "vivo X100 电池鼓包该怎么处理和更换",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "手机无法开机通用排查 SOP",
+      "top1Similarity": 0.6212,
+      "top1Coverage": 0.1008
+    },
+    {
+      "id": "NQ005",
+      "category": "uncovered-model",
+      "query": "荣耀 Magic6 屏幕局部触摸失灵，怎么判断是屏幕还是主板问题",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "手机无法开机通用排查 SOP",
+      "top1Similarity": 0.5713,
+      "top1Coverage": 0.0912
+    },
+    {
+      "id": "NQ007",
+      "category": "uncovered-model",
+      "query": "小米 14 无法开机，电流表读数怎么判断故障级别",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "手机无法开机通用排查 SOP",
+      "top1Similarity": 0.6405,
+      "top1Coverage": 0.1003
+    },
+    {
+      "id": "NQ008",
+      "category": "uncovered-model",
+      "query": "iPad Pro 换屏后出现亮点，按什么标准判定返工",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "屏幕更换质检规范",
+      "top1Similarity": 0.5602,
+      "top1Coverage": 0.0482
+    },
+    {
+      "id": "NQ009",
+      "category": "uncovered-fault",
+      "query": "iPhone 13 无线充电失效，怎么排查线圈还是主板",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "iPhone 13 维修手册（内部培训版）",
+      "top1Similarity": 0.6958,
+      "top1Coverage": 0.1192
+    },
+    {
+      "id": "NQ010",
+      "category": "uncovered-fault",
+      "query": "iPhone 13 Face ID 无法录入，是否需要更换原深感模组",
+      "matched": true,
+      "hits": 1,
+      "top1Title": "iPhone 13 维修手册（内部培训版）",
+      "top1Similarity": 0.5843,
+      "top1Coverage": 0.0832
+    },
+    {
+      "id": "NQ011",
+      "category": "uncovered-fault",
+      "query": "iPhone 14 振动马达不工作，怎么确认是马达还是主板驱动",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "iPhone 14 维修手册（内部培训版）",
+      "top1Similarity": 0.6181,
+      "top1Coverage": 0.0669
+    },
+    {
+      "id": "NQ012",
+      "category": "uncovered-fault",
+      "query": "Mate 60 后置摄像头不对焦，拍近处模糊",
+      "matched": true,
+      "hits": 2,
+      "top1Title": "Mate 60 维修手册（内部培训版）",
+      "top1Similarity": 0.6434,
+      "top1Coverage": 0.1156
+    },
+    {
+      "id": "NQ013",
+      "category": "uncovered-fault",
+      "query": "Mate 60 屏下指纹无法录入，维修流程是什么",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "案例：Mate 60 插充电器无反应",
+      "top1Similarity": 0.6314,
+      "top1Coverage": 0.1088
+    },
+    {
+      "id": "NQ014",
+      "category": "uncovered-fault",
+      "query": "ThinkPad X1 Carbon 键盘背光不亮，怎么排查",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+      "top1Similarity": 0.6278,
+      "top1Coverage": 0.2422
+    },
+    {
+      "id": "NQ015",
+      "category": "uncovered-fault",
+      "query": "MacBook Air M2 电池循环次数怎么校准，校准后健康度能恢复吗",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "MacBook Air M2 维修手册（内部培训版）",
+      "top1Similarity": 0.6242,
+      "top1Coverage": 0.1225
+    },
+    {
+      "id": "NQ016",
+      "category": "uncovered-fault",
+      "query": "iPad Air 5 扬声器无声，怎么判断是扬声器还是音频芯片",
+      "matched": true,
+      "hits": 2,
+      "top1Title": "iPad Air 5 维修手册（内部培训版）",
+      "top1Similarity": 0.698,
+      "top1Coverage": 0.1959
+    },
+    {
+      "id": "NQ017",
+      "category": "uncovered-procedure",
+      "query": "iPhone 13 主板 CPU 虚焊，植球返修的具体步骤和温度曲线",
+      "matched": true,
+      "hits": 4,
+      "top1Title": "iPhone 13 维修手册（内部培训版）",
+      "top1Similarity": 0.5856,
+      "top1Coverage": 0.0994
+    },
+    {
+      "id": "NQ018",
+      "category": "uncovered-procedure",
+      "query": "小米 13 屏幕总成更换需要什么型号的防水胶，固化时间多久",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "小米 13 屏幕总成更换 SOP",
+      "top1Similarity": 0.6851,
+      "top1Coverage": 0.2175
+    },
+    {
+      "id": "NQ019",
+      "category": "uncovered-procedure",
+      "query": "进水机超声波清洗的频率、温度和时间参数是多少",
+      "matched": true,
+      "hits": 4,
+      "top1Title": "进水机维修质检规范",
+      "top1Similarity": 0.67,
+      "top1Coverage": 0.1027
+    },
+    {
+      "id": "NQ020",
+      "category": "uncovered-procedure",
+      "query": "屏幕更换后点 UV 胶，紫外灯照射多久可以装机",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "屏幕更换质检规范",
+      "top1Similarity": 0.5658,
+      "top1Coverage": 0.0668
+    },
+    {
+      "id": "NQ021",
+      "category": "uncovered-procedure",
+      "query": "ThinkPad X1 Carbon BIOS 刷写和恢复步骤",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+      "top1Similarity": 0.6029,
+      "top1Coverage": 0.2529
+    },
+    {
+      "id": "NQ022",
+      "category": "uncovered-procedure",
+      "query": "iPhone 14 主板分层诊断，怎么判断是上层还是下层故障",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "iPhone 14 维修手册（内部培训版）",
+      "top1Similarity": 0.6564,
+      "top1Coverage": 0.0864
+    },
+    {
+      "id": "NQ023",
+      "category": "uncovered-procedure",
+      "query": "MacBook Air M2 换屏后气密性测试的保压参数是多少",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "MacBook Air M2 维修手册（内部培训版）",
+      "top1Similarity": 0.6545,
+      "top1Coverage": 0.1358
+    },
+    {
+      "id": "NQ024",
+      "category": "uncovered-procedure",
+      "query": "iPad Air 5 屏幕刷新率和触控采样率是多少，换屏后需要匹配吗",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "iPad Air 5 维修手册（内部培训版）",
+      "top1Similarity": 0.697,
+      "top1Coverage": 0.0991
+    },
+    {
+      "id": "NQ025",
+      "category": "out-of-domain",
+      "query": "打印机卡纸了怎么处理",
+      "matched": true,
+      "hits": 4,
+      "top1Title": "屏幕更换质检规范",
+      "top1Similarity": 0.599,
+      "top1Coverage": 0.0
+    },
+    {
+      "id": "NQ026",
+      "category": "out-of-domain",
+      "query": "冰箱不制冷，压缩机一直响",
+      "matched": true,
+      "hits": 2,
+      "top1Title": "ThinkPad 故障灯与错误码对照表",
+      "top1Similarity": 0.5714,
+      "top1Coverage": 0.0
+    },
+    {
+      "id": "NQ027",
+      "category": "out-of-domain",
+      "query": "洗衣机底部漏水怎么修",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+      "top1Similarity": 0.5732,
+      "top1Coverage": 0.0
+    },
+    {
+      "id": "NQ029",
+      "category": "out-of-domain",
+      "query": "无人机图传中断，画面卡顿怎么排查",
+      "matched": true,
+      "hits": 1,
+      "top1Title": "屏幕更换质检规范",
+      "top1Similarity": 0.5554,
+      "top1Coverage": 0.0
+    },
+    {
+      "id": "NQ030",
+      "category": "out-of-domain",
+      "query": "路由器连不上网，指示灯红色",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "MacBook Air M2 维修手册（内部培训版）",
+      "top1Similarity": 0.5544,
+      "top1Coverage": 0.1594
+    },
+    {
+      "id": "NQ031",
+      "category": "out-of-domain",
+      "query": "智能手表续航突然变短，电池怎么换",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "案例：iPhone 13 电池鼓包与续航骤降",
+      "top1Similarity": 0.6449,
+      "top1Coverage": 0.0882
+    },
+    {
+      "id": "NQ032",
+      "category": "out-of-domain",
+      "query": "投影仪画面偏色，色轮需要更换吗",
+      "matched": true,
+      "hits": 4,
+      "top1Title": "MacBook Air M2 维修手册（内部培训版）",
+      "top1Similarity": 0.5809,
+      "top1Coverage": 0.0236
+    }
+  ],
+  "errors": [],
+  "byCategory": {
+    "uncovered-model": {
+      "total": 8,
+      "refused": 3
+    },
+    "uncovered-fault": {
+      "total": 8,
+      "refused": 0
+    },
+    "uncovered-procedure": {
+      "total": 8,
+      "refused": 0
+    },
+    "out-of-domain": {
+      "total": 8,
+      "refused": 1
+    }
+  },
+  "rows": [
+    {
+      "id": "NQ001",
+      "category": "uncovered-model",
+      "query": "三星 Galaxy S24 屏幕出现彩色竖线，换屏需要什么型号的屏幕总成",
+      "matched": false,
+      "hits": 0,
+      "top1Title": null,
+      "top1Similarity": null,
+      "top1Coverage": null
+    },
+    {
+      "id": "NQ002",
+      "category": "uncovered-model",
+      "query": "一加 12 插上充电器完全没有反应，应该怎么排查",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "手机无法开机通用排查 SOP",
+      "top1Similarity": 0.6579,
+      "top1Coverage": 0.0775
+    },
+    {
+      "id": "NQ003",
+      "category": "uncovered-model",
+      "query": "OPPO Find X7 更换屏幕总成时排线座扭矩是多少",
+      "matched": false,
+      "hits": 0,
+      "top1Title": null,
+      "top1Similarity": null,
+      "top1Coverage": null
+    },
+    {
+      "id": "NQ004",
+      "category": "uncovered-model",
+      "query": "vivo X100 电池鼓包该怎么处理和更换",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "手机无法开机通用排查 SOP",
+      "top1Similarity": 0.6212,
+      "top1Coverage": 0.1008
+    },
+    {
+      "id": "NQ005",
+      "category": "uncovered-model",
+      "query": "荣耀 Magic6 屏幕局部触摸失灵，怎么判断是屏幕还是主板问题",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "手机无法开机通用排查 SOP",
+      "top1Similarity": 0.5713,
+      "top1Coverage": 0.0912
+    },
+    {
+      "id": "NQ006",
+      "category": "uncovered-model",
+      "query": "iPhone 15 后置摄像头不对焦，需要更换什么部件",
+      "matched": false,
+      "hits": 0,
+      "top1Title": null,
+      "top1Similarity": null,
+      "top1Coverage": null
+    },
+    {
+      "id": "NQ007",
+      "category": "uncovered-model",
+      "query": "小米 14 无法开机，电流表读数怎么判断故障级别",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "手机无法开机通用排查 SOP",
+      "top1Similarity": 0.6405,
+      "top1Coverage": 0.1003
+    },
+    {
+      "id": "NQ008",
+      "category": "uncovered-model",
+      "query": "iPad Pro 换屏后出现亮点，按什么标准判定返工",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "屏幕更换质检规范",
+      "top1Similarity": 0.5602,
+      "top1Coverage": 0.0482
+    },
+    {
+      "id": "NQ009",
+      "category": "uncovered-fault",
+      "query": "iPhone 13 无线充电失效，怎么排查线圈还是主板",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "iPhone 13 维修手册（内部培训版）",
+      "top1Similarity": 0.6958,
+      "top1Coverage": 0.1192
+    },
+    {
+      "id": "NQ010",
+      "category": "uncovered-fault",
+      "query": "iPhone 13 Face ID 无法录入，是否需要更换原深感模组",
+      "matched": true,
+      "hits": 1,
+      "top1Title": "iPhone 13 维修手册（内部培训版）",
+      "top1Similarity": 0.5843,
+      "top1Coverage": 0.0832
+    },
+    {
+      "id": "NQ011",
+      "category": "uncovered-fault",
+      "query": "iPhone 14 振动马达不工作，怎么确认是马达还是主板驱动",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "iPhone 14 维修手册（内部培训版）",
+      "top1Similarity": 0.6181,
+      "top1Coverage": 0.0669
+    },
+    {
+      "id": "NQ012",
+      "category": "uncovered-fault",
+      "query": "Mate 60 后置摄像头不对焦，拍近处模糊",
+      "matched": true,
+      "hits": 2,
+      "top1Title": "Mate 60 维修手册（内部培训版）",
+      "top1Similarity": 0.6434,
+      "top1Coverage": 0.1156
+    },
+    {
+      "id": "NQ013",
+      "category": "uncovered-fault",
+      "query": "Mate 60 屏下指纹无法录入，维修流程是什么",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "案例：Mate 60 插充电器无反应",
+      "top1Similarity": 0.6314,
+      "top1Coverage": 0.1088
+    },
+    {
+      "id": "NQ014",
+      "category": "uncovered-fault",
+      "query": "ThinkPad X1 Carbon 键盘背光不亮，怎么排查",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+      "top1Similarity": 0.6278,
+      "top1Coverage": 0.2422
+    },
+    {
+      "id": "NQ015",
+      "category": "uncovered-fault",
+      "query": "MacBook Air M2 电池循环次数怎么校准，校准后健康度能恢复吗",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "MacBook Air M2 维修手册（内部培训版）",
+      "top1Similarity": 0.6242,
+      "top1Coverage": 0.1225
+    },
+    {
+      "id": "NQ016",
+      "category": "uncovered-fault",
+      "query": "iPad Air 5 扬声器无声，怎么判断是扬声器还是音频芯片",
+      "matched": true,
+      "hits": 2,
+      "top1Title": "iPad Air 5 维修手册（内部培训版）",
+      "top1Similarity": 0.698,
+      "top1Coverage": 0.1959
+    },
+    {
+      "id": "NQ017",
+      "category": "uncovered-procedure",
+      "query": "iPhone 13 主板 CPU 虚焊，植球返修的具体步骤和温度曲线",
+      "matched": true,
+      "hits": 4,
+      "top1Title": "iPhone 13 维修手册（内部培训版）",
+      "top1Similarity": 0.5856,
+      "top1Coverage": 0.0994
+    },
+    {
+      "id": "NQ018",
+      "category": "uncovered-procedure",
+      "query": "小米 13 屏幕总成更换需要什么型号的防水胶，固化时间多久",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "小米 13 屏幕总成更换 SOP",
+      "top1Similarity": 0.6851,
+      "top1Coverage": 0.2175
+    },
+    {
+      "id": "NQ019",
+      "category": "uncovered-procedure",
+      "query": "进水机超声波清洗的频率、温度和时间参数是多少",
+      "matched": true,
+      "hits": 4,
+      "top1Title": "进水机维修质检规范",
+      "top1Similarity": 0.67,
+      "top1Coverage": 0.1027
+    },
+    {
+      "id": "NQ020",
+      "category": "uncovered-procedure",
+      "query": "屏幕更换后点 UV 胶，紫外灯照射多久可以装机",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "屏幕更换质检规范",
+      "top1Similarity": 0.5658,
+      "top1Coverage": 0.0668
+    },
+    {
+      "id": "NQ021",
+      "category": "uncovered-procedure",
+      "query": "ThinkPad X1 Carbon BIOS 刷写和恢复步骤",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+      "top1Similarity": 0.6029,
+      "top1Coverage": 0.2529
+    },
+    {
+      "id": "NQ022",
+      "category": "uncovered-procedure",
+      "query": "iPhone 14 主板分层诊断，怎么判断是上层还是下层故障",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "iPhone 14 维修手册（内部培训版）",
+      "top1Similarity": 0.6564,
+      "top1Coverage": 0.0864
+    },
+    {
+      "id": "NQ023",
+      "category": "uncovered-procedure",
+      "query": "MacBook Air M2 换屏后气密性测试的保压参数是多少",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "MacBook Air M2 维修手册（内部培训版）",
+      "top1Similarity": 0.6545,
+      "top1Coverage": 0.1358
+    },
+    {
+      "id": "NQ024",
+      "category": "uncovered-procedure",
+      "query": "iPad Air 5 屏幕刷新率和触控采样率是多少，换屏后需要匹配吗",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "iPad Air 5 维修手册（内部培训版）",
+      "top1Similarity": 0.697,
+      "top1Coverage": 0.0991
+    },
+    {
+      "id": "NQ025",
+      "category": "out-of-domain",
+      "query": "打印机卡纸了怎么处理",
+      "matched": true,
+      "hits": 4,
+      "top1Title": "屏幕更换质检规范",
+      "top1Similarity": 0.599,
+      "top1Coverage": 0.0
+    },
+    {
+      "id": "NQ026",
+      "category": "out-of-domain",
+      "query": "冰箱不制冷，压缩机一直响",
+      "matched": true,
+      "hits": 2,
+      "top1Title": "ThinkPad 故障灯与错误码对照表",
+      "top1Similarity": 0.5714,
+      "top1Coverage": 0.0
+    },
+    {
+      "id": "NQ027",
+      "category": "out-of-domain",
+      "query": "洗衣机底部漏水怎么修",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "ThinkPad X1 Carbon 维修手册（内部培训版）",
+      "top1Similarity": 0.5732,
+      "top1Coverage": 0.0
+    },
+    {
+      "id": "NQ028",
+      "category": "out-of-domain",
+      "query": "空调不制冷需要加氟吗，加一次多少钱",
+      "matched": false,
+      "hits": 0,
+      "top1Title": null,
+      "top1Similarity": null,
+      "top1Coverage": null
+    },
+    {
+      "id": "NQ029",
+      "category": "out-of-domain",
+      "query": "无人机图传中断，画面卡顿怎么排查",
+      "matched": true,
+      "hits": 1,
+      "top1Title": "屏幕更换质检规范",
+      "top1Similarity": 0.5554,
+      "top1Coverage": 0.0
+    },
+    {
+      "id": "NQ030",
+      "category": "out-of-domain",
+      "query": "路由器连不上网，指示灯红色",
+      "matched": true,
+      "hits": 3,
+      "top1Title": "MacBook Air M2 维修手册（内部培训版）",
+      "top1Similarity": 0.5544,
+      "top1Coverage": 0.1594
+    },
+    {
+      "id": "NQ031",
+      "category": "out-of-domain",
+      "query": "智能手表续航突然变短，电池怎么换",
+      "matched": true,
+      "hits": 5,
+      "top1Title": "案例：iPhone 13 电池鼓包与续航骤降",
+      "top1Similarity": 0.6449,
+      "top1Coverage": 0.0882
+    },
+    {
+      "id": "NQ032",
+      "category": "out-of-domain",
+      "query": "投影仪画面偏色，色轮需要更换吗",
+      "matched": true,
+      "hits": 4,
+      "top1Title": "MacBook Air M2 维修手册（内部培训版）",
+      "top1Similarity": 0.5809,
+      "top1Coverage": 0.0236
+    }
+  ],
+  "note": "matched=false 记为该条在检索层被拒；matched=true 不等于能回答问题，需结合 top1 标题人工判读。"
+}

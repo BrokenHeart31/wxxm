@@ -145,10 +145,10 @@
 
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
-| T-P501 | 模型接入层抽象 | T-P403 | `service/model/client/` | 同一接口多实现；切换只改配置 | ⬜待办 |
-| T-P502 | 路由、超时、降级与重试 | T-P501 | `service/model/router/` | 离线/超时/无命中各有确定行为；无静默失败 | ⬜待办 |
-| T-P503 | 调用日志与成本统计 | T-P501 | `model_call_log` 表 | 每次调用可追溯到模型/耗时/字符数 | ⬜待办 |
-| T-P504 | 模型辅助与人工确认 | T-P502,T-P203 | `service/assistant/` | 模型产出不落判定字段；确认动作留痕 | ⬜待办 |
+| T-P501 | 模型接入层抽象 | T-P403 | `service/model/` | 同一接口多实现；切换只改配置 | ✅完成(2026-11-04 `LlmProvider`+`OllamaChatProvider`(JSON schema 约束)+`FakeChatProvider`；错误闭集 Unavailable/Timeout/ModelNotFound/BadResponse/Blocked；模型 `qwen3:4b-instruct` digest `0edcdef3…`；单测 30 条；IT 10/10；真实调用 33.9s/225 token；证据 `docs/test/2026-11-04-p5-round1-assistant.md`) |
+| T-P502 | 路由、超时、降级与重试 | T-P501 | `service/model/`、`service/assistant/` | 离线/超时/无命中各有确定行为；无静默失败 | 🔵进行中(2026-11-04 **本地部分完成**：超时→503+4702+Retry-After、不可用→503+4701、无命中→NO_RELEVANT_KNOWLEDGE 不调模型，均有 IT 断言；**双模型路由/云端降级属第二轮**（`ADR-0073` 已留接口）) |
+| T-P503 | 调用日志与成本统计 | T-P501 | `model_call_log` 表 | 每次调用可追溯到模型/耗时/字符数 | ✅完成(2026-11-04 V13 `model_call_log`（21 列，只追加，不含 prompt/PII）；每次助手请求一行（含未调模型的拒答行）；IT 断言 provider/result_category/failure_category/model_called) |
+| T-P504 | 模型辅助与人工确认 | T-P502,T-P203 | `service/assistant/` | 模型产出不落判定字段；确认动作留痕 | 🔵进行中(2026-11-04 **生成侧完成**：RAG Context Builder + 结构化回答 + 引用绑定 + 两层拒答 + 前端「智能维修助手」；`needsTechnicianReview` 后端恒 true、模型零业务写入；**"采纳建议"未实现**（需用户主动点击 + 确定性校验，另立任务）) |
 
 ## P6 · Three.js 3D（有明确场景才做）
 

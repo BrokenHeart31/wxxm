@@ -93,6 +93,8 @@ LOG_DIR="_logs/e2e-run"; mkdir -p "$LOG_DIR"
   WXXM_ATTACHMENT_SCAN_PROVIDER="${WXXM_E2E_SCAN_PROVIDER:-fake}" \
   WXXM_ATTACHMENT_SCAN_FAKE_MODE="${WXXM_E2E_SCAN_FAKE_MODE:-echo}" \
   WXXM_KB_EMBEDDING_PROVIDER="${WXXM_E2E_KB_EMBEDDING_PROVIDER:-hashing}" \
+  WXXM_ASSISTANT_PROVIDER="${WXXM_E2E_ASSISTANT_PROVIDER:-fake}" \
+  WXXM_ASSISTANT_FAKE_MODE="${WXXM_E2E_ASSISTANT_FAKE_MODE:-ok}" \
   JAVA_HOME="${JAVA_HOME:-/d/lims-tools/jdk-21.0.12.1+1}" \
   "${JAVA_HOME:-/d/lims-tools/jdk-21.0.12.1+1}/bin/java" -jar "$ROOT/$JAR" \
     --spring.profiles.active=dev --server.port="${WXXM_E2E_API_PORT}" \

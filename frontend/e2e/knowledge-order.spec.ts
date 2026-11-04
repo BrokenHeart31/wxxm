@@ -43,9 +43,11 @@ test.describe("工单维修资料", () => {
     await loginAs(page, "tech01");
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "domcontentloaded" });
 
-    const tab = page.getByRole("tab", { name: "维修资料" });
+    const tab = page.getByRole("tab", { name: "智能助手" });
     await expect(tab).toBeVisible();
     await tab.click();
+    // P5 起「维修资料」并入「智能助手」的子页（智能分析 / 资料检索），检索能力原样保留
+    await page.getByRole("tab", { name: "资料检索" }).click();
 
     const panel = page.getByRole("region", { name: "维修资料检索" });
     await expect(panel).toBeVisible();

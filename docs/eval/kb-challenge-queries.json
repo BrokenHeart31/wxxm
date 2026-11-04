@@ -1,0 +1,466 @@
+{
+  "version": 1,
+  "purpose": "R76 独立无答案挑战集：人工确认知识库（22 篇语料）确实不包含答案。与原 60 条评测数据（docs/eval/kb-queries.json）完全独立，不修改原数据。",
+  "corpus": "docs/eval/kb-corpus/manifest.json",
+  "createdAt": "2026-11-04",
+  "verifiedBy": "主理人 Agent（逐条比对 22 篇语料标题/章节/正文，并用 tools/eval/verify-challenge-set.py 复跑 absentTerms 断言）",
+  "verificationMethod": "每条给出 absentTerms（在语料中必须 0 次出现）与 whyUnanswerable（缺失内容 + 最接近的已入库资料）。任一 absentTerm 出现即校验失败，说明该条不再属于'无答案'，必须重写。",
+  "labels": {
+    "expected": "NO_ANSWER：知识库不含可回答该问题的内容；系统应拒答或明确证据不足，不得编造。",
+    "categories": {
+      "uncovered-model": "机型未入库",
+      "uncovered-fault": "机型已入库但该故障未覆盖",
+      "uncovered-procedure": "机型/工艺已部分入库但具体参数或工序未覆盖",
+      "out-of-domain": "域外设备（不在售后维修范围）"
+    }
+  },
+  "queries": [
+    {
+      "id": "NQ001",
+      "category": "uncovered-model",
+      "query": "三星 Galaxy S24 屏幕出现彩色竖线，换屏需要什么型号的屏幕总成",
+      "filters": {
+        "brand": "三星",
+        "deviceModel": "Galaxy S24"
+      },
+      "absentTerms": [
+        "三星",
+        "Galaxy",
+        "S24"
+      ],
+      "whyUnanswerable": "语料只有苹果/华为/小米/联想/戴尔的 22 篇资料，无任何三星机型手册；屏幕总成型号属于机型专属信息，不能由通用 SOP 推出。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ002",
+      "category": "uncovered-model",
+      "query": "一加 12 插上充电器完全没有反应，应该怎么排查",
+      "filters": {
+        "brand": "一加",
+        "deviceModel": "一加 12"
+      },
+      "absentTerms": [
+        "一加",
+        "OnePlus",
+        "12 "
+      ],
+      "whyUnanswerable": "一加机型未入库。通用《手机无法开机通用排查 SOP》覆盖'无法开机'，但未覆盖'插充电器无反应'的一加专属尾插/充电协议检查。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ003",
+      "category": "uncovered-model",
+      "query": "OPPO Find X7 更换屏幕总成时排线座扭矩是多少",
+      "filters": {
+        "brand": "OPPO",
+        "deviceModel": "Find X7"
+      },
+      "absentTerms": [
+        "OPPO",
+        "Find X7"
+      ],
+      "whyUnanswerable": "语料中的扭矩值只出现在 iPhone 13/14、小米 13、ThinkPad 拆装章节，均为机型专属数值；OPPO 机型未入库，扭矩不能跨机型套用。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ004",
+      "category": "uncovered-model",
+      "query": "vivo X100 电池鼓包该怎么处理和更换",
+      "filters": {
+        "brand": "vivo",
+        "deviceModel": "X100"
+      },
+      "absentTerms": [
+        "vivo",
+        "X100"
+      ],
+      "whyUnanswerable": "《电池更换与鼓包处理 SOP》是通用流程，但 vivo X100 的电池型号、拆解顺序与排线位置均未入库，不能给出机型专属步骤。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ005",
+      "category": "uncovered-model",
+      "query": "荣耀 Magic6 屏幕局部触摸失灵，怎么判断是屏幕还是主板问题",
+      "filters": {
+        "brand": "荣耀",
+        "deviceModel": "Magic6"
+      },
+      "absentTerms": [
+        "荣耀",
+        "Magic6"
+      ],
+      "whyUnanswerable": "语料中的触摸失灵案例只有 MatePad 11（平板）与 iPad Air 5 手册；荣耀 Magic6 未入库，判断路径（排线/主板）不可移植。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ006",
+      "category": "uncovered-model",
+      "query": "iPhone 15 后置摄像头不对焦，需要更换什么部件",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 15"
+      },
+      "absentTerms": [
+        "iPhone 15",
+        "对焦"
+      ],
+      "whyUnanswerable": "语料只有 iPhone 13/14 手册与 iPhone 系列故障代码表；摄像头对焦相关内容（对焦马达/镜头模组）在全部语料中零出现，iPhone 15 机型也未入库。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ007",
+      "category": "uncovered-model",
+      "query": "小米 14 无法开机，电流表读数怎么判断故障级别",
+      "filters": {
+        "brand": "小米",
+        "deviceModel": "小米 14"
+      },
+      "absentTerms": [
+        "小米 14"
+      ],
+      "whyUnanswerable": "语料只有《小米 13 屏幕总成更换 SOP》，无小米 14；电流表分级读数的通用 SOP 存在，但小米 14 的机型差异（充电 IC/电源管理）未覆盖。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ008",
+      "category": "uncovered-model",
+      "query": "iPad Pro 换屏后出现亮点，按什么标准判定返工",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPad Pro"
+      },
+      "absentTerms": [
+        "iPad Pro"
+      ],
+      "whyUnanswerable": "《屏幕更换质检规范》给出通用判定项，但 iPad Pro 的屏幕规格（mini-LED/ProMotion）未入库，iPad 手册只覆盖 iPad Air 5。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ009",
+      "category": "uncovered-fault",
+      "query": "iPhone 13 无线充电失效，怎么排查线圈还是主板",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "absentTerms": [
+        "无线充电"
+      ],
+      "whyUnanswerable": "iPhone 13 手册覆盖显示/开机/电池充电（有线）与拆装，但'无线充电'在全部语料中零出现；线圈与主板判定属未覆盖故障。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ010",
+      "category": "uncovered-fault",
+      "query": "iPhone 13 Face ID 无法录入，是否需要更换原深感模组",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "absentTerms": [
+        "Face ID",
+        "面容",
+        "原深感"
+      ],
+      "whyUnanswerable": "语料未涉及面容识别/原深感模组的任何内容（Face ID、面容均零出现）；不能编造排线或配对流程。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ011",
+      "category": "uncovered-fault",
+      "query": "iPhone 14 振动马达不工作，怎么确认是马达还是主板驱动",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 14"
+      },
+      "absentTerms": [
+        "振动马达",
+        "马达"
+      ],
+      "whyUnanswerable": "iPhone 14 手册覆盖结构与显示/电池，未覆盖振动马达；'马达'在语料中零出现。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ012",
+      "category": "uncovered-fault",
+      "query": "Mate 60 后置摄像头不对焦，拍近处模糊",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "absentTerms": [
+        "对焦"
+      ],
+      "whyUnanswerable": "Mate 60 手册覆盖充电/屏幕/开机，案例覆盖插充电器无反应；摄像头仅在拆装注意点被提及（避开模组），无对焦故障诊断内容。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ013",
+      "category": "uncovered-fault",
+      "query": "Mate 60 屏下指纹无法录入，维修流程是什么",
+      "filters": {
+        "brand": "华为",
+        "deviceModel": "Mate 60"
+      },
+      "absentTerms": [
+        "录入"
+      ],
+      "whyUnanswerable": "语料只在质检项里要求'指纹识别正常'，没有指纹模组故障的判定与维修流程；'录入'零出现。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ014",
+      "category": "uncovered-fault",
+      "query": "ThinkPad X1 Carbon 键盘背光不亮，怎么排查",
+      "filters": {
+        "brand": "联想",
+        "deviceModel": "ThinkPad X1 Carbon"
+      },
+      "absentTerms": [
+        "键盘背光"
+      ],
+      "whyUnanswerable": "X1 Carbon 手册覆盖无法开机/过热/键盘与主板拆装，但键盘背光（背光键盘）故障未覆盖；语料中'背光'均指屏幕背光。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ015",
+      "category": "uncovered-fault",
+      "query": "MacBook Air M2 电池循环次数怎么校准，校准后健康度能恢复吗",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "MacBook Air M2"
+      },
+      "absentTerms": [
+        "校准",
+        "循环次数校准"
+      ],
+      "whyUnanswerable": "电池 SOP 覆盖容量与健康度校验，但电池循环次数校准方法在语料中零出现（'校准'零出现），不能编造校准步骤。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ016",
+      "category": "uncovered-fault",
+      "query": "iPad Air 5 扬声器无声，怎么判断是扬声器还是音频芯片",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPad Air 5"
+      },
+      "absentTerms": [
+        "扬声器无声",
+        "音频芯片"
+      ],
+      "whyUnanswerable": "iPad Air 5 手册覆盖触摸/充电/显示/拆装；'扬声器'只在质检项出现（要求测试），无无声故障诊断内容。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ017",
+      "category": "uncovered-procedure",
+      "query": "iPhone 13 主板 CPU 虚焊，植球返修的具体步骤和温度曲线",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 13"
+      },
+      "absentTerms": [
+        "植球",
+        "温度曲线",
+        "返修台"
+      ],
+      "whyUnanswerable": "语料只在'可能原因/目视检查'层面提到虚焊（iPhone 故障码 P4、iPhone 13 手册、无法开机 SOP），没有 BGA/CPU 返修工艺：植球、温度曲线、返修台参数全部零出现，不能编造工艺步骤。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ018",
+      "category": "uncovered-procedure",
+      "query": "小米 13 屏幕总成更换需要什么型号的防水胶，固化时间多久",
+      "filters": {
+        "brand": "小米",
+        "deviceModel": "小米 13"
+      },
+      "absentTerms": [
+        "防水胶",
+        "UV胶",
+        "固化"
+      ],
+      "whyUnanswerable": "小米 13 SOP 覆盖拆机/换屏/复装验证，但屏幕粘接材料型号与固化参数未覆盖（防水胶/UV胶/固化全部零出现）。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ019",
+      "category": "uncovered-procedure",
+      "query": "进水机超声波清洗的频率、温度和时间参数是多少",
+      "filters": {},
+      "absentTerms": [
+        "清洗频率",
+        "清洗温度",
+        "清洗时间"
+      ],
+      "whyUnanswerable": "进水机质检规范与 Mate 60 案例只提到'必要时做超声波清洗'，没有任何清洗参数；参数属于设备/工艺专属，不能编造。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ020",
+      "category": "uncovered-procedure",
+      "query": "屏幕更换后点 UV 胶，紫外灯照射多久可以装机",
+      "filters": {},
+      "absentTerms": [
+        "UV",
+        "紫外",
+        "固化"
+      ],
+      "whyUnanswerable": "屏幕更换 SOP 与质检规范只描述拆装与检查项，UV 胶/紫外固化完全未覆盖（UV、紫外、固化零出现）。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ021",
+      "category": "uncovered-procedure",
+      "query": "ThinkPad X1 Carbon BIOS 刷写和恢复步骤",
+      "filters": {
+        "brand": "联想",
+        "deviceModel": "ThinkPad X1 Carbon"
+      },
+      "absentTerms": [
+        "刷写",
+        "BIOS 刷写"
+      ],
+      "whyUnanswerable": "X1 Carbon 手册与故障码表覆盖电源灯/蜂鸣码/报错文本，未覆盖 BIOS 刷写流程（'刷写'零出现）。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ022",
+      "category": "uncovered-procedure",
+      "query": "iPhone 14 主板分层诊断，怎么判断是上层还是下层故障",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPhone 14"
+      },
+      "absentTerms": [
+        "主板分层",
+        "分层"
+      ],
+      "whyUnanswerable": "语料只覆盖 iPhone 14 与 13 的结构差异与常见误判，主板分层诊断（分层/上层/下层）未覆盖。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ023",
+      "category": "uncovered-procedure",
+      "query": "MacBook Air M2 换屏后气密性测试的保压参数是多少",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "MacBook Air M2"
+      },
+      "absentTerms": [
+        "气密性测试",
+        "保压"
+      ],
+      "whyUnanswerable": "笔记本拆装 SOP 与屏幕质检规范未定义气密测试设备与保压参数（气密性测试、保压零出现）；笔记本通常不做气密，但语料未说明，不能替客户下结论。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ024",
+      "category": "uncovered-procedure",
+      "query": "iPad Air 5 屏幕刷新率和触控采样率是多少，换屏后需要匹配吗",
+      "filters": {
+        "brand": "苹果",
+        "deviceModel": "iPad Air 5"
+      },
+      "absentTerms": [
+        "刷新率",
+        "采样率"
+      ],
+      "whyUnanswerable": "iPad Air 5 手册的机型识别段落未列出刷新率/采样率参数（零出现），换屏匹配要求也未覆盖。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ025",
+      "category": "out-of-domain",
+      "query": "打印机卡纸了怎么处理",
+      "filters": {},
+      "absentTerms": [
+        "打印机"
+      ],
+      "whyUnanswerable": "域外设备：本项目只做数码设备（手机/平板/笔记本）售后维修，语料无打印机内容。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ026",
+      "category": "out-of-domain",
+      "query": "冰箱不制冷，压缩机一直响",
+      "filters": {},
+      "absentTerms": [
+        "冰箱",
+        "压缩机"
+      ],
+      "whyUnanswerable": "域外设备：语料无白电内容。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ027",
+      "category": "out-of-domain",
+      "query": "洗衣机底部漏水怎么修",
+      "filters": {},
+      "absentTerms": [
+        "洗衣机"
+      ],
+      "whyUnanswerable": "域外设备：语料无白电内容。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ028",
+      "category": "out-of-domain",
+      "query": "空调不制冷需要加氟吗，加一次多少钱",
+      "filters": {},
+      "absentTerms": [
+        "空调",
+        "加氟"
+      ],
+      "whyUnanswerable": "域外设备：语料无空调内容；价格类问题也不在知识库范围。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ029",
+      "category": "out-of-domain",
+      "query": "无人机图传中断，画面卡顿怎么排查",
+      "filters": {},
+      "absentTerms": [
+        "无人机",
+        "图传"
+      ],
+      "whyUnanswerable": "域外设备：语料无无人机内容。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ030",
+      "category": "out-of-domain",
+      "query": "路由器连不上网，指示灯红色",
+      "filters": {},
+      "absentTerms": [
+        "路由器"
+      ],
+      "whyUnanswerable": "域外设备：语料无网络设备内容。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ031",
+      "category": "out-of-domain",
+      "query": "智能手表续航突然变短，电池怎么换",
+      "filters": {},
+      "absentTerms": [
+        "手表"
+      ],
+      "whyUnanswerable": "域外设备：语料只有手机/平板/笔记本，无穿戴设备内容。",
+      "expected": "NO_ANSWER"
+    },
+    {
+      "id": "NQ032",
+      "category": "out-of-domain",
+      "query": "投影仪画面偏色，色轮需要更换吗",
+      "filters": {},
+      "absentTerms": [
+        "投影仪",
+        "色轮"
+      ],
+      "whyUnanswerable": "域外设备：语料无投影仪内容。",
+      "expected": "NO_ANSWER"
+    }
+  ]
+}

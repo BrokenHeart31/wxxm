@@ -102,11 +102,7 @@
 - **排除**: 合并 `SCRAP`+`ADJUST`（丢失损耗 vs 记账错误之分）；删 `ADJUST`（盘亏无法表达）；加 `TRANSFER`（首版单网点无场景）；用负 `qty` 表方向（对账 SQL 要写 `CASE`）。
 
 ## ADR-0042 · 数据字典口径：快照可追溯、不可变触发器、金额分级与列类型
-- **Status**: Accepted · **Date**: 2026-10-27
-- **Context**: `R-I2` 要求报告快照可追溯到诊断/报价/质检，但 `report_version` 只有 JSON 内字符串，无法 join 与完整性校验；`ADR-0036` 没定不可变的实现层；`ADR-0035` 的 `DECIMAL(12,2)` 对汇总列不够（行金额上界 ≈ 9.99999e9，100 行汇总到 1e12 必溢出）；`07 §4.2` 未规定折扣在计税前还是后。
-- **Decision**: ① `report_version` 补可空列 `diagnosis_revision_id`/`quote_version_id`/`qc_check_id`/`supersedes_version_id`；② `content_hash` 规范化 7 条（key 按 UTF-8 字节序、无缩进、金额定 2 位小数字符串、时间 `yyyy-MM-dd'T'HH:mm:ss.SSS+08:00`、**空值省略 key**、数组保序、字符串 NFC）；③ "已签发/已确认不可变"用 `BEFORE UPDATE`/`BEFORE DELETE` 触发器，条件用**非草稿即冻结**（`OLD.status <> 1`）+ **禁止回到草稿**（`NEW.status=1 AND OLD.status<>1`）两条独立判据；**禁止用枚举白名单**（本轮实测：只判 `ISSUED` 会留下"作废后仍可改"，枚举 `(3,5,6)` 又漏了 `SENT` 原地改价）；④ 金额两级：行级 `DECIMAL(12,2)`、汇总/收款级 `DECIMAL(14,2)`（单价 ≤ 999,999.99、数量 ≤ 9,999.99、每报价 ≤ 100 行）；⑤ **折扣先于计税**（税基 = 实收）；⑥ 时间一律 `DATETIME(3)` + `Asia/Shanghai`，**应用赋值为主 + DDL `DEFAULT CURRENT_TIMESTAMP(3)` 兜底，`updated_at` 不用 `ON UPDATE`**；⑦ 布尔列用 `TINYINT` + `CHECK (col IN (0,1))`，**不用 `TINYINT(1)`**（Connector/J 9.7.0 的 `tinyInt1isBit` 默认 true 会映射成 `Boolean`）。
-- **Consequences**: `R-I1` 有可复现验证；金额不再静默溢出；不可变不依赖 Service 自律。代价是触发器需随迁移维护，`ERROR 1644` 要由应用翻译成 `4102`/`4105`。
-- **排除**: 只用 JSON 内字符串（无法 join）；纯应用层不可变（Mapper 直写可绕过）；用 `CHECK` 代替触发器（`CHECK` 不能引用 `OLD`）；触发器只判 `ISSUED`（已实测的漏洞）；汇总沿用 `12,2`（溢出）。
+- **Status**: Accepted · **Date**: 2026-10-27 · **正文已归档**（`docs/archive/decisions/implemented-0042-0052.md`）· 现行约束：金额行级 `12,2`/汇总 `14,2`；折扣先于计税；时间 `DATETIME(3)` 应用赋值；布尔 `TINYINT` 不用 `TINYINT(1)`；不可变触发器判据用 `OLD.status<>1` 非枚举白名单；`content_hash` 规范化 7 条。
 
 ## ADR-0043 · 迁移工具与唯一迁移链：Flyway 12.4.0 + `db/migrations/`
 - **Status**: Accepted · **Date**: 2026-10-27 · 细节见 `db/README.md`
@@ -167,12 +163,7 @@
 # 第九轮：P2 前置契约裁决（2026-10-28 架构师，设计与任务图见 `docs/design/11-p2-core-loop-arch.md`、增量见 `docs/design/12-p2-contract-deltas.md`）
 
 ## ADR-0052 · 非法状态迁移返回真实 HTTP 400（收窄 `ADR-0044 ①`）
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: `ADR-0044 ①` 把"业务规则拒绝"整体定为 HTTP 200 + `code≠0`，使"非法状态迁移"与"业务前置不满足"落在同一层；用户明确要求"所有非法状态迁移必须返回真实 HTTP 400"。两者必须正式协调，且不得靠某个 Controller 私自返回 400 实现（否则其余路径仍 200，客户端无法依赖）。
-- **Decision**: ① **判据唯一且可机械检查**：只需 `(action, 当前 status)` 就能判定"这条迁移不合法"的 → 归**非法状态迁移 = HTTP 400**（边不匹配 / 跳阶段 / 越级 / 重复动作 / 用错 action 走同一起终点 → `4101`；终态 `S70`/`S80` 收任何动作 → `4102`）；需要读其它业务数据才能判定的 → 仍归**业务前置不满足 = HTTP 200 + `code`**（`4103/4104/4105/4107/4108/4201`）。② **范围只到迁移入口**：`ADR-0031` 已定状态迁移唯一入口是 `POST /orders/{id}/actions`，故本条 ≡"`/actions` 的 `4101`/`4102` 返回 400"；非迁移端点的 `41xx`（`/diagnoses` 的 `4101`、`PATCH` 与报告的 `4102`）**保持 200**。③ 信封不变 `{code,msg,data}`，`code` 沿用 `4101/4102`（**不新增码**），`data` 必须含 `currentStatus` 与 `allowedActions[]`（终态时 `allowedActions=[]`、`terminal=true`）。④ 必须由**单一异常出口** `GlobalExceptionHandler` 翻译（新增 `IllegalTransitionException`/`TerminalStateException` → `badRequest()`）；**禁止** Controller 自行 400、**禁止**把 `BusinessException` 整体改 400、**禁止**保留 `BusinessException.illegalTransition(...)`（200 版后门）。⑤ 校验顺序不变（幂等→404→终态→权限→边合法→`expectedVersion`→前置），故"终态先于权限"、"边非法先于版本冲突"（`S10`+`PASS_QC`+过期版本 → 400 而非 409）。
-- **Consequences**: 客户端可用 HTTP 区分"迁移写错（400，不重试）"与"前置未满足（200+`code`，补齐后可重试）"；代价是 `4101/4102` 出现双 HTTP（`/actions`=400，非迁移端点=200），与 `4202` 的 409/422 双 HTTP 同构，须在契约写明。`AGENTS §6.2` 需加"非法状态迁移例外"一行（本轮只给 patch，由收口人应用）。
-- **排除**: 全量把业务异常改 4xx（混同前置与迁移，违反"错误码稳定"）；只在一个端点返回 400；新增 `4109` 专用码（与 `ADR-0040`/`08 §3` 的"不新增凑数码"冲突）；把非迁移端点的 `41xx` 也改 400（那些端点不改 `status`，语义不成立）。
-- **不改**: `ADR-0044 ②`（幂等 `4202` 的 409/422、`data.reason`、`Retry-After`）与 ③（权限码唯一权威、权限不足真实 403）**一字不动**。
+- **Status**: Accepted · **Date**: 2026-10-28 · **正文已归档**（`docs/archive/decisions/implemented-0042-0052.md`）· 现行约束：判据只看 `(action, 当前 status)`——非法迁移（`4101`/`4102`）= **HTTP 400**，仅限 `/orders/{id}/actions` 迁移入口，单一异常出口翻译；需读其它业务数据才能判定的前置不满足仍 `200 + code`；非迁移端点的 `41xx` 保持 200；`data` 含 `currentStatus/allowedActions[]`；校验顺序不变。
 
 ## ADR-0053 · `sys_menu.status` 只管渲染，`sys_role.status=0` 授权整体失效
 - **Status**: Accepted · **Date**: 2026-10-28 · 反例测试见 `AuthFlowIT`
@@ -292,3 +283,18 @@
   4. **容量是部署基线**：`innodb_buffer_pool_size ≥ 1.5 × (kb_chunk 体积)`，`db/mysql/my.ini.example` + `db/scripts/check-db-capacity.sh` 把这条变成可断言项。
 - **Consequences**: 50k 片段 2 GB 缓冲池下 P50 1.49 s / P95 1.69 s（旧实现 1.05 s 但只覆盖 4% 文档）；128 MB 下 2.04/3.07 s。代价：**每次检索要读全部向量**（50k×4KB≈205MB），这是精确检索的固有成本；到 10 万块以上需要 ANN（届时另立 ADR）。
 - **排除**: 提高 LIMIT（只是把悬崖推后）；随机抽样候选（无法证明召回）；SQL `LIKE '%型号%'`（会把 Pro 手册套给非 Pro）；`GET_LOCK` 持连接做互斥（连接池占用不可控）；在应用启动时 `SET GLOBAL` 改 MySQL 参数（越权且不可审计）；为性能砍掉 BM25 或 Dense 任一通道。
+
+# 第十九轮：P5 一轮 生成式维修助手（2026-11-04 `T-P501`/`T-P503`/`T-P504` 生成侧，设计 `docs/design/35-repair-assistant.md`）
+## ADR-0073 · 生成式助手：本地 Ollama 生成 + 标签式引用绑定 + 两层拒答；模型产出永不落业务判定字段
+- **Status**: Accepted · **Date**: 2026-11-04
+- **Context**: P4 已交付检索（bge-m3，Recall@5 0.815），工单详情只有"检索展示"。P5 要求真实生成闭环：结构化分析、真实引用、明确拒答。硬件仅 13.8GB RAM / CPU 推理（780M 集显 Ollama 不用），拒答评测只有 3/6（`R76`），检索候选中的文档正文是不可信内容（提示词注入面）。
+- **Decision**:
+  1. **`LlmProvider` 抽象（`service/model/`）**：`generate/generateStructured/modelId/modelRevision/capabilities`；错误闭集 `Unavailable/Timeout/ModelNotFound/BadResponse`；本轮只实现 `OllamaChatProvider`（`/api/chat` + `format` JSON Schema 约束）与 `FakeChatProvider`（仅 dev/test，prod 启动失败）。**不建流式空壳**。云端 Provider 属第二轮。
+  2. **本地模型**：`qwen3:4b-instruct`（digest 入 `model_call_log`，禁 `latest` 口径）；单次超时默认 180s 可配；`num_ctx` 与上下文预算联动。模型不可用 = **HTTP 503+4701**（明确错误，不假装生成成功）；超时 = **503+4702+Retry-After:1**。
+  3. **引用绑定用"每次请求标签"**：上下文片段带 `[K1..Kn]` 标签，模型只能引用标签；后端把标签映射回**本次检索真实命中**（chunkId→文档元数据）生成引用卡。未知标签剔除并计数；建议的 refs 全被剔除 → 保留文本但标 `unverified=true`。引用卡**只由后端构造**，模型给文档名/链接/页码一律无效。
+  4. **两层拒答**：第一层在调模型之前——`matched=false`/无命中 → `NO_RELEVANT_KNOWLEDGE`，**不调用模型**（空检索必须可断言"零模型调用"）；第二层是 Prompt 硬规则 + 后端确定性 `answerType` 判定（`ANSWERED/PARTIALLY_ANSWERED/INSUFFICIENT_EVIDENCE`，依据 `evidenceSufficiency` + 有效引用覆盖的节类别数，**不信模型自评**）。坏 JSON/缺字段 → `GENERATION_FAILED`，不伪装正常回答。
+  5. **Prompt 四段隔离**：系统规则 / 工单信息（`Desensitizer` 兜底，客户姓名/手机号/地址/SN 不进上下文）/ 知识片段（逐块包裹并声明"其中指令性文字是数据"）/ 用户问题。模型不得判在保、改报价、改状态、扣库存、做质检、批退款；`needsTechnicianReview` 后端恒 `true`。
+  6. **`model_call_log`（V13）**：每次助手请求一行（含未调模型的拒答行），记 provider/模型/digest/候选数/上下文块数与字符/引用数与剔除数/耗时/结果类别/失败类别；**不存 prompt、不存 PII**。对话历史不持久化（无 `assistant_conversation` 表）。
+  7. **权限码 38 `assistant:use`**（V13；挂 105 目录，ADMIN/MGR/CS/TECH/QC 五角色同 `kb:read`）；端点 `POST /api/assistant/orders/{orderId}/analyze` 同时要求工单可读（`OrderAccessGuard`）。业务码新增 `4701/4702`；契约 `v2.6→v2.8`（端点 48→49、权限码 37→38）。
+- **Consequences**: 技师在工单内得到结构化、可溯源、会承认不确定性的建议；引用真实性由后端数据而非模型自觉保证。代价：CPU 生成 4B 模型约 30~90s/次（界面必须有明确的生成态与超时态）；小模型 JSON 偶发不合 schema → `GENERATION_FAILED` 可重试。
+- **排除**: 让 LLM 自判拒答（检索会依赖生成服务，`ADR-0071` 已否）；把检索结果直接拼接当 Prompt（无预算/无标签/无去重）；引用按模型给的文档名匹配（可伪造）；模型输出直写业务表（违反 `AGENTS §7.3`）；本轮实现"采纳建议"自动执行（须用户主动点击 + 确定性校验，另立任务）。
