@@ -37,11 +37,11 @@
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261103000159
-  - heading "E2E Model-7427239337" [level=1]
+  - paragraph: WX20261103000279
+  - heading "E2E Model-8570272951" [level=1]
   - text: 维修中
-  - paragraph: E2E 客户 7427239337 · SN E2E-SN-7427239337
-  - paragraph: 客户 E2E 客户 7427239337 · 139****2393 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 8570272951 · SN E2E-SN-8570272951
+  - paragraph: 客户 E2E 客户 8570272951 · 139****2729 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "维修完成"
   - button "回退一步"
@@ -66,7 +66,7 @@
   - tabpanel "概览":
     - heading "故障与诊断" [level=2]
     - heading "客户描述" [level=3]
-    - paragraph: E2E 用例：屏幕闪烁（7427239337）
+    - paragraph: E2E 用例：屏幕闪烁（8570272951）
     - heading "诊断结论" [level=3]
     - term: 故障类型
     - definition: POWER
@@ -91,19 +91,19 @@
     - term: 应付总额
     - definition: ¥ 135.60
     - term: 发送时间
-    - definition: 2026-11-03 10:51
+    - definition: 2026-11-03 14:01
     - term: 快照哈希
-    - definition: 80d26d2745c66d9a94d658af2506ebec746040ced6a144fc089b3649e6800169
+    - definition: 8f731f61325f327f838b7454c00d694bfe6bbbf7559a0fb7a0bfee13650f4396
     - complementary:
       - heading "客户与设备" [level=2]
       - term: 客户
-      - definition: E2E 客户 7427239337（个人）
+      - definition: E2E 客户 8570272951（个人）
       - term: 联系电话
-      - definition: 139****2393
+      - definition: 139****2729
       - term: 设备
-      - definition: E2E Model-7427239337
+      - definition: E2E Model-8570272951
       - term: 序列号
-      - definition: E2E-SN-7427239337
+      - definition: E2E-SN-8570272951
       - term: 购买日期
       - definition: 2026-06-01
       - term: 购买渠道

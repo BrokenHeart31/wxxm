@@ -1,0 +1,28 @@
+# 真实 ClamAV 验证环境（T-P316）——**仅用于本地/CI 的引擎验证**
+#
+# 三条约束：
+#   1. 端口只绑回环（127.0.0.1）：clamd 是无认证服务，不得暴露到局域网；
+#   2. 签名库落卷：首次启动由镜像内 freshclam 拉取，之后复用，避免每次几十分钟；
+#   3. 不挂载任何业务目录：扫描只经 INSTREAM，容器看不到宿主的附件根。
+#
+# 用法见 tools/clamav/run-live-test.sh。
+services:
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: wxxm-clamav
+    ports:
+      - "127.0.0.1:3310:3310"
+    environment:
+      # 本项目不用邮件扫描，关掉 milter 减少内存与启动时间
+      CLAMAV_NO_MILTERD: "true"
+    volumes:
+      - clamav-db:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
+
+volumes:
+  clamav-db:

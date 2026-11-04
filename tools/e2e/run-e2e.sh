@@ -11,6 +11,9 @@
 #   ② 配置层：本脚本对 schema 名做前缀白名单（只接受 `wxxm_e2e_*`）；
 #   ③ 启动层：T-P308 用 `WXXM_DB_ALLOWED_SCHEMAS` 校验 `DATABASE()`，不匹配即拒绝启动。
 #
+# 附件扫描（T-P316）：隔离环境没有 clamd，后端以 `WXXM_ATTACHMENT_SCAN_PROVIDER=fake`
+# （echo 模式）启动。**这是 E2E 的显式配置，不是默认值**；生产缺省仍是 clamav。
+#
 # 用法：
 #   bash tools/e2e/run-e2e.sh                 # 前置检查 + 启动 + 跑 + 校验 + 停服
 #   bash tools/e2e/run-e2e.sh --keep          # 跑完保留服务（调试用）
@@ -84,6 +87,8 @@ LOG_DIR="_logs/e2e-run"; mkdir -p "$LOG_DIR"
   WXXM_DB_PASSWORD="${WXXM_E2E_DB_PASSWORD}" \
   WXXM_DB_ALLOWED_SCHEMAS="${SCHEMA}" \
   WXXM_ATTACHMENT_ROOT="${WXXM_E2E_ATTACHMENT_ROOT}" \
+  WXXM_ATTACHMENT_SCAN_PROVIDER="${WXXM_E2E_SCAN_PROVIDER:-fake}" \
+  WXXM_ATTACHMENT_SCAN_FAKE_MODE="${WXXM_E2E_SCAN_FAKE_MODE:-echo}" \
   JAVA_HOME="${JAVA_HOME:-/d/lims-tools/jdk-21.0.12.1+1}" \
   "${JAVA_HOME:-/d/lims-tools/jdk-21.0.12.1+1}/bin/java" -jar "$ROOT/$JAR" \
     --spring.profiles.active=dev --server.port="${WXXM_E2E_API_PORT}" \
@@ -102,6 +107,9 @@ if [ "$code" != "200" ]; then
   exit 1
 fi
 grep -o "startup checks OK[^\"]*" "$LOG_DIR/api.log" | head -1 | sed 's/^/  /'
+# 扫描 provider 是 E2E 的关键前置（T-P316）：隔离环境没有 clamd，必须是 fake。
+# 若这里打印不出 FakeScanProvider，说明配置没生效——上传会全部 503，后面的用例会成片失败。
+grep -o "FakeScanProvider[^\"]*" "$LOG_DIR/api.log" | head -1 | sed 's/^/  扫描: /' || true
 
 # ---------------------------------------------------------------- 3) 启动前端
 echo "== [3/7] 启动前端 preview（proxy → ${WXXM_E2E_API_PORT}）=="

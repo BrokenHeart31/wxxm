@@ -2,6 +2,10 @@ package com.wxxm.unit;
 
 import com.wxxm.common.ApiCode;
 import com.wxxm.common.R;
+import com.wxxm.common.exception.AttachmentInfectedException;
+import com.wxxm.common.exception.ScanProtocolException;
+import com.wxxm.common.exception.ScanTimeoutException;
+import com.wxxm.common.exception.ScanUnavailableException;
 import com.wxxm.common.handler.GlobalExceptionHandler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,5 +66,79 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(400);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().msg()).contains("10MB");
+    }
+
+    // ---------------------------------------------------------------- 扫描拒绝（T-P316）
+
+    @Test
+    @DisplayName("恶意文件：422 + 4501，且响应体不含签名名")
+    void shouldMapInfectedTo422() {
+        ResponseEntity<R<Object>> response =
+                handler.handleAttachmentInfected(new AttachmentInfectedException("Win.Test.EICAR_HDB-1"));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(422);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo(ApiCode.ATTACHMENT_INFECTED);
+        assertThat(data(response)).containsEntry("reason", "ATTACHMENT_INFECTED")
+                .containsEntry("scanStatus", "INFECTED")
+                .containsEntry("retryable", false);
+        // 签名名属于检测能力情报，不出网
+        assertThat(response.getBody().msg()).doesNotContain("EICAR");
+        assertThat(String.valueOf(response.getBody().data())).doesNotContain("EICAR");
+    }
+
+    @Test
+    @DisplayName("扫描服务不可用：503 + 4502")
+    void shouldMapScanUnavailableTo503() {
+        ResponseEntity<R<Object>> response = handler.handleScanUnavailable(new ScanUnavailableException());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo(ApiCode.SCAN_UNAVAILABLE);
+        assertThat(data(response)).containsEntry("retryable", true);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isNull();
+    }
+
+    @Test
+    @DisplayName("扫描超时：503 + 4503 + Retry-After: 1（唯一明确可重试的一种）")
+    void shouldMapScanTimeoutTo503WithRetryAfter() {
+        ResponseEntity<R<Object>> response = handler.handleScanTimeout(new ScanTimeoutException());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo(ApiCode.SCAN_TIMEOUT);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("1");
+        assertThat(data(response)).containsEntry("retryable", true);
+    }
+
+    @Test
+    @DisplayName("扫描协议异常：503 + 4504，绝不回退放行")
+    void shouldMapScanProtocolTo503() {
+        ResponseEntity<R<Object>> response = handler.handleScanProtocol(new ScanProtocolException());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().code()).isEqualTo(ApiCode.SCAN_PROTOCOL_ERROR);
+        assertThat(data(response)).containsEntry("retryable", false);
+    }
+
+    @Test
+    @DisplayName("四种扫描拒绝各有专属 handler（不会被业务异常 200 分支抢走）")
+    void shouldResolveDedicatedScanHandlers() {
+        ExceptionHandlerMethodResolver resolver = new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        assertThat(resolver.resolveMethod(new AttachmentInfectedException("x")).getName())
+                .isEqualTo("handleAttachmentInfected");
+        assertThat(resolver.resolveMethod(new ScanUnavailableException()).getName())
+                .isEqualTo("handleScanUnavailable");
+        assertThat(resolver.resolveMethod(new ScanTimeoutException()).getName())
+                .isEqualTo("handleScanTimeout");
+        assertThat(resolver.resolveMethod(new ScanProtocolException()).getName())
+                .isEqualTo("handleScanProtocol");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.Map<String, Object> data(ResponseEntity<R<Object>> response) {
+        return (java.util.Map<String, Object>) response.getBody().data();
     }
 }
