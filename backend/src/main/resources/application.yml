@@ -71,6 +71,28 @@ wxxm:
       # minio / s3 尚未实现，配了会直接启动失败（拒绝静默回退到本地盘）。
       # 只能由配置决定，不能由任何请求参数切换。
       provider: ${WXXM_ATTACHMENT_PROVIDER:local}
+    scan:
+      # 病毒扫描（T-P316 / ADR-0069）。默认 clamav：**不配置 ≠ 不扫描**。
+      # fake 只允许开发/测试（prod profile 下会启动失败）。
+      provider: ${WXXM_ATTACHMENT_SCAN_PROVIDER:clamav}
+      clamav:
+        # 优先 unix socket（同机部署，无 TCP 暴露面）；为空则走 TCP。
+        socket: ${WXXM_CLAMAV_SOCKET:}
+        # TCP 只允许回环；非回环必须显式 allow-remote-tcp 并自行保证网络隔离。
+        host: ${WXXM_CLAMAV_HOST:127.0.0.1}
+        port: ${WXXM_CLAMAV_PORT:3310}
+        connect-timeout-ms: ${WXXM_CLAMAV_CONNECT_TIMEOUT_MS:2000}
+        read-timeout-ms: ${WXXM_CLAMAV_READ_TIMEOUT_MS:15000}
+        # 单次扫描整体上限（含连接/发送/读取）；超时 → 上传 503 + Retry-After
+        scan-timeout-ms: ${WXXM_CLAMAV_SCAN_TIMEOUT_MS:30000}
+        # 病毒库超过该天数视为"未就绪"（<=0 关闭）；离线环境签名不更新时上传会失败关闭
+        max-signature-age-days: ${WXXM_CLAMAV_MAX_SIGNATURE_AGE_DAYS:7}
+        # 启动时用满额内容探测 StreamMaxLength 是否覆盖 10MB 上传上限
+        probe-stream-limit: ${WXXM_CLAMAV_PROBE_STREAM_LIMIT:true}
+        allow-remote-tcp: ${WXXM_CLAMAV_ALLOW_REMOTE_TCP:false}
+      fake:
+        # echo / clean / infected / unavailable / timeout / error（仅开发测试）
+        mode: ${WXXM_ATTACHMENT_SCAN_FAKE_MODE:echo}
 
 logging:
   level:

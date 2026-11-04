@@ -15,3 +15,9 @@ wxxm:
   attachment:
     # 测试期附件落 target/（随 mvn clean 清除，不污染工作区）
     root: target/it-attachments
+    scan:
+      # 集成测试不依赖真实 clamd（T-P316）：显式使用 fake，**不是**默认值。
+      # 真实引擎的验证由 ClamAvScanProviderTest（真实 socket 协议）+ ClamAvLiveIT（需 WXXM_CLAMAV_LIVE=true）承担。
+      provider: fake
+      fake:
+        mode: echo
