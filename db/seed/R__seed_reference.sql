@@ -11,8 +11,8 @@
 --
 -- 行数契约（09 §7 / 设计 10 §1 所有权）：本文件**拥有** branch 1 / sys_user 5 /
 --   sys_user_role 5 / part 3 / part_stock 3。
---   `sys_role`(=7) / `sys_menu`(=37 = 5 目录 + 32 权限行) / `sys_role_menu`(=111)
---   **由 `V9__rbac_reconcile.sql` 拥有**：本文件对这三项**只读断言**，
+--   `sys_role`(=7) / `sys_menu`(=40) / `sys_role_menu`(=118)
+--   **由 `V9__rbac_reconcile.sql`（37/111）+ `V10__knowledge_base.sql`（+3/+7）拥有**：本文件对这三项**只读断言**，
 --   禁止任何 INSERT / UPDATE / DELETE（T-P111 起，见 db/README §1 所有权表）。
 --   为什么 RBAC 基础数据不能留在这里：生产环境的 locations 不含 db/seed，
 --   若权限矩阵留在 R__，生产将永远没有角色与权限点（RBAC 是结构等价物，不是演示数据）；
@@ -96,9 +96,9 @@ SELECT
   (SELECT COUNT(*) FROM branch)        AS should_be_1_branch,
   (SELECT COUNT(*) FROM sys_role)       AS should_be_7_roles_owned_by_v9,
   (SELECT COUNT(*) FROM sys_user)       AS should_be_5_users,
-  (SELECT COUNT(*) FROM sys_menu)       AS should_be_37_menus_owned_by_v9,
+  (SELECT COUNT(*) FROM sys_menu)       AS should_be_40_menus_v9_v10,
   (SELECT COUNT(*) FROM sys_user_role)  AS should_be_5_user_roles,
-  (SELECT COUNT(*) FROM sys_role_menu)  AS should_be_111_role_menus_owned_by_v9,
+  (SELECT COUNT(*) FROM sys_role_menu)  AS should_be_118_role_menus_v9_v10,
   (SELECT COUNT(*) FROM part)           AS should_be_3_parts,
   (SELECT COUNT(*) FROM part_stock)     AS should_be_3_part_stocks,
   (SELECT COUNT(*) FROM customer)       AS should_be_0_customers,
@@ -107,18 +107,29 @@ SELECT
   (SELECT COUNT(*) FROM part_stock_txn) AS should_be_0_stock_txns;
 
 -- 断言（fail-loud）：种子行数必须与契约一致（09 §7 / 设计 10 §1）
+-- 可重放性：重复迁移必须能在**已有业务数据**的库上重跑（P4 V10 改本文件时踩到）。
+-- 参考数据（branch/role/user/part/part_stock）与 RBAC 计数始终严格断言；
+-- "业务表必须为空"只对**全新库**成立，已有数据的库跳过这三项，否则一次种子改动就会
+-- 让所有演示库的迁移失败（这与"种子可反复执行"的承诺矛盾）。
+SET @v_seed_pristine := ((SELECT COUNT(*) FROM repair_order) = 0
+                     AND (SELECT COUNT(*) FROM customer) = 0
+                     AND (SELECT COUNT(*) FROM device) = 0);
+
 SET @v_seed_ok := (
   (SELECT COUNT(*) = 1  FROM branch)
-  AND (SELECT COUNT(*) = 7  FROM sys_role)          -- 只读断言（Owner = V9）
+  AND (SELECT COUNT(*) = 7  FROM sys_role)
   AND (SELECT COUNT(*) = 5  FROM sys_user)
-  AND (SELECT COUNT(*) = 37 FROM sys_menu)          -- 只读断言（Owner = V9）
+  AND (SELECT COUNT(*) = 40 FROM sys_menu)          -- V9 的 37 行 + V10 的 3 行（目录 105 + kb:read + kb:manage）
   AND (SELECT COUNT(*) = 5  FROM sys_user_role)
-  AND (SELECT COUNT(*) = 111 FROM sys_role_menu)    -- 只读断言（Owner = V9）
+  AND (SELECT COUNT(*) = 118 FROM sys_role_menu)    -- V9 的 111 对 + V10 的 7 对
   AND (SELECT COUNT(*) = 3  FROM part)
   AND (SELECT COUNT(*) = 3  FROM part_stock)
-  AND (SELECT COUNT(*) = 0  FROM customer)
-  AND (SELECT COUNT(*) = 0  FROM repair_order)
-  AND (SELECT COUNT(*) = 0  FROM part_stock_txn)
+  AND (IF(@v_seed_pristine,
+          (SELECT COUNT(*) = 0 FROM customer)
+          AND (SELECT COUNT(*) = 0 FROM device)
+          AND (SELECT COUNT(*) = 0 FROM repair_order)
+          AND (SELECT COUNT(*) = 0 FROM part_stock_txn),
+          TRUE))
 );
 CREATE TEMPORARY TABLE t_assert_r_seed_row_counts (ok TINYINT NOT NULL,
   CONSTRAINT ck_assert_r_seed_row_counts CHECK (ok = 1));
