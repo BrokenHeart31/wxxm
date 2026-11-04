@@ -2,6 +2,8 @@ package com.wxxm.common.handler;
 
 import com.wxxm.common.ApiCode;
 import com.wxxm.common.R;
+import com.wxxm.common.exception.AssistantModelTimeoutException;
+import com.wxxm.common.exception.AssistantModelUnavailableException;
 import com.wxxm.common.exception.AttachmentInfectedException;
 import com.wxxm.common.exception.AttachmentScanRejectionException;
 import com.wxxm.common.exception.BadRequestException;
@@ -225,6 +227,32 @@ public class GlobalExceptionHandler {
         log.warn("knowledge retrieval unavailable: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(R.error(ex.getCode(), "知识检索服务暂不可用，请稍后重试", null));
+    }
+
+    /**
+     * 生成模型不可用（`4701`）→ **HTTP 503**（`ADR-0073`）。
+     *
+     * <p>与"证据不足/没有相关资料"严格区分：那些是 `200 + answerType`，是诚实回答；
+     * 这里是**生成服务本身不可用**，绝不能返回一个看起来成功的空回答。
+     */
+    @ExceptionHandler(AssistantModelUnavailableException.class)
+    public ResponseEntity<R<Object>> handleAssistantModelUnavailable(AssistantModelUnavailableException ex) {
+        log.warn("assistant model unavailable: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(R.error(ex.getCode(), "智能助手生成服务暂不可用，请稍后重试", null));
+    }
+
+    /**
+     * 生成超时（`4702`）→ **HTTP 503 + `Retry-After: 1`（`ADR-0073`）。
+     *
+     * <p>本地 CPU 生成 30~90s 是常态，偶发超时原样重发通常能过（与 `4503` 同型）。
+     */
+    @ExceptionHandler(AssistantModelTimeoutException.class)
+    public ResponseEntity<R<Object>> handleAssistantModelTimeout(AssistantModelTimeoutException ex) {
+        log.warn("assistant model timeout: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .body(R.error(ex.getCode(), "智能助手生成超时，请稍后重试", null));
     }
 
     /** 同键首次仍在处理：409 + Retry-After（可退避重试）。 */

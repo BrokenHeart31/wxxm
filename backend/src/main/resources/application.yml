@@ -125,6 +125,37 @@ wxxm:
       # 心跳超过这么久没刷新，才允许把任务判定为中断（防止误杀正在跑的长任务）
       lease-seconds: ${WXXM_KB_REBUILD_LEASE_SECONDS:900}
 
+  assistant:
+    # 智能维修助手（P5 / ADR-0073）。生成模型与 embedding 模型分开配置：换生成模型不影响索引。
+    provider:
+      # ollama（默认，真实生成）/ fake（确定性假回答，仅开发测试；prod 启动失败）
+      chat: ${WXXM_ASSISTANT_PROVIDER:ollama}
+      ollama:
+        base-url: ${WXXM_OLLAMA_URL:http://127.0.0.1:11434}
+        # 本机实测选型（13.8GB RAM / CPU 推理）：4B Q4 指令模型，中文+结构化输出，digest 见 model_call_log
+        model: ${WXXM_ASSISTANT_MODEL:qwen3:4b-instruct}
+        # 上下文窗口（token）：知识上下文预算的依据，同时下推为 Ollama num_ctx
+        context-tokens: ${WXXM_ASSISTANT_CONTEXT_TOKENS:8192}
+        # 单次生成超时（毫秒）：CPU 上 4B 模型 30~90s 是常态，默认留足余量
+        timeout-ms: ${WXXM_ASSISTANT_TIMEOUT_MS:180000}
+      # fake 模式：ok / no-citations / insufficient / bad-json / offline / timeout
+      fake-mode: ${WXXM_ASSISTANT_FAKE_MODE:ok}
+    context:
+      top-k: 6
+      max-top-k: 10
+      # 知识上下文总字符预算（约 4K token，中文 token ≈ chars/1.5）
+      knowledge-chars: 6000
+      # 单块上限：超限整块丢弃（不半句截断关键步骤）
+      single-chunk-max-chars: 1200
+      # 同文档最多进入上下文的片段数
+      max-chunks-per-doc: 3
+      order-chars: 600
+      question-max-chars: 500
+    generation:
+      max-response-chars: 16000
+      # 结构化输出偶发不合 schema 的重试次数（0=不重试）
+      structure-retries: 1
+
 logging:
   level:
     root: INFO

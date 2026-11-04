@@ -62,6 +62,10 @@ public final class ApiCode {
     public static final int KNOWLEDGE_INDEX_FAILED = 4603;
     /** 知识文档状态不允许该操作（如对已停用文档重建索引，HTTP 409）。 */
     public static final int KNOWLEDGE_STATE_CONFLICT = 4604;
+    /** 生成模型不可用（连不上 / 5xx / 未安装，HTTP 503，`ADR-0073`）。 */
+    public static final int ASSISTANT_MODEL_UNAVAILABLE = 4701;
+    /** 生成模型超时（HTTP 503 + Retry-After，`ADR-0073`）。 */
+    public static final int ASSISTANT_MODEL_TIMEOUT = 4702;
 
     private ApiCode() {
     }

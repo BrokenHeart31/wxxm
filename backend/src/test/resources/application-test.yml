@@ -26,3 +26,9 @@ wxxm:
     # 真实语义模型由 KnowledgeConfig 的 ollama 分支承担，生产不允许 hashing。
     embedding:
       provider: hashing
+  assistant:
+    # 集成测试不依赖真实生成模型：显式使用 fake（**不是**默认值，prod 会启动失败）。
+    # 真实模型调用由 AssistantLiveIT（需 WXXM_ASSISTANT_LIVE=true + 本机 Ollama 模型）承担。
+    provider:
+      chat: fake
+      fake-mode: ${WXXM_ASSISTANT_FAKE_MODE:ok}
