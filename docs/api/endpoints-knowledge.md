@@ -1,7 +1,7 @@
-# 知识库端点册（`T-P401`~`T-P405`，契约 `v2.5`）
+# 知识库端点册（`T-P401`~`T-P405`，契约 `v2.6`）
 
 > 每个端点 14 项，与 `docs/api/api-spec.md §8 ⑬` 同一结构。前缀统一 `/api`。
-> 权限只有两个码：`kb:read`（列表/详情/检索）、`kb:manage`（导入/重建/启停）。
+> 权限只有两个码：`kb:read`（列表/详情/检索/索引状态/工单上下文检索）、`kb:manage`（导入/重建/启停）。
 > **知识是全局资源**（手册不按网点分），不做数据范围过滤；受限内容用 `enabled=0` 停用。
 
 ---
@@ -114,8 +114,92 @@
 | ⑦ | 涉及表 | `kb_chunk ⋈ kb_document`（只读） |
 | ⑧ | 事务边界 | 只读（embedding 调用在事务外） |
 | ⑨ | 幂等 / 并发 | 只读；结果受索引版本影响 |
-| ⑩ | 返回结构 | `{query,matched,disclaimer,semantic,embeddingModel,candidates,hits[]}`；`hits[]` 含 `title/docVersion/sectionPath/pageNo/content/score/similarity/lexicalScore/trustLevel/instructionRisk/source` |
+| ⑩ | 返回结构 | `{query,matched,disclaimer,semantic,embeddingModel,embeddingRevision,candidates,index,hits[]}`；`index={modelId,dimension,semantic,indexedDocs,staleDocs,warning}`（v2.6 新增：换模型期间未重建的文档检索不到，必须让调用方看见）；`hits[]` 含 `title/docVersion/sectionPath/pageNo/content/score/similarity/lexicalScore,lexicalCoverage,trustLevel/instructionRisk/source` |
 | ⑪ | HTTP + 业务码 | `200/0`（`matched=false` 也是 200）；`400`；`403`；**`503+4603`**（embedding 不可用，检索未执行） |
 | ⑫ | 审计与日志 | 不记录问题原文与命中的正文；只记耗时/候选数/模型 |
 | ⑬ | 自动化测试 | `KnowledgeIT#shouldImportIndexAndSearch` / `shouldReturnEmptyForIrrelevantQuery` / `shouldFilterByBrand` / `shouldSupersedeOldVersion` |
-| ⑭ | 字段映射 | 见 ⑩；`similarity`=余弦，`lexicalScore`=BM25 归一化，`score`=RRF |
+| ⑭ | 字段映射 | 见 ⑩；`similarity`=余弦，`lexicalScore`=BM25 归一化（**仅排序**，不可跨查询比较），`lexicalCoverage`=IDF 加权查询覆盖率（门控依据），`score`=RRF |
+
+---
+
+## 7. `GET /api/knowledge/index-status` 索引状态
+
+| # | 项 | 内容 |
+|---|---|---|
+| ① | 方法与路径 | `GET /api/knowledge/index-status` |
+| ② | 职责 | 回答"当前检索用哪个模型、库里有多少知识还没进这个索引" |
+| ③ | 认证与权限 | `kb:read` |
+| ④ | 请求字段 | 无 |
+| ⑤ | 服务端业务校验 | 无 |
+| ⑥ | 状态与动作前置 | 无 |
+| ⑦ | 涉及表 | `kb_document`（聚合）、`kb_chunk`（计数）、`kb_index_run`（最近一次任务） |
+| ⑧ | 事务边界 | 只读 |
+| ⑨ | 幂等 / 并发 | 只读 |
+| ⑩ | 返回结构 | `{modelId,modelRevision,dimension,semantic,totalDocs,indexedDocs,staleDocs,failedDocs,pendingDocs,searchableChunks,consistent,warning,lastRun}` |
+| ⑪ | HTTP + 业务码 | `200/0`；`403` |
+| ⑫ | 审计与日志 | 不记文档内容 |
+| ⑬ | 自动化测试 | `KnowledgeIndexIT#shouldReportIndexStatus` / `KnowledgeIT#...` |
+| ⑭ | 字段映射 | `staleDocs`=`status=2` 但模型/维度与当前不一致（**重建前检索不到**）；`warning` 为可读提示；`lastRun` 见 §9 |
+
+---
+
+## 8. `POST /api/knowledge/reindex` 批量重建索引（异步）
+
+| # | 项 | 内容 |
+|---|---|---|
+| ① | 方法与路径 | `POST /api/knowledge/reindex` |
+| ② | 职责 | 按范围重建索引；换模型后必须执行（`ADR-0071`） |
+| ③ | 认证与权限 | `kb:manage` |
+| ④ | 请求字段 | `scope?`（`STALE` 默认 / `ALL` / `BRAND` / `DOC_TYPE`）、`scopeValue?`（品牌或类型码）、`maxDocs?`（默认 100，上限 500） |
+| ⑤ | 服务端业务校验 | `scope` 白名单；`BRAND` 必带 `brand`；`DOC_TYPE` 必须 1~6 |
+| ⑥ | 状态与动作前置 | 同一时刻只允许一个任务（否则 `409+4604`）；只处理 `enabled=1` 的文档 |
+| ⑦ | 涉及表 | `kb_index_run`（INSERT/UPDATE）、`kb_document`、`kb_chunk`（逐篇替换） |
+| ⑧ | 事务边界 | 每篇一个事务（先删该篇旧块 → 插新块 → 标记 `status=2`）；任务表逐篇更新进度 |
+| ⑨ | 幂等 / 并发 | `scope=STALE` 可重复执行（已是最新模型的文档不再处理）；单飞限制；中断后原样重跑即续做 |
+| ⑩ | 返回结构 | `{runId,totalDocs,status,statusLabel,...}`（立即返回，不阻塞） |
+| ⑪ | HTTP + 业务码 | `200/0`；`400`；`403`；`409+4604`（已有任务在跑） |
+| ⑫ | 审计与日志 | 记录 `runId/model/dimension/篇数/失败原因`；不记正文 |
+| ⑬ | 自动化测试 | `KnowledgeIndexIT#shouldRebuildStaleDocuments`（含二次执行幂等） |
+| ⑭ | 字段映射 | `status`：0 进行中 / 1 全成功 / 2 部分失败 / 3 失败或中断 |
+
+---
+
+## 9. `GET /api/knowledge/reindex/{runId}` 重建进度
+
+| # | 项 | 内容 |
+|---|---|---|
+| ① | 方法与路径 | `GET /api/knowledge/reindex/{runId}` |
+| ② | 职责 | 轮询任务进度与失败原因 |
+| ③ | 认证与权限 | `kb:manage` |
+| ④ | 请求字段 | 路径参数 `runId` |
+| ⑤ | 服务端业务校验 | 不存在 → `404` |
+| ⑥ | 状态与动作前置 | 无 |
+| ⑦ | 涉及表 | `kb_index_run`（只读） |
+| ⑧ | 事务边界 | 只读 |
+| ⑨ | 幂等 / 并发 | 只读 |
+| ⑩ | 返回结构 | `{runId,modelId,modelRevision,dimension,scope,totalDocs,succeededDocs,failedDocs,skippedDocs,chunksIndexed,status,statusLabel,error,startedAt,finishedAt,createdBy}` |
+| ⑪ | HTTP + 业务码 | `200/0`；`403`；`404` |
+| ⑫ | 审计与日志 | — |
+| ⑬ | 自动化测试 | `KnowledgeIndexIT#shouldRebuildStaleDocuments` |
+| ⑭ | 字段映射 | `finishedAt=null` 表示仍在进行；`error` 保留首个失败原因（≤500 字） |
+
+---
+
+## 10. `GET /api/knowledge/orders/{orderId}/suggest` 工单上下文检索
+
+| # | 项 | 内容 |
+|---|---|---|
+| ① | 方法与路径 | `GET /api/knowledge/orders/{orderId}/suggest` |
+| ② | 职责 | 在工单详情里围绕当前设备与故障检索资料（**只检索，不生成结论**） |
+| ③ | 认证与权限 | `kb:read` **且** 能读该工单（服务层调 `OrderAccessGuard#requireRead`） |
+| ④ | 请求字段 | 路径 `orderId`；`q?`（改写后的查询）、`docTypes?[]`、`topK?`、`applyScope?`（默认 true） |
+| ⑤ | 服务端业务校验 | `q ≤500`；`docTypes∈1..6`；工单不存在 → `404` |
+| ⑥ | 状态与动作前置 | 工单可读；知识文档 `status=2 AND enabled=1` |
+| ⑦ | 涉及表 | `repair_order`、`device`、`diagnosis_revision`（读）；`kb_*`（读） |
+| ⑧ | 事务边界 | 只读 |
+| ⑨ | 幂等 / 并发 | 只读 |
+| ⑩ | 返回结构 | `{orderId,context{brand,deviceModel,deviceLabel,faultType,faultDescription,diagnosis},suggestedQuery,query,scopeApplied,search{...}}` |
+| ⑪ | HTTP + 业务码 | `200/0`；`400`；`403`；`404`；**`503+4603`**（embedding 不可用） |
+| ⑫ | 审计与日志 | 记 `orderId/brand/model/queryLen/hits`；**不记**客户姓名、手机号、地址、序列号；自由文本先脱敏 |
+| ⑬ | 自动化测试 | `KnowledgeOrderAssistIT`（上下文/脱敏/越权 403/客户 404） |
+| ⑭ | 字段映射 | `query` 是**实际**检索用的文本（已脱敏），`suggestedQuery` 是系统按工单生成的初始词；用户改写后两者不同 |

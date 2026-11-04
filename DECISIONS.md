@@ -264,12 +264,10 @@
 - **Context**: `R49` 自 P3 起挂账。2026-11-02 的设计稿（`docs/design/27 §1.3`）提出"先落盘 → `scan_status` 四态 → 后台轮询 → 隔离区"，**未实施**。本轮产品决策改为：同步扫描、非 CLEAN 一律拒收、不加扫描状态字段、不改历史迁移、不做持久化隔离队列与人工放行。
 - **Decision**:
   1. **顺序**：大小 → 魔数 → 归属权限 → **扫描** → 暂存去重 → `store` → 落库；扫描之前**不写正式存储、不写 `attachment` 行**。
-  2. **结论是五值闭集**（`CLEAN/INFECTED/UNAVAILABLE/TIMEOUT/ERROR`），**不是 boolean**；只有 `CLEAN` 可入库；`INFECTED` 必须带签名名，否则归 `ERROR`。
-  3. **HTTP 语义**：`INFECTED→422+4501`；`UNAVAILABLE→503+4502`；`TIMEOUT→503+4503+Retry-After:1`；`ERROR→503+4504`。签名名、协议原文、socket 路径**不出网**。
+  2. **结论是五值闭集**（`CLEAN/INFECTED/UNAVAILABLE/TIMEOUT/ERROR`），**不是 boolean**；只有 `CLEAN` 可入库。HTTP：`INFECTED→422+4501`、`UNAVAILABLE→503+4502`、`TIMEOUT→503+4503`、`ERROR→503+4504`；签名名/协议原文/socket 路径**不出网**。
   4. **引擎**：`clamd` 常驻 + `INSTREAM`（4 字节大端长度分块 + 零终止）；优先 unix socket，TCP **只允许回环**（非回环须显式 `allow-remote-tcp`）；**禁止**每次上传起 `clamscan` 进程。
   5. **配置**：`wxxm.attachment.scan.provider` 默认 `clamav`；`fake` 仅限非 `prod`（`prod` 下启动失败）；未知值启动失败；无任何请求参数可切换实现。
-  6. **可用性**：扫描服务**不是启动强制依赖**（应用可起、其它业务可用），但上传必须 `503`；**不存在**"不可用时降级为不扫描"的分支。
-  7. **取代**：设计 27 §1.3 的 `scan_status/scan_engine/scanned_at` 与"后台轮询 + 隔离区"**不再采用**；历史 ADR 不改写。
+  6. **可用性**：扫描服务**不是启动强制依赖**，但上传必须 `503`，**不存在**"不可用时降级为不扫描"的分支。设计 27 §1.3 的 `scan_status` 三列与"后台轮询 + 隔离区"**不再采用**；历史 ADR 不改写。
 - **Consequences**:
   - 上传多一次扫描（≤10MB，整体超时 30s）；扫描服务故障时**上传不可用**，其余业务不受影响。
   - **没有**"待扫描/已隔离"状态，也没有人工放行与重试队列：误报只能换文件重传。将来若需要，必须新立 ADR + 数据模型 + 迁移，不得在本轮基础上"顺手加字段"。
@@ -277,16 +275,26 @@
 - **排除**: 异步扫描 + 扫描态列（产品决策排除且需解冻 `db/`）；"仅告警仍入库"；扫描失败静默放行；`clamscan` 进程化（每请求一次全库加载）；用 boolean 表达结论；把 clamd 设为启动强制依赖（扫描服务重启=业务全停）。
 
 # 第十七轮：P4 知识库基础能力（2026-11-04 `T-P401`~`T-P405`）
-
 ## ADR-0070 · 知识库采用"结构感知分块 + BLOB 向量 + 双路召回"，不引入向量数据库、不做生成式回答
 - **Status**: Accepted · **Date**: 2026-11-04 · 实施见 `docs/design/32-knowledge-base.md`
-- **Context**: P4 首轮要求"真能导入、建索引、检索并给来源"。三个硬事实：① MySQL **8.0.44 无 `VECTOR`**（实测 1064）；② 本机**无 embedding 模型**（Ollama 零模型、镜像源不可达）；③ P5 才做模型接入，本轮不得实现生成。
+- **Context**: P4 首轮要求"真能导入、建索引、检索并给来源"。三个硬事实：MySQL **8.0.44 无 `VECTOR`**（实测 1064）；本机**无 embedding 模型**；P5 才做模型接入，本轮不得实现生成。
 - **Decision**:
   1. **复用而不重造**：文件走 `AttachmentStorage`（键 `kb/…`）、内容走 `ScanGate`（T-P316 抽出的公共闸门），知识库不自建上传/存储；新增 `kb_document`/`kb_chunk` 两表，**不改** `attachment` 与 V1~V9。
   2. **分块**：按标题分章、段落合并、表格独立、父块（章节）+子块；`maxChars=900 / overlap=120`；纯数字与句末带标点的行**不算标题**。
-  3. **向量**：`float32 小端` BLOB + 范数，应用层余弦（R1 档）；候选先按可见性/品牌/型号/类型过滤再打分，上限 2000；**不引入** 向量数据库。
-  4. **Embedding**：`EmbeddingProvider` 抽象，默认 `ollama`；`hashing`（词法向量）仅非 `prod`，且 `semantic=false` 必须透出到 API/日志；换模型 = 改维度 + 逐篇 `reindex`，维度不符直接失败。
-  5. **召回**：BM25 + 余弦双路，**RRF** 融合（k=60）；阈值 `cos≥0.25` 或 `lexical≥0.2`；无命中返回 `200 + matched=false`，依赖不可用返回 `503 + 4603`。
+  3. **向量与模型**：`float32 小端` BLOB + 范数，应用层余弦（R1 档）；`EmbeddingProvider` 抽象，默认 `ollama`，`hashing` 仅非 `prod` 且 `semantic=false` 必须透出；换模型 = 改维度 + 逐篇 `reindex`，维度不符直接失败；**不引入**向量数据库。
+  4. **召回**：BM25 + 余弦双路 **RRF**（k=60）；无命中 `200 + matched=false`，依赖不可用 `503 + 4603`。门控阈值见 `ADR-0071`。
   6. **安全**：案例必须先声明脱敏并二次模式替换；检索结果标 `UNTRUSTED_DOCUMENT` 与 `instructionRisk`；`kb:read`/`kb:manage` 两个权限码；停用/旧版本的 chunk 在 SQL 层被排除；`disclaimer` 由后端下发（`T-P405`）。
-- **Consequences**: 千级块规模零新组件、可离线、可解释；2 万块或 P95>800ms 时按设计 04 §3 升 R2（换实现不动业务）。代价：无模型时检索质量仅字面级；换 embedding 需全量重建；同步索引使导入请求变长（≤10MB 文档可接受）。
+- **Consequences**: 千级块零新组件、可离线、可解释；2 万块或 P95>800ms 按设计 04 §3 升 R2。代价：无模型时只有字面检索；换 embedding 需全量重建；同步索引使导入变长（≤10MB 可接受）。
 - **排除**: MySQL `VECTOR` 列（版本不支持）；Qdrant/pgvector（规模不到、运维成本）；把 `hashing` 说成"语义检索"（会在 UI 上误导）；把知识文档塞进 `attachment.biz_type` 闭集（要改 P2 冻结表）；本轮做异步索引队列/隔离区（无产品需求，且会引入"待索引"持久状态）。
+
+## ADR-0071 · 模型一致性做成检索条件；门控改为"语义下限或字面覆盖率"（`T-P403` 二轮）
+- **Status**: Accepted · **Date**: 2026-11-04 · 实施 `docs/design/33-embedding-migration.md` · 评测 `docs/test/2026-11-04-t404-retrieval-eval.md`
+- **Context**: embedding 由 `hashing`（384 维）换成 `bge-m3`（1024 维）：库里会并存两种维度的向量；阈值原按"归一化词法分数"设，而它按本轮最高分归一、恒为 1.0，等于没有门限（6 条无关问题 6 条都有结果）。
+- **Decision**:
+  1. **模型一致性是检索条件**：`model_id + dimension` 下推到 `findSearchCandidates` 的 SQL，候选集从构造上只含单一模型（Java 侧保留二次校验）。**不**"查回来再过滤"——旧模型块会进 BM25 通道参与排序，产出无法解释的混合结果。
+  2. **切换顺序固定**：改配置 → `POST /knowledge/reindex {scope:"STALE"}` → 轮询 `runId` → `index-status` 确认 `consistent=true`。未重建文档**按设计检索不到**，必须由 `staleDocs`/`warning` 与界面明示，不能把覆盖度下降说成"没有相关内容"。
+  3. **重建异步 + 逐篇事务**：新增 `kb_index_run`（V11 **只建表**，不触发 ALTER 扩权）；单篇"先删后插"单事务；`STALE` 只挑模型不一致或失败项，中断后原样重跑即续做；重启后残留 `status=0` 标记为"中断"。
+  4. **门控**：`cosine≥0.55` **或** `IDF 加权查询覆盖率≥0.18`；归一化 BM25 降级为"仅排序"。两值在 **tune 集**标定，heldout 只汇报。
+  5. **工单助手只检索**：上下文由服务端读工单并过 `OrderAccessGuard`，查询再走 `Desensitizer`；不判在保、不报价、不改状态、不生成结论。另修：512 字节头截断落在汉字中间会误判"不是合法 UTF-8"（22 篇里 16 篇被 400 拒），改为只允许末尾截断。
+- **Consequences**: 同集 Recall@5 **0.491→0.815**、nDCG@10 **0.427→0.727**。代价：换模型必有重建空窗；余弦阈值与模型强相关（须重标定）；**拒答仍 3/6**，`matched=false` 只能读作"未达下限"（`R76`）。
+- **排除**: 加 `embedding_generation` 双索引（多存一份向量）；Java 侧过滤；继续用归一化词法分数当门限；把 0.55 当通用常数；用 LLM 判定拒答（属 P5，会让检索依赖生成服务）。

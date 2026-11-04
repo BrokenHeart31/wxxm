@@ -18,6 +18,7 @@
 | **`v2.3`（`ADR-0061`，2026-11-02）** | **只增不改**：① 新增 `GET /api/attachments/{id}`（附件下载/预览，`attachment:upload` 持有者可读，按附件归属反查工单复用 `OrderAccessGuard` 读权限；暂存件仅上传人可见）；端点总数 **37 → 38**（附件 1 → 2，仍属 `B6`）；② `GET /api/orders/{id}` 增两个**只读**字段 `attachments[]` 与 `nffApproval`（`delivery`/`NFF_CLOSE` 的载荷来源，与 `ADR-0059` 同型）。**未改**：权限码（35 个）、业务码、状态机、13 动作/17 边、幂等 scope、DDL。 |
 | **`v2.4`（`ADR-0069`，2026-11-04）** | **只增不改的错误语义**：新增 `4501`（附件检出恶意内容，**HTTP 422**）与 `4502/4503/4504`（扫描服务不可用 / 超时 / 结论不可信，**HTTP 503**；`4503` 带 `Retry-After: 1`），用于 `POST /api/attachments` 的**同步扫描、非 CLEAN 即拒收**。扫描失败**不产生 `attachment` 行、不写正式存储**。**未改**：端点数量（38）、请求/响应字段、权限码（35 个）、状态机、13 动作/17 边、幂等 scope、DDL。 |
 | **`v2.5`（`ADR-0070`，2026-11-04）** | **只增不改的 P4 首轮**：① 新增 6 个知识库端点（导入/列表/详情/重建/启停/检索），端点总数 **38 → 44**；② 权限码 **35 → 37**（`kb:read`/`kb:manage`），角色矩阵 32 → 34 行；③ 业务码新增 `4601~4604`（重复 409 / 状态冲突 409 / 检索依赖不可用 503）。**未改**：既有端点、字段、状态机、13 动作/17 边、幂等 scope、既有业务码语义。 |
+| **`v2.6`（`ADR-0071`，2026-11-04）** | **只增不改的 P4 二轮**：① 新增 4 个知识库端点（索引状态 / 批量重建 / 重建进度 / 工单上下文检索），端点总数 **44 → 48**；② 检索响应增 `embeddingRevision` 与 `index`（模型/维度/覆盖度/告警），命中增 `lexicalCoverage`，文档增 `needsReindex`；③ `min-lexical` 配置项被 `min-coverage` 取代（**配置层**变化，契约字段不变）。**未改**：权限码（仍 37）、业务码、既有端点与字段语义、状态机、幂等 scope、DDL。 |
 ---
 ## 1. 通用约定
 
@@ -523,7 +524,7 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 
 > 状态动作的唯一入口是 `POST /api/orders/{id}/actions`，其 **13 个 action / 17 条边**的逐条规格（边、最小权限、payload、服务端前置、失败码、审计、`ROLLBACK_STEP` 五条边、`QC_RETURN` 与 `B4` 的区分、NFF 六条前置）**全部在 `endpoints-order.md §12`**，本文件不再重复（`AGENTS §3.1` 职责唯一）。
 > 客户端的硬约束只有两条：**只传 `action` + `payload`**（禁 `fromStatus`/`toStatus`/`targetStatus`），**服务端按当前状态唯一确定起点**。
-## 8. 端点总览（**44 个**，逐行数出；含批次标记）
+## 8. 端点总览（**48 个**，逐行数出；含批次标记）
 
 | 批 | # | 方法 | 路径 | 最小权限 | 幂等 scope | 端点册 |
 |---:|---:|---|---|---|---|---|
@@ -571,9 +572,13 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 | **B9** | 42 | POST | `/api/knowledge/documents/{id}/reindex` | `kb:manage` | 无 | `knowledge §4` |
 | **B9** | 43 | PATCH | `/api/knowledge/documents/{id}` | `kb:manage` | 无 | `knowledge §5` |
 | **B9** | 44 | POST | `/api/knowledge/search` | `kb:read` | 无（只读） | `knowledge §6` |
+| **B9** | 45 | GET | `/api/knowledge/index-status` | `kb:read` | 无 | `knowledge §7` |
+| **B9** | 46 | POST | `/api/knowledge/reindex` | `kb:manage` | 无（可重复执行，`scope=STALE` 幂等） | `knowledge §8` |
+| **B9** | 47 | GET | `/api/knowledge/reindex/{runId}` | `kb:manage` | 无 | `knowledge §9` |
+| **B9** | 48 | GET | `/api/knowledge/orders/{orderId}/suggest` | `kb:read` **+ 工单读权限** | 无（只读） | `knowledge §10` |
 
-> **计数口径（按上表逐行数出）**：合计 **44** 行 = 既有 38 + 知识库 **6**（`B9`）。
-> **首批（`B1`~`B9`）= 43 个**；`POST /api/mini/auth/login` 属 `T-P701` **后置**。分册对应：本文件 5（4 认证 + 1 后置）/ `endpoints-order.md` 11 / `endpoints-quote-part.md` **12** / `endpoints-qc-report.md` **10** / **`endpoints-knowledge.md` 6**。
+> **计数口径（按上表逐行数出）**：合计 **48** 行 = 既有 38 + 知识库 **10**（`B9`）。
+> **首批（`B1`~`B9`）= 47 个**；`POST /api/mini/auth/login` 属 `T-P701` **后置**。分册对应：本文件 5（4 认证 + 1 后置）/ `endpoints-order.md` 11 / `endpoints-quote-part.md` **12** / `endpoints-qc-report.md` **10** / **`endpoints-knowledge.md` 10**。
 
 ---
 ## 9. 首批实施顺序与完成条件
