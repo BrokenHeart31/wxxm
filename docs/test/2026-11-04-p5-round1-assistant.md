@@ -12,7 +12,7 @@
 | 起点 HEAD | `060e6f634e1677e656dc9712997c657e20532976`（`feat/p3-frontend-experience`，工作区清洁） |
 | 远端 | `origin/main = 1c1194c`（**未推送**，与上轮一致） |
 | P2 冻结面 | `db/migrations/V1..V12` **一字未改**；本轮只新增 `V13` |
-| 本轮提交 | 见 §A.2（按功能分 5 次，提交号在收尾时回填） |
+| 本轮提交 | `4df0db5` Provider / `768f10b` V13+日志 / `8e4275b` 上下文+结构化+引用 / `e26e6d1` 前端 / `9c028d7` 测试+契约+治理 |
 
 ### A.1 任务依赖图（按 `TODO.md` 现行定义，不重编号）
 
@@ -31,11 +31,11 @@ T-P503 调用日志与成本统计 (dep T-P501)         ← 与 T-P502/504 可�
 
 | # | 范围 | 文件 |
 |---|---|---|
-| 1 | Provider 与运行配置 | `service/model/**`、`config/{AssistantProperties,AssistantConfig}`、`application.yml`、`application-test.yml`、`ApiCode`、`GlobalExceptionHandler`、异常 2 类 |
-| 2 | V13 与调用日志 | `db/migrations/V13__assistant_model_call_log.sql`、`db/seed/R__seed_reference.sql`（断言 41/123）、`entity/ModelCallLog`、`mapper/ModelCallLogMapper` |
-| 3 | RAG 上下文与结构化回答 | `service/assistant/**`、`vo/AssistantAnalyzeVO`、`dto/AssistantAnalyzeRequest`、`controller/AssistantController` |
-| 4 | 引用绑定与安全 | 同 3（`CitationBinder`/`AssistantPrompt`/`AssistantAnswer`）+ 单测 30 条 |
-| 5 | 前端与测试治理 | `RepairAssistantPanel.vue`、`api/assistant.ts`、`OrderDetailView.vue`、`e2e/assistant.spec.ts`、`docs/**`、`tools/eval/**` |
+| 1 | `4df0db5` Provider 与运行配置 | `service/model/**`、`config/{AssistantProperties,AssistantConfig}`、`application.yml`、`application-test.yml`、`ApiCode`、`GlobalExceptionHandler`、异常 2 类 |
+| 2 | `768f10b` V13 与调用日志 | `db/migrations/V13__assistant_model_call_log.sql`、`db/seed/R__seed_reference.sql`（断言 41/123）、`entity/ModelCallLog`、`mapper/ModelCallLogMapper` |
+| 3 | `8e4275b` RAG 上下文与结构化回答 | `service/assistant/**`、`vo/AssistantAnalyzeVO`、`dto/AssistantAnalyzeRequest`、`controller/AssistantController` |
+| 4 | `8e4275b` 引用绑定与安全 | 同 3（`CitationBinder`/`AssistantPrompt`/`AssistantAnswer`）+ 单测 30 条 |
+| 5 | `e26e6d1` 前端 / `9c028d7` 测试与治理 | `RepairAssistantPanel.vue`、`api/assistant.ts`、`OrderDetailView.vue`、`e2e/assistant.spec.ts`、`docs/**`、`tools/eval/**` |
 
 ---
 
