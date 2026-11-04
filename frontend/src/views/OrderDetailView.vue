@@ -22,7 +22,7 @@ import OrderStatusStepper from "@/components/domain/OrderStatusStepper.vue";
 import TimelineList from "@/components/domain/TimelineList.vue";
 import QuoteComposer from "@/components/domain/QuoteComposer.vue";
 import QcSubmitPanel from "@/components/domain/QcSubmitPanel.vue";
-import KnowledgeAssistantPanel from "@/components/domain/KnowledgeAssistantPanel.vue";
+import RepairAssistantPanel from "@/components/domain/RepairAssistantPanel.vue";
 import PartLedgerPanel from "@/components/domain/PartLedgerPanel.vue";
 import AfterSalesPanel from "@/components/domain/AfterSalesPanel.vue";
 import AttachmentPanel from "@/components/domain/AttachmentPanel.vue";
@@ -72,6 +72,7 @@ const blockedActions = computed(() =>
 );
 
 const canReadKnowledge = computed(() => auth.hasPerm("kb:read"));
+const canAssist = computed(() => auth.hasPerm("assistant:use"));
 
 /**
  * 分区 tab（`T-P403` 二轮加"维修资料"）。
@@ -86,7 +87,7 @@ const tabs = computed(() =>
       { key: "timeline", label: "时间线", perm: null },
       { key: "quotes", label: "报价", perm: null },
       { key: "parts", label: "配件", perm: null },
-      { key: "knowledge", label: "维修资料", perm: "kb:read" },
+      { key: "knowledge", label: "智能助手", perm: "kb:read" },
       { key: "quality", label: "质检与报告", perm: null },
       { key: "attachments", label: "附件", perm: null },
       { key: "aftersales", label: "售后", perm: null }
@@ -525,7 +526,7 @@ watch(orderId, () => void load());
       </section>
 
       <section v-else-if="tab === 'knowledge'" :id="`panel-knowledge`" role="tabpanel" :aria-labelledby="`tab-knowledge`" class="stack">
-        <KnowledgeAssistantPanel v-if="canReadKnowledge" :order-id="orderId" :can-read="canReadKnowledge" />
+        <RepairAssistantPanel v-if="canReadKnowledge" :order-id="orderId" :can-read="canReadKnowledge" :can-assist="canAssist" />
       </section>
 
       <section v-else-if="tab === 'parts'" :id="`panel-parts`" role="tabpanel" :aria-labelledby="`tab-parts`" class="stack">
