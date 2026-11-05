@@ -139,17 +139,20 @@ public class AssistantStreamService {
                     "orderId", context.conversation().orderId,
                     "mode", request == null || request.mode() == null ? "" : request.mode()));
 
-            StringBuilder pending = new StringBuilder();
+            // 只发"已生成多少字"，**不发原文**：流式阶段拿到的是模型正在拼的 JSON，
+            // 既不是正式回答，也不该出现在界面上（P5 四轮 / ADR-0079）。
+            AtomicLong received = new AtomicLong();
             AtomicLong lastFlush = new AtomicLong(System.currentTimeMillis());
+            AtomicLong lastSent = new AtomicLong(-1);
             Runnable[] flush = new Runnable[1];
             flush[0] = () -> {
-                if (pending.length() == 0) {
+                long chars = received.get();
+                if (chars == lastSent.get()) {
                     return;
                 }
-                String text = pending.toString();
-                pending.setLength(0);
+                lastSent.set(chars);
                 lastFlush.set(System.currentTimeMillis());
-                send(emitter, "generation.delta", Map.of("text", text, "preview", true));
+                send(emitter, "generation.delta", Map.of("receivedChars", chars, "preview", true));
             };
 
             RepairAssistantService.AssistantResult result = assistantService.run(
@@ -159,9 +162,9 @@ public class AssistantStreamService {
                             RoutingMode.parse(request == null ? null : request.mode()),
                             context.historyBlock(), true,
                             delta -> {
-                                pending.append(delta);
+                                long total = received.addAndGet(delta.length());
                                 long now = System.currentTimeMillis();
-                                if (pending.length() >= DELTA_FLUSH_CHARS
+                                if (total % DELTA_FLUSH_CHARS < delta.length()
                                         || now - lastFlush.get() >= DELTA_FLUSH_MS) {
                                     flush[0].run();
                                 }

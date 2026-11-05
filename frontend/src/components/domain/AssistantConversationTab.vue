@@ -46,7 +46,7 @@ const sending = ref(false);
 const error = ref<string | null>(null);
 const errorKind = ref<"unavailable" | "timeout" | "rate" | "budget" | "forbidden" | null>(null);
 const question = ref("");
-const preview = ref("");
+const generatedChars = ref(0);
 const phase = ref<string | null>(null);
 const streamRequestId = ref(0);
 const abortController = ref<AbortController | null>(null);
@@ -124,7 +124,7 @@ async function selectConversation(conversation: AssistantConversation) {
   page.value = 1;
   error.value = null;
   errorKind.value = null;
-  preview.value = "";
+  generatedChars.value = 0;
   await loadMessages();
   await loadAdoptions();
 }
@@ -232,7 +232,7 @@ async function send() {
   sending.value = true;
   error.value = null;
   errorKind.value = null;
-  preview.value = "";
+  generatedChars.value = 0;
   phase.value = "正在准备…";
   cancelled.value = false;
   const requestId = ++streamRequestId.value;
@@ -284,14 +284,14 @@ async function send() {
         },
         onDelta: (payload) => {
           if (requestId === streamRequestId.value) {
-            preview.value += payload.text;
+            generatedChars.value = payload.receivedChars;
           }
         },
         onCompleted: (payload) => {
           if (requestId !== streamRequestId.value) {
             return;
           }
-          preview.value = "";
+          generatedChars.value = 0;
           phase.value = null;
           messages.value = [...messages.value, payload.assistantMessage];
           total.value += 1;
@@ -304,7 +304,7 @@ async function send() {
           if (requestId !== streamRequestId.value) {
             return;
           }
-          preview.value = "";
+          generatedChars.value = 0;
           phase.value = null;
           error.value = payload.message || "生成失败，请稍后重试。";
         }
@@ -315,7 +315,7 @@ async function send() {
     if (controller.signal.aborted) {
       cancelled.value = true;
       phase.value = null;
-      preview.value = "";
+      generatedChars.value = 0;
       if (acceptedUserMessageId === null) {
         // 问题还没落库就被取消：保持输入框内容，避免用户重打
         question.value = text;
@@ -337,7 +337,7 @@ function cancel() {
   abortController.value = null;
   sending.value = false;
   phase.value = null;
-  preview.value = "";
+  generatedChars.value = 0;
   cancelled.value = true;
 }
 
@@ -488,9 +488,11 @@ onMounted(async () => {
             </template>
 
             <div v-if="sending" class="chat__stream" role="status" aria-live="polite">
-              <p class="chat__phase"><AppIcon name="clock" :size="12" />{{ phase ?? "正在生成…" }}</p>
-              <pre v-if="preview" class="chat__preview">{{ preview }}</pre>
-              <p class="chat__preview-hint">以上是生成中的临时预览，尚未校验；正式回答与引用以完成为准。</p>
+              <p class="chat__phase">
+                <AppIcon name="clock" :size="12" />{{ phase ?? "正在分析维修资料…" }}
+                <span v-if="generatedChars > 0" class="chat__chars">已生成 {{ generatedChars }} 字</span>
+              </p>
+              <p class="chat__preview-hint">模型正在生成，内容尚未校验；完成并通过结构校验后才会显示正式建议与来源。</p>
               <button type="button" class="chat__cancel" @click="cancel">取消生成</button>
             </div>
           </div>
@@ -578,7 +580,7 @@ onMounted(async () => {
 .chat__broken { border: 1px dashed var(--color-warning-border); border-radius: var(--radius-sm); padding: var(--space-3); color: var(--color-warning); font-size: var(--text-xs); }
 .chat__stream { border: 1px dashed var(--color-primary-soft-border); border-radius: var(--radius-sm); padding: var(--space-3); background: var(--color-surface-sunken); display: flex; flex-direction: column; gap: var(--space-2); }
 .chat__phase { display: flex; align-items: center; gap: 4px; color: var(--color-primary); font-size: var(--text-xs); }
-.chat__preview { margin: 0; max-height: 220px; overflow: auto; color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.chat__chars { margin-left: 8px; color: var(--color-text-tertiary); font-variant-numeric: tabular-nums; }
 .chat__preview-hint { color: var(--color-text-tertiary); font-size: 10px; }
 .chat__cancel { align-self: flex-start; border: none; background: transparent; color: var(--color-danger); font-size: var(--text-xs); cursor: pointer; }
 .chat__cancelled { color: var(--color-text-tertiary); font-size: var(--text-xs); }

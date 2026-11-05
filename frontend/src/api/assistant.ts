@@ -330,7 +330,7 @@ export interface AssistantStreamHandlers {
   onAccepted?: (payload: { streamId: string; conversationId: number; userMessageId: number }) => void;
   onStarted?: (payload: { streamId: string; orderId: number; mode: string }) => void;
   onProgress?: (payload: { stage: string; message?: string }) => void;
-  onDelta?: (payload: { text: string; preview: boolean }) => void;
+  onDelta?: (payload: { receivedChars: number; preview: boolean }) => void;
   onCompleted?: (payload: {
     conversation: AssistantConversation;
     userMessage: AssistantMessage;
@@ -449,7 +449,7 @@ function dispatchFrame(frame: string, handlers: AssistantStreamHandlers): void {
       handlers.onProgress?.(data as { stage: string; message?: string });
       break;
     case "generation.delta":
-      handlers.onDelta?.(data as { text: string; preview: boolean });
+      handlers.onDelta?.(data as { receivedChars: number; preview: boolean });
       break;
     case "generation.completed":
       handlers.onCompleted?.(data as Parameters<NonNullable<AssistantStreamHandlers["onCompleted"]>>[0]);

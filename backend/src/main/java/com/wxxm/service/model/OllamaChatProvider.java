@@ -1,6 +1,7 @@
 package com.wxxm.service.model;
 
 import com.wxxm.common.JsonSupport;
+import com.wxxm.common.stream.BoundedLineStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -53,13 +54,20 @@ public class OllamaChatProvider implements LlmProvider {
     private final int contextTokens;
     private final int defaultTimeoutMs;
     private final int maxOutputTokens;
+    /** 流式读取的两行之间最大间隔（毫秒）；超过即判超时，避免线程被永久占用。 */
+    private final long streamIdleTimeoutMs;
     private final HttpClient http;
 
     private volatile String cachedRevision;
     private volatile long revisionFetchedAt;
 
     public OllamaChatProvider(String baseUrl, String model, int contextTokens, int defaultTimeoutMs) {
-        this(baseUrl, model, contextTokens, defaultTimeoutMs, DEFAULT_MAX_OUTPUT_TOKENS);
+        this(baseUrl, model, contextTokens, defaultTimeoutMs, DEFAULT_MAX_OUTPUT_TOKENS, 30_000L);
+    }
+
+    public OllamaChatProvider(String baseUrl, String model, int contextTokens, int defaultTimeoutMs,
+                              int maxOutputTokens) {
+        this(baseUrl, model, contextTokens, defaultTimeoutMs, maxOutputTokens, 30_000L);
     }
 
     /**
@@ -67,8 +75,9 @@ public class OllamaChatProvider implements LlmProvider {
      *                        与云端 {@code max_tokens} 同口径，避免"只限制云端、本地不限"。
      */
     public OllamaChatProvider(String baseUrl, String model, int contextTokens, int defaultTimeoutMs,
-                              int maxOutputTokens) {
+                              int maxOutputTokens, long streamIdleTimeoutMs) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        this.streamIdleTimeoutMs = streamIdleTimeoutMs > 0 ? streamIdleTimeoutMs : 30_000L;
         this.model = model;
         this.contextTokens = contextTokens;
         this.defaultTimeoutMs = defaultTimeoutMs;
@@ -212,19 +221,21 @@ public class OllamaChatProvider implements LlmProvider {
         try {
             HttpResponse<Stream<String>> response = http.send(httpRequest,
                     HttpResponse.BodyHandlers.ofLines());
-            try (Stream<String> lines = response.body()) {
+            try (BoundedLineStream lines = BoundedLineStream.of(response.body())) {
                 if (response.statusCode() != 200) {
-                    String errorBody = lines.limit(5).reduce("", (a, b) -> a + b);
-                    assertSuccess(response.statusCode(), errorBody);
-                }
-                var iterator = lines.iterator();
-                while (iterator.hasNext()) {
-                    if (System.nanoTime() > deadline) {
-                        throw new LlmException.Timeout(
-                                "流式生成超时（" + Duration.ofMillis(timeoutMs).toSeconds() + "s）", null);
+                    StringBuilder errorBody = new StringBuilder();
+                    for (int i = 0; i < 5; i++) {
+                        String part = lines.next(streamIdleTimeoutMs, deadline);
+                        if (part == null) {
+                            break;
+                        }
+                        errorBody.append(part);
                     }
-                    String line = iterator.next();
-                    if (line == null || line.isBlank()) {
+                    assertSuccess(response.statusCode(), errorBody.toString());
+                }
+                String line;
+                while ((line = lines.next(streamIdleTimeoutMs, deadline)) != null) {
+                    if (line.isBlank()) {
                         continue;
                     }
                     JsonNode node;
@@ -264,6 +275,10 @@ public class OllamaChatProvider implements LlmProvider {
             log.info("流式生成完成 provider=ollama model={} inChars={} outChars={} chunks={} elapsedMs={} promptTokens={} evalTokens={}",
                     model, request.totalChars(), text.length(), chunks, elapsedMs, promptTokens, completionTokens);
             return new ChatResult(text, promptTokens, completionTokens, elapsedMs, modelRevision(), finishReason);
+        } catch (java.util.concurrent.TimeoutException ex) {
+            throw new LlmException.Timeout(
+                    "流式生成超时（空闲超过 " + streamIdleTimeoutMs + "ms 或总时长 "
+                            + Duration.ofMillis(timeoutMs).toSeconds() + "s）", ex);
         } catch (HttpTimeoutException ex) {
             throw new LlmException.Timeout(
                     "流式生成超时（" + Duration.ofMillis(timeoutMs).toSeconds() + "s）", ex);

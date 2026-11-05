@@ -71,7 +71,8 @@ public class AssistantConfig {
                 }
                 yield new OpenAiCompatibleChatProvider(cloud.getBaseUrl(), cloud.getModel(), cloud.getApiKey(),
                         cloud.getContextTokens(), cloud.getTimeoutMs(), cloud.getMaxOutputTokens(),
-                        cloud.getStructuredOutput(), cloud.isStreamIncludeUsage(), cloud.getProviderId());
+                        cloud.getStructuredOutput(), cloud.isStreamIncludeUsage(), cloud.getProviderId(),
+                        cloud.getStreamIdleTimeoutMs());
             }
             case "fake" -> {
                 if (production) {
@@ -165,7 +166,8 @@ public class AssistantConfig {
                     throw new IllegalStateException("wxxm.assistant.provider.ollama.timeout-ms 必须 ≥ 1000");
                 }
                 yield new OllamaChatProvider(ollama.getBaseUrl(), ollama.getModel(),
-                        ollama.getContextTokens(), ollama.getTimeoutMs(), ollama.getMaxOutputTokens());
+                        ollama.getContextTokens(), ollama.getTimeoutMs(), ollama.getMaxOutputTokens(),
+                        ollama.getStreamIdleTimeoutMs());
             }
             case "fake" -> {
                 if (production) {

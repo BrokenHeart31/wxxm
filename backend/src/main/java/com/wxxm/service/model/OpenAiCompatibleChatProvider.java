@@ -1,6 +1,7 @@
 package com.wxxm.service.model;
 
 import com.wxxm.common.JsonSupport;
+import com.wxxm.common.stream.BoundedLineStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -55,6 +56,8 @@ public class OpenAiCompatibleChatProvider implements LlmProvider {
     private final String structuredOutput;
     private final boolean streamIncludeUsage;
     private final String providerId;
+    /** 流式读取的两行之间最大间隔（毫秒）：防止对端挂起时线程被永久占用。 */
+    private final long streamIdleTimeoutMs;
     private final HttpClient http;
 
     /**
@@ -71,6 +74,14 @@ public class OpenAiCompatibleChatProvider implements LlmProvider {
     public OpenAiCompatibleChatProvider(String baseUrl, String model, String apiKey, int contextTokens,
                                         int defaultTimeoutMs, int maxOutputTokens, String structuredOutput,
                                         boolean streamIncludeUsage, String providerId) {
+        this(baseUrl, model, apiKey, contextTokens, defaultTimeoutMs, maxOutputTokens, structuredOutput,
+                streamIncludeUsage, providerId, 30_000L);
+    }
+
+    public OpenAiCompatibleChatProvider(String baseUrl, String model, String apiKey, int contextTokens,
+                                        int defaultTimeoutMs, int maxOutputTokens, String structuredOutput,
+                                        boolean streamIncludeUsage, String providerId,
+                                        long streamIdleTimeoutMs) {
         this.baseUrl = normalize(baseUrl);
         this.model = model == null ? "" : model.trim();
         this.apiKey = apiKey == null ? "" : apiKey.trim();
@@ -80,6 +91,7 @@ public class OpenAiCompatibleChatProvider implements LlmProvider {
         this.structuredOutput = structuredOutput == null ? "json_schema" : structuredOutput.trim().toLowerCase();
         this.streamIncludeUsage = streamIncludeUsage;
         this.providerId = providerId == null || providerId.isBlank() ? "openai-compatible" : providerId.trim();
+        this.streamIdleTimeoutMs = streamIdleTimeoutMs > 0 ? streamIdleTimeoutMs : 30_000L;
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
@@ -219,19 +231,21 @@ public class OpenAiCompatibleChatProvider implements LlmProvider {
         int chunks = 0;
         try {
             HttpResponse<Stream<String>> response = http.send(httpRequest, HttpResponse.BodyHandlers.ofLines());
-            try (Stream<String> lines = response.body()) {
+            try (BoundedLineStream lines = BoundedLineStream.of(response.body())) {
                 if (response.statusCode() != 200) {
-                    String errorBody = lines.limit(10).reduce("", (a, b) -> a + b);
-                    throw mapHttpError(response.statusCode(), errorBody);
-                }
-                var iterator = lines.iterator();
-                while (iterator.hasNext()) {
-                    if (System.nanoTime() > deadline) {
-                        throw new LlmException.Timeout(
-                                "云端流式生成超时（" + Duration.ofMillis(timeoutMs).toSeconds() + "s）", null);
+                    StringBuilder errorBody = new StringBuilder();
+                    for (int i = 0; i < 10; i++) {
+                        String part = lines.next(streamIdleTimeoutMs, deadline);
+                        if (part == null) {
+                            break;
+                        }
+                        errorBody.append(part);
                     }
-                    String line = iterator.next();
-                    if (line == null || line.isBlank() || line.startsWith(":")) {
+                    throw mapHttpError(response.statusCode(), errorBody.toString());
+                }
+                String line;
+                while ((line = lines.next(streamIdleTimeoutMs, deadline)) != null) {
+                    if (line.isBlank() || line.startsWith(":")) {
                         continue;
                     }
                     if (!line.startsWith("data:")) {
@@ -288,6 +302,10 @@ public class OpenAiCompatibleChatProvider implements LlmProvider {
                     providerId, model, request.totalChars(), text.length(), chunks, elapsedMs,
                     promptTokens, completionTokens);
             return new ChatResult(text, promptTokens, completionTokens, elapsedMs, revision, finishReason);
+        } catch (java.util.concurrent.TimeoutException ex) {
+            throw new LlmException.Timeout(
+                    "云端流式生成超时（空闲超过 " + streamIdleTimeoutMs + "ms 或总时长 "
+                            + Duration.ofMillis(timeoutMs).toSeconds() + "s）", ex);
         } catch (HttpTimeoutException ex) {
             throw new LlmException.Timeout(
                     "云端流式生成超时（" + Duration.ofMillis(timeoutMs).toSeconds() + "s）", ex);
