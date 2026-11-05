@@ -33,6 +33,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -71,7 +72,7 @@ public class GlobalExceptionHandler {
     /** 业务规则拒绝：HTTP 200 + code（ADR-0044 两层语义的核心一条）。 */
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<R<Object>> handleBusiness(BusinessException ex) {
-        return ResponseEntity.ok(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
     }
 
     /**
@@ -83,7 +84,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AttachmentInfectedException.class)
     public ResponseEntity<R<Object>> handleAttachmentInfected(AttachmentInfectedException ex) {
         log.warn("attachment rejected: scan status=INFECTED reason={}", ex.getReason());
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), scanPayload(ex)));
     }
 
@@ -96,7 +97,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ScanUnavailableException.class)
     public ResponseEntity<R<Object>> handleScanUnavailable(ScanUnavailableException ex) {
         log.warn("attachment rejected: scan status=UNAVAILABLE reason={}", ex.getReason());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), scanPayload(ex)));
     }
 
@@ -108,7 +109,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ScanTimeoutException.class)
     public ResponseEntity<R<Object>> handleScanTimeout(ScanTimeoutException ex) {
         log.warn("attachment rejected: scan status=TIMEOUT reason={}", ex.getReason());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.RETRY_AFTER, "1")
                 .body(R.error(ex.getCode(), ex.getMessage(), scanPayload(ex)));
     }
@@ -122,7 +123,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ScanProtocolException.class)
     public ResponseEntity<R<Object>> handleScanProtocol(ScanProtocolException ex) {
         log.warn("attachment rejected: scan status=ERROR reason={}", ex.getReason());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), scanPayload(ex)));
     }
 
@@ -144,7 +145,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(IllegalTransitionException.class)
     public ResponseEntity<R<Object>> handleIllegalTransition(IllegalTransitionException ex) {
-        return ResponseEntity.badRequest().body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
     }
 
     /**
@@ -154,7 +155,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(TerminalStateException.class)
     public ResponseEntity<R<Object>> handleTerminalState(TerminalStateException ex) {
-        return ResponseEntity.badRequest().body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
     }
 
     /**
@@ -168,7 +169,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PessimisticLockingFailureException.class)
     public ResponseEntity<R<Object>> handlePessimisticLock(PessimisticLockingFailureException ex) {
         log.warn("pessimistic lock failure mapped to 409: {}", ex.getClass().getSimpleName());
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ApiCode.DUPLICATE_OPERATION, "并发冲突，请重试",
                         Map.of("reason", ConcurrentInsertConflictException.REASON)));
     }
@@ -176,7 +177,7 @@ public class GlobalExceptionHandler {
     /** 并发冲突：409。 */
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<R<Object>> handleConflict(ConflictException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
     }
 
@@ -185,14 +186,14 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(ConcurrentInsertConflictException.class)
     public ResponseEntity<R<Object>> handleConcurrentInsert(ConcurrentInsertConflictException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
     }
 
     /** 同键不同请求体：422（不可重试）。 */
     @ExceptionHandler(KeyReusedException.class)
     public ResponseEntity<R<Object>> handleKeyReused(KeyReusedException ex) {
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), Map.of("reason", KeyReusedException.REASON)));
     }
 
@@ -205,7 +206,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(BizKeyConflictException.class)
     public ResponseEntity<R<Object>> handleBizKeyConflict(BizKeyConflictException ex) {
-        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), Map.of("reason", BizKeyConflictException.REASON)));
     }
 
@@ -217,7 +218,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(KnowledgeConflictException.class)
     public ResponseEntity<R<Object>> handleKnowledgeConflict(KnowledgeConflictException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
     }
 
@@ -229,7 +230,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(KnowledgeIndexUnavailableException.class)
     public ResponseEntity<R<Object>> handleKnowledgeUnavailable(KnowledgeIndexUnavailableException ex) {
         log.warn("knowledge retrieval unavailable: {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), "知识检索服务暂不可用，请稍后重试", null));
     }
 
@@ -242,7 +243,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AssistantModelUnavailableException.class)
     public ResponseEntity<R<Object>> handleAssistantModelUnavailable(AssistantModelUnavailableException ex) {
         log.warn("assistant model unavailable: {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), "智能助手生成服务暂不可用，请稍后重试", null));
     }
 
@@ -254,7 +255,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AssistantModelTimeoutException.class)
     public ResponseEntity<R<Object>> handleAssistantModelTimeout(AssistantModelTimeoutException ex) {
         log.warn("assistant model timeout: {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.RETRY_AFTER, "1")
                 .body(R.error(ex.getCode(), "智能助手生成超时，请稍后重试", null));
     }
@@ -268,7 +269,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AssistantCloudUnavailableException.class)
     public ResponseEntity<R<Object>> handleAssistantCloudUnavailable(AssistantCloudUnavailableException ex) {
         log.warn("assistant cloud unavailable: {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), null));
     }
 
@@ -280,7 +281,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AssistantStreamAbortedException.class)
     public ResponseEntity<R<Object>> handleAssistantStreamAborted(AssistantStreamAbortedException ex) {
         log.warn("assistant stream aborted: {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), "生成过程中断，请重试", null));
     }
 
@@ -292,7 +293,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AssistantRateLimitedException.class)
     public ResponseEntity<R<Object>> handleAssistantRateLimited(AssistantRateLimitedException ex) {
         log.warn("assistant rate limited: retryAfter={}s", ex.getRetryAfterSeconds());
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).contentType(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
                 .body(R.error(ex.getCode(), "助手请求过于频繁，请稍后重试", null));
     }
@@ -309,30 +310,30 @@ public class GlobalExceptionHandler {
         java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("budgetReason", ex.getBudgetReason());
         data.put("retryable", false);
-        return ResponseEntity.ok(R.error(ex.getCode(), ex.getMessage(), data));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(R.error(ex.getCode(), ex.getMessage(), data));
     }
 
     /** 同键首次仍在处理：409 + Retry-After（可退避重试）。 */
     @ExceptionHandler(IdempotencyInProgressException.class)
     public ResponseEntity<R<Object>> handleInProgress(IdempotencyInProgressException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
                 .header(HttpHeaders.RETRY_AFTER, "1")
                 .body(R.error(ex.getCode(), ex.getMessage(), Map.of("reason", IdempotencyInProgressException.REASON)));
     }
 
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<R<Object>> handleBadRequest(BadRequestException ex) {
-        return ResponseEntity.badRequest().body(R.error(ApiCode.BAD_REQUEST, ex.getMessage(), ex.getData()));
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(R.error(ApiCode.BAD_REQUEST, ex.getMessage(), ex.getData()));
     }
 
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<R<Object>> handleNotFound(NotFoundException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(R.error(ApiCode.NOT_FOUND, ex.getMessage(), null));
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON).body(R.error(ApiCode.NOT_FOUND, ex.getMessage(), null));
     }
 
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<R<Object>> handleUnauthorized(UnauthorizedException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ApiCode.UNAUTHORIZED, ex.getMessage(), null));
     }
 
@@ -342,19 +343,19 @@ public class GlobalExceptionHandler {
         for (FieldError fe : ex.getBindingResult().getFieldErrors()) {
             fields.putIfAbsent(fe.getField(), fe.getDefaultMessage());
         }
-        return ResponseEntity.badRequest()
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ApiCode.BAD_REQUEST, "参数校验失败", Map.of("fields", fields)));
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
     public ResponseEntity<R<Object>> handleMethodValidation(HandlerMethodValidationException ex) {
-        return ResponseEntity.badRequest().body(R.error(ApiCode.BAD_REQUEST, "参数校验失败", null));
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(R.error(ApiCode.BAD_REQUEST, "参数校验失败", null));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class,
             MethodArgumentTypeMismatchException.class})
     public ResponseEntity<R<Object>> handleProtocol(Exception ex) {
-        return ResponseEntity.badRequest().body(R.error(ApiCode.BAD_REQUEST, "请求格式或参数不合法", null));
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(R.error(ApiCode.BAD_REQUEST, "请求格式或参数不合法", null));
     }
 
     /**
@@ -373,7 +374,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MultipartException.class)
     public ResponseEntity<R<Object>> handleMalformedMultipart(MultipartException ex) {
         log.warn("malformed multipart request rejected as 400: {}", ex.getMessage());
-        return ResponseEntity.badRequest()
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ApiCode.BAD_REQUEST, "上传请求格式不合法（文件名或分段异常）", null));
     }
 
@@ -386,19 +387,19 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<R<Object>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
-        return ResponseEntity.badRequest().body(R.error(ApiCode.BAD_REQUEST, "文件超过 10MB 上限", null));
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(R.error(ApiCode.BAD_REQUEST, "文件超过 10MB 上限", null));
     }
 
     /** 静态资源 / 未知路径：返回 JSON 404 而不是 HTML。 */
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<R<Object>> handleNoResource(NoResourceFoundException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(R.error(ApiCode.NOT_FOUND, "资源不存在", null));
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON).body(R.error(ApiCode.NOT_FOUND, "资源不存在", null));
     }
 
     /** 方法级鉴权拒绝（@PreAuthorize）若逃出过滤器链，这里仍返回真实 403。 */
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<R<Object>> handleAccessDenied(AccessDeniedException ex) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(R.error(ApiCode.FORBIDDEN, "无权限访问该资源", null));
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON).body(R.error(ApiCode.FORBIDDEN, "无权限访问该资源", null));
     }
 
     /**
@@ -408,12 +409,12 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<R<Object>> handleForbidden(ForbiddenException ex) {
-        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(R.error(ApiCode.FORBIDDEN, ex.getMessage(), null));
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).contentType(MediaType.APPLICATION_JSON).body(R.error(ApiCode.FORBIDDEN, ex.getMessage(), null));
     }
 
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<R<Object>> handleAuthentication(AuthenticationException ex) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ApiCode.UNAUTHORIZED, "未认证或登录已过期", null));
     }
 
@@ -423,7 +424,7 @@ public class GlobalExceptionHandler {
         String traceId = MDC.get("traceId");
         log.error("unhandled exception traceId={} method={} uri={}", traceId, request.getMethod(),
                 request.getRequestURI(), ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ApiCode.INTERNAL_ERROR, "系统异常，请联系管理员并提供 traceId", Map.of("traceId",
                         traceId == null ? "-" : traceId)));
     }

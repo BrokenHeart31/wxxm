@@ -16,6 +16,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import jakarta.servlet.DispatcherType;
+
 /**
  * 认证与授权基础设施。
  *
@@ -66,6 +68,11 @@ public class SecurityConfig {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // SSE（SseEmitter）完成时容器会发起 ASYNC 分派；ERROR 分派用于异常兜底。
+                        // 若不显式放行，Spring Security 会对分派再次鉴权，而此时 SecurityContext
+                        // 不在当前线程上 → 合法请求被 401（P5 四轮实测：流式端点对所有用户 401）。
+                        // 放行只针对"同一请求的后续分派"，初次 REQUEST 分派仍然要求认证。
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .anyRequest().authenticated())

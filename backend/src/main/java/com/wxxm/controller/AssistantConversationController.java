@@ -12,7 +12,6 @@ import com.wxxm.vo.AssistantAskVO;
 import com.wxxm.vo.AssistantConversationDetailVO;
 import com.wxxm.vo.AssistantConversationVO;
 import com.wxxm.vo.PageResult;
-import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -139,8 +138,7 @@ public class AssistantConversationController {
      * @param principal      已认证主体
      * @return SSE 连接
      */
-    @PostMapping(value = "/conversations/{conversationId}/messages/stream",
-            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @PostMapping("/conversations/{conversationId}/messages/stream")
     @PreAuthorize("hasAuthority('assistant:use')")
     public SseEmitter stream(@PathVariable("conversationId") Long conversationId,
                              @RequestBody(required = false) AssistantAskRequest request,
