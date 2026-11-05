@@ -6,7 +6,7 @@
 
 | 文件 | 内容 | 状态 | 负责任务 |
 |---|---|---|---|
-| `api-spec.md` | 通用约定 / 认证与主体 / 错误语义（HTTP 分层 + 业务码）/ 权限码注册表与角色矩阵 / 幂等协议 / 并发协议 / 动作码指针 / 端点总览（**60**，含 1 个后置）/ 首批顺序 / 未决与 V9 候选 | ✅ `v2.9`（`ADR-0074`/`ADR-0075` 增 11 个助手端点 + `assistant:admin` + `4703~4706`；**692 行**） | `T-P103` / `T-P111` / `ADR-0052` / `ADR-0061` / `ADR-0069` / `ADR-0070` / `ADR-0071` / `ADR-0073` / `ADR-0074` / `ADR-0075` |
+| `api-spec.md` | 通用约定 / 认证与主体 / 错误语义（HTTP 分层 + 业务码）/ 权限码注册表与角色矩阵 / 幂等协议 / 并发协议 / 动作码指针 / 端点总览（**60**，含 1 个后置）/ 首批顺序 / 未决与 V9 候选 | ✅ `v3.0`（`ADR-0077/0078/0079`：`delta` 改 `receivedChars`、统计增 P95 样本与预算预留、流式 403/404 对齐；**不新增端点，仍 60**） | `T-P103` / `T-P111` / `ADR-0052` / `ADR-0061` / `ADR-0069` / `ADR-0070` / `ADR-0071` / `ADR-0073` / `ADR-0074` / `ADR-0075` |
 | `endpoints-order.md` | 报修单 CRUD、时间线、诊断、保修评估/裁决、`/actions` 动作码总表与副作用、审批（11 个端点） | ✅ `T-P103` + `ADR-0061` 只读补口（**362 行**） | `T-P103` |
 | `endpoints-quote-part.md` | 报价（建/查/发/拒）、配件（预留/消耗/退回/**释放**）、主数据查询（配件/库存/客户/设备）（**12** 个端点） | ✅ `T-P103`（**323 行**，2026-10-29 补实现状态注记） | `T-P103` |
 | `endpoints-qc-report.md` | 质检、报告（生成/签发/查/下载）、售后事件、附件上传/下载（**10** 个端点） | ✅ `T-P103` + `T-P310` + `ADR-0069`（**283 行**） | `T-P103` / `T-P310` / `T-P316` |
@@ -21,7 +21,7 @@
 > 契约 **60 个**中未实现的 **1 个**：小程序登录 1（`T-P701`）；
 > 逐项列在 `TODO.md`，**不得**据"契约已冻结"推断已实现。
 > 另有 1 个**非契约只读端点** `GET /api/after-sales-cases/by-order/{orderId}`（工单详情页用，复用同一数据范围判定，**不计入 49**）。
-> **冻结身份（`v2.9`，2026-11-05；`ADR-0074`/`ADR-0075`：+11 助手端点、`assistant:admin`、`4703~4706`、V14 三表与 `model_call_log` 增列）**
+> **冻结身份（`v3.0`，2026-11-05；`ADR-0077`/`ADR-0078`/`ADR-0079`：SSE `delta` 改 `receivedChars`、统计增 P95 样本与预算预留、流式 403/404 对齐；端点仍 60）**
 > 口径：**LF 归一化**后的 SHA-1（`sha1sum` 等价）。行数按 `wc -l` 口径记录。
 > `api-spec 80fc3165…`（692 行） / `endpoints-order 7f249d49…`（362 行，未变） / `endpoints-quote-part 55c68124…`（323 行，未变） / `endpoints-qc-report c7c3c70e…`（283 行，未变） / `endpoints-knowledge 511b67d1…`（205 行，未变） / `endpoints-assistant c3783b14…`（298 行，重写）
 > **完整值**：`api-spec 80fc31655ed38431cdde368899fac4fb01f63ef9` / `endpoints-order 7f249d49473e9d2b2b84b55d6572d7d95df37f8d` / `endpoints-quote-part 55c681245e8ebf7995fd3874198d0fa5b1beaad9` / `endpoints-qc-report c7c3c70ed253e63ac29683fa2afb81cd81edd8dc` / `endpoints-knowledge 511b67d17206053b80de55eb002b9566f2e48dc4` / `endpoints-assistant c3783b1469c37a485d5cb6a3c72f09e54012b908`。

@@ -172,7 +172,7 @@ estimatedCostMicros, costCurrency, priceVersion, usageEstimated, streamed}`
 | ⑦ | 涉及表与预期变更 | 同 §6（助手消息只在 completed 前落库；断连不落） |
 | ⑧ | 事务边界 | 用户消息先落库；助手消息在 worker 线程独立插入；**无跨线程事务** |
 | ⑨ | 幂等 / 并发 | 非幂等；同一会话并发由前端禁用 + 频率限制约束；序号唯一键兜底 |
-| ⑩ | 返回结构 | 事件 `request.accepted{streamId,conversationId,userMessageId}` / `generation.started{streamId,orderId,mode}` / `generation.progress{stage,message?}` / `generation.delta{text,preview:true}` / `generation.completed{conversation,userMessage,assistantMessage,analysis}` / `generation.failed{answerType,failureCategory,errorBrief,message}` |
+| ⑩ | 返回结构 | 事件 `request.accepted{streamId,conversationId,userMessageId}` / `generation.started{streamId,orderId,mode}` / `generation.progress{stage,message?}` / `generation.delta{receivedChars,preview:true}`（**只给进度，不给原文**：ADR-0079） / `generation.completed{conversation,userMessage,assistantMessage,analysis}` / `generation.failed{answerType,failureCategory,errorBrief,message}` |
 | ⑪ | HTTP + 业务码 | 建立连接前：`400/403/404`；流内失败：`generation.failed`（不改变 HTTP 头） |
 | ⑫ | 审计与日志 | `model_call_log.streamed=1`；`failure_category=STREAM_ABORTED`（4706） |
 | ⑬ | 自动化测试 | `AssistantStreamServiceTest`（事件顺序/失败不落消息/不可持久化不落消息）；Provider 流式：`OpenAiCompatibleChatProviderTest#shouldStreamDeltas`、`FakeChatProvider` 流式与 `stream-abort` |
@@ -277,7 +277,7 @@ estimatedCostMicros, costCurrency, priceVersion, usageEstimated, streamed}`
 | ⑦ | 涉及表与预期变更 | 只读 `model_call_log`（聚合） |
 | ⑧ | 事务边界 | 只读 |
 | ⑨ | 幂等 / 并发 | 天然幂等 |
-| ⑩ | 返回结构 | `{from,to,totalCalls,modelCalls,cloudCalls,successCalls,successRate,avgElapsedMs,p95ElapsedMs,promptTokens,completionTokens,estimatedCostMicros,currency,localFailures,fallbackCalls,streamedCalls,byDay[],byModel[],budget{...},config{...}}` |
+| ⑩ | 返回结构 | `{from,to,totalCalls,modelCalls,cloudCalls,successCalls,successRate,avgElapsedMs,p95ElapsedMs,p95SampleSize,p95Reliable,promptTokens,completionTokens,estimatedCostMicros,currency,localFailures,fallbackCalls,streamedCalls,byDay[],byModel[],budget{dailyUsed,dailyLimit,dailyReserved,monthlyUsed,monthlyLimit,monthlyReserved,reason,allowed,description},config{...}}` |
 | ⑪ | HTTP + 业务码 | `200/0`；`400`；`403` |
 | ⑫ | 审计与日志 | 无（只读聚合）；**不含 prompt/客户信息/凭据** |
 | ⑬ | 自动化测试 | `AssistantStatsIT#shouldAggregateStatsForAdmin` / `#shouldValidateRange` |

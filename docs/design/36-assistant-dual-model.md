@@ -173,3 +173,57 @@ request.accepted → generation.started → generation.progress* → generation.
 4. 对话不提供删除入口（审计证据）；保留策略与归档是独立任务；
 5. SSE 用 fetch 解析（EventSource 不支持 POST/Authorization），浏览器需支持 `ReadableStream`；
 6. 流式线程不传播 `SecurityContext`，`created_by` 由调用方显式传入。
+
+## 12. P5 四轮：出站脱敏闭环与预算预留（`ADR-0077`/`ADR-0078`/`ADR-0079`）
+
+### 12.1 出站数据的唯一路径
+
+```
+工单/设备/客户（结构化）─┐
+历史 user + assistant ───┤
+知识片段（K1..Kn）───────┼→ AssistantPrompt#userContent（一份完整文本）
+当前问题 ───────────────┘
+        ↓
+   PiiSanitizer.sanitize(text, StructuredPii)
+        ↓
+   SanitizationResult { sanitizedText, cloudSafe, categories, residualRisk, version }
+        ↓                                   ↓
+   ModelRouter 闸门 3（cloudSafe）      Provider 出站（只发 sanitizedText）
+```
+
+**不变式**：路由检查的字符串对象与 Provider 发送的是**同一个** `sanitizedText`。
+禁止再出现"per-field 脱敏 + 另拼一份 prompt 发送"的写法。
+
+### 12.2 脱敏能力与边界
+
+| 类别 | 来源 | 处理 |
+|---|---|---|
+| 姓名 / 手机号 / 设备序列号 / 收货人 | 本工单结构化字段 | 精确替换（最长优先） |
+| 无标签姓名（"客户张伟，"） | 模式 + 停用词表 | 替换；"客户反馈"等动作词不误伤 |
+| 地址（"望京西路 88 号"/"某小区 3 栋"） | 模式 | 替换为 `[地址]` |
+| 邮箱 / 证件 / 银行卡 / IMEI | 模式 | 按类别替换 |
+| 12~14 位、20+ 位无法判定数字 | 残留检测 | **不外发**（`cloudSafe=false`） |
+
+**边界（写在代码里，避免过度承诺）**：完全未知的第三方姓名没有可靠识别手段；
+产品侧保留 LOCAL_ONLY 通道与"改写后重试"提示，不静默外发。
+
+### 12.3 预算：账本 + 预留 + 结算
+
+| 阶段 | 动作 | 并发保证 |
+|---|---|---|
+| reserve | 锁日/月账本行 → 读 `used+reserved` → 判定 → 占额 → 写预留 | `SELECT ... FOR UPDATE`（MySQL 行锁，跨实例有效） |
+| 出站 | 只有 reserve 成功才发 HTTP | 预留失败即拒绝（`CLOUD_ONLY` 4704 / `AUTO` 回落本地） |
+| settle | 按真实/估算 usage 结算，退回多占 | `WHERE status=1` 幂等 |
+| release | 4xx/明确未计费时全额释放 | 同上 |
+| 超时 | 按预留上限保守结算（可能已计费） | 不释放 |
+| 孤儿 | `expires_at` 到期后由下次预留回收 | 懒清扫 |
+
+**P95 口径**：最近秩法（第 `ceil(0.95n)` 个观测值）；返回 `p95SampleSize` 与
+`p95Reliable`（`n ≥ 20` 才视为可信），不为了数字好看改口径。
+
+### 12.4 流式
+
+- `generation.delta` 只给 `receivedChars`，不给原文；正式回答只在 schema 校验 + 引用绑定后出现。
+- 行读取有**空闲超时**与**总时限**（`BoundedLineStream`），超时映射 `4702` 并释放连接/线程。
+- SSE 端点：`DispatcherType.ASYNC/ERROR` 放行、去掉 `produces`、错误响应强制 JSON——
+  否则真实容器下会对所有用户 401（P5 四轮运行时实测）。

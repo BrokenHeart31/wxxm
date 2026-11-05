@@ -1,113 +1,111 @@
 # HANDOFF.md · 最近一次交接
 
 > **只保留最近一次交接**。历史交接移入 `docs/archive/handoff/`。
-> 规模预算 ≤ 150 行。本轮：**P5 二轮 · 双模型路由 / 对话 / 流式 / 建议采纳（2026-11-05）**。
-> 正式报告：`docs/test/2026-11-05-p5-round2-assistant.md`（A~I）· 设计：`docs/design/36-assistant-dual-model.md`
+> 规模预算 ≤ 150 行。本轮：**P5 四轮 · P0/P1 集中修复（2026-11-05）**。
+> 正式报告：`docs/test/2026-11-05-p5-round4-remediation.md`（A~I）· 决策：`ADR-0077/0078/0079`
 
 ---
 
 ## 0. 三十秒版
 
-技师不再只对本地模型发一次请求：现在可以在工单里**新建/恢复对话并持续追问**（刷新后仍在）、
-按管理员配置的 `LOCAL_ONLY`/`CLOUD_ONLY`/`AUTO` 模式路由、用 **SSE 流式**看到生成进度、
-采纳某条检查步骤或维修建议生成**可编辑诊断草稿**，再由技师走既有正式诊断入口确认。
+三审发现的三个阻断项已修复并各有硬证据：**历史 PII 不再出站**、**脱敏闸门真的会拦**、
+**预算并发只放行 1 个**。另外在真实容器里发现并修掉一个更严重的问题：
+**SSE 端点对所有人 401**（Spring Security 对异步分派二次鉴权），修完后跨网点 403 / 不存在 404。
 
 **最需要知道的三件事**：
-1. **本机没有任何云端 API 凭据**（8 个常见变量全 absent）。云端 Provider 代码与协议测试已完成，
-   但**真实云端服务调用、真实 usage、真实计费全部未验证**——不要对外说"云端已接通可用"。
-2. **默认仍是纯本地**：`routing.mode=LOCAL_ONLY`、`allowed-modes=LOCAL_ONLY`、
-   `allow-cloud-fallback=false`、`cloud.enabled=false`。本地失败不会偷偷把数据发给第三方。
-3. V14 给 `model_call_log` 增列，**迁移账号需要 `ALTER`**（`ADR-0076`）。存量账号必须由管理员显式重跑
-   `provision-migrator.sh`，否则 V14 以 `1142` fail-loud（这是预期，不是脚本 bug）。
+1. **出站只有一份文本**：`AssistantPrompt#userContent` 拼装 → `PiiSanitizer` 脱敏 →
+   Provider 只发 `sanitizedText`。不要再回到"per-field 脱敏 + 另拼 prompt"。
+2. **预算靠数据库行锁**：`assistant_budget_account` + `assistant_budget_reservation`（V15）。
+   不要用 JVM 锁；不要写 `INSERT IGNORE` + `SELECT FOR UPDATE`（实测会死锁成 409）。
+3. **真实云端仍未验证**：8 个凭据变量全 absent；只有受控 stub。不得对外说"云端已接通"。
 
 | 项 | 值 |
 |---|---|
-| P2 冻结点 | **`9423db6`** —— `db/migrations/V1~V13` 一字未改，V14 只新增 |
+| P2 冻结点 | `9423db6` —— V1~V14 无 M/D；V15 只新增 |
 | 分支 / 远端 | `feat/p3-frontend-experience`；`main=1c1194c`（未推送） |
-| 门禁 | 单测 **319/319**；集成 **314 执行 / 8 skipped / 0 失败**；E2E 见 §3 |
-| 数据库 | `wxxm_test` 与 E2E 隔离库均已 **V14**（31 表 / 7 触发器 / 42 菜单 / 124 授权） |
-| 契约 | **v2.9**：60 端点、39 权限码、`4703~4706`；`assistant:admin` 仅 ADMIN |
+| 本轮提交 | `805cf9d` → `f5c9d97` → `c5bb31e` → `326364d` → `a7171cf` → `3d0eb3c` |
+| 门禁 | 单测 **336/336**；集成 **326 执行 / 2 失败（知识库环境态）/ 8 skipped**；E2E **80/80**；前端 42/42 |
+| 数据库 | `wxxm_test`、`wxxm_e2e_2026110402`、`wxxm_e2e_p5r4` 均已 **V15**（33 表 / 7 触发器） |
+| 契约 | **v3.0**：`generation.delta` 改 `receivedChars`；统计增 P95 样本与预算预留字段 |
 
-**下一轮入口**：阶段审测。先补真实云端凭据与价格标定，再做完整独立审测（本轮是建设轮，未做）。
+**下一轮入口**：最终交付审测。可直接复跑 `AssistantPiiEgressIT`、`AssistantBudgetConcurrencyIT`、
+`tools/e2e/run-e2e.sh`。
 
 ## 1. 本轮改了什么（按问题）
 
 | # | 问题 | 修法 | 关键文件 |
 |---|---|---|---|
-| 1 | 只有本地单模型 | `OpenAiCompatibleChatProvider`（同一 `LlmProvider` 契约、真实 HTTP、结构化三档、真 SSE、错误闭集、usage 诚实）+ Registry | `service/model/**` |
-| 2 | 无路由/无降级授权 | `ModelRouter` 三模式 + 白名单 + **云端六闸** + `allow-cloud-fallback` 默认 false；`CloudBudgetService` fail-closed | `service/model/ModelRouter`、`service/assistant/CloudBudgetService` |
-| 3 | 路由无法审计 | V14 `model_call_log` +13 列；路由被拒也写审计行；多次调用共享 `request_id`、`provider_attempts` 计数 | `V14*.sql`、`RepairAssistantService#decideOrLog` |
-| 4 | 刷新即丢历史 | 三表 + `uk_am_conv_seq` 并发序号 + 四层权限 + 分页 + 历史上下文预算（最近 6 条 × 500 字） | `AssistantConversationService`、`AssistantConversationController` |
-| 5 | 等 33~90 s 无反馈 | 真 SSE 六事件闭集；delta **仅预览**，服务端完整校验后才 `completed`；断连 `4706` 不落助手消息 | `AssistantStreamService`、`api/assistant.ts` |
-| 6 | 采纳建议是空话 | 建议 → 可编辑诊断草稿（完整来源 + `uk_aa_source` 幂等）；正式诊断仍走旧入口，可选 `adoptionId` 同事务回填 | `AssistantAdoptionService`、`DiagnosisService` |
-| 7 | 无成本/统计 | 价格配置化、估算标记、日/月预算、按日/按模型聚合 + P95、管理页 | `AssistantCostCalculator`、`AssistantStatsService`、`views/AssistantStatsView.vue` |
-| 8 | 迁移账号只有 8 项权限 | `ADR-0076`：+`ALTER`（仍无 `DROP`）；白名单支持 `wxxm_e2e_*`（隔离 E2E 库可受控迁移） | `provision-migrator.sh`、`verify-migrator-denials.sh`、`migrate.sh` |
+| 1 | 历史 PII 原样出站（P0-1） | 出站文本一次组装、一次脱敏；历史 user/assistant 全部重新处理；无法判定就不发 | `pii/PiiSanitizer`、`AssistantPrompt`、`RepairAssistantService` |
+| 2 | 脱敏闸门硬编码 true（P0-2） | 路由消费 `SanitizationResult` + `canRead` 真实值；`null`/`false` 一律拒绝 | `ModelRouter`、`OrderAccessGuard` |
+| 3 | 预算并发超限（P1-1） | V15 账本 + 预留 + 结算/释放 + 孤儿回收；`SELECT ... FOR UPDATE` | `CloudBudgetService`、`AssistantBudget*Mapper`、`V15` |
+| 4 | 每次调用只记最后一笔 | `attempt_no`/`parent_request_id`，被替换的尝试单独落行 | `RepairAssistantService#logSuperseded` |
+| 5 | SSE 预览吐原始 JSON | `delta` 只发 `receivedChars`；前端显示阶段与字数 | `AssistantStreamService`、`AssistantConversationTab.vue` |
+| 6 | 流式读取无超时 | `BoundedLineStream`（空闲 + 总时限），超时释放线程/连接 | `common/stream`、两个 Provider |
+| 7 | 流式端点全量 401 | 放行 ASYNC/ERROR 分派；去掉 `produces`；错误响应强制 JSON | `SecurityConfig`、`AssistantConversationController`、`GlobalExceptionHandler` |
+| 8 | P95 恒等于最大值 | 最近秩法 + 样本量 + 可信标记 | `ModelCallLogMapper`、`AssistantStatsService/VO` |
 
 ## 2. Git 状态
 
 | 项 | 值 |
 |---|---|
-| 起点 | `b4d4b33`（清洁） |
-| 冻结面 | `git diff 9423db6..HEAD -- db/migrations/V1..V13` **空**；V14 只新增 |
-| 提交 | 6 组：`0b0c923`（Provider/路由）→ `c0bac9c`（对话）→ `c6b0563`（流式）→ `031e4fc`（采纳）→ `755df62`（统计）→ `6882758`（测试治理）；提交号亦见 `STATUS.md §1` |
-| 新增 ADR | `ADR-0074` / `ADR-0075` / `ADR-0076`；`ADR-0046~0058` 正文归档到 `docs/archive/decisions/implemented-0046-0058.md` |
+| 起点 | `ee3acec`（清洁，仅 1 个审测前既有 journal） |
+| 提交 | 6 组，见 §0；每条都可独立编译并通过针对性测试 |
+| 冻结面 | `git diff 9423db6..HEAD -- db/migrations`：V10~V15 全部 `A`，无 `M`/`D` |
+| 未推送 | 是（`git ls-remote` 只有 `main`） |
 
-## 3. 数字（都是实测）
+## 3. 数字（都是本轮实测）
 
 | 门禁 | 结果 |
 |---|---|
-| 后端单测 | **319/319**（新增 31：Provider 8 / 路由 10 / 成本 4 / 限流 2 / 历史注入 2 / 流式 3 / 本地输出上限 2） |
-| 后端集成（V14 `wxxm_test`） | **314 执行 / 8 skipped / 0 失败**（新增 22：对话 8 / 路由 9 / 采纳 3 / 统计 2） |
-| 隔离实例迁移（`:3307` 全新 schema） | V1~V14 一次通过、二跑 `up to date`；31 表 / 7 触发器 / 42 / 124 |
-| 前端 | `vue-tsc` 0 错；`vitest` 全绿；`vite build` 成功 |
-| 最终产物 | `backend/target/wxxm-backend-0.1.0-SNAPSHOT.jar`、`frontend/dist`（均晚于最后源码修改） |
-| 浏览器 E2E | **80/80**（V14 隔离库 + 隔离附件，最终 JAR/dist 复跑；0 failed / 0 flaky / 0 skip） |
-| 本地真实模型 | ✅ **ANSWERED / 85.2 s / 618+414 tokens / 2 条真实引用**（V14 隔离 schema，最终 JAR） |
-| 真实云端调用 | ❌ **未执行**（无凭据，非"通过"） |
+| 后端单测 | **336/336**（PII 10 / 路由 14 / 流式读取 3 为本轮新增） |
+| 后端集成 | **326 执行 / 2 失败 / 8 skipped**；失败为 `Knowledge*` 存储态（`wxxm_test` 正文对象缺失），审测轮同样失败 |
+| 出站 PII（真实 HTTP stub） | 2 个请求体，原值命中 **0**；历史块显示 `[客户]/[手机号]/[序列号]/[地址]` |
+| 预算并发（单 JVM） | 5 并发 → 1 成功 / 4×4704；stub 1 次 |
+| 预算并发（**双实例**） | 6 并发 → 1 成功 / 5×4704；stub 1 次；`used=8788 ≤ limit=13367` |
+| SSE | 本人 200 + `text/event-stream`；跨网点 403；不存在 404 |
+| 前端 | `vue-tsc` 0 错；`vitest` 42/42；`vite build` 成功 |
+| E2E | **80/80**（V15 隔离库，最终 JAR+dist） |
+| 本地真实模型 | `ANSWERED` / 147.6 s / 1312+731 tokens / 6 条引用 |
+| 真实云端 | ❌ 未执行（无凭据） |
 
 ## 4. 环境（换机必读）
 
-1. **云端默认关闭**：`WXXM_ASSISTANT_CLOUD_PROVIDER=none` / `WXXM_ASSISTANT_CLOUD_ENABLED=false`；
-   只配 `api-key` 不够，还需管理员显式开 `enabled`、把模式加进 `allowed-models`、配置价格与预算。
-2. 凭据**只从环境变量** `WXXM_ASSISTANT_CLOUD_API_KEY` 读；不入库、不进日志/异常/前端/`model_call_log`。
-   管理页只显示 provider / 模型名 / 启用状态 / 配置完整性。
-3. **价格是配置数据**：`WXXM_ASSISTANT_CLOUD_PRICE_INPUT/OUTPUT/CURRENCY/VERSION`；
-   `version=unset` 且价格 0 时 `BUDGET_ZERO` 会拒绝云端花费（fail-closed，符合预期）。
-4. 迁移账号平时锁定；V14 需 `ALTER`。顺序：`ACCOUNT UNLOCK` → `provision-migrator.sh <schema>` →
-   `WXXM_ALLOW_ISOLATED=1 DB_NAME=<隔离库> bash db/scripts/migrate.sh`（E2E 库用 `wxxm_e2e_*`）→ `ACCOUNT LOCK`。
-5. E2E 隔离库 `wxxm_e2e_2026110402` 已迁到 **V14**；若新建 E2E schema，记得走同样的受控迁移流程。
-6. E2E 助手仍走 `fake`；真实本地模型用 `bash tools/eval/assistant-live-test.sh`（约 90 s，CPU）。
-7. 流式端点用 `fetch` + `AbortController`（EventSource 不支持 POST/Header）；401 时前端单飞续期一次。
+1. **MySQL 可能被资源耗尽拖垮**：本轮两实例 + Ollama 同时跑时 mysqld 掉线过一次。
+   恢复：`mysqld.exe --console --basedir=D:/lims-tools/mysql-8.0.44-winx64 --datadir=D:/lims-tools/mysql-data --port=3306`。
+2. 构建 JAR 前先确认没有遗留进程占用 `backend/target/*.jar`（Windows 会锁文件，
+   `repackage` 报 "Unable to rename"）。本轮已停掉一个 8081 的自动重启脚本。
+3. 隔离库：`wxxm_e2e_p5r4`（V15，运行时验证用）、`wxxm_e2e_2026110402`（E2E 用，V15）。
+4. 运行时脚本在 `_logs/p5r4/`（不入库）：`run.sh phase1|phase2|sse|local|pii` + `stub_openai.py`。
+5. `wxxm_test` 的知识库文档正文对象不在本机 → 重建索引会把这 22 篇标成失败（`status=3`），
+   属于测试环境态；E2E 用独立库，不受影响。
 
 ## 5. 已知边界（不要越界承诺）
 
 | 边界 | 事实 |
 |---|---|
-| 云端 | **真实服务调用未验证**；只完成实现 + 本地 mock 协议测试 + fake/cloud 路由测试 |
-| 成本 | `estimated_cost_micros` 是**估算值不是账单**；本地不计金额；单部署单币种 |
-| 对话 | 不提供删除/归档入口（属审计证据）；保留策略（TTL）未做 |
-| 采纳 | 只生成草稿；**不改状态/质保/报价/库存/QC/退款/报告**；正式诊断仍走旧规则 |
-| 流式 | delta 不是正式回答；断连不落助手消息；底层 Ollama 推理无 cancel API（未做推理级中断） |
-| 限流 | 进程内滑动窗口，多实例按实例生效 |
-| 拒答 | `R76` 检索层拒答仍 12.5%，本轮未动 P4 阈值 |
-| 历史欠账 | `R69` 真实 ClamAV、`R75` 知识可见范围、OCR、`T-P306/307/309/314/319` 未变 |
+| 云端 | 真实服务调用未验证；只有 stub 协议证据 |
+| 脱敏 | 启发式；未知第三方姓名无法保证识别；无法判定时**拒绝云端**（`cloudSafe=false`） |
+| 预算 | 跨实例安全；**限流仍是进程内**（总量 = 实例数 × 限额） |
+| 流式 | 不提供逐字预览；Ollama 无 cancel API，不断言推理级中断 |
+| 对话 | 无删除/TTL；同工单对话对同网点有单权限者可见 |
+| 采纳 | 只生成草稿；来源 chunk 未校验时效（`T-P505`） |
+| 拒答 | `R76` 检索层 12.5%，本轮未动阈值 |
 
 ## 6. 下一轮建议顺序
 
-1. **阶段审测**：独立复核本轮 6 组提交；重点查权限四层、采纳幂等、流式断连、路由审计、成本口径。
-2. **云端验收**（需管理员先备凭据）：真实模型标识 / JSON Schema 支持 / 流式 usage / 真实计费 / 限流；
-   先标定价格表与日/月预算，再逐项开 `allowed-modes`。
-3. `R76`：用 32+60 条集重新标定拒答门控（需接受"重设计检索门控"的范围变更）。
-4. 对话保留策略（TTL / 归档 / 删除对审计的影响）需先立 ADR，不要直接加删除端点。
-5. 分布式限流（若上多实例）与流式推理级中断。
+1. **最终交付审测**：复跑三个专项 IT + E2E；重点看脱敏拒绝路径与预算多实例。
+2. **云端验收**（需凭据）：把 `AssistantPiiEgressIT` 的 base-url 指向真实厂商，
+   复核模型标识 / `json_schema` / 流式 usage / 真实计费。
+3. `T-P505`：采纳来源时效校验。
+4. 分布式限流（若上多实例）与对话保留策略（需先立 ADR）。
 
 ## 7. 交接检查清单
 
-- [x] `mvn -o -B test` 319/319
-- [x] `mvn -o -B -Pit test` 314 / 0 失败（V14 `wxxm_test`）
-- [x] 全新隔离实例 V1~V14 + 二跑 `up to date`；31 表 / 7 触发器 / 42 / 124
-- [x] `vue-tsc --noEmit` 0 错；`vite build` 成功；JAR 与 dist 来自最终代码
-- [x] 契约 `v2.9`、设计 36、三条 ADR、测试报告 A~I、`STATUS/TODO/HANDOFF/journal` 已更新
-- [x] 浏览器 E2E 全量回归 **80/80**（V14 隔离库 + 最终 JAR/dist，0 flaky）
-- [ ] 真实云端 API 调用（**无凭据，未执行**，不记通过）
-- [ ] 真实 ClamAV（`R69`，需外部环境）
+- [x] `mvn -o -B test` 336/336
+- [x] `mvn -o -B -Pit test` 326 执行 / 2 失败（环境态）/ 8 skipped
+- [x] `vue-tsc` 0 错；`vitest` 42/42；JAR 与 dist 来自最终代码
+- [x] 浏览器 E2E **80/80**（V15 隔离库，最终 JAR+dist）
+- [x] 契约 v3.0、设计 36 §12、三条 ADR、测试报告 A~I
+- [x] `STATUS/TODO/HANDOFF/journal` 已更新
+- [ ] 真实云端 API 调用（**无凭据，未执行**）
+- [ ] 真实 ClamAV（`R69`）

@@ -254,3 +254,39 @@
 - **补充（同日实施）**：`migrate.sh` / `provision-migrator.sh` 的库名白名单按前缀增加 **`wxxm_e2e_*`**（`T-P321` 浏览器 E2E 专用隔离 schema），并要求显式 `WXXM_ALLOW_ISOLATED=1`；`wxxm`/`lims`/`mysql`/`sys` 及任何其它名字仍一律拒绝。起因：E2E 隔离库停在 V13 时无法用受控账号迁移，只能靠 root 旁路，等于在 E2E 场景绕过了 `ADR-0056`。本轮 V14 在 `wxxm_e2e_2026110402` 已由 `wxxm_migrator` 在 `UNLOCK → migrate → LOCK` 窗口内完成（31 表 / 7 触发器）。
 - **Consequences**: 迁移面扩大一项（可改表结构，但仍不能跨 schema、不能删表/删库）；多一个受控白名单前缀（仍非通配、仍需显式开关）；变更可审计性依赖 Flyway 历史与 `db/migrations/` 版本文件，不依赖账号权限本身。
 - **排除**: 用 root 执行 V14（违反 `ADR-0056`）；新建 `assistant_call_route` 扩展表（拆散单行审计、统计需 join）；`CREATE TABLE ... LIKE` + 拷贝重建（丢历史行且同样需要 DROP）；把任意库名加入白名单。
+
+## ADR-0077 · 出站 PII 脱敏闭环（SanitizationResult 与真实六闸）
+- **Status**: Accepted · **Date**: 2026-11-05 · 修复 P5 三审 `P0-1`/`P0-2`
+- **Context**: 审测用受控 HTTP stub 捕获到：第二轮追问把第一轮的**完整手机号/姓名/序列号/地址**经 `<对话历史>` 原样发往云端；根因有二：①历史消息从 `assistant_message.content` 取原文，未走出站脱敏；②`RepairAssistantService` 调用路由时把 `desensitized`/`orderAuthorized` **硬编码为 true**，六闸中的第 3 闸运行期不可达。另有脱敏器只认"客户：张伟"这种带冒号写法，自由文本里的姓名/地址漏掉。
+- **Decision**:
+  1. 把"历史 + 工单 + 知识 + 问题"拼成**一份**出站文本（`AssistantPrompt#userContent`），交给 `PiiSanitizer` 一次处理，得到 `SanitizationResult`；Provider **只发送** `sanitizedText`。结构上排除"检查 A、发送 B"。
+  2. 脱敏顺序：**结构化已知值**（本工单客户姓名/手机号、设备序列号、收货人）精确替换 → 模式识别（邮箱/证件/手机/银行卡/IMEI/带标签姓名地址/无标签"客户张伟"/"某某路 88 号"）→ **残留检测**。
+  3. `cloudSafe=false` 即**拒绝云端**（不是"尽力而为"）：无法判定类别的 12~14 位长数字、掩码后仍有高置信度 PII、已知值仍原样存在，三种情况一律不外发，提示改用 LOCAL_ONLY。
+  4. 路由改为消费 `SanitizationResult` + `OrderAccessGuard.canRead` 的**真实值**；`null` 或 `cloudSafe=false` 一律拒绝（`DATA_NOT_DESENSITIZED`）。
+  5. 历史原文仍按工单权限保留在库（审计证据），**不批量改写历史数据**；只在出站时生成安全副本。
+- **Consequences**: 云端可用性下降（无法判定就拒绝），但这是"宁可拒绝也不外泄"的必然代价；`model_call_log` 增 `pii_strategy`/`pii_categories`/`cloud_safe` 三列用于事后自证（只记类别不记值）。
+- **排除**: 只修当前问题文本（历史仍是旁路）；用通用正则硬猜所有姓名（误伤维修术语）；批量 UPDATE 历史消息（破坏审计证据）；把 `desensitized` 继续作为布尔参数由调用方传（已经证明会被写死）。
+
+## ADR-0078 · 云端预算原子预留（账本 + 预留 + 结算）
+- **Status**: Accepted · **Date**: 2026-11-05 · 修复 P5 三审 `P1-1`
+- **Context**: 旧实现"SUM 已花费 → 判定 → 出站 → 事后写日志"存在固有竞态：审测实测限额 26970、已用 21970（只够 1 次）时，5 个并发请求全部放行，花费达限额 163%。任何"先查余额再 UPDATE"的写法都无法消除该窗口。
+- **Decision**:
+  1. 新增 **V15** 两张表：`assistant_budget_account`（按日/按月一行账本，`used_micros` + `reserved_micros`）与 `assistant_budget_reservation`（一次真实调用一条预留）。
+  2. `reserve()` 在**同一事务**内 `SELECT ... FOR UPDATE` 锁日、月两行（固定先日后月防死锁）→ 读 `used+reserved` → 判定 → 占额度 → 写预留行，提交后才允许 HTTP 出站。
+  3. 调用结束 `settle()`（按真实/估算 usage）或 `release()`（4xx/明确未计费）；两者都是 `WHERE status=1` 条件更新，幂等。
+  4. 超时/连接中断等"结果不确定"按**预留上限保守结算**，避免"实际已扣费但账面仍有余量"。
+  5. 预留带 `expires_at`，由下次预留懒清扫回收孤儿（进程崩溃不永久占额度）。
+  6. 账本首次创建时把当日/当月 `model_call_log` 历史花费并入，上线当天不低估。
+  7. **不使用** JVM 锁/本地缓存；并发安全完全由 MySQL 行锁承担，跨实例等价。
+- **Consequences**: 每次云端调用多一次事务与两行更新（可接受）；预算口径由"事后汇总"变为"账本 + 预留"，管理页同时展示 `used` 与 `reserved`；`INSERT IGNORE + FOR UPDATE` 的组合被明确禁止（实测会死锁并被映射成 409/4202）。
+- **排除**: `synchronized`/本地 AtomicLong（多实例失效）；Redis 分布式锁（项目无 Redis，且行锁已足够）；只在出站前做一次 `SELECT` 预检（就是被修复的写法）。
+
+## ADR-0079 · 流式预览只给进度 + 带超时的行读取
+- **Status**: Accepted · **Date**: 2026-11-05 · 修复 P5 三审 `P2-3`/`P2-6`，并修掉 SSE 在真实容器 401 的运行时缺陷
+- **Context**: ①`generation.delta` 直接把模型正在拼的 JSON 原文推给浏览器，技师等待 40~90 s 看到的是半截 JSON；②流式读取用 `iterator.hasNext()`，`HttpRequest.timeout` 只覆盖到响应头，对端挂起会**永久占用线程**（线程池只有 2 个核心线程）；③运行时实测发现 `/messages/stream` 对**所有**已登录用户返回 401：Spring Security 对 `SseEmitter` 完成后的 ASYNC 分派再次鉴权，而 `SecurityContext` 不在该线程上。
+- **Decision**:
+  1. `generation.delta` 只发 `receivedChars`（已生成字数），**不发原文**；前端显示阶段提示 + 字数，正式建议与来源只在 schema 校验 + `CitationBinder` 之后展示。
+  2. 新增 `BoundedLineStream`：读线程入有界队列，调用方带空闲超时与总时限取行；超时即关闭底层流并中断泵线程，映射 `4702`。
+  3. `SecurityConfig` 放行 `DispatcherType.ASYNC/ERROR`（仅同一请求的后续分派，初次 REQUEST 仍要求认证）；`/messages/stream` 去掉 `produces`（`SseEmitter` 自带 `text/event-stream`）；错误响应显式 `Content-Type: application/json`，避免客户端 `Accept: text/event-stream` 时错误体变空。
+- **Consequences**: 流式阶段不再有"逐字预览"，但也不再展示未校验内容；Ollama 无 cancel API 的限制保留（不断言推理级中断，只保证服务端线程/连接/队列受控）。
+- **排除**: 前端剥离 JSON 语法继续展示（仍可能误导）；调大线程池掩盖阻塞（治标且更吃内存）；为 SSE 单独放开全部鉴权（会削弱安全边界）。
