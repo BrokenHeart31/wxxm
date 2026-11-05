@@ -122,6 +122,17 @@ export const routes: RouteRecordRaw[] = [
         } satisfies RouteMetaShape
       },
       {
+        path: "assistant-stats",
+        name: "assistant-stats",
+        component: () => import("@/views/AssistantStatsView.vue"),
+        meta: {
+          title: "助手调用统计",
+          navGroup: "系统",
+          icon: "chart",
+          perms: ["assistant:admin"]
+        } satisfies RouteMetaShape
+      },
+      {
         path: "system",
         name: "system",
         component: () => import("@/views/PlannedView.vue"),

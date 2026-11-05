@@ -1,0 +1,42 @@
+package com.wxxm.vo;
+
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * 助手调用统计（`GET /assistant/admin/stats`，`ADR-0074`）。
+ *
+ * <p><b>只给管理员看聚合数字</b>：不含 prompt、不含客户数据、不含凭据；
+ * 成本是"估算成本"（价格来自配置），不是账单。
+ */
+public record AssistantStatsVO(LocalDate from, LocalDate to, long totalCalls, long modelCalls,
+                               long cloudCalls, long successCalls, double successRate,
+                               long avgElapsedMs, long p95ElapsedMs, long promptTokens,
+                               long completionTokens, long estimatedCostMicros, String currency,
+                               long localFailures, long fallbackCalls, long streamedCalls,
+                               List<DailyRow> byDay, List<ModelRow> byModel,
+                               BudgetView budget, ConfigView config) {
+
+    /** 按日。 */
+    public record DailyRow(LocalDate date, long calls, long cloudCalls, long failedCalls,
+                           long avgElapsedMs, long estimatedCostMicros) {
+    }
+
+    /** 按模型。 */
+    public record ModelRow(String provider, String model, long calls, long failedCalls,
+                           long avgElapsedMs, long promptTokens, long completionTokens,
+                           long estimatedCostMicros) {
+    }
+
+    /** 预算视图（管理页用；金额单位为 micros，1e-6 货币单位）。 */
+    public record BudgetView(boolean allowed, String reason, String description, long dailyUsed,
+                             long dailyLimit, long monthlyUsed, long monthlyLimit) {
+    }
+
+    /** 配置视图（**只读、无凭据**）：管理员能确认"现在到底允许什么"。 */
+    public record ConfigView(String mode, List<String> allowedModes, boolean allowCloudFallback,
+                             boolean cloudEnabled, boolean cloudConfigured, String cloudProviderId,
+                             String cloudModel, String priceVersion, String priceCurrency,
+                             boolean localStreaming, boolean cloudStreaming) {
+    }
+}
