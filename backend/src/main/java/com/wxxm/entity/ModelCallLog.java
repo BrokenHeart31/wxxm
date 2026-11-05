@@ -51,4 +51,33 @@ public class ModelCallLog {
     /** 失败摘要（脱敏截断 300 字）。 */
     public String errorBrief;
     public LocalDateTime createdAt;
+
+    // ---- P5 二轮（V14）：路由审计与成本 ----
+
+    /** 关联对话（一次性分析为 null）。 */
+    public Long conversationId;
+    /** 用户请求的路由模式（LOCAL_ONLY / CLOUD_ONLY / AUTO）。 */
+    public String requestedMode;
+    /** 最终生效的路由模式。 */
+    public String routingMode;
+    /** 是否发生降级（1=是）。 */
+    public Integer fallbackUsed;
+    /** 降级原因类别（LOCAL_MODEL_TIMEOUT / LOCAL_MODEL_OFFLINE / ...）。 */
+    public String fallbackReason;
+    /** 本次是否经管理员授权访问云端（1=是）。 */
+    public Integer cloudAuthorized;
+    /** 实际 Provider 调用次数（含失败重试/降级）。 */
+    public Integer providerAttempts;
+    /** 模型结束原因（stop/length/content_filter/...）。 */
+    public String finishReason;
+    /** token/成本是否估算（1=估算，不是账单数字）。 */
+    public Integer usageEstimated;
+    /** 估算成本（货币 1e-6 单位；本地模型为 null）。 */
+    public Long estimatedCostMicros;
+    /** 成本币种。 */
+    public String costCurrency;
+    /** 价格配置版本（复算依据）。 */
+    public String priceVersion;
+    /** 是否流式返回（1=是）。 */
+    public Integer streamed;
 }

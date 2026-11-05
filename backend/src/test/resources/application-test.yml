@@ -32,3 +32,31 @@ wxxm:
     provider:
       chat: fake
       fake-mode: ${WXXM_ASSISTANT_FAKE_MODE:ok}
+      # 云端也用 fake 装配（providerId=fake-cloud）：路由/降级逻辑可在无凭据环境被真实执行，
+      # 但**不会**被记为"真实云端调用"（报告里如实标注）。
+      # 默认 enabled=false：既有用例完全不受影响；路由用例在运行期显式开启。
+      cloud:
+        chat: fake
+        enabled: false
+        provider-id: fake-cloud
+        model: fake-cloud-model
+        context-tokens: 32000
+        max-output-tokens: 1200
+        structured-output: json_object
+        price:
+          input-per-1k-micros: 2000
+          output-per-1k-micros: 6000
+          currency: CNY
+          version: it-price-v1
+    routing:
+      mode: LOCAL_ONLY
+      allowed-modes: LOCAL_ONLY
+      allow-cloud-fallback: false
+      auto-cloud-context-chars: 0
+    limits:
+      max-input-chars: 12000
+      per-user-per-minute: 30
+      daily-cloud-budget-micros: 5000000
+      monthly-cloud-budget-micros: 50000000
+      history-messages: 6
+      history-message-chars: 500

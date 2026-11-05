@@ -66,6 +66,14 @@ public final class ApiCode {
     public static final int ASSISTANT_MODEL_UNAVAILABLE = 4701;
     /** 生成模型超时（HTTP 503 + Retry-After，`ADR-0073`）。 */
     public static final int ASSISTANT_MODEL_TIMEOUT = 4702;
+    /** 云端助手未配置 / 未授权 / 不满足外发条件（HTTP 503，`ADR-0074`）。 */
+    public static final int ASSISTANT_CLOUD_UNAVAILABLE = 4703;
+    /** 云端预算超限（HTTP 200，`ADR-0074`；CLOUD_ONLY 下拒绝生成，AUTO 下回退本地）。 */
+    public static final int ASSISTANT_BUDGET_EXCEEDED = 4704;
+    /** 助手请求频率超限（HTTP 429 + Retry-After，`ADR-0074`）。 */
+    public static final int ASSISTANT_RATE_LIMITED = 4705;
+    /** 流式生成被中断（客户端断开 / 写流失败，HTTP 503，`ADR-0075`）。 */
+    public static final int ASSISTANT_STREAM_ABORTED = 4706;
 
     private ApiCode() {
     }

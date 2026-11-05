@@ -126,9 +126,9 @@ wxxm:
       lease-seconds: ${WXXM_KB_REBUILD_LEASE_SECONDS:900}
 
   assistant:
-    # 智能维修助手（P5 / ADR-0073）。生成模型与 embedding 模型分开配置：换生成模型不影响索引。
+    # 智能维修助手（P5 / ADR-0073 / ADR-0074）。生成模型与 embedding 模型分开配置：换生成模型不影响索引。
     provider:
-      # ollama（默认，真实生成）/ fake（确定性假回答，仅开发测试；prod 启动失败）
+      # 本地 Provider：ollama（默认，真实生成）/ fake（确定性假回答，仅开发测试；prod 启动失败）
       chat: ${WXXM_ASSISTANT_PROVIDER:ollama}
       ollama:
         base-url: ${WXXM_OLLAMA_URL:http://127.0.0.1:11434}
@@ -138,8 +138,54 @@ wxxm:
         context-tokens: ${WXXM_ASSISTANT_CONTEXT_TOKENS:8192}
         # 单次生成超时（毫秒）：CPU 上 4B 模型 30~90s 是常态，默认留足余量
         timeout-ms: ${WXXM_ASSISTANT_TIMEOUT_MS:180000}
-      # fake 模式：ok / no-citations / insufficient / bad-json / offline / timeout
+        # 单次生成输出上限（token）：下推为 Ollama num_predict；与云端 max_tokens 同口径
+        max-output-tokens: ${WXXM_ASSISTANT_MAX_OUTPUT_TOKENS:1200}
+      # 云端 Provider（OpenAI 兼容协议）：none（默认，不装配）/ openai / fake（仅开发测试）
+      # **凭据只从环境变量读取**，不得写入本文件或数据库；未配置 key 时 enabled 必须为 false。
+      cloud:
+        chat: ${WXXM_ASSISTANT_CLOUD_PROVIDER:none}
+        # 管理员授权开关：false 时任何路由模式都不会访问云端（本项不是"是否装配"）
+        enabled: ${WXXM_ASSISTANT_CLOUD_ENABLED:false}
+        base-url: ${WXXM_ASSISTANT_CLOUD_BASE_URL:}
+        model: ${WXXM_ASSISTANT_CLOUD_MODEL:}
+        api-key: ${WXXM_ASSISTANT_CLOUD_API_KEY:}
+        context-tokens: ${WXXM_ASSISTANT_CLOUD_CONTEXT_TOKENS:128000}
+        timeout-ms: ${WXXM_ASSISTANT_CLOUD_TIMEOUT_MS:60000}
+        max-output-tokens: ${WXXM_ASSISTANT_CLOUD_MAX_OUTPUT_TOKENS:1200}
+        # json_schema / json_object / none（能力差异由配置表达，不在业务层按厂商写 if）
+        structured-output: ${WXXM_ASSISTANT_CLOUD_STRUCTURED_OUTPUT:json_schema}
+        stream-include-usage: ${WXXM_ASSISTANT_CLOUD_STREAM_USAGE:true}
+        provider-id: ${WXXM_ASSISTANT_CLOUD_PROVIDER_ID:openai-compatible}
+        # 允许的模型列表（空=只允许上面那个 model）
+        allowed-models: ${WXXM_ASSISTANT_CLOUD_ALLOWED_MODELS:}
+        # 价格表（配置数据，不是代码常量）：micros = 1e-6 货币单位；0 = 不计金额
+        price:
+          input-per-1k-micros: ${WXXM_ASSISTANT_CLOUD_PRICE_INPUT:0}
+          output-per-1k-micros: ${WXXM_ASSISTANT_CLOUD_PRICE_OUTPUT:0}
+          currency: ${WXXM_ASSISTANT_CLOUD_PRICE_CURRENCY:CNY}
+          version: ${WXXM_ASSISTANT_CLOUD_PRICE_VERSION:unset}
+      # fake 模式：ok / no-citations / insufficient / bad-json / offline / timeout / stream-abort
       fake-mode: ${WXXM_ASSISTANT_FAKE_MODE:ok}
+    routing:
+      # 默认只走本地：不配置 = 不访问云端（安全默认，不给"忘了配"留口子）
+      mode: ${WXXM_ASSISTANT_ROUTING_MODE:LOCAL_ONLY}
+      # 允许请求指定的模式（逗号分隔）；CLOUD_ONLY/AUTO 需管理员显式开放
+      allowed-modes: ${WXXM_ASSISTANT_ALLOWED_MODES:LOCAL_ONLY}
+      # 本地失败后是否允许降级到云端（默认 false；开启前必须确认脱敏与预算）
+      allow-cloud-fallback: ${WXXM_ASSISTANT_ALLOW_CLOUD_FALLBACK:false}
+      # AUTO 下"上下文达到该字符数优先云端"（0=关闭，未标定前不写死规则）
+      auto-cloud-context-chars: ${WXXM_ASSISTANT_AUTO_CLOUD_CONTEXT_CHARS:0}
+    limits:
+      # 单次请求输入字符上限（工单段+知识段+历史+问题）
+      max-input-chars: ${WXXM_ASSISTANT_MAX_INPUT_CHARS:12000}
+      # 单用户每分钟请求上限（进程内滑动窗口；多实例时按实例生效）
+      per-user-per-minute: ${WXXM_ASSISTANT_PER_USER_PER_MINUTE:10}
+      # 云端日/月预算（micros；0=不允许云端花费；负数=不限额）
+      daily-cloud-budget-micros: ${WXXM_ASSISTANT_DAILY_CLOUD_BUDGET:0}
+      monthly-cloud-budget-micros: ${WXXM_ASSISTANT_MONTHLY_CLOUD_BUDGET:0}
+      # 多轮对话进入 Prompt 的历史条数与单条字符上限
+      history-messages: ${WXXM_ASSISTANT_HISTORY_MESSAGES:6}
+      history-message-chars: ${WXXM_ASSISTANT_HISTORY_MESSAGE_CHARS:500}
     context:
       top-k: 6
       max-top-k: 10

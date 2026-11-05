@@ -18,9 +18,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
- * Ollama Chat 生成实现（`T-P501` / `ADR-0073`）。
+ * Ollama Chat 生成实现（`T-P501` / `ADR-0073`；P5 二轮补真流式）。
  *
  * <p><b>与 {@code OllamaEmbeddingProvider} 同构的纪律</b>：
  * <ul>
@@ -33,8 +35,9 @@ import java.util.Map;
  *       （工单与知识片段都在消息里）。</li>
  * </ul>
  *
- * <p><b>结构化输出</b>：Ollama 的 {@code format} 字段接受 JSON Schema，服务端做约束解码。
- * 小模型偶发越出 schema（多余字段 / 引号不规范）由调用方解析时兜底，不算本层失败。
+ * <p><b>流式</b>：Ollama 的 `/api/chat` 在 `stream=true` 时返回 NDJSON（一行一个 JSON），
+ * 每行 `message.content` 是增量文本，最后一行 `done=true` 带 usage。本实现按行增量回调；
+ * 客户端断连时抛出 {@link LlmException.StreamAborted}，由上层记录"生成中断"而不是"完成"。
  */
 public class OllamaChatProvider implements LlmProvider {
 
@@ -42,21 +45,34 @@ public class OllamaChatProvider implements LlmProvider {
 
     /** 模型版本信息缓存时长（与 embedding 侧一致：digest 不会秒变）。 */
     private static final Duration REVISION_TTL = Duration.ofMinutes(10);
+    /** 旧构造器/测试用的默认输出上限；生产以配置 `provider.ollama.max-output-tokens` 为准。 */
+    private static final int DEFAULT_MAX_OUTPUT_TOKENS = 1200;
 
     private final String baseUrl;
     private final String model;
     private final int contextTokens;
     private final int defaultTimeoutMs;
+    private final int maxOutputTokens;
     private final HttpClient http;
 
     private volatile String cachedRevision;
     private volatile long revisionFetchedAt;
 
     public OllamaChatProvider(String baseUrl, String model, int contextTokens, int defaultTimeoutMs) {
+        this(baseUrl, model, contextTokens, defaultTimeoutMs, DEFAULT_MAX_OUTPUT_TOKENS);
+    }
+
+    /**
+     * @param maxOutputTokens 单次生成输出上限（下推为 Ollama {@code num_predict}）。
+     *                        与云端 {@code max_tokens} 同口径，避免"只限制云端、本地不限"。
+     */
+    public OllamaChatProvider(String baseUrl, String model, int contextTokens, int defaultTimeoutMs,
+                              int maxOutputTokens) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.model = model;
         this.contextTokens = contextTokens;
         this.defaultTimeoutMs = defaultTimeoutMs;
+        this.maxOutputTokens = Math.max(1, maxOutputTokens);
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(3))
                 .build();
@@ -70,6 +86,16 @@ public class OllamaChatProvider implements LlmProvider {
     @Override
     public String modelId() {
         return model;
+    }
+
+    @Override
+    public String providerKind() {
+        return "LOCAL";
+    }
+
+    @Override
+    public int defaultTimeoutMs() {
+        return defaultTimeoutMs;
     }
 
     @Override
@@ -111,7 +137,7 @@ public class OllamaChatProvider implements LlmProvider {
 
     @Override
     public LlmCapabilities capabilities() {
-        return new LlmCapabilities(contextTokens, true, false);
+        return new LlmCapabilities(contextTokens, true, true);
     }
 
     @Override
@@ -121,55 +147,15 @@ public class OllamaChatProvider implements LlmProvider {
         }
         long timeoutMs = request.timeoutMs() > 0 ? request.timeoutMs() : defaultTimeoutMs;
         int maxChars = request.maxChars() > 0 ? request.maxChars() : 16_000;
+        String body = JsonSupport.toJson(payload(request, false));
 
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", model);
-        List<Map<String, String>> messages = new ArrayList<>(request.messages().size());
-        for (ChatMessage message : request.messages()) {
-            Map<String, String> item = new LinkedHashMap<>(2);
-            item.put("role", message.role());
-            item.put("content", message.content() == null ? "" : message.content());
-            messages.add(item);
-        }
-        payload.put("messages", messages);
-        if (request.jsonSchema() != null && !request.jsonSchema().isBlank()) {
-            payload.put("format", JsonSupport.fromJson(request.jsonSchema()));
-        }
-        payload.put("stream", false);
-        // num_ctx 与能力声明联动：上下文窗口由配置决定，不在请求里临时放大
-        Map<String, Object> options = new LinkedHashMap<>(2);
-        options.put("num_ctx", contextTokens);
-        options.put("temperature", 0.2);
-        payload.put("options", options);
-
-        HttpRequest httpRequest;
-        String body = JsonSupport.toJson(payload);
-        try {
-            httpRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/api/chat"))
-                    .timeout(Duration.ofMillis(timeoutMs))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                    .build();
-        } catch (IllegalArgumentException ex) {
-            throw new LlmException.Unavailable("生成服务地址非法：" + baseUrl, ex);
-        }
-
+        HttpRequest httpRequest = buildRequest(body, timeoutMs);
         long startedAt = System.nanoTime();
         try {
             HttpResponse<String> response = http.send(httpRequest,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-            if (response.statusCode() == 404) {
-                throw new LlmException.ModelNotFound(
-                        "生成模型不存在：" + model + "（请先 ollama pull " + model + "）");
-            }
-            if (response.statusCode() >= 500) {
-                throw new LlmException.Unavailable("生成服务返回 HTTP " + response.statusCode());
-            }
-            if (response.statusCode() != 200) {
-                throw new LlmException.Blocked("生成服务拒绝请求（HTTP " + response.statusCode() + "）："
-                        + errorText(response.body()));
-            }
+            assertSuccess(response.statusCode(), response.body());
             JsonNode root = JsonSupport.readTree(response.body());
             String text = root.path("message").path("content").asString(null);
             if (text == null || text.isBlank()) {
@@ -179,14 +165,13 @@ public class OllamaChatProvider implements LlmProvider {
                 throw new LlmException.BadResponse(
                         "生成结果 " + text.length() + " 字符超过上限 " + maxChars + "（判失败，不截断冒充）");
             }
-            Integer promptTokens = root.path("prompt_eval_count").canConvertToInt()
-                    ? root.path("prompt_eval_count").asInt() : null;
-            Integer completionTokens = root.path("eval_count").canConvertToInt()
-                    ? root.path("eval_count").asInt() : null;
-            log.info("生成完成 model={} messages={} inChars={} outChars={} elapsedMs={} promptTokens={} evalTokens={}",
+            Integer promptTokens = intOrNull(root.path("prompt_eval_count"));
+            Integer completionTokens = intOrNull(root.path("eval_count"));
+            String finishReason = finishReason(root, text.length() >= maxChars);
+            log.info("生成完成 provider=ollama model={} messages={} inChars={} outChars={} elapsedMs={} promptTokens={} evalTokens={} finish={}",
                     model, request.messages().size(), request.totalChars(), text.length(), elapsedMs,
-                    promptTokens, completionTokens);
-            return new ChatResult(text, promptTokens, completionTokens, elapsedMs, modelRevision());
+                    promptTokens, completionTokens, finishReason);
+            return new ChatResult(text, promptTokens, completionTokens, elapsedMs, modelRevision(), finishReason);
         } catch (HttpTimeoutException ex) {
             throw new LlmException.Timeout(
                     "生成请求超时（" + Duration.ofMillis(timeoutMs).toSeconds() + "s）", ex);
@@ -201,12 +186,185 @@ public class OllamaChatProvider implements LlmProvider {
         }
     }
 
+    /**
+     * 真流式：`stream=true` 的 NDJSON 逐行解析，增量回调。
+     *
+     * <p>超时是**整体**的（含读取阶段）：HttpRequest 的 timeout 只覆盖到响应头，
+     * 逐行读取时另行按 deadline 检查——否则模型卡在生成中会让请求永远挂着。
+     */
+    @Override
+    public ChatResult generateStream(ChatRequest request, Consumer<String> onDelta) {
+        if (request.messages().isEmpty()) {
+            throw new LlmException.BadResponse("生成请求缺少消息");
+        }
+        long timeoutMs = request.timeoutMs() > 0 ? request.timeoutMs() : defaultTimeoutMs;
+        int maxChars = request.maxChars() > 0 ? request.maxChars() : 16_000;
+        String body = JsonSupport.toJson(payload(request, true));
+        HttpRequest httpRequest = buildRequest(body, timeoutMs);
+
+        long startedAt = System.nanoTime();
+        long deadline = startedAt + timeoutMs * 1_000_000L;
+        StringBuilder accumulated = new StringBuilder();
+        Integer promptTokens = null;
+        Integer completionTokens = null;
+        String finishReason = null;
+        int chunks = 0;
+        try {
+            HttpResponse<Stream<String>> response = http.send(httpRequest,
+                    HttpResponse.BodyHandlers.ofLines());
+            try (Stream<String> lines = response.body()) {
+                if (response.statusCode() != 200) {
+                    String errorBody = lines.limit(5).reduce("", (a, b) -> a + b);
+                    assertSuccess(response.statusCode(), errorBody);
+                }
+                var iterator = lines.iterator();
+                while (iterator.hasNext()) {
+                    if (System.nanoTime() > deadline) {
+                        throw new LlmException.Timeout(
+                                "流式生成超时（" + Duration.ofMillis(timeoutMs).toSeconds() + "s）", null);
+                    }
+                    String line = iterator.next();
+                    if (line == null || line.isBlank()) {
+                        continue;
+                    }
+                    JsonNode node;
+                    try {
+                        node = JsonSupport.readTree(line);
+                    } catch (RuntimeException ex) {
+                        throw new LlmException.BadResponse("流式响应不是合法 JSON 行", ex);
+                    }
+                    if (node == null) {
+                        continue;
+                    }
+                    if (node.path("error").isString() && !node.path("error").asString("").isBlank()) {
+                        throw new LlmException.Unavailable("生成服务返回错误：" + brief(node.path("error").asString("")));
+                    }
+                    String delta = node.path("message").path("content").asString("");
+                    if (!delta.isEmpty()) {
+                        accumulated.append(delta);
+                        if (accumulated.length() > maxChars) {
+                            throw new LlmException.BadResponse(
+                                    "流式生成结果超过上限 " + maxChars + " 字符（判失败，不截断冒充）");
+                        }
+                        chunks++;
+                        emit(onDelta, delta);
+                    }
+                    if (node.path("done").asBoolean(false)) {
+                        promptTokens = intOrNull(node.path("prompt_eval_count"));
+                        completionTokens = intOrNull(node.path("eval_count"));
+                        finishReason = finishReason(node, false);
+                    }
+                }
+            }
+            long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
+            String text = accumulated.toString();
+            if (text.isBlank()) {
+                throw new LlmException.BadResponse("流式生成未返回任何文本");
+            }
+            log.info("流式生成完成 provider=ollama model={} inChars={} outChars={} chunks={} elapsedMs={} promptTokens={} evalTokens={}",
+                    model, request.totalChars(), text.length(), chunks, elapsedMs, promptTokens, completionTokens);
+            return new ChatResult(text, promptTokens, completionTokens, elapsedMs, modelRevision(), finishReason);
+        } catch (HttpTimeoutException ex) {
+            throw new LlmException.Timeout(
+                    "流式生成超时（" + Duration.ofMillis(timeoutMs).toSeconds() + "s）", ex);
+        } catch (ConnectException ex) {
+            throw new LlmException.Unavailable("生成服务连不上：" + baseUrl, ex);
+        } catch (IOException ex) {
+            throw new LlmException.Unavailable("流式生成请求失败：" + ex.getClass().getSimpleName(), ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new LlmException.Unavailable("流式生成被中断", ex);
+        }
+    }
+
+    /** 客户端断连等回调异常 → 独立的"流中断"语义（不能记成模型失败，也不能记成完成）。 */
+    private static void emit(Consumer<String> onDelta, String delta) {
+        if (onDelta == null) {
+            return;
+        }
+        try {
+            onDelta.accept(delta);
+        } catch (RuntimeException ex) {
+            throw new LlmException.StreamAborted("流式输出被中断：" + ex.getClass().getSimpleName(), ex);
+        }
+    }
+
+    private Map<String, Object> payload(ChatRequest request, boolean stream) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("model", model);
+        List<Map<String, String>> messages = new ArrayList<>(request.messages().size());
+        for (ChatMessage message : request.messages()) {
+            Map<String, String> item = new LinkedHashMap<>(2);
+            item.put("role", message.role());
+            item.put("content", message.content() == null ? "" : message.content());
+            messages.add(item);
+        }
+        payload.put("messages", messages);
+        if (request.jsonSchema() != null && !request.jsonSchema().isBlank()) {
+            payload.put("format", JsonSupport.fromJson(request.jsonSchema()));
+        }
+        payload.put("stream", stream);
+        // num_ctx 与能力声明联动：上下文窗口由配置决定，不在请求里临时放大
+        Map<String, Object> options = new LinkedHashMap<>(3);
+        options.put("num_ctx", contextTokens);
+        options.put("temperature", 0.2);
+        // 输出上限：与云端 max_tokens 同口径，防止本地模型无限生成把超时当唯一闸门
+        options.put("num_predict", maxOutputTokens);
+        payload.put("options", options);
+        return payload;
+    }
+
+    private HttpRequest buildRequest(String body, long timeoutMs) {
+        try {
+            return HttpRequest.newBuilder(URI.create(baseUrl + "/api/chat"))
+                    .timeout(Duration.ofMillis(timeoutMs))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                    .build();
+        } catch (IllegalArgumentException ex) {
+            throw new LlmException.Unavailable("生成服务地址非法：" + baseUrl, ex);
+        }
+    }
+
+    private void assertSuccess(int status, String body) {
+        if (status == 404) {
+            throw new LlmException.ModelNotFound(
+                    "生成模型不存在：" + model + "（请先 ollama pull " + model + "）");
+        }
+        if (status >= 500) {
+            throw new LlmException.Unavailable("生成服务返回 HTTP " + status);
+        }
+        if (status != 200) {
+            throw new LlmException.Blocked("生成服务拒绝请求（HTTP " + status + "）："
+                    + errorText(body));
+        }
+    }
+
+    private static Integer intOrNull(JsonNode node) {
+        return node != null && node.canConvertToInt() ? node.asInt() : null;
+    }
+
+    private static String finishReason(JsonNode root, boolean lengthSuspected) {
+        String reason = root.path("done_reason").asString(null);
+        if (reason != null && !reason.isBlank()) {
+            return reason;
+        }
+        return lengthSuspected ? "length" : (root.path("done").asBoolean(false) ? "stop" : null);
+    }
+
     private static String errorText(String body) {
         try {
             String error = JsonSupport.readTree(body).path("error").asString("");
-            return error.length() > 120 ? error.substring(0, 120) : error;
+            return brief(error);
         } catch (RuntimeException ex) {
             return "";
         }
+    }
+
+    private static String brief(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() > 120 ? text.substring(0, 120) : text;
     }
 }

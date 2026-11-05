@@ -9,7 +9,8 @@
 #   - migrate.sh **不调用**本脚本，也没有任何"缺权限就自动提权"的分支。
 #
 # 安全边界（硬规则）：
-#   ① 目标 schema 白名单硬编码：wxxm_test 与一次性验证库 wxxm_t113。其余一律拒绝，
+#   ① 目标 schema 白名单：wxxm_test / 一次性验证库 wxxm_t113 /
+#      E2E 专用隔离 schema wxxm_e2e_*（T-P321）。其余一律拒绝，
 #      尤其禁止 lims（上游只读）、wxxm（应用库）、mysql/sys/performance_schema。
 #   ② 授权为 **schema 级** 且逐项列举，**绝不** ON *.*，**绝不** WITH GRANT OPTION。
 #   ③ 口令只从环境变量 WXXM_MIGRATOR_PASSWORD 取，且拒绝与 DB_PASSWORD（管理员口令）相同
@@ -22,7 +23,8 @@ set -euo pipefail
 MIGRATOR_USER='wxxm_migrator'
 MIGRATOR_HOST='localhost'
 # 逐项列举，顺序即文档中的矩阵顺序。缺一项迁移就会在真实 SQL 上失败（见 design 13 §2）。
-PRIVILEGES='SELECT, INSERT, UPDATE, DELETE, CREATE, CREATE TEMPORARY TABLES, INDEX, TRIGGER'
+# V14 起需要 ALTER（model_call_log 增列）：范围仍限本 schema，理由与复核见 ADR-0076。
+PRIVILEGES='SELECT, INSERT, UPDATE, DELETE, CREATE, CREATE TEMPORARY TABLES, INDEX, TRIGGER, ALTER'
 ALLOWED_SCHEMAS=('wxxm_test' 'wxxm_t113')
 
 MYSQL_BIN="${MYSQL_BIN:-/d/lims-tools/mysql-8.0.44-winx64/bin/mysql.exe}"
@@ -84,8 +86,12 @@ for s in "${SCHEMAS[@]}"; do
   for a in "${ALLOWED_SCHEMAS[@]}"; do
     [ "${s}" = "${a}" ] && ok=1 && break
   done
+  # E2E 专用隔离库（T-P321）按前缀放行；'wxxm'/'lims'/'mysql'/'sys' 不匹配该前缀，仍被拒。
+  case "${s}" in
+    wxxm_e2e_*) ok=1 ;;
+  esac
   if [ "${ok}" -ne 1 ]; then
-    echo "[ABORT] 拒绝：schema '${s}' 不在白名单（${ALLOWED_SCHEMAS[*]}）。" >&2
+    echo "[ABORT] 拒绝：schema '${s}' 不在白名单（${ALLOWED_SCHEMAS[*]} / wxxm_e2e_*）。" >&2
     echo "        lims / wxxm / mysql / sys / *.* 一律不允许。" >&2
     exit 1
   fi

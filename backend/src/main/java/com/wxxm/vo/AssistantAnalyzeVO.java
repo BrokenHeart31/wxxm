@@ -46,8 +46,9 @@ public record AssistantAnalyzeVO(Long orderId, String question, String answerTyp
 
     /** 后端权威声明。 */
     public static final String DISCLAIMER =
-            "以下内容由本地生成模型结合知识库检索产生，属于维修参考建议，不构成保修判定、报价或质检结论；"
-                    + "引用仅证明知识来源真实，不代表结论正确；最终以维修工程师现场判断与系统规则为准。";
+            "以下内容由生成式模型（本地模型或经管理员授权的云端模型）结合知识库检索产生，属于维修参考建议，"
+                    + "不构成保修判定、报价或质检结论；引用仅证明知识来源真实，不代表结论正确；"
+                    + "最终以维修工程师现场判断与系统规则为准。";
 
     /** 单条建议。{@code unverified=true} 表示模型给的引用全部无效，该条无来源支撑。 */
     public record ItemVO(String text, List<String> refs, boolean unverified) {
@@ -69,6 +70,10 @@ public record AssistantAnalyzeVO(Long orderId, String question, String answerTyp
                                  boolean modelCalled, long elapsedMs, Integer promptTokens,
                                  Integer completionTokens, int contextChunks, int contextChars,
                                  int candidates, int citationCount, int rejectedCitationCount,
-                                 String answerType, String failureCategory) {
+                                 String answerType, String failureCategory,
+                                 String requestedMode, String routingMode, boolean fallbackUsed,
+                                 String fallbackReason, boolean cloudAuthorized, int providerAttempts,
+                                 String finishReason, Long estimatedCostMicros, String costCurrency,
+                                 String priceVersion, boolean usageEstimated, boolean streamed) {
     }
 }

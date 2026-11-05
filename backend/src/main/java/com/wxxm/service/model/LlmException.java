@@ -73,4 +73,16 @@ public abstract class LlmException extends RuntimeException {
             super("MODEL_BLOCKED", message);
         }
     }
+
+    /**
+     * 流式输出被中途中断（客户端断连 / 写 SSE 失败）。
+     *
+     * <p>**必须与"模型失败"和"完成"都区分开**：中断时模型可能已经生成了一部分，
+     * 把它记成 `GENERATION_FAILED` 会掩盖"没拿到完整答案"，记成成功则更糟。
+     */
+    public static class StreamAborted extends LlmException {
+        public StreamAborted(String message, Throwable cause) {
+            super("STREAM_ABORTED", message, cause);
+        }
+    }
 }

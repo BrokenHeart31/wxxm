@@ -2,8 +2,12 @@ package com.wxxm.common.handler;
 
 import com.wxxm.common.ApiCode;
 import com.wxxm.common.R;
+import com.wxxm.common.exception.AssistantBudgetExceededException;
+import com.wxxm.common.exception.AssistantCloudUnavailableException;
 import com.wxxm.common.exception.AssistantModelTimeoutException;
 import com.wxxm.common.exception.AssistantModelUnavailableException;
+import com.wxxm.common.exception.AssistantRateLimitedException;
+import com.wxxm.common.exception.AssistantStreamAbortedException;
 import com.wxxm.common.exception.AttachmentInfectedException;
 import com.wxxm.common.exception.AttachmentScanRejectionException;
 import com.wxxm.common.exception.BadRequestException;
@@ -253,6 +257,59 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "1")
                 .body(R.error(ex.getCode(), "智能助手生成超时，请稍后重试", null));
+    }
+
+    /**
+     * 云端助手不可用 / 未授权（`4703`）→ **HTTP 503**（`ADR-0074`）。
+     *
+     * <p>**不回落本地**：CLOUD_ONLY 的语义是"只走经授权的云端"；静默换成别家模型
+     * 会让用户以为数据按云端策略处理。原因写进服务端日志，响应只给可读结论。
+     */
+    @ExceptionHandler(AssistantCloudUnavailableException.class)
+    public ResponseEntity<R<Object>> handleAssistantCloudUnavailable(AssistantCloudUnavailableException ex) {
+        log.warn("assistant cloud unavailable: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(R.error(ex.getCode(), ex.getMessage(), null));
+    }
+
+    /**
+     * 流式生成被中断（`4706`）→ **HTTP 503**（`ADR-0075`）。
+     *
+     * <p>中断时已经发出的增量**不是完成品**；这里明确返回失败，不写助手消息。
+     */
+    @ExceptionHandler(AssistantStreamAbortedException.class)
+    public ResponseEntity<R<Object>> handleAssistantStreamAborted(AssistantStreamAbortedException ex) {
+        log.warn("assistant stream aborted: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(R.error(ex.getCode(), "生成过程中断，请重试", null));
+    }
+
+    /**
+     * 频率超限（`4705`）→ **HTTP 429 + `Retry-After`**（`ADR-0074`）。
+     *
+     * <p>与 503 的区别：服务是好的，只是发得太快；`Retry-After` 让客户端知道等多久。
+     */
+    @ExceptionHandler(AssistantRateLimitedException.class)
+    public ResponseEntity<R<Object>> handleAssistantRateLimited(AssistantRateLimitedException ex) {
+        log.warn("assistant rate limited: retryAfter={}s", ex.getRetryAfterSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(R.error(ex.getCode(), "助手请求过于频繁，请稍后重试", null));
+    }
+
+    /**
+     * 云端预算超限（`4704`）→ **HTTP 200 + code**（`ADR-0074`）。
+     *
+     * <p>预算不足是业务规则拒绝，不是服务故障：客户端应提示管理员调预算或改用本地模型，
+     * 而不是无脑重试。`data.budgetReason` 给出机器可判别的原因。
+     */
+    @ExceptionHandler(AssistantBudgetExceededException.class)
+    public ResponseEntity<R<Object>> handleAssistantBudget(AssistantBudgetExceededException ex) {
+        log.warn("assistant budget exceeded: reason={}", ex.getBudgetReason());
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("budgetReason", ex.getBudgetReason());
+        data.put("retryable", false);
+        return ResponseEntity.ok(R.error(ex.getCode(), ex.getMessage(), data));
     }
 
     /** 同键首次仍在处理：409 + Retry-After（可退避重试）。 */

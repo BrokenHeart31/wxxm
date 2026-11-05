@@ -7,7 +7,7 @@
 ```
 db/
 ├── pom.xml                      # 独立 Maven 工程，只配 flyway-maven-plugin:12.4.0（无口令）
-├── migrations/                  # Vn__*.sql —— 9 个版本迁移，24 表 + 7 触发器（不可重跑）
+├── migrations/                  # Vn__*.sql —— 14 个版本迁移，31 表 + 7 触发器（不可重跑）
 ├── seed/R__seed_reference.sql   # R__ 可重复迁移 —— 只造参考数据，不造业务单据
 ├── seed/demo/                   # T-P207 演示数据（**不进 Flyway 链**；生成器 + SQL + 验收/清理）
 ├── scripts/
@@ -65,7 +65,7 @@ RBAC 基础数据（角色 / 权限点 / 授权对）与参考数据（网点 / 
 | mysql 客户端 | `D:\lims-tools\mysql-8.0.44-winx64\bin\mysql.exe` | **不在 PATH**。脚本用绝对路径，可用 `MYSQL_BIN=` 覆盖 |
 | JDK | **21**（`JAVA_HOME=/d/lims-tools/jdk-21.0.12.1+1`） | PATH 上默认是 JDK 8，`migrate.sh` 会强校验版本 |
 | Maven | 3.8.8（`mvn` 已在 PATH） | `flyway-maven-plugin:12.4.0` 与 `mysql-connector-j:9.7.0` 已在 `~/.m2` |
-| 迁移账号 | **`wxxm_migrator@localhost`**（schema 级最小权限） | `T-P113`/`ADR-0056`。**普通迁移不得用 root**，`migrate.sh` 会硬拒绝 |
+| 迁移账号 | **`wxxm_migrator@localhost`**（schema 级最小权限，V14 起含 `ALTER`） | `T-P113`/`ADR-0056`/`ADR-0076`。**普通迁移不得用 root**，`migrate.sh` 会硬拒绝 |
 | 管理员账号 | `root@localhost`（仅本机） | 只用于**账号置备**与故障清理，不参与日常迁移 |
 | 口令 | 迁移：**`WXXM_MIGRATOR_PASSWORD`**；管理：`DB_PASSWORD` | 两者**必须不同**（`provision-migrator.sh` 会拒绝相同）。禁止写入仓库任何文件 |
 | 服务器前置 | `log_bin_trust_function_creators = 1` | `@@log_bin=1` 时，仅有 `TRIGGER` 权限的账号建触发器会报 `1419`。本机已 `SET PERSIST`；**换机必须重设** |
@@ -78,6 +78,27 @@ export WXXM_MIGRATOR_PASSWORD='<迁移账号口令>'  # 日常迁移用；≥16 
 ```
 
 权限矩阵与设计依据见 **`docs/design/13-db-migrator-least-privilege.md`**。
+
+> **V14 起的权限变化（`ADR-0076`，必读）**：`assistant_conversation/message/adoption` 三张新表仍是
+> 纯 `CREATE`，但 `model_call_log` 增加路由/成本列需要 **`ALTER`**。迁移账号因此从 8 项扩到 9 项
+> （仍为 schema 级、无 `ON *.*`、无 `GRANT OPTION`、**仍无 `DROP`**）。
+> 存量账号必须由管理员重跑 `bash db/scripts/provision-migrator.sh` 才会获得 `ALTER`；
+> 未扩权时 V14 会以 `1142 ALTER command denied` 失败（这是**预期**的 fail-loud，不是脚本 bug）。
+>
+> **隔离库也能受控迁移（同日补）**：库名白名单按前缀增加 `wxxm_e2e_*`（`T-P321` 浏览器 E2E 专用 schema），
+> 仍需 `WXXM_ALLOW_ISOLATED=1`。此前 E2E 库只能靠 root 旁路迁移，与最小权限原则相悖；
+> 本轮已在 `wxxm_e2e_2026110402` 由 `wxxm_migrator` 完成 V14（31 表 / 7 触发器）。
+> `wxxm` / `lims` / `mysql` / `sys` 及任何其它名字仍一律拒绝。
+
+### 1.2 P5 二轮（V14）迁移要点
+
+| 项 | 内容 |
+|---|---|
+| 新增表 | `assistant_conversation`（对话）/ `assistant_message`（消息，`uk_am_conv_seq`）/ `assistant_adoption`（采纳草稿，`uk_aa_source`） |
+| 增列 | `model_call_log` +13 列：`requested_mode/routing_mode/fallback_used/fallback_reason/cloud_authorized/provider_attempts/conversation_id/finish_reason/usage_estimated/estimated_cost_micros/cost_currency/price_version/streamed` |
+| RBAC | `assistant:admin`（仅 ADMIN）；`sys_menu` 42、`sys_role_menu` 124 |
+| 不变式 | 对话不存 prompt / 检索候选集；消息只存已校验的结构化回答（含真实 `chunkId`）；采纳不触发业务动作 |
+| 触发器 | **不新增**（避免 DEFINER 依赖扩散）；既有 7 个触发器的 DEFINER 复核仍按 `check-definer.sh` |
 
 ---
 
@@ -251,7 +272,7 @@ DROP DATABASE IF EXISTS `wxxm_t113`;
 | 6 | 口令写进任何文件（含 `pom.xml`、脚本、`.log`） | 只走环境变量（`WXXM_MIGRATOR_PASSWORD` / `DB_PASSWORD`）；所有脚本打印时恒显示 `***` |
 | 6b | **用 root/全局账号跑普通迁移** | `T-P113`/`ADR-0056`：`migrate.sh` 硬拒绝 `DB_USER=root`，并断言 `CURRENT_USER()=wxxm_migrator` |
 | 6c | 给迁移账号 `ON *.*`、`GRANT OPTION`、`SUPER`、`CREATE USER` | 等于把 R16 换个名字；`provision-migrator.sh` 有三条反向断言把关 |
-| 7 | 连接或写入 `wxxm` / `lims` | `migrate.sh` 用**白名单**（`wxxm_test`，以及需 `WXXM_ALLOW_ISOLATED=1` 的一次性 `wxxm_t113`）；`reset-test-db.sh` / `04-*.sh` 硬断言 `== wxxm_test`。不在白名单即 `exit 1` |
+| 7 | 连接或写入 `wxxm` / `lims` | `migrate.sh` 用**白名单**（`wxxm_test`，以及需 `WXXM_ALLOW_ISOLATED=1` 的 `wxxm_t113` 与 `wxxm_e2e_*` 隔离库，`ADR-0076`）；`reset-test-db.sh` / `04-*.sh` 硬断言 `== wxxm_test`。不在白名单即 `exit 1` |
 | 8 | 建 `db/init/`、`schema.sql`、第二套迁移工具 | `ADR-0006` / `ADR-0043`：唯一 DDL 真相是 `db/migrations/` |
 | 9 | 物理外键 | `ADR-0017` 已裁决不加；关联完整性靠服务层 + 迁移末尾 orphan 自检 |
 | 10 | `TINYINT(1)` / MySQL `ENUM` / 字符串状态 | Connector-J 9.7.0 的 `tinyInt1isBit` 默认 `true` 会映射成 `Boolean`；枚举一律 `TINYINT` + `CHECK` |

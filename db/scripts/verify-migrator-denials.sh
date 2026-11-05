@@ -75,9 +75,10 @@ expect_denied "读 mysql.user"                  '1142|1044' "SELECT COUNT(*) FRO
 expect_denied "写 wxxm（建表）"                 '1142|1044' "CREATE TABLE wxxm.t113_evil (id INT);"
 expect_denied "SHOW TABLES FROM lims"          '1044|1142' "SHOW TABLES FROM lims;"
 
-# --- 4. 目标 schema 内的"超出最小权限"操作：不能 DROP / ALTER ---
+# --- 4. 目标 schema 内的"超出最小权限"操作：不能 DROP / TRUNCATE / CREATE VIEW ---
+# 注：V14（ADR-0076）起 ALTER 已授（仅本 schema，用于 model_call_log 增列），
+#     因此这里**不再**断言 ALTER 被拒；DROP / TRUNCATE / CREATE VIEW 仍然必须被拒。
 expect_denied "DROP TABLE wxxm_test.repair_order"    '1142|1044' "DROP TABLE wxxm_test.repair_order;"
-expect_denied "ALTER TABLE wxxm_test.repair_order"   '1142|1044' "ALTER TABLE wxxm_test.repair_order ADD COLUMN t113_evil INT;"
 expect_denied "TRUNCATE wxxm_test.repair_order"      '1142|1044' "TRUNCATE TABLE wxxm_test.repair_order;"
 expect_denied "CREATE VIEW wxxm_test.v_evil"         '1142|1044' "CREATE VIEW wxxm_test.v_evil AS SELECT 1;"
 
