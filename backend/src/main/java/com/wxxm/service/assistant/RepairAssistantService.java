@@ -242,6 +242,9 @@ public class RepairAssistantService {
         long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
         CostEstimate cost = costCalculator.estimate(generation.used, generation.request, generation.result);
 
+        logSuperseded(requestId, order.id, command.conversationId(), userId(principal), decision,
+                generation, sanitization, command.stream(), startedAt,
+                search.candidates(), built.fragments().size(), built.totalChars());
         logCall(new Trace(requestId, order.id, command.conversationId(), userId(principal), decision,
                 generation.used, true, generation.attempts, generation.fallbackUsed, generation.fallbackReason,
                 generation.result == null ? null : generation.result.finishReason(),
@@ -250,9 +253,6 @@ public class RepairAssistantService {
                 generation.result == null ? null : generation.result.promptTokens(),
                 generation.result == null ? null : generation.result.completionTokens(),
                 cost, command.stream(), answerType, null, null, sanitization));
-        logSuperseded(requestId, order.id, command.conversationId(), userId(principal), decision,
-                generation, sanitization, command.stream(), startedAt,
-                search.candidates(), built.fragments().size(), built.totalChars());
         if (bound.rejectedCitationCount() > 0) {
             log.warn("助手剔除无效引用 {} 处 orderId={} answerType={}",
                     bound.rejectedCitationCount(), order.id, answerType);
@@ -489,14 +489,14 @@ public class RepairAssistantService {
         // 不可恢复的模型故障：503（在写日志之后抛，保证失败也有审计行）
         if (!generation.modelProducedResponse()) {
             CostEstimate cost = costCalculator.estimate(generation.used, generation.request, null);
+            logSuperseded(requestId, orderId, command.conversationId(), userId(command.principal()),
+                    decision, generation, sanitization, command.stream(), startedAt,
+                    search.candidates(), 0, 0);
             logCall(new Trace(requestId, orderId, command.conversationId(), userId(command.principal()),
                     decision, generation.used, true, generation.attempts, generation.fallbackUsed,
                     generation.fallbackReason, null, search.candidates(), 0, 0, 0, 0, startedAt,
                     null, null, cost, command.stream(), GENERATION_FAILED,
                     generation.failureCategory, generation.errorBrief, sanitization));
-            logSuperseded(requestId, orderId, command.conversationId(), userId(command.principal()),
-                    decision, generation, sanitization, command.stream(), startedAt,
-                    search.candidates(), 0, 0);
             if (BUDGET_EXCEEDED.equals(generation.failureCategory)) {
                 throw new AssistantBudgetExceededException(
                         "云端预算不足，已拒绝本次云端生成", "DAILY_BUDGET_EXCEEDED");
@@ -512,6 +512,9 @@ public class RepairAssistantService {
 
         long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
         CostEstimate cost = costCalculator.estimate(generation.used, generation.request, generation.result);
+        logSuperseded(requestId, orderId, command.conversationId(), userId(command.principal()),
+                decision, generation, sanitization, command.stream(), startedAt,
+                search.candidates(), 0, 0);
         logCall(new Trace(requestId, orderId, command.conversationId(), userId(command.principal()), decision,
                 generation.used, true, generation.attempts, generation.fallbackUsed, generation.fallbackReason,
                 generation.result == null ? null : generation.result.finishReason(), search.candidates(), 0, 0,
@@ -520,9 +523,6 @@ public class RepairAssistantService {
                 generation.result == null ? null : generation.result.completionTokens(),
                 cost, command.stream(), GENERATION_FAILED, generation.failureCategory, generation.errorBrief,
                 sanitization));
-        logSuperseded(requestId, orderId, command.conversationId(), userId(command.principal()),
-                decision, generation, sanitization, command.stream(), startedAt,
-                search.candidates(), 0, 0);
         AssistantAnalyzeVO.GenerationView generationView = generationView(requestId, generation, decision,
                 elapsedMs, 0, 0, search.candidates(), 0, 0, GENERATION_FAILED,
                 generation.failureCategory, cost, command.stream());
