@@ -83,6 +83,16 @@ function ensureRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
+/**
+ * 供非 `request` 通道（SSE 流式、二进制下载）复用的单飞续期入口。
+ *
+ * <p>这些通道自己发 fetch，无法享受 `send()` 的 401 自动续期；导出本函数让它们
+ * 在 401 时显式续期一次，避免"流式请求恰好过期就一直失败"。
+ */
+export function ensureFreshSession(): Promise<boolean> {
+  return ensureRefresh();
+}
+
 function notifySessionExpired(): void {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("wxxm:session-expired"));
