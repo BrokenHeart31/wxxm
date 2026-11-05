@@ -3,7 +3,7 @@
 > **只放活任务与最近完成的任务**。完成任务细节进 `docs/journal/`，超 30 条批量移入 `docs/archive/todo/`。
 > 规则：编号一经分配**不得复用、不得重排**；每个任务必须有 **依赖 / 涉及文件 / 验收标准**，缺一项不得开工。
 > 状态机：`⬜待办` → `🔵进行中(Owner)` → `✅完成(日期 证据)` / `⏸阻塞(原因)` / `🚫取消(原因)` / `❓待决策(问题)`
-> 规模预算 ≤ 250 行。最后更新：2026-11-04（P4 二轮：真实 bge-m3 + 评测基线 + 工单维修资料 + V11 重建任务）。
+> 规模预算 ≤ 250 行。最后更新：2026-11-05（**P5 二轮：双模型路由 / 对话持久化 / 流式 / 建议采纳 / 成本统计**；报告 `docs/test/2026-11-05-p5-round2-assistant.md`）。
 
 ---
 
@@ -145,10 +145,14 @@
 
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
 |---|---|---|---|---|---|
-| T-P501 | 模型接入层抽象 | T-P403 | `service/model/` | 同一接口多实现；切换只改配置 | ✅完成(2026-11-04 `LlmProvider`+`OllamaChatProvider`(JSON schema 约束)+`FakeChatProvider`；错误闭集 Unavailable/Timeout/ModelNotFound/BadResponse/Blocked；模型 `qwen3:4b-instruct` digest `0edcdef3…`；单测 30 条；IT 10/10；真实调用 33.9s/225 token；证据 `docs/test/2026-11-04-p5-round1-assistant.md`) |
-| T-P502 | 路由、超时、降级与重试 | T-P501 | `service/model/`、`service/assistant/` | 离线/超时/无命中各有确定行为；无静默失败 | 🔵进行中(2026-11-04 **本地部分完成**：超时→503+4702+Retry-After、不可用→503+4701、无命中→NO_RELEVANT_KNOWLEDGE 不调模型，均有 IT 断言；**双模型路由/云端降级属第二轮**（`ADR-0073` 已留接口）) |
-| T-P503 | 调用日志与成本统计 | T-P501 | `model_call_log` 表 | 每次调用可追溯到模型/耗时/字符数 | ✅完成(2026-11-04 V13 `model_call_log`（21 列，只追加，不含 prompt/PII）；每次助手请求一行（含未调模型的拒答行）；IT 断言 provider/result_category/failure_category/model_called) |
-| T-P504 | 模型辅助与人工确认 | T-P502,T-P203 | `service/assistant/` | 模型产出不落判定字段；确认动作留痕 | 🔵进行中(2026-11-04 **生成侧完成**：RAG Context Builder + 结构化回答 + 引用绑定 + 两层拒答 + 前端「智能维修助手」；`needsTechnicianReview` 后端恒 true、模型零业务写入；**"采纳建议"未实现**（需用户主动点击 + 确定性校验，另立任务）) |
+| T-P501 | 模型接入层抽象 | T-P403 | `service/model/` | 同一接口多实现；切换只改配置 | ✅完成(2026-11-04 一轮 `LlmProvider`+`OllamaChatProvider`+`FakeChatProvider`；**2026-11-05 二轮**契约只做加法（`generateStream`/`defaultTimeoutMs`/`streaming`），新增 `OpenAiCompatibleChatProvider`（OpenAI 兼容、真实 HTTP、结构化三档、真 SSE、错误闭集、usage 诚实）+ `AssistantProviderRegistry`。**凭据全 absent → 真实云端服务调用未验证**，仅本地 mock 协议测试 8/8；证据 `docs/test/2026-11-05-p5-round2-assistant.md §B`) |
+| T-P502 | 路由、超时、降级与重试 | T-P501 | `service/model/`、`service/assistant/` | 离线/超时/无命中各有确定行为；无静默失败 | ✅完成(2026-11-05 二轮：`LOCAL_ONLY`/`CLOUD_ONLY`/`AUTO` + `allowed-modes` 白名单 + **云端六闸** + `allow-cloud-fallback` 默认 false + 降级原因闭集 + 频率限制 429/4705；`model_call_log` 增 13 列审计（请求模式/生效模式/降级/授权/尝试次数/成本），路由被拒也落审计行；`AssistantRoutingIT` 9/9、`ModelRouterTest` 10/10；`ADR-0074`) |
+| T-P503 | 调用日志与成本统计 | T-P501 | `model_call_log` 表 | 每次调用可追溯到模型/耗时/字符数 | ✅完成(2026-11-05 二轮：V14 增 13 列（34 列总计）；`usage_estimated`/`price_version`/`cost_currency`/`estimated_cost_micros`；价格全为配置数据、本地不计金额；日/月预算 fail-closed；`GET /api/assistant/admin/stats`（`assistant:admin`）按日/按模型 + 成功率/平均延迟/P95/token/估算成本/降级数；前端 `/assistant-stats`；`AssistantStatsIT` 2/2；**估算值不是账单**) |
+| T-P504 | 模型辅助与人工确认 | T-P502,T-P203 | `service/assistant/` | 模型产出不落判定字段；确认动作留痕 | ✅完成(2026-11-05 二轮：V14 `assistant_conversation`/`assistant_message`/`assistant_adoption` 三表；多轮持久化 + 四层权限 + 分页 + 历史上下文预算；**真 SSE 流式**（delta 仅预览、服务端完整校验后 `completed`、断连 4706 不落助手消息）；**建议采纳 → 可编辑诊断草稿**（来源消息/建议 ID/真实 chunkId/采纳人/时间 + `uk_aa_source` 幂等），**不改任何业务字段**，正式诊断仍走 `POST /orders/{id}/diagnoses`（可选 `adoptionId` 同事务回填）；`AssistantConversationIT` 8/8、`AssistantAdoptionIT` 3/3、`AssistantStreamServiceTest` 3/3；`ADR-0075`) |
+
+> **P5 二轮未关闭项（不重复造编号，统一在此登记）**：① 真实云端 API 调用与真实计费（本机 8 个凭据变量全 absent）；
+> ② 云端价格表/预算标定（默认价格 0、`version=unset`）；③ 对话保留/归档策略（当前不提供删除入口，对话属审计证据）；
+> ④ 分布式限流（当前进程内）；⑤ 流式推理级中断（Ollama 无 cancel API）。以上留待阶段审测与后续轮次，见报告 §I.3。
 
 ## P6 · Three.js 3D（有明确场景才做）
 

@@ -21,6 +21,7 @@
 | **`v2.6`（`ADR-0071`，2026-11-04）** | **只增不改的 P4 二轮**：① 新增 4 个知识库端点（索引状态 / 批量重建 / 重建进度 / 工单上下文检索），端点总数 **44 → 48**；② 检索响应增 `embeddingRevision` 与 `index`（模型/维度/覆盖度/告警），命中增 `lexicalCoverage`，文档增 `needsReindex`；③ `min-lexical` 配置项被 `min-coverage` 取代（**配置层**变化，契约字段不变）。**未改**：权限码（仍 37）、业务码、既有端点与字段语义、状态机、幂等 scope、DDL。 |
 | **`v2.8`（`ADR-0073`，2026-11-04）** | **只增不改的 P5 一轮**：① 新增 1 个端点 `POST /api/assistant/orders/{orderId}/analyze`（生成式维修助手：结构化分析 + 引用卡 + 两层拒答），端点总数 **48 → 49**；② 权限码 **37 → 38**（`assistant:use`），角色矩阵 34 → 35 行；③ 业务码新增 `4701`（生成模型不可用，HTTP 503）与 `4702`（生成超时，503 + `Retry-After: 1`）；④ 新表 `model_call_log`（V13，只追加，**不含 prompt 与 PII**）。**未改**：既有 48 个端点、请求/响应字段、状态机、13 动作/17 边、幂等 scope、既有业务码语义、`kb:read`/`kb:manage` 授权。 |
 ---
+| **`v2.9`（`ADR-0074`/`ADR-0075`，2026-11-05）** | **只增不改的 P5 二轮**：① 新增 11 个端点（`GET /api/assistant/options`；对话创建/列表/详情/追问/流式追问/关闭 6 个；采纳创建/列表/编辑 3 个；`GET /api/assistant/admin/stats`），端点总数 **49 → 60**；② 权限码 **38 → 39**（`assistant:admin`，仅 ADMIN），角色矩阵 35 → 36 行；③ 业务码新增 `4703`（云端不可用/未授权，503）、`4704`（预算超限，200）、`4705`（频率超限，429+`Retry-After`）、`4706`（流中断，503）；④ `POST /orders/{id}/diagnoses` 增加**可选** `adoptionId`（仅追溯回填，不改业务规则）；⑤ 新表 `assistant_conversation`/`assistant_message`/`assistant_adoption`，`model_call_log` +13 列（V14）。**未改**：既有 49 个端点的请求/响应语义、状态机、13 动作/17 边、幂等 scope、`assistant:use` 授权。 |
 ## 1. 通用约定
 
 | 项 | 约定 |
@@ -287,6 +288,10 @@ Content-Type: application/json;charset=UTF-8
 | 4604 | 知识文档状态冲突 | 对已停用文档重建索引 / 启用无片段的文档 | **409** |
 | 4701 | 生成模型不可用 | 连不上 Ollama / 5xx / 模型未安装（`ADR-0073`） | **503** |
 | 4702 | 生成模型超时 | 单次生成超时（本地 CPU 30~90s 常态，默认 180s 上限） | **503** + `Retry-After: 1` |
+| 4703 | 云端助手不可用 | 云端未配置/未授权/数据未脱敏/工单权限不成立/模型不在白名单（`ADR-0074`） | **503** |
+| 4704 | 云端预算超限 | 日/月预算用尽或预算策略为 0；`CLOUD_ONLY` 拒绝生成，`AUTO` 回落本地（`data.budgetReason`） | 200 |
+| 4705 | 助手请求频率超限 | 单用户每分钟上限（进程内滑动窗口，`ADR-0074`） | **429** + `Retry-After` |
+| 4706 | 流式生成中断 | 客户端断开/写流失败；**不写助手消息**（`ADR-0075`） | **503** |
 
 > **`4202` 的 4 个 `data.reason`**（`C-03`/`C-04`）见 §3.1 表；其中 `CONCURRENT_INSERT_CONFLICT` 与 `IDEMPOTENCY_IN_PROGRESS` 都是 `409`（都可退避重试），`BIZ_KEY_CONFLICT` 与 `IDEMPOTENCY_KEY_REUSED` 都是 `422`（都不可重试）—— **状态码只回答"能不能重试"，`code` 只回答"哪一类问题"，`data.reason` 回答"具体哪一条"**。
 >
@@ -297,7 +302,7 @@ Content-Type: application/json;charset=UTF-8
 ---
 ## 4. 权限码注册表与角色矩阵（`C1`）
 
-### 4.1 注册表（**契约权威，38 个**）
+### 4.1 注册表（**契约权威，39 个**）
 
 | # | 权限码 | 语义 | # | 权限码 | 语义 |
 |---:|---|---|---:|---|---|
@@ -320,9 +325,9 @@ Content-Type: application/json;charset=UTF-8
 | 17 | `quote:approve` | 审批折扣（`biz_type=2`） | 34 | `attachment:upload` | 上传附件 |
 | — | — | — | **35** | `quote:reject:self` | 客户**本人**拒绝报价（仅 `CUSTOMER` 令牌 scope，**不进 `sys_menu`**） |
 | 36 | `kb:read` | 知识检索/列表/详情 | 37 | `kb:manage` | 知识导入/重建/启停 |
-| 38 | `assistant:use` | 智能维修助手（工单内生成式分析，`ADR-0073`） | — | — | — |
+| 38 | `assistant:use` | 智能维修助手（分析/对话/采纳，`ADR-0073`/`ADR-0075`） | **39** | `assistant:admin` | 助手调用统计与预算查看（仅 ADMIN，`ADR-0074`） |
 
-> 客户侧**三个** `*:self` 码（`order:read:self`、`order:create:self`、`quote:reject:self`）**不由 `sys_menu` 承载**（客户不是 RBAC 主体），由令牌 scope 直接授予，故注册表 **38 个**、角色矩阵 **35 行**（38 − 3）。
+> 客户侧**三个** `*:self` 码（`order:read:self`、`order:create:self`、`quote:reject:self`）**不由 `sys_menu` 承载**（客户不是 RBAC 主体），由令牌 scope 直接授予，故注册表 **39 个**、角色矩阵 **36 行**（39 − 3）。
 
 ### 4.2 角色矩阵（`✔` 授予 / `✖` 不授予）
 
@@ -358,6 +363,7 @@ Content-Type: application/json;charset=UTF-8
 | `kb:read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ |
 | `kb:manage` | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
 | `assistant:use` | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ |
+| `assistant:admin` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ | ✖ |
 | `finance:refund` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ | ✔ |
 | `customer:read` | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ | ✔ |
 | `device:read` | ✔ | ✔ | ✔ | ✔ | ✔ | ✖ | ✖ |
@@ -582,9 +588,20 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 | **B9** | 47 | GET | `/api/knowledge/reindex/{runId}` | `kb:manage` | 无 | `knowledge §9` |
 | **B9** | 48 | GET | `/api/knowledge/orders/{orderId}/suggest` | `kb:read` **+ 工单读权限** | 无（只读） | `knowledge §10` |
 | **B10** | 49 | POST | `/api/assistant/orders/{orderId}/analyze` | `assistant:use` **+ 工单读权限** | 无（生成非幂等；昂贵操作，不做幂等键） | `assistant §1` |
+| **B11** | 50 | GET | `/api/assistant/options` | `assistant:use` | 无（只读部署策略，无凭据） | `assistant §2` |
+| **B11** | 51 | POST | `/api/assistant/orders/{orderId}/conversations` | `assistant:use` **+ 工单写权限** | 无（新建对话不重复：每次点击一个新对话） | `assistant §3` |
+| **B11** | 52 | GET | `/api/assistant/orders/{orderId}/conversations` | `assistant:use` **+ 工单读权限** | 无 | `assistant §4` |
+| **B11** | 53 | GET | `/api/assistant/conversations/{conversationId}` | `assistant:use` **+ 工单读权限** | 无 | `assistant §5` |
+| **B11** | 54 | POST | `/api/assistant/conversations/{conversationId}/messages` | `assistant:use` **+ 工单写权限** | 无（生成非幂等；重复点击由频率限制与前端禁用共同约束） | `assistant §6` |
+| **B11** | 55 | POST | `/api/assistant/conversations/{conversationId}/messages/stream` | 同上 | 无（SSE） | `assistant §7` |
+| **B11** | 56 | POST | `/api/assistant/conversations/{conversationId}/close` | `assistant:use` **+ 工单写权限** | 幂等（关闭已关闭对话返回当前状态） | `assistant §8` |
+| **B11** | 57 | POST | `/api/assistant/messages/{messageId}/adoptions` | `assistant:use` **+ 工单写权限** | 幂等（`uk_aa_source`：同一建议重复点击返回同一草稿） | `assistant §9` |
+| **B11** | 58 | GET | `/api/assistant/orders/{orderId}/adoptions` | `assistant:use` **+ 工单读权限** | 无 | `assistant §10` |
+| **B11** | 59 | PATCH | `/api/assistant/adoptions/{adoptionId}` | `assistant:use` **+ 采纳人/跨网点** | 无（草稿态才可改） | `assistant §11` |
+| **B11** | 60 | GET | `/api/assistant/admin/stats` | `assistant:admin` | 无（只读聚合） | `assistant §12` |
 
-> **计数口径（按上表逐行数出）**：合计 **49** 行 = 既有 38 + 知识库 **10**（`B9`）+ 智能助手 **1**（`B10`）。
-> **首批（`B1`~`B9`）= 47 个**；`POST /api/mini/auth/login` 属 `T-P701` **后置**。分册对应：本文件 5（4 认证 + 1 后置）/ `endpoints-order.md` 11 / `endpoints-quote-part.md` **12** / `endpoints-qc-report.md` **10** / **`endpoints-knowledge.md` 10** / **`endpoints-assistant.md` 1**。
+> **计数口径（按上表逐行数出）**：合计 **60** 行 = 既有 38 + 知识库 **10**（`B9`）+ 智能助手 **12**（`B10` 1 + `B11` 11）。
+> **首批（`B1`~`B9`）= 47 个**；`POST /api/mini/auth/login` 属 `T-P701` **后置**。分册对应：本文件 5（4 认证 + 1 后置）/ `endpoints-order.md` 11 / `endpoints-quote-part.md` **12** / `endpoints-qc-report.md` **10** / `endpoints-knowledge.md` 10 / **`endpoints-assistant.md` 12**。
 
 ---
 ## 9. 首批实施顺序与完成条件

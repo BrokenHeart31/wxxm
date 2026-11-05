@@ -121,89 +121,12 @@
 - **Consequences**: 全新库与存量库（`V1–V8` + 旧种子 → 增量 `V9`）的终态按 `(role_code, perm_code)` 与 `perm_code` 集合逐码一致（判据只认集合，不认 id）；代价是 `V9` 同时承担"纠错 + 补缺 + 收敛"三职，脚本较长且必须自身可重跑。
 - **排除**: 权限矩阵留在 `R__`（生产无权限数据 + 全新库无 role_id）；只让 `V9` 补 `sys_menu` 而角色仍归 `R__`（同上）；清空 `sys_menu`/`sys_role_menu` 后重灌（掩盖差异、丢授权历史）。
 
-## ADR-0046 · 附件单归属采用"`biz_id` 三态哨兵"（方案 A）：数据库只保证单值，不保证语义
-- **Status**: Accepted · **Date**: 2026-10-28 · 语义细节见 `api-spec §1.1`
-- **现行约束**: 零 DDL；`biz_type=1` 三态 `0 → order.id → revision.id`；绑定走单语句 CAS（`WHERE biz_id=:from AND uploaded_by=:me`），0 行即 `403`。**数据库只保证 `biz_id` 单值**，不保证引用存在/属于本单/方向合法/权限——**不得**宣称"数据库已保证单归属语义"。
-# 第七轮：后端公共骨架与开发期口令（2026-10-28 `T-P104` / `T-P112`，验证见 `docs/test/2026-10-28-t-p104-backend-skeleton.md`）
-
-## ADR-0047 · 开发期口令分两层：演示口令与测试口令互不混用
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: 种子 `password_hash='CHANGE_ME'` 不是合法 BCrypt（登录必 401，刻意）。但演示要能登录、测试要可复现——两类混用会与"秘密不进仓库"直接打架。
-- **Decision**: **演示口令**（人工联调）：只经环境变量 `WXXM_DEV_USERS` / `WXXM_DEV_PASSWORD` 由 `DevCredentialService` 置备，口令与哈希**均不入库不入日志**；只更新既有账号（不建号，避免 `R__` 的 5 行断言漂移）；七道闸门＝prod profile / 未启用 / 口令策略（拒 `CHANGE_ME` 与弱口令）/ `SELECT DATABASE()` 库名断言 / 账号存在 / BCrypt(10) / 不落日志。**测试口令**（自动化）：夹具自建 `it*` 账号 + 公开测试口令常量，`@Transactional` 回滚。
-- **Consequences**: 仓库零凭据、演示口令由使用者自设；代价是首次联调必须先跑一次置备（否则一律 401）。
-- **排除**: 种子写死可用密文（等于公开口令）；两类共用同一口令（泄密面＝测试代码）；置备时建号（破坏种子行数契约）。
-
-## ADR-0048 · 令牌策略：权限码进 claims，/auth/me 实时查库
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: 契约 §2 定"无状态 JWT、最坏 30 分钟吊销延迟"；§2.1 `me` 第 5 项又要求 `perms` 每次实时查库。两处必须同时成立。
-- **Decision**: ① 端点方法级鉴权（`@PreAuthorize`）用令牌 claims 里的 `perms[]`（快路径，≤30 分钟生效延迟，契约已披露）；② `GET /api/auth/me` **每次实时查库**重算 roles/perms，且拒绝客户端传 `userId`；③ access 30 分钟、refresh 7 天轮换、服务端不存旧摘要、**不实现令牌吊销表**。**refresh 按契约 §2 / §2.1 实现**——任务书"契约未定义"与 §2/§2.1 冲突，以契约为准并在此留痕。
-- **Consequences**: 权限变更对 API 授权 ≤30 分钟、对 UI 立即可见；被窃 refresh 在 7 天内可用（首版接受，`V9-6`）。
-- **排除**: 每请求查库（与"无状态"矛盾、每请求多 3 次 JOIN）；只认 claims（`/me` 不实时，违反 `M-AUTH-07`）；不做 refresh（契约已定义，跳过即违约）。
-
-## ADR-0049 · 统一错误出口 + 409 由"条件更新 0 行"产生
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: 要求单一出口；而 MP `OptimisticLockerInnerInterceptor` 的失败路径是**返回 0 不抛异常**，与契约"0 行 → 409 + 4106"不同构。
-- **Decision**: ① 异常一律经 `RestControllerAdvice` 翻译（业务拒绝＝HTTP 200 + code；409＝`ConflictException`；422＝`KeyReusedException` + `data.reason`），service **不返回 Result 对象**；② 骨架期**不用** MP 乐观锁插件，统一"手写 `WHERE version=?` 条件更新 + 影响 0 行即抛 `ConflictException`"；③ 500 只回 traceId，堆栈只进服务端日志。
-- **Consequences**: 切片测试对象单一；409 判据是受影响行数，不依赖插件内部行为。
-- **排除**: service 返回 Result 与抛异常并存（两套风格）；依赖 MP 乐观锁插件（0 行静默成功）。
-
-## ADR-0050 · 后端集成测试沿用 wxxm_test（不新建 wxxm_it）
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: 任务书建议选 B（新建 `wxxm_it`）。但 `migrate.sh` 硬断言库名 `wxxm_test`（`db/README.md §6`），本轮 `db/**` 冻结且"唯一迁移入口"是 P0——选 B 只能改 `db/**` 或绕过脚本直调 `flyway:migrate`，两者都违规。
-- **Decision**: 选 **A**：集成测试连 `wxxm_test`；能回滚的一律 `@Transactional`；确需提交的夹具（真 socket 用例）用 `itlive_*` 前缀 + `@AfterEach` 显式清理；**禁止**与 `db/verify` 同时运行（窗口互斥沿用 `db/README.md §9-14`）。
-- **Consequences**: 与撞库风险共存，由"夹具自建 + 事务回滚 + 串行执行"三重约束兜住；`T-P113` 建专用账号后可升级为 B。
-- **排除**: 改 `migrate.sh` 支持任意库名（本轮冻结，且放宽断言会让误连 `lims` 成为可能）；`-Ddb.name=wxxm_it` 绕过脚本（P0 禁令）。
-
-## ADR-0051 · 后端骨架的运行期安全默认值（缺配置即失败）
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Decision**: ① `WXXM_JWT_SECRET` 缺失或 <32 字节 → `JwtService` 构造即抛异常、启动失败（不提供默认密钥）；② `DB_PASSWORD` 只走环境变量，`application.yml` 不写任何缺省口令；③ 默认连接串**只允许** `wxxm_test`，`wxxm` / `lims` 不得出现在默认值或注释示例中；④ 启动时只读校验 `flyway_schema_history`（缺失或有 `success=0` → 拒绝启动），`spring.flyway.enabled=false` 保证启动不迁库。
-- **Consequences**: 新环境首次启动必然"红着失败"，错误信息点名缺哪个变量/哪张表；杜绝静默降级成不安全默认模式。
-- **排除**: 代码里给默认密钥/空口令（等于无认证）；启动自动迁移（形成第二入口、checksum 漂移）。
-
-# 第九轮：P2 前置契约裁决（2026-10-28 架构师，设计与任务图见 `docs/design/11-p2-core-loop-arch.md`、增量见 `docs/design/12-p2-contract-deltas.md`）
-
-## ADR-0052 · 非法状态迁移返回真实 HTTP 400（收窄 `ADR-0044 ①`）
-- **Status**: Accepted · **Date**: 2026-10-28 · **正文已归档**（`docs/archive/decisions/implemented-0042-0052.md`）· 现行约束：判据只看 `(action, 当前 status)`——非法迁移（`4101`/`4102`）= **HTTP 400**，仅限 `/orders/{id}/actions` 迁移入口，单一异常出口翻译；需读其它业务数据才能判定的前置不满足仍 `200 + code`；非迁移端点的 `41xx` 保持 200；`data` 含 `currentStatus/allowedActions[]`；校验顺序不变。
-
-## ADR-0053 · `sys_menu.status` 只管渲染，`sys_role.status=0` 授权整体失效
-- **Status**: Accepted · **Date**: 2026-10-28 · 反例测试见 `AuthFlowIT`
-- **现行约束**: `sys_menu.status` **不参与鉴权**（只影响前端渲染）；`sys_role.status=0` → 该角色授权整体失效（`RbacMapper` 两条 SQL 均 `JOIN sys_role ... AND r.status=1`）。想临时禁用接口必须删 `sys_role_menu` 授权，不能改菜单状态。
-# 第八轮：P2 演示数据的所有权（2026-10-28，草案评审，`T-P207` 开工前定）
-
-## ADR-0054 · 演示数据不得进 Flyway 链：`db/seed/demo/` + 独立脚本 + 非种子配件
-- **Status**: Accepted · **Date**: 2026-10-28
-- **Context**: `11-p2-core-loop-arch.md` 的 `T-P207` 初稿把演示数据写成"在 `db/seed/R__seed_reference.sql` 末尾追加演示段"。`R__` 是**可重复迁移**，每次 `migrate` 都会重跑，而它末尾有 fail-loud 断言 `customer=0 / device=0 / repair_order=0 / part_stock_txn=0 / part=3 / part_stock=3`（`R__seed_reference.sql:96-121`）。一旦库里有演示数据，下次 `migrate.sh` 会因断言不成立直接失败（`ERROR 3819`）——**即"重建演示数据"会把"迁移链"打死**。
-- **Decision**: ① 演示数据**不进** `db/migrations/**`、**不进** `db/seed/R__seed_reference.sql`，放 `db/seed/demo/`（幂等 SQL 夹具）+ 入口脚本 `scripts/reset-demo.sh`；② 幂等靠**业务唯一键**（`sys_user.username`、`part.code`、`device.sn`）`INSERT … ON DUPLICATE KEY UPDATE`，不靠 `id`；③ **不新增 `part` 行**——`R__` 断言 `part=3`，多插一行就把迁移打死；若要"库存不足"场景，用 `UPDATE part_stock` 把 `qty_on_hand` 压低，验收后**必须回滚到基线**；④ 夹具标识用可机检前缀（`order_no` 以 `DM` 开头 + `customer.remark` 标记 + `part.code` 前缀），**禁止用 `id` 区间**（自增值受历史数据污染，不可预测）；⑤ 清理只删带标识的行，**禁止全库 `TRUNCATE`**，且必须先断言 `SELECT DATABASE() = 'wxxm_test'`。
-- **Consequences**: `migrate.sh` 可反复执行不受演示数据影响；演示数据可随时重建。代价：演示数据与迁移链彻底解耦，若将来 DDL 变更，`db/seed/demo/*.sql` 需同步维护（这是必须付出的成本，不是可选项）。
-- **排除**: 写进 `R__`（会打死迁移链，已由 `T-P207` 草案实测断言证明）；写成 `V10` 迁移（演示数据不是结构，且不可重复执行）；用 `id` 区间清理（不可预测）；全库 `TRUNCATE`（违反"不得操作 `wxxm`/`lims` 原有数据"且会清掉 RBAC 基线）。
-
-## ADR-0055 · 交付质保期取"维修质保政策常量"，不取设备出厂质保
-- **Status**: Accepted · 2026-10-28 · **正文已归档**（`docs/archive/decisions/implemented-0055-0059.md`）· 现行约束：`WarrantyPeriodCalculator.REPAIR_WARRANTY_MONTHS = 3`（日历月）；**禁止**用 `device.warranty_months` 充当交付质保期；`payload` 不接受客户端传质保月数。
-
-# 第十轮：迁移账号最小权限化（2026-10-29 `T-P113`，设计与实测见 `docs/design/13-db-migrator-least-privilege.md`）
-
-## ADR-0056 · 迁移改用 schema 级最小权限账号，且账号置备与迁移执行分离
-- **Status**: Accepted · **Date**: 2026-10-29
-- **Context**: `R16`：迁移与日常操作共用 `root@localhost`（`ON *.* WITH GRANT OPTION` + `SUPER`/`FILE`/`CREATE USER`），隔离只靠脚本里的库名断言。真实 SQL 反推显示迁移只需要 8 项 schema 级权限，其中 `CREATE TEMPORARY TABLES`（33 处 fail-loud 临时表）与 `INDEX`（Flyway 历史表二级索引）最易漏。
-- **Decision**: ① 新建 `wxxm_migrator@localhost`，只授 `SELECT,INSERT,UPDATE,DELETE,CREATE,CREATE TEMPORARY TABLES,INDEX,TRIGGER ON <目标库>.*`；**不授** `ON *.*`、`GRANT OPTION`、`SUPER`、`CREATE USER`、`DROP`、`ALTER`；只允许 `wxxm_test` 与一次性 `wxxm_t113`。② 置备走独立管理员脚本 `provision-migrator.sh`（含三条反向断言），`migrate.sh` 硬拒绝 `DB_USER=root` 并断言 `CURRENT_USER()=wxxm_migrator`、只读 `WXXM_MIGRATOR_PASSWORD`。③ 触发器权限**不给 SUPER**：改用实例级 `log_bin_trust_function_creators=1`（`SET PERSIST`），代价见 `R2`。
-- **Consequences**: 迁移不再具备删库/建号/跨库能力，15 条越权尝试全部被拒；隔离库证明 V1–V9 在新账号下结构等价（25 表/65 CHECK/86 索引/7 触发器）。代价：① 换机必须重设该服务器变量；② 触发器 `DEFINER` 落为 `wxxm_migrator`，**该账号不可删除**；③ 半成品 DDL 清理只能由 DBA 做。
-- **排除**: 给迁移账号 `SUPER`（把 R16 换个名字）；授 `ALL PRIVILEGES ON wxxm_test.*`（含 `DROP`/`ALTER`，超出真实 SQL）；继续用 root + 库名断言（无账号级边界）；为通过测试而预先授 `ALTER`（未来 `V10+` 需要时按 §6.1 单独扩权并留痕）。
-# 第十一轮：P3 前端与演示数据（2026-10-29）
-
-## ADR-0057 · P3 前端栈：Vue 3 + TS + Vite + Pinia + Router，自建令牌组件
-- **Status**: Accepted · **Date**: 2026-10-29
-- **Context**: 仓库此前**没有 frontend**（`T-P105` 长期挂起）；P3 要求正式设计系统与可运行页面，不能只交文档。
-- **Decision**: 采用 Vue 3.5 + TypeScript 5.9（strict）+ Vite 7 + Pinia 3 + Vue Router 4；自建 `tokens.css` 与 17 个 UI + 3 个业务组件；**不引入** Element Plus / Tailwind / 图表库。新增 devDependencies：Vitest、jsdom、@vue/test-utils、ESLint 9、typescript-eslint、playwright-core（仅截图 QA）；版本锁定在 `frontend/pnpm-lock.yaml`。
-- **Consequences**: 令牌/可访问性/包体完全可控（首屏 gzip ≈60KB）；代价是基础组件需自己维护。`playwright-core` 复用本机 Edge，不下载浏览器。
-- **排除**: Element Plus（无存量可复用，且覆盖设计令牌成本高）；Tailwind（多一层构建与类名治理）；ECharts（当前只有状态条形图）；无 ADR 直接加依赖。
-
-## ADR-0058 · 演示数据使用独立受限账号，逐表授权 + 业务键幂等
-- **Status**: Accepted · **Date**: 2026-10-29
-- **Context**: `T-P207` 需要可重复的业务数据，但迁移账号有 `CREATE/TRIGGER`、root 有全局权限；演示脚本一旦复用它们，等于把 DDL 能力带进日常数据灌入。
-- **Decision**: 新建 `wxxm_demo@localhost`，只授 18 条**表级**权限（14 表 SELECT/INSERT/DELETE；`part/branch/sys_user` 只读；`part_stock` SELECT/UPDATE），**不授** `ON *.*`/`GRANT OPTION`/`CREATE`/`DROP`/`ALTER`/`CREATE USER`；口令只读 `WXXM_DEMO_PASSWORD`。演示 SQL 的业务行全部 `INSERT ... SELECT ... WHERE NOT EXISTS`（业务键幂等），另有 3 条带守卫的 `part_stock` 余额推进 UPDATE；清理只删 `DM2026*/DM-SN-/DEMO:DM-SEED` 范围并恢复 `part_stock` 基线。
-- **Consequences**: 演示写入无 DDL/跨库能力，6 类越权实测全部被拒；连续两次运行 0 重复。代价：演示与 `-Pit` 共享 `wxxm_test`，必须互斥；已签发报告不可删（清理前检测并失败）。
-- **排除**: 复用 root/迁移账号；`GRANT ALL ON wxxm_test.*`；用 `TRUNCATE`/重建库实现"可重复"；把演示数据写进 `R__seed_reference.sql`（会打死迁移断言）。
-# 第十二轮：P3 写操作的前置补口（2026-10-29 `T-P302`）
+> **ADR-0046 ~ ADR-0058 正文已归档**（2026-11-05，为 P5 二轮决策腾出预算）：
+> 见 `docs/archive/decisions/implemented-0046-0058.md`。以下保留主题索引，细节以归档原文为准：
+> 0046 附件单归属三态哨兵 · 0047 开发期口令分层 · 0048 令牌策略 · 0049 统一错误出口 ·
+> 0050 集成测试沿用 `wxxm_test` · 0051 运行期安全默认值 · 0052 非法迁移真实 400 ·
+> 0053 菜单状态只影响渲染 · 0054 演示数据不进 Flyway · 0055 质保期取政策常量 ·
+> 0056 迁移账号最小权限 · 0057 前端栈 · 0058 演示数据受限账号。
 
 ## ADR-0059 · 工单详情补 `qcRounds[].qcCheckId`（只读，不加端点）
 - **Status**: Accepted · 2026-10-29 · **正文已归档**（`docs/archive/decisions/implemented-0055-0059.md`）· 现行约束：详情 `qcRounds[]` 含 `qcCheckId`、报价列表项含 `snapshotHash`；只增只读字段，不加端点、不改状态机/权限码/错误码。
@@ -298,3 +221,36 @@
   7. **权限码 38 `assistant:use`**（V13；挂 105 目录，ADMIN/MGR/CS/TECH/QC 五角色同 `kb:read`）；端点 `POST /api/assistant/orders/{orderId}/analyze` 同时要求工单可读（`OrderAccessGuard`）。业务码新增 `4701/4702`；契约 `v2.6→v2.8`（端点 48→49、权限码 37→38）。
 - **Consequences**: 技师在工单内得到结构化、可溯源、会承认不确定性的建议；引用真实性由后端数据而非模型自觉保证。代价：CPU 生成 4B 模型约 30~90s/次（界面必须有明确的生成态与超时态）；小模型 JSON 偶发不合 schema → `GENERATION_FAILED` 可重试。
 - **排除**: 让 LLM 自判拒答（检索会依赖生成服务，`ADR-0071` 已否）；把检索结果直接拼接当 Prompt（无预算/无标签/无去重）；引用按模型给的文档名匹配（可伪造）；模型输出直写业务表（违反 `AGENTS §7.3`）；本轮实现"采纳建议"自动执行（须用户主动点击 + 确定性校验，另立任务）。
+
+# 第二十轮：P5 二轮 双模型路由 / 对话 / 流式 / 采纳（2026-11-05 `T-P502`/`T-P503`/`T-P504`，设计 `docs/design/36-assistant-dual-model.md`）
+## ADR-0074 · 本地/云端双 Provider + 云端六闸路由 + 预算与成本估算
+- **Status**: Accepted · **Date**: 2026-11-05 · 实施 `V14`（`model_call_log` 增列）+ `AssistantRoutingIT`
+- **Context**: P5 一轮只有本地 4B 模型（CPU 33~90s/次），无云端、无路由、无成本口径。本轮要求 LOCAL_ONLY/CLOUD_ONLY/AUTO、管理员授权降级、预算与调用统计。**本机环境已核实无任何云端凭据**（`OPENAI_API_KEY`/`DEEPSEEK_API_KEY`/`DASHSCOPE_API_KEY` 等全部 absent），因此真实云端调用本轮**无法验证**。
+- **Decision**:
+  1. **云端走 OpenAI 兼容协议**（`OpenAiCompatibleChatProvider`，同一 `LlmProvider` 契约）：`response_format` 三档（`json_schema`/`json_object`/`none`）；错误闭集映射（401/403→Blocked、404→ModelNotFound、429/5xx→Unavailable、超时→Timeout、非 JSON→BadResponse）；**usage 缺失记 null，不估算冒充**；真 SSE 流式；凭据只从 `WXXM_ASSISTANT_CLOUD_API_KEY` 读取，不进日志/异常/DB/前端。
+  2. **路由模式是管理员配置**：`routing.mode` + `allowed-modes` 白名单；请求可指定模式但必须在白名单内（否则 400），**不静默改写**。CLOUD_ONLY 未授权/未配置 → 503+4703；预算超限 → 200+4704（CLOUD_ONLY 拒绝生成，AUTO 回落本地）。
+  3. **云端六闸**（缺一不可）：配置完整、管理员 `cloud.enabled=true`、数据已脱敏、工单权限成立、预算未超、模型在允许列表。`allow-cloud-fallback` 默认 false；**本地超时绝不默认云端接管**。
+  4. **审计单行自证**：`model_call_log` 增 13 列（requested/routing mode、fallback_used/reason、cloud_authorized、provider_attempts、conversation_id、finish_reason、usage_estimated、estimated_cost_micros、cost_currency、price_version、streamed）；路由被拒也写审计行。
+  5. **成本是配置数据**：价格来自 `provider.cloud.price.*`（micros/1K token、币种、版本）；本地不计金额；预算查询失败 **fail-closed**；限流为进程内滑动窗口（非分布式），429 + `Retry-After`。
+- **Consequences**: 无凭据环境只能验证协议/路由/降级（fake-cloud），真实云端调用与真实计费未验证（报告如实标注）；多实例限流按实例生效；多币种不混加（单部署单币种）。
+- **排除**: 业务层按厂商写 if；未授权自动开启云端；本地失败默认转云端；预算查询失败当"没花钱"；把估算成本当账单；用 Redis 为限流引入新中间件。
+
+## ADR-0075 · 对话持久化 + 真流式（delta 仅预览）+ 建议采纳只生成草稿
+- **Status**: Accepted · **Date**: 2026-11-05 · 实施 `V14` 三表 + `AssistantConversationIT`/`AssistantAdoptionIT`/`AssistantStreamServiceTest`
+- **Context**: P5 一轮对话不持久化（刷新即失）、无采纳动作、无流式；本地生成 33~90s 等待体验差。历史对话必须保留可追溯的真实 chunk，否则"引用"在回看时退化为文档名。
+- **Decision**:
+  1. **对话依附工单**：`assistant_conversation`（order/owner/branch 三元组、status、message_count）；`assistant_message`（`uk_am_conv_seq(conversation_id, sequence)`，并发撞键重试 1 次）；只存脱敏问题 + 后端已校验的结构化回答（含真实 `chunkId` 引用卡），**不存 prompt、不存检索候选集**。
+  2. **多轮上下文**：最近 N 条（默认 6）× 单条 500 字，装进 `<对话历史>` 紧凑块；系统规则声明历史是数据；来源引用仍绑定原 chunkId。
+  3. **SSE 闭集**：`request.accepted → generation.started → generation.progress* → generation.delta* → generation.completed|failed`。**delta 只是预览**；服务端收齐后仍走 JSON 解析 → schema 校验 → 引用绑定，`completed` 才带正式 analysis。断连 → `STREAM_ABORTED`（4706），**不写助手消息**；用户消息先落库。
+  4. **采纳只生成草稿**：`assistant_adoption` 留来源消息/下标/真实 chunk_ids/采纳人/时间；`uk_aa_source` 幂等；无有效来源拒绝（4103）；**不改工单状态/质保/报价/库存/QC/退款/报告**。正式诊断仍走 `POST /orders/{id}/diagnoses`，可带可选 `adoptionId` 同事务回填；同一草稿重复使用 → 4103。
+  5. **权限四层**：`assistant:use` → 对话存在性 → 工单读/写（含网点） → 对话必须属于该工单；知道 `conversationId` 不等于可访问。
+- **Consequences**: 对话成为审计证据（不提供删除入口，保留策略另立任务）；流式线程不传播 `SecurityContext`，审计主体显式传递；EventSource 不支持 POST/Header，前端用 fetch 解析 SSE。
+- **排除**: 把 delta 当正式回答；失败也写助手消息；采纳直接改业务字段；为采纳另造一套正式诊断入口；对话表存 prompt 全文或全部检索候选。
+
+## ADR-0076 · 迁移账号增加 `ALTER`（仅本 schema；仍无 `DROP`/全局权限）
+- **Status**: Accepted · **Date**: 2026-11-05 · 替代 `ADR-0056` 的"8 项权限"为"9 项权限"
+- **Context**: V14 需给 `model_call_log` 增 13 列；V1~V13 从未使用 `ALTER`，`wxxm_migrator` 未被授予该权限。另有两种规避方案（新开扩展表 / 重建表）都会破坏"一次调用一行自证"的审计口径或造成数据丢失。
+- **Decision**: 迁移账号在**原 schema 白名单**内增加 `ALTER`（`provision-migrator.sh` 的 `PRIVILEGES` 由 8 项改 9 项）；仍**无** `DROP`、`TRUNCATE`、`CREATE VIEW`、无 `ON *.*`、无 `GRANT OPTION`。`verify-migrator-denials.sh` 不再断言 ALTER 被拒，改为继续断言 `DROP`/`TRUNCATE`/`CREATE VIEW` 被拒。存量账号必须由管理员**显式重跑** `provision-migrator.sh`；未扩权时 V14 以 `1142` fail-loud。
+- **补充（同日实施）**：`migrate.sh` / `provision-migrator.sh` 的库名白名单按前缀增加 **`wxxm_e2e_*`**（`T-P321` 浏览器 E2E 专用隔离 schema），并要求显式 `WXXM_ALLOW_ISOLATED=1`；`wxxm`/`lims`/`mysql`/`sys` 及任何其它名字仍一律拒绝。起因：E2E 隔离库停在 V13 时无法用受控账号迁移，只能靠 root 旁路，等于在 E2E 场景绕过了 `ADR-0056`。本轮 V14 在 `wxxm_e2e_2026110402` 已由 `wxxm_migrator` 在 `UNLOCK → migrate → LOCK` 窗口内完成（31 表 / 7 触发器）。
+- **Consequences**: 迁移面扩大一项（可改表结构，但仍不能跨 schema、不能删表/删库）；多一个受控白名单前缀（仍非通配、仍需显式开关）；变更可审计性依赖 Flyway 历史与 `db/migrations/` 版本文件，不依赖账号权限本身。
+- **排除**: 用 root 执行 V14（违反 `ADR-0056`）；新建 `assistant_call_route` 扩展表（拆散单行审计、统计需 join）；`CREATE TABLE ... LIKE` + 拷贝重建（丢历史行且同样需要 DROP）；把任意库名加入白名单。

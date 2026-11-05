@@ -37,11 +37,12 @@ class LlmProviderTest {
     }
 
     @Test
-    @DisplayName("Ollama 能力如实上报：支持结构化输出、第一轮无流式")
+    @DisplayName("Ollama 能力如实上报：支持结构化输出；P5 二轮起支持真流式")
     void ollamaCapabilitiesHonest() {
         OllamaChatProvider provider = new OllamaChatProvider("http://127.0.0.1:11434", "m", 8192, 1000);
         assertThat(provider.capabilities().structuredOutput()).isTrue();
-        assertThat(provider.capabilities().streaming()).isFalse();
+        // P5 一轮未实现流式时这里断言 false；二轮实现了 NDJSON 真流式，如实改为 true。
+        assertThat(provider.capabilities().streaming()).isTrue();
         assertThat(provider.capabilities().contextTokens()).isEqualTo(8192);
         assertThat(provider.providerId()).isEqualTo("ollama");
     }

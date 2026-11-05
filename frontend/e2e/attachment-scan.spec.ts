@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { apiFor } from "./support";
+import { apiFor, uniqueSuffix } from "./support";
 
 /**
  * 附件安全扫描的业务闭环（`T-P316`）。
@@ -21,13 +21,19 @@ const STORAGE_ROOT = process.env.WXXM_E2E_STORAGE_ROOT
   ? path.resolve(process.cwd(), process.env.WXXM_E2E_STORAGE_ROOT)
   : path.resolve(process.cwd(), "../backend/_data/attachments/att");
 
+// 每轮注入唯一标记：E2E 库与附件目录按 `ADR-0068` 默认累积，若沿用固定内容，
+// 下一轮会命中"暂存去重"而**不再写盘**，此时按当天日期目录断言 `existsSync` 会假失败。
+// 唯一内容让每条用例真正验证"本次上传的落盘键 = 内容哈希"，跨天/跨轮可复现。
+const RUN_TAG = uniqueSuffix();
+
 const CLEAN_PDF = Buffer.from(
-  "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n",
+  `%PDF-1.7\n% e2e-run-${RUN_TAG}\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n`,
   "utf8"
 );
 
 const EICAR_PDF = Buffer.from(
-  "%PDF-1.7\n% X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*\n" +
+  `%PDF-1.7\n% e2e-run-${RUN_TAG}\n` +
+    "% X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*\n" +
     "1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n",
   "utf8"
 );

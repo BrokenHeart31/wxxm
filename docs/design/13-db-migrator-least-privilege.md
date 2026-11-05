@@ -233,6 +233,20 @@ GRANT ALTER ON `wxxm_test`.* TO 'wxxm_migrator'@'localhost';
 
 原则：**权限扩展必须有对应的真实 SQL 与新迁移文件**，不能"先给了再说"。
 
+> **落地记录（2026-11-05，P5 二轮 / `ADR-0076`）**：上面的"将来"已经发生。
+> `V14__assistant_conversation_routing.sql` 需要对 `model_call_log` **增加 13 列**，
+> 迁移账号由 8 项扩到 **9 项**（`+ALTER`，仍 schema 级、无 `DROP`/`TRUNCATE`/`CREATE VIEW`、
+> 无 `ON *.*`、无 `GRANT OPTION`）。对应的真实 SQL 与新迁移文件齐备，
+> 并按本节要求留了决策记录；`db/scripts/provision-migrator.sh` 的 `PRIVILEGES` 与
+> `verify-migrator-denials.sh` 的反例断言已同步（后者不再断言 `ALTER` 被拒）。
+> 存量账号必须由管理员**显式重跑**置备脚本，未扩权时 V14 以 `1142` fail-loud（预期行为）。
+>
+> 本轮同时把 `migrate.sh` / `provision-migrator.sh` 的库名白名单按前缀扩展到
+> **`wxxm_e2e_*`**（`T-P321` 的浏览器 E2E 专用隔离 schema），并要求显式
+> `WXXM_ALLOW_ISOLATED=1`；`wxxm` / `lims` / `mysql` / `sys` 及任何其它名字仍一律拒绝。
+> 起因：E2E 隔离库停在 V13 时无法用受控账号迁移，只能靠 root 旁路——这与本文 §1 的结论相悖，
+> 故一并收口。本文 §2~§5 的 8 项矩阵与 2026-10-29 实测数字**保持原样**，作为历史证据不改写。
+
 ---
 
 ## 7. 与后续任务的约定

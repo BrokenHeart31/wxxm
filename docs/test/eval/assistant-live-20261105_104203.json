@@ -1,0 +1,42 @@
+{
+  "schema": "wxxm_asst_live_20261105_104203",
+  "model": "qwen3:4b-instruct",
+  "modelRevision": "0edcdef34593eac1aa2be9c7d06c432dcf81945adca5eca2f27662c18f168ba0",
+  "orderId": 9991233,
+  "question": "屏幕出现彩色竖线闪烁怎么修",
+  "answerType": "ANSWERED",
+  "elapsedMs": 84935,
+  "promptTokens": 618,
+  "completionTokens": 414,
+  "citationCount": 2,
+  "citations": [
+    {
+      "label": "K1",
+      "title": "实测用屏幕维修手册",
+      "docVersion": "v1",
+      "sectionPath": "实测用屏幕维修手册 > 显示异常（花屏、竖线、闪烁）",
+      "pageNo": null
+    },
+    {
+      "label": "K2",
+      "title": "实测用屏幕维修手册",
+      "docVersion": "v1",
+      "sectionPath": "实测用屏幕维修手册 > 拆装要点",
+      "pageNo": null
+    }
+  ],
+  "sections": {
+    "possibleCauses": 1,
+    "inspectionSteps": 1,
+    "repairSuggestions": 1,
+    "warnings": 1
+  },
+  "missingInformation": [
+    "故障发生的具体场景（如使用中/充电时/静止时）",
+    "屏幕排线座位置及是否松动的具体信息",
+    "设备是否为实测品牌实测-屏幕-93846045型号的完整信息确认",
+    "是否有其他伴随现象（如触摸失灵、背光异常）"
+  ],
+  "needsTechnicianReview": true,
+  "disclaimer": "以下内容由生成式模型（本地模型或经管理员授权的云端模型）结合知识库检索产生，属于维修参考建议，不构成保修判定、报价或质检结论；引用仅证明知识来源真实，不代表结论正确；最终以维修工程师现场判断与系统规则为准。"
+}
