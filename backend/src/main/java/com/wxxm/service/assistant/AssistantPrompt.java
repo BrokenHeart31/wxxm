@@ -46,6 +46,46 @@ public final class AssistantPrompt {
     }
 
     /**
+     * 组装**待脱敏的完整用户内容**（P5 四轮 / `ADR-0077`）。
+     *
+     * <p>这是"出站文本"的唯一拼装入口：调用方拿到它去跑 {@code PiiSanitizer}，
+     * 再把脱敏结果原样交给 {@link #messagesOf(String)}。**不要**再用
+     * {@link #messages(String, String, String, String)} 直接拼装后发云端——
+     * 那样会出现"检查一份、发送另一份"。
+     *
+     * @param historyBlock   对话历史段（原始，可含历史 PII，交由脱敏统一处理）
+     * @param orderBlock     工单信息段
+     * @param knowledgeBlock 知识片段段
+     * @param question       本轮问题
+     * @return 完整用户内容（未脱敏）
+     */
+    public static String userContent(String historyBlock, String orderBlock, String knowledgeBlock,
+                                     String question) {
+        StringBuilder user = new StringBuilder();
+        if (historyBlock != null && !historyBlock.isBlank()) {
+            user.append(historyBlock).append('\n');
+        }
+        user.append(orderBlock).append('\n').append(knowledgeBlock)
+                .append("\n<用户问题>\n").append(question).append("\n</用户问题>\n")
+                .append("请基于以上知识片段，输出结构化 JSON 维修分析。");
+        return user.toString();
+    }
+
+    /**
+     * 用**已脱敏的完整用户内容**组装消息序列。
+     *
+     * <p>系统段是常量（不含任何业务数据），因此只有 user 段需要脱敏；
+     * 出站 payload 的 user 内容与 {@code SanitizationResult.sanitizedText} 逐字一致。
+     *
+     * @param sanitizedUserContent 已脱敏的完整用户内容
+     */
+    public static List<ChatMessage> messagesOf(String sanitizedUserContent) {
+        return List.of(
+                ChatMessage.system(SYSTEM),
+                ChatMessage.user(sanitizedUserContent == null ? "" : sanitizedUserContent));
+    }
+
+    /**
      * 拼装完整消息序列（P5 二轮：可选多轮历史）。
      *
      * <p>历史以**紧凑文本块**放入同一条 user 消息，而不是逐条 message：
@@ -62,15 +102,6 @@ public final class AssistantPrompt {
      */
     public static List<ChatMessage> messages(String historyBlock, String orderBlock, String knowledgeBlock,
                                              String question) {
-        StringBuilder user = new StringBuilder();
-        if (historyBlock != null && !historyBlock.isBlank()) {
-            user.append(historyBlock).append('\n');
-        }
-        user.append(orderBlock).append('\n').append(knowledgeBlock)
-                .append("\n<用户问题>\n").append(question).append("\n</用户问题>\n")
-                .append("请基于以上知识片段，输出结构化 JSON 维修分析。");
-        return List.of(
-                ChatMessage.system(SYSTEM),
-                ChatMessage.user(user.toString()));
+        return messagesOf(userContent(historyBlock, orderBlock, knowledgeBlock, question));
     }
 }

@@ -80,4 +80,17 @@ public class ModelCallLog {
     public String priceVersion;
     /** 是否流式返回（1=是）。 */
     public Integer streamed;
+
+    // ---- P5 四轮（V15）：脱敏审计 + 多次尝试审计 ----
+
+    /** 本次业务请求内的第几次真实调用（1..n；单次调用恒为 1）。 */
+    public Integer attemptNo;
+    /** 父请求标识（同一次业务请求的多次尝试共享）。 */
+    public String parentRequestId;
+    /** 出站脱敏策略版本（如 `pii-v1`）。 */
+    public String piiStrategy;
+    /** 出站脱敏命中类别（只记类别，不记值）。 */
+    public String piiCategories;
+    /** 出站文本是否通过脱敏判定（1=是；本地调用为 null）。 */
+    public Integer cloudSafe;
 }

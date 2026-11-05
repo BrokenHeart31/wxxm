@@ -79,6 +79,23 @@ public class OrderAccessGuard {
     }
 
     /**
+     * 读权限的**布尔判定**（`P5 四轮` / `ADR-0077`）：与 {@link #requireRead} 同一口径，
+     * 但不抛异常。用于把"工单访问权"作为**真实值**传给路由闸门，
+     * 而不是在调用处写死 `true`。
+     *
+     * @param order     工单
+     * @param principal 已认证主体
+     * @return 是否可读
+     */
+    public boolean canRead(RepairOrder order, AuthPrincipal principal) {
+        DataScope scope = dataScopeResolver.from(principal);
+        if (!scope.isStaff()) {
+            return order.customerId != null && scope.userId().equals(order.customerId);
+        }
+        return canReadAcrossBranches(scope) || sameBranch(order, scope);
+    }
+
+    /**
      * 写权限校验（员工专用；跨网点仅 `MGR` / `ADMIN`）。
      *
      * @param order     工单

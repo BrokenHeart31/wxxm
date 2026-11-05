@@ -65,4 +65,32 @@ public class AssistantCostCalculator {
         }
         return (tokens * pricePer1kMicros + 999L) / 1000L;
     }
+
+    /**
+     * 预留用的**保守上限**（`P5 四轮` / `ADR-0078`）。
+     *
+     * <p>出站之前不可能知道真实 token 数，因此按"输入字符全额折算 + 输出按配置上限"
+     * 估算一个上界，用它去占额度。宁可多占（结算时退回），也不能按 0 成本放行——
+     * 后者等于预算闸门不存在。
+     *
+     * @param inputChars      本次出站文本字符数（脱敏后的实际文本）
+     * @param maxOutputTokens 该 Provider 的输出上限（token）
+     * @return 预估金额（micros）
+     */
+    public long conservativeUpperBoundMicros(int inputChars, int maxOutputTokens) {
+        long inTokens = estimateTokens(Math.max(0, inputChars));
+        long outTokens = Math.max(1, maxOutputTokens);
+        return costOf(inTokens, price.getInputPer1kMicros())
+                + costOf(outTokens, price.getOutputPer1kMicros());
+    }
+
+    /** 当前价格版本（预留行落库用于复算）。 */
+    public String priceVersion() {
+        return price.getVersion();
+    }
+
+    /** 当前币种。 */
+    public String currency() {
+        return price.getCurrency();
+    }
 }

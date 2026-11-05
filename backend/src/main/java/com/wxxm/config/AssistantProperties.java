@@ -91,6 +91,8 @@ public class AssistantProperties {
         private int contextTokens = 8192;
         /** 单次生成默认超时（毫秒）：CPU 上 4B 模型约 30~90s，默认留足余量。 */
         private int timeoutMs = 180_000;
+        /** 流式读取的两行之间最大间隔（毫秒）：超过即判超时并释放线程（ADR-0079）。 */
+        private long streamIdleTimeoutMs = 30_000;
         /** 单次生成输出上限（token）：下推为 Ollama `num_predict`，与云端 `max_tokens` 同口径。 */
         private int maxOutputTokens = 1200;
 
@@ -126,6 +128,14 @@ public class AssistantProperties {
             this.timeoutMs = timeoutMs;
         }
 
+        public long getStreamIdleTimeoutMs() {
+            return streamIdleTimeoutMs;
+        }
+
+        public void setStreamIdleTimeoutMs(long streamIdleTimeoutMs) {
+            this.streamIdleTimeoutMs = streamIdleTimeoutMs;
+        }
+
         public int getMaxOutputTokens() {
             return maxOutputTokens;
         }
@@ -157,6 +167,8 @@ public class AssistantProperties {
         private int contextTokens = 128_000;
         /** 单次调用超时（毫秒）。 */
         private int timeoutMs = 60_000;
+        /** 流式读取的两行之间最大间隔（毫秒）：超过即判超时并释放线程（ADR-0079）。 */
+        private long streamIdleTimeoutMs = 30_000;
         /** 输出上限（token；同时是成本上限的第一道闸）。 */
         private int maxOutputTokens = 1200;
         /** `json_schema` / `json_object` / `none`。 */
@@ -223,6 +235,14 @@ public class AssistantProperties {
 
         public void setTimeoutMs(int timeoutMs) {
             this.timeoutMs = timeoutMs;
+        }
+
+        public long getStreamIdleTimeoutMs() {
+            return streamIdleTimeoutMs;
+        }
+
+        public void setStreamIdleTimeoutMs(long streamIdleTimeoutMs) {
+            this.streamIdleTimeoutMs = streamIdleTimeoutMs;
         }
 
         public int getMaxOutputTokens() {
@@ -384,6 +404,26 @@ public class AssistantProperties {
         private int historyMessages = 6;
         /** 历史单条消息进入 Prompt 的字符上限（助手回答只取摘要）。 */
         private int historyMessageChars = 500;
+        /** 云端预算预留的存活时间（秒）：进程崩溃后由懒清扫按此回收（ADR-0078）。 */
+        private int budgetReservationTtlSeconds = 300;
+        /** P95 可信所需的最小样本量（低于此值只报数、不当作服务水平指标）。 */
+        private int p95MinSample = 20;
+
+        public int getBudgetReservationTtlSeconds() {
+            return budgetReservationTtlSeconds;
+        }
+
+        public int getP95MinSample() {
+            return p95MinSample;
+        }
+
+        public void setP95MinSample(int p95MinSample) {
+            this.p95MinSample = p95MinSample;
+        }
+
+        public void setBudgetReservationTtlSeconds(int budgetReservationTtlSeconds) {
+            this.budgetReservationTtlSeconds = budgetReservationTtlSeconds;
+        }
 
         public int getMaxInputChars() {
             return maxInputChars;

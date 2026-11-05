@@ -1,6 +1,8 @@
 package com.wxxm.service.assistant;
 
 import com.wxxm.common.JsonSupport;
+import com.wxxm.common.exception.AssistantBudgetExceededException;
+import com.wxxm.common.exception.AssistantCloudUnavailableException;
 import com.wxxm.common.exception.AssistantModelTimeoutException;
 import com.wxxm.common.exception.AssistantModelUnavailableException;
 import com.wxxm.common.exception.AssistantRateLimitedException;
@@ -8,15 +10,20 @@ import com.wxxm.common.exception.AssistantStreamAbortedException;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.NotFoundException;
 import com.wxxm.config.AssistantProperties;
+import com.wxxm.entity.Customer;
 import com.wxxm.entity.Device;
 import com.wxxm.entity.DiagnosisRevision;
 import com.wxxm.entity.ModelCallLog;
 import com.wxxm.entity.RepairOrder;
+import com.wxxm.mapper.CustomerMapper;
 import com.wxxm.mapper.DeviceMapper;
 import com.wxxm.mapper.DiagnosisRevisionMapper;
 import com.wxxm.mapper.ModelCallLogMapper;
 import com.wxxm.mapper.RepairOrderMapper;
 import com.wxxm.security.AuthPrincipal;
+import com.wxxm.service.assistant.pii.PiiSanitizer;
+import com.wxxm.service.assistant.pii.SanitizationResult;
+import com.wxxm.service.assistant.pii.StructuredPii;
 import com.wxxm.service.knowledge.Desensitizer;
 import com.wxxm.service.knowledge.KnowledgeSearchService;
 import com.wxxm.service.model.AssistantCostCalculator;
@@ -44,22 +51,28 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * 生成式维修助手编排（`T-P504` / `ADR-0073`；P5 二轮：路由、成本、多轮、流式，`ADR-0074`/`ADR-0075`）。
+ * 生成式维修助手编排（`T-P504` / `ADR-0073`；P5 二轮路由/成本/多轮/流式 `ADR-0074`/`ADR-0075`；
+ * **P5 四轮出站脱敏闭环 + 真实六闸 + 预算预留** `ADR-0077`/`ADR-0078`）。
  *
  * <p><b>业务边界（硬约束）</b>：本服务只读工单与知识库，产出**参考建议**——
  * 不判在保、不改质保结论、不提交报价、不改金额、不扣库存、不改工单状态、
  * 不做质检、不批退款、不签发报告、不关单。`needsTechnicianReview` 恒 true。
  *
- * <p><b>两层拒答</b>：第一层在调模型之前（无命中即拒，零模型调用可断言）；
- * 第二层是 Prompt 硬规则 + 后端确定性 answerType 判定。
+ * <p><b>出站纪律（P5 四轮最重要的一条）</b>：
+ * <ol>
+ *   <li>先把"历史 + 工单 + 知识 + 问题"拼成**一份**待出站文本（{@link AssistantPrompt#userContent}）；</li>
+ *   <li>用 {@link PiiSanitizer} 对这份文本做一次脱敏，得到 {@link SanitizationResult}；</li>
+ *   <li>路由闸门消费该结果，Provider **只发送** `sanitization.sanitizedText()`。</li>
+ * </ol>
+ * 因此"检查 A 文本、发送 B 文本"在结构上不可能发生；历史里的原文（旧消息未脱敏）
+ * 也会在出站这一步被重新处理，不存在"从数据库出来就默认可信"的旁路。
  *
  * <p><b>路由与降级</b>：Provider 选择交给 {@link ModelRouter}；本类只按决策调用，
  * 在首次调用失败且**尚未产生任何增量输出**时才允许降级。降级不等于"默认走云端"：
  * 默认配置 `LOCAL_ONLY + allow-cloud-fallback=false`。
  *
- * <p><b>隐私</b>：进上下文的只有设备与故障文本，**全部先过 {@link Desensitizer}**
- * （含 fault_desc 与已有诊断——P5 一轮的工单段漏了这一步，本轮补上）；
- * `model_call_log` 不存 prompt 与 PII。
+ * <p><b>预算</b>：每次**云端** Provider 调用前先做原子预留（{@link CloudBudgetService#reserve}），
+ * 出站后再结算/释放。预留失败即拒绝出站——不是"先查余额再祈祷没有并发"。
  */
 @Service
 public class RepairAssistantService {
@@ -75,37 +88,45 @@ public class RepairAssistantService {
 
     private static final int FAULT_PART = 120;
     private static final int SYMPTOM_PART = 100;
+    static final String BUDGET_EXCEEDED = "BUDGET_EXCEEDED";
 
     private final RepairOrderMapper orderMapper;
+    private final CustomerMapper customerMapper;
     private final DeviceMapper deviceMapper;
     private final DiagnosisRevisionMapper diagnosisMapper;
     private final ModelCallLogMapper callLogMapper;
     private final OrderAccessGuard accessGuard;
     private final KnowledgeSearchService searchService;
     private final Desensitizer desensitizer;
+    private final PiiSanitizer piiSanitizer;
     private final AssistantProperties properties;
     private final ModelRouter router;
     private final AssistantCostCalculator costCalculator;
     private final AssistantRateLimiter rateLimiter;
+    private final CloudBudgetService budgetService;
     private final RagContextBuilder contextBuilder;
 
-    public RepairAssistantService(RepairOrderMapper orderMapper, DeviceMapper deviceMapper,
-                                  DiagnosisRevisionMapper diagnosisMapper, ModelCallLogMapper callLogMapper,
-                                  OrderAccessGuard accessGuard, KnowledgeSearchService searchService,
-                                  Desensitizer desensitizer, AssistantProperties properties,
+    public RepairAssistantService(RepairOrderMapper orderMapper, CustomerMapper customerMapper,
+                                  DeviceMapper deviceMapper, DiagnosisRevisionMapper diagnosisMapper,
+                                  ModelCallLogMapper callLogMapper, OrderAccessGuard accessGuard,
+                                  KnowledgeSearchService searchService, Desensitizer desensitizer,
+                                  PiiSanitizer piiSanitizer, AssistantProperties properties,
                                   ModelRouter router, AssistantCostCalculator costCalculator,
-                                  AssistantRateLimiter rateLimiter) {
+                                  AssistantRateLimiter rateLimiter, CloudBudgetService budgetService) {
         this.orderMapper = orderMapper;
+        this.customerMapper = customerMapper;
         this.deviceMapper = deviceMapper;
         this.diagnosisMapper = diagnosisMapper;
         this.callLogMapper = callLogMapper;
         this.accessGuard = accessGuard;
         this.searchService = searchService;
         this.desensitizer = desensitizer;
+        this.piiSanitizer = piiSanitizer;
         this.properties = properties;
         this.router = router;
         this.costCalculator = costCalculator;
         this.rateLimiter = rateLimiter;
+        this.budgetService = budgetService;
         AssistantProperties.Context ctx = properties.getContext();
         this.contextBuilder = new RagContextBuilder(ctx.getKnowledgeChars(), ctx.getSingleChunkMaxChars(),
                 ctx.getMaxChunksPerDoc(), ctx.getOrderChars());
@@ -121,6 +142,7 @@ public class RepairAssistantService {
      * @throws AssistantRateLimitedException        频率超限（429）
      * @throws AssistantModelUnavailableException   生成服务不可用（503+4701）
      * @throws AssistantModelTimeoutException       生成超时（503+4702）
+     * @throws AssistantBudgetExceededException     云端预算不足（200+4704）
      */
     public AssistantResult run(Command command) {
         long startedAt = System.nanoTime();
@@ -132,6 +154,8 @@ public class RepairAssistantService {
             throw new NotFoundException("工单不存在");
         }
         accessGuard.requireRead(order, principal);
+        // 闸门 4 的**真实结论**（不是硬编码 true）：canRead 与 requireRead 同口径
+        boolean orderAuthorized = accessGuard.canRead(order, principal);
 
         AssistantRateLimiter.Result limit = rateLimiter.acquire(principal == null ? null : principal.id());
         if (!limit.allowed()) {
@@ -141,67 +165,75 @@ public class RepairAssistantService {
         Device device = order.deviceId == null ? null : deviceMapper.findActiveById(order.deviceId);
         DiagnosisRevision diagnosis = order.currentDiagnosisRevisionId == null
                 ? null : diagnosisMapper.findById(order.currentDiagnosisRevisionId);
+        Customer customer = order.customerId == null ? null : customerMapper.findEntityById(order.customerId);
 
         String brand = blankToNull(device == null ? null : device.brand);
         String model = blankToNull(device == null ? null : device.model);
         String faultType = diagnosis == null ? null : blankToNull(diagnosis.faultType);
-        // 工单自由文本可能含客户信息：进模型前必须过脱敏（P5 二轮修复）
+        // 展示用（前端/日志）：先过一遍既有 Desensitizer，避免把原文回显给界面
         String faultDesc = mask(blankToNull(order.faultDesc), "faultDesc", order.id);
         String diagnosisText = mask(diagnosisText(diagnosis), "diagnosis", order.id);
 
-        String effectiveQuestion = effectiveQuestion(command.question(), brand, model, faultType, faultDesc,
-                diagnosisText);
-        Desensitizer.Result masked = desensitizer.mask(effectiveQuestion);
-        if (masked.count() > 0) {
-            log.info("助手问题含个人信息特征，已脱敏 {} 处 orderId={}", masked.count(), order.id);
-        }
-        String safeQuestion = masked.text();
+        // 出站用：保留原文，交给 PiiSanitizer 统一处理（避免"两套脱敏各做一半"）
+        String rawFaultDesc = blankToNull(order.faultDesc);
+        String rawDiagnosisText = diagnosisText(diagnosis);
+
+        String effectiveQuestion = effectiveQuestion(command.question(), brand, model, faultType,
+                rawFaultDesc, rawDiagnosisText);
+        // 检索用问题：先做一次模式脱敏，避免把手机号当检索词（检索结果不落库）
+        String searchQuestion = desensitizer.mask(effectiveQuestion).text();
 
         AssistantAnalyzeVO.ContextView contextView = new AssistantAnalyzeVO.ContextView(
                 brand, model, label(brand, model), faultType, faultDesc, diagnosisText);
 
-        // 预路由：先验证模式与云端授权（不能在检索完之后才告诉用户"这个模式没开"）
-        RoutingMode requested = command.requestedMode() == null ? null : command.requestedMode();
-        RouteDecision decision = decideOrLog(command, order.id, requestId, startedAt, requested, 0);
+        // 模式白名单快速失败（不含脱敏闸门——脱敏要等文本组装完才有结果）
+        RoutingMode requested = router.resolveRequested(command.requestedMode());
 
         AssistantProperties.Context ctx = properties.getContext();
         int effectiveTopK = clampTopK(command.topK(), ctx);
-        KnowledgeSearchResponse search = searchService.search(safeQuestion, brand, model,
+        KnowledgeSearchResponse search = searchService.search(searchQuestion, brand, model,
                 command.docTypes(), effectiveTopK);
         boolean genericOnly = KnowledgeSearchResponse.SCOPE_GENERIC.equals(search.scopeMatch());
 
         // ---- 第一层拒答：无命中不调模型（零模型调用可断言） ----
         if (!search.matched() || search.hits() == null || search.hits().isEmpty()) {
-            return noRelevantKnowledge(command, order.id, safeQuestion, contextView, search, genericOnly,
-                    requestId, startedAt, decision);
+            return noRelevantKnowledge(command, order.id, searchQuestion, contextView, search, genericOnly,
+                    requestId, startedAt, requested, null);
         }
 
         RagContextBuilder.OrderContext orderContext = new RagContextBuilder.OrderContext(
-                brand, model, faultType, faultDesc, diagnosisText);
+                brand, model, faultType, rawFaultDesc, rawDiagnosisText);
         RagContextBuilder.BuiltContext built = contextBuilder.build(orderContext, search.hits());
         if (built.fragments().isEmpty()) {
-            return noRelevantKnowledge(command, order.id, safeQuestion, contextView, search, genericOnly,
-                    requestId, startedAt, decision);
+            return noRelevantKnowledge(command, order.id, searchQuestion, contextView, search, genericOnly,
+                    requestId, startedAt, requested, null);
         }
 
-        int inputChars = built.totalChars() + safeQuestion.length()
-                + (command.historyBlock() == null ? 0 : command.historyBlock().length());
+        // ---- 出站文本：一次组装、一次脱敏，之后只发这一份 ----
+        String outbound = AssistantPrompt.userContent(command.historyBlock(), built.orderBlock(),
+                built.knowledgeBlock(), effectiveQuestion);
+        SanitizationResult sanitization = piiSanitizer.sanitize(outbound, structuredPii(customer, device, order));
+
+        int inputChars = sanitization.sanitizedText().length();
         if (inputChars > properties.getLimits().getMaxInputChars()) {
             throw new BadRequestException("本次上下文 " + inputChars + " 字符超过上限 "
                     + properties.getLimits().getMaxInputChars() + "，请缩短问题或减少历史对话");
         }
 
-        // AUTO：上下文规模已知后重新决策（长上下文规则）
-        if (decision.effectiveMode() == RoutingMode.AUTO) {
-            decision = decideOrLog(command, order.id, requestId, startedAt, requested, inputChars);
+        RouteDecision decision = decideOrLog(command, order.id, requestId, startedAt, requested,
+                inputChars, sanitization, orderAuthorized);
+
+        if ("CLOUD".equals(decision.primary().providerKind()) && !sanitization.cloudSafe()) {
+            // 理论上 router 已拦住；这里再兜一次，保证"绝不会带着未通过判定的文本出站"
+            throw new AssistantCloudUnavailableException("出站脱敏未通过，已拒绝云端生成");
         }
 
-        // ---- 生成（Provider 降级 + 结构化重试） ----
-        Generation generation = generate(command, decision, built, safeQuestion);
+        // ---- 生成（Provider 降级 + 结构化重试 + 每次调用单独预留/结算） ----
+        Generation generation = generate(command, decision, sanitization, requestId, order.id);
 
         if (generation.parsed == null) {
-            return generationFailed(command, order.id, safeQuestion, contextView, search, genericOnly,
-                    requestId, startedAt, decision, generation);
+            return generationFailed(command, order.id, searchQuestion, contextView, search, genericOnly,
+                    requestId, startedAt, decision, generation, sanitization);
         }
 
         // ---- 引用绑定 + answerType 确定性判定 ----
@@ -217,7 +249,9 @@ public class RepairAssistantService {
                 bound.citations().size(), bound.rejectedCitationCount(), startedAt,
                 generation.result == null ? null : generation.result.promptTokens(),
                 generation.result == null ? null : generation.result.completionTokens(),
-                cost, command.stream(), answerType, null, null));
+                cost, command.stream(), answerType, null, null, sanitization));
+        logSuperseded(requestId, order.id, command.conversationId(), userId(principal), decision,
+                generation, sanitization, command.stream(), startedAt);
         if (bound.rejectedCitationCount() > 0) {
             log.warn("助手剔除无效引用 {} 处 orderId={} answerType={}",
                     bound.rejectedCitationCount(), order.id, answerType);
@@ -228,7 +262,7 @@ public class RepairAssistantService {
                 bound.citations().size(), bound.rejectedCitationCount(), answerType, null, cost,
                 command.stream());
 
-        AssistantAnalyzeVO vo = new AssistantAnalyzeVO(order.id, safeQuestion, answerType, labelOf(answerType),
+        AssistantAnalyzeVO vo = new AssistantAnalyzeVO(order.id, searchQuestion, answerType, labelOf(answerType),
                 generation.parsed.summary(), toItems(bound.possibleCauses()), toItems(bound.inspectionSteps()),
                 toItems(bound.repairSuggestions()), toItems(bound.warnings()),
                 generation.parsed.missingInformation(), generation.parsed.notes(), generation.parsed.confidence(),
@@ -244,32 +278,36 @@ public class RepairAssistantService {
      * 只在异常消息里体现等于没有审计。
      */
     private RouteDecision decideOrLog(Command command, Long orderId, String requestId, long startedAt,
-                                      RoutingMode requested, int contextChars) {
+                                      RoutingMode requested, int contextChars,
+                                      SanitizationResult sanitization, boolean orderAuthorized) {
         try {
-            return router.decide(requested, contextChars, true, true);
-        } catch (com.wxxm.common.exception.AssistantBudgetExceededException ex) {
+            return router.decide(requested, contextChars, sanitization, orderAuthorized);
+        } catch (AssistantBudgetExceededException ex) {
             logCall(new Trace(requestId, orderId, command.conversationId(), userId(command.principal()), null,
                     null, false, 0, false, null, null, 0, 0, 0, 0, 0, startedAt, null, null,
-                    CostEstimate.localUsage(), command.stream(), GENERATION_FAILED, "BUDGET_EXCEEDED",
-                    brief(ex.getMessage())));
+                    CostEstimate.localUsage(), command.stream(), GENERATION_FAILED, BUDGET_EXCEEDED,
+                    brief(ex.getMessage()), sanitization));
             throw ex;
         } catch (com.wxxm.common.exception.AssistantCloudUnavailableException ex) {
             logCall(new Trace(requestId, orderId, command.conversationId(), userId(command.principal()), null,
                     null, false, 0, false, null, null, 0, 0, 0, 0, 0, startedAt, null, null,
                     CostEstimate.localUsage(), command.stream(), GENERATION_FAILED, "CLOUD_UNAVAILABLE",
-                    brief(ex.getMessage())));
+                    brief(ex.getMessage()), sanitization));
             throw ex;
         }
     }
 
     /**
-     * 生成阶段（含降级与结构化重试）。
+     * 生成阶段（降级 + 结构化重试 + 每次真实调用单独预留/结算）。
      *
      * <p>降级条件（全部满足）：决策给了 fallback、尚未降级过、失败类别可降级
      * （超时/不可用/模型不存在）、**流式尚未发出任何增量**。
+     *
+     * <p>预算：每次**云端**调用前 reserve、调用后 settle/release；预留失败时
+     * `CLOUD_ONLY` 直接拒绝，`AUTO` 回落本地（不产生云端出站）。
      */
-    private Generation generate(Command command, RouteDecision decision, RagContextBuilder.BuiltContext built,
-                                String safeQuestion) {
+    private Generation generate(Command command, RouteDecision decision, SanitizationResult sanitization,
+                                String requestId, Long orderId) {
         LlmProvider used = decision.primary();
         boolean fallbackUsed = false;
         String fallbackReason = null;
@@ -280,16 +318,26 @@ public class RepairAssistantService {
         ChatRequest lastRequest = null;
         String failureCategory = null;
         String errorBrief = null;
+        List<AttemptTrace> traces = new ArrayList<>();
 
         int structureAttempts = command.stream() ? 1
                 : 1 + Math.max(0, properties.getGeneration().getStructureRetries());
         for (int attempt = 1; attempt <= structureAttempts; attempt++) {
+            List<ChatMessage> messages = AssistantPrompt.messagesOf(sanitization.sanitizedText());
+            ChatRequest request = new ChatRequest(messages, AssistantAnswer.jsonSchema(),
+                    properties.getGeneration().getMaxResponseChars(), used.defaultTimeoutMs());
+            long attemptStart = System.nanoTime();
+            CloudBudgetService.Reservation reservation = null;
             try {
-                List<ChatMessage> messages = AssistantPrompt.messages(command.historyBlock(),
-                        built.orderBlock(), built.knowledgeBlock(), safeQuestion);
-                lastRequest = new ChatRequest(messages, AssistantAnswer.jsonSchema(),
-                        properties.getGeneration().getMaxResponseChars(), used.defaultTimeoutMs());
+                if ("CLOUD".equals(used.providerKind())) {
+                    long estimate = costCalculator.conservativeUpperBoundMicros(
+                            sanitization.sanitizedText().length(),
+                            properties.getProvider().getCloud().getMaxOutputTokens());
+                    reservation = budgetService.reserve(estimate, requestId, attempts + 1,
+                            used.providerId(), used.modelId());
+                }
                 attempts++;
+                lastRequest = request;
                 if (command.stream()) {
                     Consumer<String> sink = delta -> {
                         deltas[0]++;
@@ -297,21 +345,43 @@ public class RepairAssistantService {
                             command.onDelta().accept(delta);
                         }
                     };
-                    result = used.generateStream(lastRequest, sink);
+                    result = used.generateStream(request, sink);
                 } else {
-                    result = used.generate(lastRequest);
+                    result = used.generate(request);
                 }
                 parsed = AssistantAnswer.parse(result.text());
+                settleSuccess(reservation, used, request, result);
                 failureCategory = null;
                 errorBrief = null;
+                traces.add(AttemptTrace.of(used, attempts, attemptStart, result, null, null,
+                        false, null, costCalculator));
                 break;
+            } catch (AssistantBudgetExceededException ex) {
+                // 预留失败：没有发生任何出站
+                failureCategory = BUDGET_EXCEEDED;
+                errorBrief = brief(ex.getMessage());
+                traces.add(AttemptTrace.rejected(used, attempts + 1, attemptStart, BUDGET_EXCEEDED,
+                        errorBrief, false, null));
+                if (decision.fallback() != null && !fallbackUsed) {
+                    log.warn("云端预算不足，AUTO 回落本地 orderId={} reason={}", orderId, ex.getBudgetReason());
+                    used = decision.fallback();
+                    fallbackUsed = true;
+                    fallbackReason = "CLOUD_BUDGET_EXCEEDED";
+                    attempt--;
+                    continue;
+                }
+                return new Generation(used, attempts, fallbackUsed, fallbackReason, null, null, lastRequest,
+                        failureCategory, errorBrief, false, traces);
             } catch (LlmException ex) {
                 failureCategory = ex.category();
                 errorBrief = brief(ex.getMessage());
+                finishFailure(reservation, used, request, ex);
+                traces.add(AttemptTrace.of(used, attempts, attemptStart, null, failureCategory, errorBrief,
+                        false, null, costCalculator));
                 if (ex instanceof LlmException.StreamAborted) {
                     // 流中断：已经发出去的增量不算"完成"，也不再换 Provider 拼接输出
                     return new Generation(used, attempts, fallbackUsed, fallbackReason, result, null,
-                            lastRequest, failureCategory, errorBrief, true);
+                            lastRequest, failureCategory, errorBrief, true, traces);
                 }
                 boolean eligible = ex instanceof LlmException.Timeout
                         || ex instanceof LlmException.Unavailable
@@ -320,48 +390,87 @@ public class RepairAssistantService {
                 if (canFallback) {
                     fallbackReason = ("LOCAL".equals(used.providerKind()) ? "LOCAL_" : "CLOUD_") + ex.category();
                     log.warn("助手降级：{} -> {}（{}）orderId={}",
-                            used.providerId(), decision.fallback().providerId(), fallbackReason, command.orderId());
+                            used.providerId(), decision.fallback().providerId(), fallbackReason, orderId);
+                    LlmProvider from = used;
                     used = decision.fallback();
                     fallbackUsed = true;
-                    attempt--; // 降级不算一次结构化重试
+                    attempt--;
+                    // 把"这是一次降级"记在刚失败的那条尝试上
+                    traces.set(traces.size() - 1, AttemptTrace.of(from, traces.get(traces.size() - 1).attemptNo(),
+                            attemptStart, null, failureCategory, errorBrief, true, fallbackReason, costCalculator));
                     continue;
                 }
                 if (eligible) {
                     // 不可恢复：交给上层映射 503（不伪装成正常回答）
                     return new Generation(used, attempts, fallbackUsed, fallbackReason, result, null,
-                            lastRequest, failureCategory, errorBrief, false);
+                            lastRequest, failureCategory, errorBrief, false, traces);
                 }
                 // BadResponse / Blocked：不再重试，返回 GENERATION_FAILED
                 break;
             } catch (AssistantAnswer.StructureInvalidException ex) {
                 failureCategory = "STRUCTURE_INVALID";
                 errorBrief = brief(ex.getMessage());
+                // 调用本身已成功并已结算：这是一次真实的、有费用的调用
+                traces.add(AttemptTrace.of(used, attempts, attemptStart, result, failureCategory, errorBrief,
+                        false, null, costCalculator));
                 // 结构化输出偶发不合 schema：重试（最后一次仍无效 → GENERATION_FAILED）
             }
         }
         return new Generation(used, attempts, fallbackUsed, fallbackReason, result, parsed, lastRequest,
-                failureCategory, errorBrief, false);
+                failureCategory, errorBrief, false, traces);
+    }
+
+    /** 调用成功：按真实 usage 结算（`estimated` 由成本计算器判定）。 */
+    private void settleSuccess(CloudBudgetService.Reservation reservation, LlmProvider provider,
+                               ChatRequest request, ChatResult result) {
+        if (reservation == null) {
+            return;
+        }
+        CostEstimate cost = costCalculator.estimate(provider, request, result);
+        budgetService.settle(reservation, cost.amountMicros() == null ? 0L : cost.amountMicros(),
+                cost.usageEstimated());
+    }
+
+    /**
+     * 调用失败：区分"确定没计费"与"结果不确定"。
+     *
+     * <p>4xx / 结构错误 = 服务端明确拒绝，释放预留；超时 / 连接断开 / 流中断 = 可能已计费，
+     * 按预留上限保守结算（宁可账面略高，也不能出现"实际已扣费但预算显示还有余额"）。
+     */
+    private void finishFailure(CloudBudgetService.Reservation reservation, LlmProvider provider,
+                               ChatRequest request, LlmException ex) {
+        if (reservation == null) {
+            return;
+        }
+        boolean uncertain = ex instanceof LlmException.Timeout
+                || ex instanceof LlmException.Unavailable
+                || ex instanceof LlmException.StreamAborted;
+        if (uncertain) {
+            budgetService.settle(reservation, reservation.reservedMicros(), true);
+        } else {
+            budgetService.release(reservation);
+        }
     }
 
     private AssistantResult noRelevantKnowledge(Command command, Long orderId, String question,
                                                 AssistantAnalyzeVO.ContextView context,
                                                 KnowledgeSearchResponse search, boolean genericOnly,
-                                                String requestId, long startedAt, RouteDecision decision) {
+                                                String requestId, long startedAt,
+                                                RoutingMode requested, SanitizationResult sanitization) {
         long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
-        logCall(new Trace(requestId, orderId, command.conversationId(), userId(command.principal()), decision,
+        logCall(new Trace(requestId, orderId, command.conversationId(), userId(command.principal()), null,
                 null, false, 0, false, null, null, search.candidates(), 0, 0, 0, 0,
                 startedAt, null, null, CostEstimate.localUsage(), command.stream(),
-                NO_RELEVANT_KNOWLEDGE, null, null));
+                NO_RELEVANT_KNOWLEDGE, null, null, sanitization));
         List<String> missing = List.of(
                 "知识库中没有检索到与该问题相关的资料（该型号的专属手册可能尚未导入）",
                 "建议人工检查：核对设备实际型号与故障复现条件，或向知识库管理员申请导入对应手册");
-        LlmProvider shown = decision == null ? null : decision.primary();
         AssistantAnalyzeVO.GenerationView generation = new AssistantAnalyzeVO.GenerationView(
-                requestId, providerId(shown), modelOf(shown), null, false, elapsedMs, null, null,
+                requestId, null, null, null, false, elapsedMs, null, null,
                 0, 0, search.candidates(), 0, 0, NO_RELEVANT_KNOWLEDGE, null,
-                requestedModeName(decision, RoutingMode.LOCAL_ONLY),
-                effectiveModeName(decision, RoutingMode.LOCAL_ONLY),
-                false, null, decision != null && decision.cloudAuthorized(), 0, null,
+                requested == null ? RoutingMode.LOCAL_ONLY.name() : requested.name(),
+                requested == null ? RoutingMode.LOCAL_ONLY.name() : requested.name(),
+                false, null, false, 0, null,
                 null, null, null, false, false);
         AssistantAnalyzeVO vo = new AssistantAnalyzeVO(orderId, question, NO_RELEVANT_KNOWLEDGE,
                 labelOf(NO_RELEVANT_KNOWLEDGE), null, List.of(), List.of(), List.of(), List.of(), missing, "",
@@ -374,7 +483,7 @@ public class RepairAssistantService {
                                              AssistantAnalyzeVO.ContextView context,
                                              KnowledgeSearchResponse search, boolean genericOnly,
                                              String requestId, long startedAt, RouteDecision decision,
-                                             Generation generation) {
+                                             Generation generation, SanitizationResult sanitization) {
         // 不可恢复的模型故障：503（在写日志之后抛，保证失败也有审计行）
         if (!generation.modelProducedResponse()) {
             CostEstimate cost = costCalculator.estimate(generation.used, generation.request, null);
@@ -382,7 +491,13 @@ public class RepairAssistantService {
                     decision, generation.used, true, generation.attempts, generation.fallbackUsed,
                     generation.fallbackReason, null, search.candidates(), 0, 0, 0, 0, startedAt,
                     null, null, cost, command.stream(), GENERATION_FAILED,
-                    generation.failureCategory, generation.errorBrief));
+                    generation.failureCategory, generation.errorBrief, sanitization));
+            logSuperseded(requestId, orderId, command.conversationId(), userId(command.principal()),
+                    decision, generation, sanitization, command.stream(), startedAt);
+            if (BUDGET_EXCEEDED.equals(generation.failureCategory)) {
+                throw new AssistantBudgetExceededException(
+                        "云端预算不足，已拒绝本次云端生成", "DAILY_BUDGET_EXCEEDED");
+            }
             if ("STREAM_ABORTED".equals(generation.failureCategory)) {
                 throw new AssistantStreamAbortedException("流式生成被中断");
             }
@@ -400,7 +515,10 @@ public class RepairAssistantService {
                 0, 0, startedAt,
                 generation.result == null ? null : generation.result.promptTokens(),
                 generation.result == null ? null : generation.result.completionTokens(),
-                cost, command.stream(), GENERATION_FAILED, generation.failureCategory, generation.errorBrief));
+                cost, command.stream(), GENERATION_FAILED, generation.failureCategory, generation.errorBrief,
+                sanitization));
+        logSuperseded(requestId, orderId, command.conversationId(), userId(command.principal()),
+                decision, generation, sanitization, command.stream(), startedAt);
         AssistantAnalyzeVO.GenerationView generationView = generationView(requestId, generation, decision,
                 elapsedMs, 0, 0, search.candidates(), 0, 0, GENERATION_FAILED,
                 generation.failureCategory, cost, command.stream());
@@ -460,8 +578,11 @@ public class RepairAssistantService {
             RouteDecision route = trace.route();
             LlmProvider used = trace.used();
             CostEstimate cost = trace.cost() == null ? CostEstimate.localUsage() : trace.cost();
+            SanitizationResult sanitization = trace.sanitization();
             ModelCallLog row = new ModelCallLog();
             row.requestId = trace.requestId();
+            row.parentRequestId = trace.requestId();
+            row.attemptNo = Math.max(1, trace.attempts());
             row.orderId = trace.orderId();
             row.conversationId = trace.conversationId();
             row.userId = trace.userId();
@@ -493,6 +614,7 @@ public class RepairAssistantService {
             row.costCurrency = cost.currency();
             row.priceVersion = cost.priceVersion();
             row.streamed = trace.streamed() ? 1 : 0;
+            applyPii(row, sanitization, route);
             callLogMapper.insert(row);
             log.info("助手调用落库 orderId={} requestId={} category={} modelCalled={} provider={} fallback={}",
                     trace.orderId(), trace.requestId(), trace.resultCategory(), trace.modelCalled(),
@@ -501,6 +623,70 @@ public class RepairAssistantService {
             // 追踪失败不阻断业务回答（分析与回答本身已完成）；如实打日志
             log.error("model_call_log 写入失败 orderId={} requestId={}", trace.orderId(), trace.requestId(), ex);
         }
+    }
+
+    /**
+     * 被重试/降级替换掉的**历次真实调用**单独落行（同一 `parent_request_id`、不同 `attempt_no`）。
+     *
+     * <p>没有这一步，`structure-retries=1` 时第一次真实消耗完全不入账，
+     * 预算与统计都会偏低（审测 P2-2）。
+     */
+    private void logSuperseded(String requestId, Long orderId, Long conversationId, Long userId,
+                               RouteDecision decision, Generation generation, SanitizationResult sanitization,
+                               boolean streamed, long startedAt) {
+        List<AttemptTrace> traces = generation.traces();
+        if (traces.size() <= 1) {
+            return;
+        }
+        for (int i = 0; i < traces.size() - 1; i++) {
+            AttemptTrace attempt = traces.get(i);
+            try {
+                ModelCallLog row = new ModelCallLog();
+                row.requestId = requestId + "#" + attempt.attemptNo();
+                row.parentRequestId = requestId;
+                row.attemptNo = attempt.attemptNo();
+                row.orderId = orderId;
+                row.conversationId = conversationId;
+                row.userId = userId;
+                row.provider = attempt.provider();
+                row.model = attempt.model();
+                row.modelRevision = attempt.modelRevision();
+                row.purpose = "ORDER_ASSIST";
+                row.modelCalled = 1;
+                row.elapsedMs = attempt.elapsedMs();
+                row.promptTokens = attempt.promptTokens();
+                row.completionTokens = attempt.completionTokens();
+                row.resultCategory = GENERATION_FAILED;
+                row.failureCategory = attempt.failureCategory();
+                row.errorBrief = attempt.errorBrief();
+                row.requestedMode = requestedModeName(decision, RoutingMode.LOCAL_ONLY);
+                row.routingMode = effectiveModeName(decision, RoutingMode.LOCAL_ONLY);
+                row.fallbackUsed = attempt.fallbackUsed() ? 1 : 0;
+                row.fallbackReason = attempt.fallbackReason();
+                row.cloudAuthorized = decision != null && decision.cloudAuthorized() ? 1 : 0;
+                row.providerAttempts = traces.size();
+                row.usageEstimated = attempt.cost() != null && attempt.cost().usageEstimated() ? 1 : 0;
+                row.estimatedCostMicros = attempt.cost() == null ? null : attempt.cost().amountMicros();
+                row.costCurrency = attempt.cost() == null ? null : attempt.cost().currency();
+                row.priceVersion = attempt.cost() == null ? null : attempt.cost().priceVersion();
+                row.streamed = streamed ? 1 : 0;
+                applyPii(row, sanitization, decision);
+                callLogMapper.insert(row);
+            } catch (RuntimeException ex) {
+                log.error("model_call_log（历史尝试）写入失败 requestId={} attempt={}",
+                        requestId, attempt.attemptNo(), ex);
+            }
+        }
+    }
+
+    private void applyPii(ModelCallLog row, SanitizationResult sanitization, RouteDecision route) {
+        if (sanitization != null) {
+            row.piiStrategy = sanitization.strategyVersion();
+            row.piiCategories = sanitization.categoriesCsv();
+        }
+        boolean cloud = route != null && route.primary() != null
+                && "CLOUD".equals(route.primary().providerKind());
+        row.cloudSafe = cloud ? (sanitization != null && sanitization.cloudSafe() ? 1 : 0) : null;
     }
 
     private static List<AssistantAnalyzeVO.ItemVO> toItems(List<CitationBinder.BoundItem> items) {
@@ -557,6 +743,30 @@ public class RepairAssistantService {
             effective = question.trim();
         }
         return effective.isEmpty() ? "维修" : effective;
+    }
+
+    /**
+     * 本工单可见的结构化个人资料（只取本工单关联客户/设备/收货人，不跨工单查询）。
+     *
+     * @param customer 客户（可空）
+     * @param device   设备（可空）
+     * @param order    工单
+     * @return 结构化 PII 集合
+     */
+    private static StructuredPii structuredPii(Customer customer, Device device, RepairOrder order) {
+        List<String> names = new ArrayList<>(2);
+        List<String> phones = new ArrayList<>(2);
+        List<String> serials = new ArrayList<>(1);
+        if (customer != null) {
+            names.add(customer.name);
+            phones.add(customer.phone);
+        }
+        if (device != null) {
+            serials.add(device.sn);
+        }
+        names.add(order.receiverName);
+        phones.add(order.receiverPhone);
+        return new StructuredPii(names, phones, serials, List.of(), List.of());
     }
 
     private String mask(String text, String field, Long orderId) {
@@ -684,7 +894,8 @@ public class RepairAssistantService {
     /** 生成阶段的内部状态。 */
     private record Generation(LlmProvider used, int attempts, boolean fallbackUsed, String fallbackReason,
                               ChatResult result, AssistantAnswer.Parsed parsed, ChatRequest request,
-                              String failureCategory, String errorBrief, boolean streamAborted) {
+                              String failureCategory, String errorBrief, boolean streamAborted,
+                              List<AttemptTrace> traces) {
 
         /** 模型是否产出了可解析的响应（用于区分"模型失败"与"结构失败"）。 */
         boolean modelProducedResponse() {
@@ -692,13 +903,43 @@ public class RepairAssistantService {
         }
     }
 
-    /** 落库追踪（字段与 V13+V14 列一一对应）。 */
+    /** 单次真实调用的审计快照（每次调用一行，含被重试/降级替换掉的调用）。 */
+    private record AttemptTrace(String provider, String model, String modelRevision, int attemptNo,
+                                long elapsedMs, Integer promptTokens, Integer completionTokens,
+                                CostEstimate cost, String failureCategory, String errorBrief,
+                                boolean fallbackUsed, String fallbackReason) {
+
+        static AttemptTrace of(LlmProvider provider, int attemptNo, long startedAtNanos, ChatResult result,
+                               String failureCategory, String errorBrief, boolean fallbackUsed,
+                               String fallbackReason, AssistantCostCalculator calculator) {
+            return new AttemptTrace(provider.providerId(), provider.modelId(),
+                    result == null ? provider.modelRevision() : result.modelRevision(),
+                    attemptNo, (System.nanoTime() - startedAtNanos) / 1_000_000,
+                    result == null ? null : result.promptTokens(),
+                    result == null ? null : result.completionTokens(),
+                    result == null ? CostEstimate.localUsage()
+                            : calculator.estimate(provider, null, result),
+                    failureCategory, errorBrief, fallbackUsed, fallbackReason);
+        }
+
+        /** 预留阶段就被拒（没有发生任何 HTTP 出站）。 */
+        static AttemptTrace rejected(LlmProvider provider, int attemptNo, long startedAtNanos,
+                                     String failureCategory, String errorBrief, boolean fallbackUsed,
+                                     String fallbackReason) {
+            return new AttemptTrace(provider.providerId(), provider.modelId(), provider.modelRevision(),
+                    attemptNo, (System.nanoTime() - startedAtNanos) / 1_000_000, null, null,
+                    CostEstimate.localUsage(), failureCategory, errorBrief, fallbackUsed, fallbackReason);
+        }
+    }
+
+    /** 落库追踪（字段与 V13+V14+V15 列一一对应）。 */
     private record Trace(String requestId, Long orderId, Long conversationId, Long userId,
                          RouteDecision route, LlmProvider used, boolean modelCalled, int attempts,
                          boolean fallbackUsed, String fallbackReason, String finishReason,
                          int retrievalCandidates, int contextChunks, int contextChars, int citationCount,
                          int rejectedCitationCount, long startedAt, Integer promptTokens,
                          Integer completionTokens, CostEstimate cost, boolean streamed,
-                         String resultCategory, String failureCategory, String errorBrief) {
+                         String resultCategory, String failureCategory, String errorBrief,
+                         SanitizationResult sanitization) {
     }
 }

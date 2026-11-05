@@ -24,7 +24,8 @@ public interface ModelCallLogMapper {
                                         conversation_id, requested_mode, routing_mode, fallback_used,
                                         fallback_reason, cloud_authorized, provider_attempts, finish_reason,
                                         usage_estimated, estimated_cost_micros, cost_currency,
-                                        price_version, streamed)
+                                        price_version, streamed,
+                                        attempt_no, parent_request_id, pii_strategy, pii_categories, cloud_safe)
             VALUES (#{log.requestId}, #{log.orderId}, #{log.userId}, #{log.provider}, #{log.model},
                     #{log.modelRevision}, #{log.purpose}, #{log.modelCalled}, #{log.retrievalCandidates},
                     #{log.contextChunks}, #{log.contextChars}, #{log.citationCount},
@@ -33,7 +34,9 @@ public interface ModelCallLogMapper {
                     #{log.errorBrief}, #{log.conversationId}, #{log.requestedMode}, #{log.routingMode},
                     #{log.fallbackUsed}, #{log.fallbackReason}, #{log.cloudAuthorized},
                     #{log.providerAttempts}, #{log.finishReason}, #{log.usageEstimated},
-                    #{log.estimatedCostMicros}, #{log.costCurrency}, #{log.priceVersion}, #{log.streamed})
+                    #{log.estimatedCostMicros}, #{log.costCurrency}, #{log.priceVersion}, #{log.streamed},
+                    #{log.attemptNo}, #{log.parentRequestId}, #{log.piiStrategy}, #{log.piiCategories},
+                    #{log.cloudSafe})
             """)
     @Options(useGeneratedKeys = true, keyProperty = "log.id", keyColumn = "id")
     int insert(@Param("log") ModelCallLog log);
@@ -91,7 +94,16 @@ public interface ModelCallLogMapper {
     com.wxxm.vo.AssistantStatsSummaryRow summary(@Param("from") java.time.LocalDateTime from,
                                                  @Param("to") java.time.LocalDateTime to);
 
-    /** P95 延迟（窗口函数；空区间返回 null）。 */
+    /**
+     * P95 延迟（最近秩法 / nearest-rank）。
+     *
+     * <p><b>P5 四轮修正</b>：旧写法 `rn >= CEIL(cnt*0.95)` 会取"最大的 5% 里的最大值"，
+     * 结果**恒等于全表最大值**（n=8 时 rn>=8 只剩最大那条，审测因此把 p95 判为失真）。
+     * 最近秩法应取**第 ceil(0.95×n) 个**观测值，即 `rn = CEIL(cnt*0.95)`。
+     *
+     * <p>样本量小时 P95 本就不可靠，服务层会同时返回样本量并给出 `p95Reliable` 标记，
+     * 不为了数字好看改口径。
+     */
     @Select("""
             SELECT MAX(elapsed_ms) FROM (
               SELECT elapsed_ms,
@@ -99,7 +111,7 @@ public interface ModelCallLogMapper {
                      COUNT(*) OVER () AS cnt
                 FROM model_call_log
                WHERE created_at >= #{from} AND created_at < #{to}
-            ) t WHERE rn >= CEIL(cnt * 0.95)
+            ) t WHERE rn = CEIL(cnt * 0.95)
             """)
     Long p95ElapsedMs(@Param("from") java.time.LocalDateTime from,
                       @Param("to") java.time.LocalDateTime to);

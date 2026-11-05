@@ -5,6 +5,7 @@ import com.wxxm.common.exception.AssistantCloudUnavailableException;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.config.AssistantProperties;
 import com.wxxm.service.assistant.CloudBudgetService;
+import com.wxxm.service.assistant.pii.SanitizationResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -88,19 +89,39 @@ public class ModelRouter {
     }
 
     /**
+     * 解析并校验请求的模式（只做白名单，不碰任何数据闸门）。
+     *
+     * <p>用于"检索之前就要 400"的场景：模式不合法属于参数错误，
+     * 不该等到检索完才告诉用户。脱敏/授权/预算等闸门仍由 {@link #decide} 负责。
+     *
+     * @param requested 请求模式（null = 配置默认）
+     * @return 生效的请求模式
+     * @throws BadRequestException 该模式未开放
+     */
+    public RoutingMode resolveRequested(RoutingMode requested) {
+        RoutingMode mode = requested == null ? defaultMode() : requested;
+        Set<RoutingMode> allowed = allowedModes();
+        if (!allowed.contains(mode)) {
+            throw new BadRequestException("当前部署未开放路由模式 " + mode + "（允许：" + allowed + "）");
+        }
+        return mode;
+    }
+
+    /**
      * 做出路由决策。
      *
      * @param requested       用户请求的模式（null = 配置默认）
      * @param contextChars    本次上下文总字符（AUTO 的长上下文规则用）
-     * @param desensitized    数据是否已脱敏（云端闸门 3）
-     * @param orderAuthorized 工单访问权是否成立（云端闸门 4；由服务层传入，路由层不重复查库）
+     * @param sanitization    出站脱敏结果（云端闸门 3；**必须是真实计算结果**，
+     *                        其 {@code sanitizedText} 就是随后发出去的文本）
+     * @param orderAuthorized 工单访问权是否成立（云端闸门 4；由服务层真实判定后传入）
      * @return 决策（primary 必非空）
      * @throws BadRequestException                 请求了未开放的模式（400）
      * @throws AssistantCloudUnavailableException  云端通道不可用/未授权（503+4703）
      * @throws AssistantBudgetExceededException    云端预算超限且模式为 CLOUD_ONLY（200+4704）
      */
     public RouteDecision decide(RoutingMode requested, int contextChars,
-                                boolean desensitized, boolean orderAuthorized) {
+                                SanitizationResult sanitization, boolean orderAuthorized) {
         RoutingMode requestedMode = requested == null ? defaultMode() : requested;
         Set<RoutingMode> allowed = allowedModes();
         if (!allowed.contains(requestedMode)) {
@@ -108,7 +129,7 @@ public class ModelRouter {
                     + "（允许：" + allowed + "）");
         }
 
-        CloudCheck cloud = checkCloud(desensitized, orderAuthorized);
+        CloudCheck cloud = checkCloud(sanitization, orderAuthorized);
         return switch (requestedMode) {
             case LOCAL_ONLY -> new RouteDecision(requestedMode, RoutingMode.LOCAL_ONLY,
                     registry.local(), null, false, LOCAL_ONLY);
@@ -156,14 +177,15 @@ public class ModelRouter {
         return new AssistantCloudUnavailableException("云端生成通道不可用：" + reason);
     }
 
-    private CloudCheck checkCloud(boolean desensitized, boolean orderAuthorized) {
+    private CloudCheck checkCloud(SanitizationResult sanitization, boolean orderAuthorized) {
         if (!registry.cloudReady()) {
             return CloudCheck.deny(CLOUD_NOT_CONFIGURED);
         }
         if (!properties.getProvider().getCloud().isEnabled()) {
             return CloudCheck.deny(CLOUD_NOT_AUTHORIZED);
         }
-        if (!desensitized) {
+        // 闸门 3：脱敏结果必须真实可用。null / cloudSafe=false 一律拒绝，绝无默认放行。
+        if (sanitization == null || !sanitization.cloudSafe()) {
             return CloudCheck.deny(DATA_NOT_DESENSITIZED);
         }
         if (!orderAuthorized) {
