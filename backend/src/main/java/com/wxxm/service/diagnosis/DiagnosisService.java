@@ -22,6 +22,7 @@ import com.wxxm.mapper.PartMapper;
 import com.wxxm.mapper.QuoteVersionMapper;
 import com.wxxm.mapper.RepairOrderMapper;
 import com.wxxm.security.AuthPrincipal;
+import com.wxxm.service.assistant.AssistantAdoptionService;
 import com.wxxm.service.order.OrderAccessGuard;
 import com.wxxm.service.order.OrderActionGuard;
 import com.wxxm.service.order.OrderService;
@@ -69,7 +70,9 @@ public class DiagnosisService {
 
     private static final Set<String> ALLOWED = Set.of(
             "faultType", "result", "symptom", "rootCause", "suggestedAction", "partsPlan",
-            "qcRequired", "attachmentIds", "changeSummary", "requestId", "expectedVersion");
+            "qcRequired", "attachmentIds", "changeSummary", "requestId", "expectedVersion",
+            // P5 二轮（ADR-0075）：可选追溯字段。传了才校验/回填，不改变任何业务规则。
+            "adoptionId");
     private static final Set<String> PARTS_PLAN_ALLOWED = Set.of("partId", "qty");
 
     private final DiagnosisRevisionMapper diagnosisRevisionMapper;
@@ -80,6 +83,7 @@ public class DiagnosisService {
     private final OrderActionGuard actionGuard;
     private final OrderAccessGuard accessGuard;
     private final OrderService orderService;
+    private final AssistantAdoptionService adoptionService;
 
     public DiagnosisService(DiagnosisRevisionMapper diagnosisRevisionMapper,
                             RepairOrderMapper repairOrderMapper,
@@ -88,7 +92,8 @@ public class DiagnosisService {
                             PartMapper partMapper,
                             OrderActionGuard actionGuard,
                             OrderAccessGuard accessGuard,
-                            OrderService orderService) {
+                            OrderService orderService,
+                            AssistantAdoptionService adoptionService) {
         this.diagnosisRevisionMapper = diagnosisRevisionMapper;
         this.repairOrderMapper = repairOrderMapper;
         this.quoteVersionMapper = quoteVersionMapper;
@@ -97,6 +102,7 @@ public class DiagnosisService {
         this.actionGuard = actionGuard;
         this.accessGuard = accessGuard;
         this.orderService = orderService;
+        this.adoptionService = adoptionService;
     }
 
     /**
@@ -139,6 +145,11 @@ public class DiagnosisService {
         boolean qcRequired = JsonBody.bool(root, "qcRequired", true);
         List<Long> attachmentIds = readIds(root, "attachmentIds", MAX_ATTACHMENTS);
         String partsPlanJson = normalizePartsPlan(root);
+        // 采纳草稿追溯（可选）：**先校验**，避免插入诊断版本后才发现草稿已用过
+        Long adoptionId = JsonBody.longOrNull(root, "adoptionId");
+        if (adoptionId != null) {
+            adoptionService.validateForDiagnosis(adoptionId, orderId, principal);
+        }
 
         // NFF 硬约束：qcRequired 必须 false（先拦成 400，避免撞 ck_dr_nff_qc 的 3819）
         if (result == 2 && qcRequired) {
@@ -232,6 +243,12 @@ public class DiagnosisService {
         int affected = repairOrderMapper.applyUpdate(update);
         if (affected != 1) {
             throw ConflictException.staleVersion(currentVersionOf(orderId));
+        }
+
+        // P5 二轮（ADR-0075）：可选回填"该诊断使用了哪条 AI 采纳草稿"。
+        // 同事务：回填失败（已用过/跨工单）→ 整体回滚，不产生"草稿被重复使用"的痕迹。
+        if (adoptionId != null) {
+            adoptionService.applyToDiagnosis(adoptionId, orderId, revision.id, principal);
         }
 
         DiagnosisCreatedResponse response = new DiagnosisCreatedResponse(revision.id, revision.revisionNo,
