@@ -16,14 +16,29 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface AssistantBudgetAccountMapper {
 
-    /** 确保账本行存在（幂等；并发插入用 INSERT IGNORE，不会报唯一键冲突）。 */
+    /**
+     * 创建账本行（**普通 INSERT**，不是 INSERT IGNORE）。
+     *
+     * <p>为什么不用 `INSERT IGNORE` + `SELECT FOR UPDATE`：两者组合会在同一主键上
+     * 产生"插入意向锁 + 记录锁"的交叉等待，并发预留时会互相死锁
+     * （审测实测 5 并发下 4 个被映射成 409/4202）。改为"先锁，锁不到再插入，
+     * 插入撞键就重试读"——只有一条加锁路径，不会形成环。
+     *
+     * @param key         账本键
+     * @param initialUsed 期初已花费
+     * @return 影响行数（1=创建成功；撞唯一键抛 DuplicateKeyException）
+     */
     @Insert("""
-            INSERT IGNORE INTO assistant_budget_account (account_key, used_micros, reserved_micros)
-            VALUES (#{key}, 0, 0)
+            INSERT INTO assistant_budget_account (account_key, used_micros, reserved_micros)
+            VALUES (#{key}, #{initialUsed}, 0)
             """)
-    int ensure(@Param("key") String key);
+    int insertRow(@Param("key") String key, @Param("initialUsed") long initialUsed);
 
-    /** 锁定并读取账本行（必须在事务内调用）。 */
+    /**
+     * 锁定并读取账本行（必须在事务内调用）。
+     *
+     * <p>这是预算并发安全的**唯一**加锁点：持锁期间完成"读余额 → 判定 → 占额度"。
+     */
     @Select("""
             SELECT account_key AS accountKey, used_micros AS usedMicros, reserved_micros AS reservedMicros
               FROM assistant_budget_account

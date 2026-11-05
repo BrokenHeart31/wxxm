@@ -82,10 +82,15 @@ public class CloudBudgetService {
         long monthlyReserved;
         try {
             LocalDate today = LocalDate.now();
-            dailyUsed = callLogMapper.sumEstimatedCostSince(today.atStartOfDay());
-            monthlyUsed = callLogMapper.sumEstimatedCostSince(today.withDayOfMonth(1).atStartOfDay());
-            dailyReserved = reservedOf(dayKey(today));
-            monthlyReserved = reservedOf(monthKey(today));
+            AssistantBudgetAccountMapper.BudgetAccountRow day = accountMapper.find(dayKey(today));
+            AssistantBudgetAccountMapper.BudgetAccountRow month = accountMapper.find(monthKey(today));
+            // 账本存在就以账本为准（期初已并入）；不存在则回落到日志汇总（首次部署当天）
+            dailyUsed = day != null ? day.usedMicros
+                    : callLogMapper.sumEstimatedCostSince(today.atStartOfDay());
+            monthlyUsed = month != null ? month.usedMicros
+                    : callLogMapper.sumEstimatedCostSince(today.withDayOfMonth(1).atStartOfDay());
+            dailyReserved = day == null ? 0 : day.reservedMicros;
+            monthlyReserved = month == null ? 0 : month.reservedMicros;
         } catch (RuntimeException ex) {
             // fail-closed：查不到用量就不允许新的云端花费（不能把 DB 故障当成"没花钱"）
             log.error("云端预算用量查询失败，按不允许处理（fail-closed）", ex);
@@ -134,11 +139,12 @@ public class CloudBudgetService {
         LocalDate today = LocalDate.now();
         String dayKey = dayKey(today);
         String monthKey = monthKey(today);
-        // 固定加锁顺序（day → month），避免两个事务交叉持锁死锁
-        accountMapper.ensure(dayKey);
-        accountMapper.ensure(monthKey);
-        AssistantBudgetAccountMapper.BudgetAccountRow day = accountMapper.lock(dayKey);
-        AssistantBudgetAccountMapper.BudgetAccountRow month = accountMapper.lock(monthKey);
+        // 固定加锁顺序（day → month），避免两个事务交叉持锁死锁。
+        // 首次创建时把该周期的历史花费并入账本（V15 上线当天不会低估预算）。
+        AssistantBudgetAccountMapper.BudgetAccountRow day =
+                lockOrCreate(dayKey, callLogMapper.sumEstimatedCostSince(today.atStartOfDay()));
+        AssistantBudgetAccountMapper.BudgetAccountRow month =
+                lockOrCreate(monthKey, callLogMapper.sumEstimatedCostSince(today.withDayOfMonth(1).atStartOfDay()));
 
         long dayCommitted = day == null ? 0 : day.usedMicros + day.reservedMicros;
         long monthCommitted = month == null ? 0 : month.usedMicros + month.reservedMicros;
@@ -217,6 +223,27 @@ public class CloudBudgetService {
         accountMapper.release(reservation.monthKey(), reservation.reservedMicros());
     }
 
+
+    /**
+     * 锁定账本行；不存在则创建后重新锁定。
+     *
+     * <p>只保留一条加锁路径：`SELECT ... FOR UPDATE` → 没有 → `INSERT`（撞键说明别人刚建，
+     * 再锁一次即可）。**不要**在同一事务里先 `INSERT IGNORE` 再 `FOR UPDATE`，
+     * 那样并发下会形成插入意向锁与记录锁的交叉等待（实测会死锁并被映射成 409）。
+     */
+    private AssistantBudgetAccountMapper.BudgetAccountRow lockOrCreate(String key, long initialUsed) {
+        AssistantBudgetAccountMapper.BudgetAccountRow row = accountMapper.lock(key);
+        if (row != null) {
+            return row;
+        }
+        try {
+            accountMapper.insertRow(key, initialUsed);
+        } catch (org.springframework.dao.DuplicateKeyException ignored) {
+            // 并发下别人先创建：直接重读（下面的 lock 会拿到对方的行）
+        }
+        return accountMapper.lock(key);
+    }
+
     /**
      * 回收过期预留（懒清扫，不依赖定时任务）。
      *
@@ -238,11 +265,6 @@ public class CloudBudgetService {
             }
         }
         return released;
-    }
-
-    private long reservedOf(String accountKey) {
-        AssistantBudgetAccountMapper.BudgetAccountRow row = accountMapper.find(accountKey);
-        return row == null ? 0 : row.reservedMicros;
     }
 
     /**

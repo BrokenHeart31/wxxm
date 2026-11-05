@@ -334,6 +334,9 @@ public class AssistantConversationService {
                 return message;
             } catch (DataIntegrityViolationException duplicate) {
                 // uk_am_conv_seq 冲突：重算序号再试一次；仍冲突 → 409（可重试）
+                log.debug("对话消息写入冲突 conv={} seq={} attempt={} cause={}",
+                        conversationId, message.sequence, attempt,
+                        duplicate.getMostSpecificCause().getMessage());
                 if (attempt == 1) {
                     throw new ConcurrentInsertConflictException("对话消息并发写入冲突，请重试");
                 }
