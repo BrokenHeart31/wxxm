@@ -251,7 +251,8 @@ public class RepairAssistantService {
                 generation.result == null ? null : generation.result.completionTokens(),
                 cost, command.stream(), answerType, null, null, sanitization));
         logSuperseded(requestId, order.id, command.conversationId(), userId(principal), decision,
-                generation, sanitization, command.stream(), startedAt);
+                generation, sanitization, command.stream(), startedAt,
+                search.candidates(), built.fragments().size(), built.totalChars());
         if (bound.rejectedCitationCount() > 0) {
             log.warn("助手剔除无效引用 {} 处 orderId={} answerType={}",
                     bound.rejectedCitationCount(), order.id, answerType);
@@ -349,8 +350,9 @@ public class RepairAssistantService {
                 } else {
                     result = used.generate(request);
                 }
-                parsed = AssistantAnswer.parse(result.text());
+                // 先结算再校验：schema 不合法也已经是"发生过、可能已计费"的真实调用
                 settleSuccess(reservation, used, request, result);
+                parsed = AssistantAnswer.parse(result.text());
                 failureCategory = null;
                 errorBrief = null;
                 traces.add(AttemptTrace.of(used, attempts, attemptStart, result, null, null,
@@ -493,7 +495,8 @@ public class RepairAssistantService {
                     null, null, cost, command.stream(), GENERATION_FAILED,
                     generation.failureCategory, generation.errorBrief, sanitization));
             logSuperseded(requestId, orderId, command.conversationId(), userId(command.principal()),
-                    decision, generation, sanitization, command.stream(), startedAt);
+                    decision, generation, sanitization, command.stream(), startedAt,
+                    search.candidates(), 0, 0);
             if (BUDGET_EXCEEDED.equals(generation.failureCategory)) {
                 throw new AssistantBudgetExceededException(
                         "云端预算不足，已拒绝本次云端生成", "DAILY_BUDGET_EXCEEDED");
@@ -518,7 +521,8 @@ public class RepairAssistantService {
                 cost, command.stream(), GENERATION_FAILED, generation.failureCategory, generation.errorBrief,
                 sanitization));
         logSuperseded(requestId, orderId, command.conversationId(), userId(command.principal()),
-                decision, generation, sanitization, command.stream(), startedAt);
+                decision, generation, sanitization, command.stream(), startedAt,
+                search.candidates(), 0, 0);
         AssistantAnalyzeVO.GenerationView generationView = generationView(requestId, generation, decision,
                 elapsedMs, 0, 0, search.candidates(), 0, 0, GENERATION_FAILED,
                 generation.failureCategory, cost, command.stream());
@@ -633,7 +637,8 @@ public class RepairAssistantService {
      */
     private void logSuperseded(String requestId, Long orderId, Long conversationId, Long userId,
                                RouteDecision decision, Generation generation, SanitizationResult sanitization,
-                               boolean streamed, long startedAt) {
+                               boolean streamed, long startedAt, int retrievalCandidates,
+                               int contextChunks, int contextChars) {
         List<AttemptTrace> traces = generation.traces();
         if (traces.size() <= 1) {
             return;
@@ -653,6 +658,11 @@ public class RepairAssistantService {
                 row.modelRevision = attempt.modelRevision();
                 row.purpose = "ORDER_ASSIST";
                 row.modelCalled = 1;
+                row.retrievalCandidates = retrievalCandidates;
+                row.contextChunks = contextChunks;
+                row.contextChars = contextChars;
+                row.citationCount = 0;
+                row.rejectedCitationCount = 0;
                 row.elapsedMs = attempt.elapsedMs();
                 row.promptTokens = attempt.promptTokens();
                 row.completionTokens = attempt.completionTokens();

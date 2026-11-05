@@ -109,6 +109,8 @@ public class AssistantStatsService {
                 success, successRate,
                 Math.round(summary == null || summary.avgElapsedMs == null ? 0 : summary.avgElapsedMs),
                 p95 == null ? 0L : p95,
+                total,
+                total >= properties.getLimits().getP95MinSample(),
                 value(summary == null ? null : summary.promptTokens),
                 value(summary == null ? null : summary.completionTokens),
                 value(summary == null ? null : summary.estimatedCostMicros),
@@ -118,7 +120,8 @@ public class AssistantStatsService {
                 value(summary == null ? null : summary.streamedCalls),
                 byDay, byModel,
                 new AssistantStatsVO.BudgetView(budget.allowed(), budget.reason(), budget.describe(),
-                        budget.dailyUsed(), budget.dailyLimit(), budget.monthlyUsed(), budget.monthlyLimit()),
+                        budget.dailyUsed(), budget.dailyLimit(), budget.monthlyUsed(), budget.monthlyLimit(),
+                        budget.dailyReserved(), budget.monthlyReserved()),
                 config);
     }
 
