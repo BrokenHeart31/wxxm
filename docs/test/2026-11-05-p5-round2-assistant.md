@@ -16,7 +16,7 @@
 |---|---|
 | 开工核实 | `HEAD=b4d4b33`、工作区清洁、最近 15 条提交、`git fetch origin --prune` 后 `main=1c1194c`（未推送）；`TODO/STATUS/HANDOFF/DECISIONS`、P5 一轮报告、`V13`、`LlmProvider`、`CitationBinder`、`RagContextBuilder`、`model_call_log`、工单助手前后端、V13 权限生命周期逐项读取 |
 | 已有能力（不重复建设） | `LlmProvider` 契约、`OllamaChatProvider`、`FakeChatProvider`、`RagContextBuilder`（预算/去重/同文档上限）、`AssistantPrompt` 注入防护、`AssistantAnswer` schema 校验、`CitationBinder` 标签式真实引用绑定、`Desensitizer`、`model_call_log`、工单「智能助手」分区 |
-| 提交分组 | 按业务功能 6 组：① 云端 Provider 与路由 ② 对话持久化 ③ 流式输出 ④ 建议采纳 ⑤ 调用统计与成本限制 ⑥ 测试与治理 |
+| 提交分组 | 按业务功能 **6 组**（均为本地提交，未 push）：① `0b0c923` 云端 Provider 与路由 ② `c0bac9c` 对话持久化 ③ `c6b0563` 流式输出 ④ `031e4fc` 建议采纳 ⑤ `755df62` 调用统计与成本限制 ⑥ `6882758` 测试与治理。后接一条仅回填提交号的治理提交 |
 | **未新增任务编号** | `T-P501`~`T-P504` 沿用 `TODO.md` 既有条目，未造重复编号 |
 
 | 任务 | 原状（P5 一轮） | 本轮交付 | 判定 |

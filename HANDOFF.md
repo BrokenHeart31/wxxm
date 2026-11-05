@@ -49,7 +49,7 @@
 |---|---|
 | 起点 | `b4d4b33`（清洁） |
 | 冻结面 | `git diff 9423db6..HEAD -- db/migrations/V1..V13` **空**；V14 只新增 |
-| 提交 | 6 组（云端 Provider 与路由 / 对话持久化 / 流式 / 采纳 / 统计与限额 / 测试治理），提交号见 `STATUS.md §1` |
+| 提交 | 6 组：`0b0c923`（Provider/路由）→ `c0bac9c`（对话）→ `c6b0563`（流式）→ `031e4fc`（采纳）→ `755df62`（统计）→ `6882758`（测试治理）；提交号亦见 `STATUS.md §1` |
 | 新增 ADR | `ADR-0074` / `ADR-0075` / `ADR-0076`；`ADR-0046~0058` 正文归档到 `docs/archive/decisions/implemented-0046-0058.md` |
 
 ## 3. 数字（都是实测）

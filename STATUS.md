@@ -21,7 +21,7 @@
 | RBAC 数据基线【已核实】 | `sys_role` 7 / `sys_menu` **42** / `sys_role_menu` **124** / `sys_user` 5 |
 | 数据库基线【已核实】 | **31 业务表** + `flyway_schema_history` / 7 触发器 / V14 `success=1`（三新表 + `model_call_log` 增 13 列） |
 | 演示数据【已核实】 | `wxxm_test` **893 单 / 383 附件**（本轮只做迁移与只读核对，未变）；E2E 隔离库 `wxxm_e2e_2026110402` 已 **V14** |
-| 分支 / 提交 | `feat/p3-frontend-experience`；远端 `main` 仍 = `1c1194c`（未推送） |
+| 分支 / 提交 | `feat/p3-frontend-experience`；本轮 6 组 `0b0c923`（Provider/路由）· `c0bac9c`（对话）· `c6b0563`（流式）· `031e4fc`（采纳）· `755df62`（统计）· `6882758`（测试治理）；远端 `main` 仍 = `1c1194c`（未推送） |
 
 > **P2 冻结声明（仍然有效）**：`9423db6` 之后不得改 P2 业务规则与历史迁移。
 > `git diff 9423db6..HEAD -- db/migrations/V1..V13` 为空；P4 的 V10~V12、P5 的 V13/V14 都是**只新增**。
