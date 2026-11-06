@@ -131,7 +131,7 @@
 ## ADR-0059 · 工单详情补 `qcRounds[].qcCheckId`（只读，不加端点）
 - **Status**: Accepted · 2026-10-29 · **正文已归档**（`docs/archive/decisions/implemented-0055-0059.md`）· 现行约束：详情 `qcRounds[]` 含 `qcCheckId`、报价列表项含 `snapshotHash`；只增只读字段，不加端点、不改状态机/权限码/错误码。
 
-# 第十三轮：3D 与技术选型的边界（2026-10-29 `T-P601` 前置评估）
+# 第十三轮：3D 与技术选型的边界（2026-10-29 `T-P611` 前置评估）
 
 ## ADR-0060 · 3D 走"2D 热点优先"，Three.js 只在"合法模型 + 节点可映射"同时成立时启用
 - **Status**: Accepted · 2026-10-29 · **正文已归档**（`docs/archive/decisions/implemented-0060.md`）· 现行约束：本阶段只做 **2D SVG 热点**（`DeviceDiagram.vue`）；层级二先 `<model-viewer>`；**Three.js 必须另立 ADR** 并附性能预算与降级；**禁止**抓取厂商 `.glb/.gltf/贴图`；3D 元数据**不进 `part` 主表**。
@@ -290,3 +290,9 @@
   3. `SecurityConfig` 放行 `DispatcherType.ASYNC/ERROR`（仅同一请求的后续分派，初次 REQUEST 仍要求认证）；`/messages/stream` 去掉 `produces`（`SseEmitter` 自带 `text/event-stream`）；错误响应显式 `Content-Type: application/json`，避免客户端 `Accept: text/event-stream` 时错误体变空。
 - **Consequences**: 流式阶段不再有"逐字预览"，但也不再展示未校验内容；Ollama 无 cancel API 的限制保留（不断言推理级中断，只保证服务端线程/连接/队列受控）。
 - **排除**: 前端剥离 JSON 语法继续展示（仍可能误导）；调大线程池掩盖阻塞（治标且更吃内存）；为 SSE 单独放开全部鉴权（会削弱安全边界）。
+
+## ADR-0080 · 系统管理中心的权限与审计模型
+- **Status**: Accepted · **Date**: 2026-11-06 · P6 第一轮（对应 P5 审测 §I.5）
+- **Decision**: ①新增 6 个权限码（`sys:user:read|write`、`sys:role:read`、`sys:branch:read`、`sys:audit:read`、`sys:config:read`），V16 只授予 ADMIN；②审计落库 `sys_audit_log`（只追加，UPDATE/DELETE 由触发器拒绝），日志文件双写保留；③**角色授权本轮只读**——在线改授权需先让令牌内权限可失效（权限版本号 + 强制重登），不在本轮硬做；角色分配仍可写，但受"不能改自己角色 / 最后一个管理员不可摘除"守卫；④停用账号用每请求状态校验（缓存 5s）实现秒级失效，不宣称瞬时；⑤IT 一律跑隔离 schema（`wxxm_it_*` 等），`IsolatedSchemaGuard` 拒绝共享库。
+- **Consequences**: 管理动作全部可检索、可追溯；`sys_menu` 42→49、`sys_role_menu` 124→130；新增 2 个触发器（总 9 个，DEFINER 仍为 `wxxm_migrator`）；在线改授权、网点增删、在线改配置延后到 `T-P614~T-P616`。
+- **正文**: `docs/design/37-system-admin.md`。**排除**: 给 `sys_user` 加 `role_code`（破坏一人多角色）；用日志文件充当审计查询源（无法分页/防篡改）；为"页面完整"先做点了不生效的权限编辑器。

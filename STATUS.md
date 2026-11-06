@@ -1,8 +1,8 @@
 # STATUS.md · 当前可验证状态
 
 > **只写"现在有效"的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-11-05 · 更新者：主理人 Agent（**P5 四轮：P0/P1 集中修复**）
-> 规模预算 ≤ 150 行。正式报告 `docs/test/2026-11-05-p5-round4-remediation.md`。
+> 最后更新：2026-11-06 · 更新者：主理人 Agent（**P6 一轮：系统管理中心与七角色账户**）
+> 规模预算 ≤ 150 行。正式报告 `docs/test/2026-11-06-p6-round1-report.md`。
 
 ---
 
@@ -10,100 +10,102 @@
 
 | 项 | 值 |
 |---|---|
-| 当前阶段 | P1 ✅ / P2 已冻结（`9423db6`）/ P3 ✅ / P3.5 进行中 / P4 四轮 ✅ / **P5 四轮修复 ✅（可进入最终交付审测）** |
-| 本轮交付（第十五轮） | 修掉三审的 **P0-1**（历史 PII 出站）、**P0-2**（脱敏闸门硬编码）、**P1-1**（预算并发超限）；连带修 SSE 预览/读取超时/重试计费/P95；运行时发现并修掉 **SSE 在真实容器 401** |
-| 任务状态 | `T-P501`~`T-P504` ✅（四轮补强）；`T-P505` ⬜ 新增（采纳来源时效校验） |
-| 仍未完成 | `R76` 拒答（检索层 12.5%）；`R69` 真实 ClamAV；`R75` 知识可见范围；OCR；`T-P306/307/309/314/319`；最终交付审测 |
-| 技术栈 | Spring Boot 4.1.2 + Java 17（JDK21 编译）+ MyBatis-Plus 3.5.18；Ollama 0.40.11 + `bge-m3` + `qwen3:4b-instruct`；Vue 3.5.44 |
-| 后端工程 | `backend/`；端口 8081；59/60 契约端点（唯一未实现：`POST /api/mini/auth/login`，属 `T-P701`） |
-| 前端工程 | `frontend/`；工单三子页 + `/assistant-stats`；`vue-tsc` 0 错 |
-| 契约版本【已核实】 | **v3.0**：`generation.delta` 改 `receivedChars`；统计增 `p95SampleSize`/`p95Reliable`/`dailyReserved`/`monthlyReserved` |
-| RBAC 数据基线【已核实】 | `sys_role` 7 / `sys_menu` 42 / `sys_role_menu` 124 / `sys_user` 5 |
-| 数据库基线【已核实】 | **33 业务表**（含 V15 两张预算账本）+ `flyway_schema_history` / 7 触发器 / **V15 `success=1`** |
-| 演示数据【已核实】 | `wxxm_test` **893 单 / 383 附件**（只读核对未变）；E2E 库 `wxxm_e2e_2026110402` 已 **V15** |
-| 分支 / 提交 | `feat/p3-frontend-experience`；本轮 6 组：`805cf9d`（PII/六闸）· `f5c9d97`（预算）· `c5bb31e`（SSE/超时）· `326364d`（记账/P95）· `a7171cf`（SSE 运行时安全）· `3d0eb3c`（落库顺序）；远端 `main=1c1194c`（未推送） |
+| 当前阶段 | P1 ✅ / P2 已冻结（`9423db6`）/ P3 ✅ / P3.5 进行中 / P4 ✅ / P5 已结项（无 P0/P1）/ **P6 一轮 ✅** |
+| 本轮交付 | 系统管理中心（账户/角色/网点/审计/配置）+ 七角色账户体系 + P5 三项遗留收口 |
+| 任务状态 | `T-P611`（账户管理）✅ · `T-P612`（角色矩阵/网点）✅ · `T-P613`（七角色验收）✅ · `T-P614`（审计/配置）✅ · `T-P615`（在线改授权）⬜ · `T-P616`（网点增删/在线配置）⬜ |
+| 技术栈 | Spring Boot 4.1.2 + Java 17（JDK21 编译）+ MyBatis-Plus 3.5.18；Vue 3.5.44 + Vite 7 |
+| 后端工程 | `backend/`；端口 8081；契约 60+ 端点（本轮新增 `/admin/**` 10 个端点） |
+| 数据库 | **34 表 / 9 触发器 / V16 `success=1`**（V16 新增 `sys_audit_log` + 2 列 + 6 权限点 + 7 菜单行） |
+| 权限码 | **41 个**（35 + `sys:*` 6 个）；`sys_menu` 49 行 / `sys_role_menu` 130 对 |
 
-> **P2 冻结声明（仍然有效）**：`9423db6` 之后不得改 P2 业务规则与历史迁移。
-> V1~V14 **无 M/D**；P4 的 V10~V12、P5 的 V13/V14/V15 都是**只新增**。
-
-## 2. 环境矩阵【已核实·2026-11-05】
+## 2. 环境矩阵【已核实·2026-11-06】
 
 | 工具 | 实测 | 判定 |
 |---|---|---|
 | Git / Maven / JDK21 | 2.55.0 / 3.8.8 / Temurin 21.0.12.1 | ✅ |
-| MySQL | 8.0.44 @ 127.0.0.1:3306 | ✅（本轮曾因资源耗尽掉线，已重启） |
-| Node / pnpm | v24.21.0 / 11.28.5 | ✅ |
-| 本地生成模型 | `qwen3:4b-instruct`（digest `0edcdef34593…`） | ✅ 本轮真实调用通过 |
-| **云端模型凭据** | 8 个常见变量**全 absent** | ❌ 真实云端未验证 |
+| MySQL | 8.0.44 @ 127.0.0.1:3306 | ✅ |
+| Node / pnpm | v22.22.2 / 12.18.0 | ✅ |
+| 本地生成模型 | `qwen3:4b-instruct` + `bge-m3` | ✅ |
+| 云端凭据 | 8 个变量仍 absent | ❌ 真实云端仍未联调 |
 | ClamAV | 未安装 | ❌ `R69` |
-| 默认 shell `java` | 1.8.0_504 | ⚠️ 必须显式 `JAVA_HOME` |
 
-### 2.1 本地运行基线
+### 2.1 数据库与隔离环境
 
-| 项 | 值 |
-|---|---|
-| 应用库 / 测试库 | `wxxm`（0 表）/ `wxxm_test`（`ADR-0050`，已 V15） |
-| 迁移 | `bash db/scripts/migrate.sh`；迁移账号**平时锁定**；V15 需 `CREATE/ALTER`（9 项权限） |
-| 白名单 | `wxxm_test` / `wxxm_t113` / `wxxm_e2e_*`（仍拒绝 `wxxm`/`lims`） |
-| **助手默认** | `chat=ollama` + `qwen3:4b-instruct`；`LOCAL_ONLY` / `allow-cloud-fallback=false` / `cloud.enabled=false` |
-| 预算 | 日/月限额默认 0（`BUDGET_ZERO` 拒绝云端）；启用前由管理员标定价格与限额 |
-| E2E | `bash tools/e2e/run-e2e.sh`（隔离 V15 schema + `fake` 扫描/向量/助手） |
+| 用途 | schema | 版本 |
+|---|---|---|
+| 应用共享库（**只读参照，不再作为 IT 写目标**） | `wxxm_test` | V15 |
+| 集成测试专用（本轮新建） | `wxxm_it_20261106` | **V16** |
+| 运行/端到端验证（本轮新建） | `wxxm_e2e_20261106` | **V16** |
+| 浏览器 E2E | `wxxm_e2e_2026110402` | V15 |
+
+**IT 默认目标已改为 `wxxm_it_local`**（`application-test.yml`），并由 `IsolatedSchemaGuard`
+在开跑前打印 `DATABASE()` / `CURRENT_USER()`，非 `wxxm_it_* / wxxm_e2e_* / wxxm_qa_* / wxxm_t113`
+**立即失败**。
+
+### 2.2 `wxxm_test` 的**真实**变更记录（纠正此前表述）
+
+> 此前 `STATUS`/`HANDOFF` 写的"893 单 / 383 附件**只读核对未变**"**不准确**，现更正并保留事实。
+
+| 时间 | 变更 | 数量 |
+|---|---|---|
+| 2026-11-05 14:17 | V15 迁移（唯一结构变更） | 2 表 + 5 列 |
+| 2026-11-05 15:21 | 预算预留 + 账本（第四轮运行期验证） | 预留 8 行 / 账本 2 行 |
+| 2026-11-05 16:31–16:34 | 助手会话与调用日志 | 会话 2 / 消息 2 / 调用日志 2 |
+| 2026-11-05 16:40 | **附件上传 1 个**（`WX20261103000040`，`STAFF:1`） | 附件 **383 → 384** |
+
+当前计数：`repair_order=893`（未变）、`attachment=384`。**这是一次只读边界突破**，
+记录为治理例外（P5 审测 §F.4）。自本轮起，所有写测试只允许在隔离 schema 内进行。
 
 ## 3. 测试基线（只写真实跑过的）
 
 | 门禁 | 命令 | 结果 | 证据 |
 |---|---|---|---|
-| **后端单测** | `cd backend && mvn -o -B test` | ✅ **336/336** | `_logs/p5r4/unit-final.log` |
-| **后端集成** | `mvn -o -B -Pit test`（V15 `wxxm_test`） | ✅ **326 执行 / 2 失败 / 8 skipped**（失败为知识库存储态，见报告 G.1） | `_logs/p5r4/it-full2.log` |
-| **P5 专项 IT** | `-Dtest='Assistant*IT'` | ✅ PII 6 / 预算 3 / 路由 9 / 成本 3 / 对话 8 / 采纳 3 / 统计 2 / 助手 10 | 同上 |
-| **前端** | `vue-tsc` / `vitest` / `vite build` | ✅ 0 错 / **42/42** / 成功 | 本轮命令输出 |
-| **最终产物** | JAR（15:24）、`frontend/dist`（15:23） | ✅ 晚于最后一次源码提交 | 文件时间戳 |
-| **浏览器 E2E** | `bash tools/e2e/run-e2e.sh` | ✅ **80/80**（0 failed / 0 flaky / 0 skip，V15 隔离库） | `_logs/p5r4/e2e.log`、`_logs/e2e-run/` |
-| **多进程预算** | 两实例（18091/18092）+ 受控 stub | ✅ 6 并发 → 1 成功 / 5×4704；stub 1 次；used 8788 ≤ 13367 | `_logs/p5r4/` |
-| **出站 PII** | 两实例 + 受控 stub | ✅ 2 个请求体，原始 PII 命中 **0**；历史块显示 `[客户]/[手机号]/[序列号]/[地址]` | `_logs/p5r4/evidence-pii-egress.jsonl` |
-| **本地真实模型** | 隔离库 + 真实 ollama | ✅ `ANSWERED` / 147.6 s / 1312+731 tokens / 6 条引用 | `_logs/p5r4/` |
-| **真实云端 API** | — | ❌ **未执行**（无凭据），不记通过 | 报告 §G |
+| 后端单测 | `mvn -o -B test` | ✅ **336/336** | `_logs/p6r1/unit.log` |
+| 助手专项 IT | `-Dtest='AssistantPiiEgressIT,AssistantRoutingIT'`（`wxxm_it_20261106`） | ✅ **16/16**（新增 AUTO `cloud_safe` 用例） | `_logs/p6r1/it-assistant-pii.log` |
+| 知识库回归 | `-Dtest='KnowledgeIndexIT#shouldRebuildStaleDocuments,KnowledgeRebuildLifecycleIT#shouldPageThroughMoreThanFiveHundredDocuments'` | ✅ **2/2**（原为 2 失败） | `_logs/p6r1/it-knowledge-fixed.log` |
+| 外部文档不被改动 | 运行前后 `kb_document` 逐行 diff | ✅ **完全一致** | `_logs/p6r1/kb-before.tsv` / `kb-after.tsv` |
+| 七角色矩阵 | `python tools/tests/role-matrix.py` | ✅ **78/78** | `_logs/p6r1/role-matrix-result.json` |
+| 前端类型 | `vue-tsc --noEmit` | ✅ 0 错 | 本轮命令输出 |
+| 前端构建 | `vite build` | ✅ 成功（69 assets） | `_logs/p6r1/fe-build.log` |
+| 浏览器 E2E | 未在本轮重跑 | — | 新增页面尚未进入 Playwright 用例 |
 
-## 4. 本轮关键修订
+## 4. 本轮关键实现
 
-| # | 修订 | 结果 |
+| # | 内容 | 位置 |
 |---|---|---|
-| 1 | **出站文本一次组装、一次脱敏** | 路由检查与 Provider 发送是同一份 `sanitizedText`；历史消息不再有旁路 |
-| 2 | **六闸消费真实值** | `desensitized/orderAuthorized` 不再硬编码；`null`/`cloudSafe=false` 一律拒绝 |
-| 3 | **预算账本 + 预留** | `SELECT ... FOR UPDATE` 串行化；5 并发（单进程/多进程）均只放行 1 个 |
-| 4 | **每次真实调用单独记账** | `attempt_no`/`parent_request_id`；重试成本不再漏记 |
-| 5 | **流式只给进度** | `delta` 无原文；schema + 引用绑定后才出正式回答 |
-| 6 | **读取超时** | 空闲/总时限，超时释放线程与连接 |
-| 7 | **SSE 真可用** | 放行 ASYNC/ERROR 分派；403/404 与同步一致 |
-| 8 | **P95 口径修正** | 最近秩法 + 样本量与可信标记 |
+| 1 | 账户管理 6 端点 + 5 类守卫（自我提权/最后管理员/口令策略/用户名唯一/网点有效） | `controller/AdminUserController`、`service/admin/AdminUserService` |
+| 2 | 角色矩阵（只读）+ 权限目录 + 网点分布 | `AdminRoleController`、`AdminBranchController` |
+| 3 | 审计落库（只追加）+ 查询 | `common/audit/DbAuditRecorder`、`AdminAuditController`、V16 |
+| 4 | 系统状态/配置（密钥只显示就绪，标注重启生效） | `AdminSystemController`、`AdminSystemService` |
+| 5 | 停用账号秒级失效（5s 缓存） | `service/account/AccountStatusChecker` + `JwtAuthenticationFilter` |
+| 6 | 前端六个页面（概览/账户/角色/网点/审计/配置） | `views/admin/*`、`api/admin.ts` |
+| 7 | AUTO `cloud_safe` 按实际 Provider 记账 | `RepairAssistantService#applyPii` |
+| 8 | IT 隔离守卫 + 知识库用例口径修复 | `IsolatedSchemaGuard`、两个知识库 IT |
 
 ## 5. 进行中（文件所有权声明）
 
 | 任务 | Owner | 占用文件 | 说明 |
 |---|---|---|---|
-| 最终交付审测（下一轮） | 未开始 | — | 本轮 6 组提交完成即释放 `backend/**`、`frontend/**` |
+| — | — | — | 本轮已收尾，`backend/**`、`frontend/**`、`db/migrations` 已释放 |
 
 ## 6. 未决与风险
 
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
-| **R83**（新） | 真实云端仍未联调 | 模型标识/Schema 支持/流式 usage/计费未知 | 凭据到位后用 `AssistantPiiEgressIT` 同口径复核 |
-| **R84**（新） | 脱敏为启发式，未知第三方姓名无法保证识别 | 极小概率漏遮 | 产品保留 LOCAL_ONLY 与改写提示；`cloudSafe=false` 主动拒绝 |
-| **R85**（新） | 限流仍是进程内 | 多实例总量 = 实例数 × 限额 | 预算已跨实例安全；限流需时另立任务（不引入 Redis） |
-| **R86**（新） | 采纳来源 chunk 未校验时效（P2-4） | 文档停用后仍可采纳历史建议 | `T-P505` |
-| **R76** | 检索层拒答 4/32（12.5%） | `matched=false` 不能当"无答案" | 未动 P4 阈值 |
-| **R77** | 本地 4B 模型 CPU 40~150 s/次 | 等待长 | 流式进度 + 阶段提示；不承诺质量 |
-| R79/R80/R81/R82 | 与上轮相同（云端未验证/价格未标定/限流进程内/对话无 TTL） | — | 见 `DECISIONS.md` |
+| **R87** | 在线改角色授权未开放（只读矩阵） | 管理员不能在线调权限 | `T-P615`：权限版本号 + 强制重登 |
+| **R88** | 网点无增删/停用 | 新网点需改库 | `T-P614`：先定单号序列与在途单据规则 |
+| **R89** | 系统配置只读 | 改配置需重启 | `T-P616`：配置中心化（含审计与回滚） |
+| **R90** | 七角色只验到"权限码→API"，未逐角色跑完整单据动作 | 岗位端到端覆盖不全 | `T-P613` 二轮：每角色一条真实业务链路 |
+| **R91** | 停用生效为秒级（≤5s），多实例有窗口 | 极端情况下 5s 内仍可操作 | 如实写入文档；如需瞬时，需令牌黑名单 |
+| R83/R84/R85/R86/R76/R69 | 与 P5 相同（云端未联调/脱敏启发式/限流进程内/采纳时效/拒答率/ClamAV） | — | 见 `DECISIONS.md` 与 P5 报告 |
 
 ## 7. 交付物索引
 
 | 类别 | 文件 |
 |---|---|
-| **数据库** | `db/migrations/V15__assistant_pii_and_budget.sql`、`db/README.md`、`db/scripts/{provision-migrator,verify-migrator-denials,migrate}.sh` |
-| **后端（脱敏）** | `service/assistant/pii/{StructuredPii,SanitizationResult,PiiSanitizer,PiiCategory}.java` |
-| **后端（预算）** | `service/assistant/CloudBudgetService`、`mapper/AssistantBudget{Account,Reservation}Mapper`、`common/stream/BoundedLineStream` |
-| **后端（编排）** | `service/assistant/{RepairAssistantService,AssistantStreamService,AssistantStatsService,AssistantPrompt}`、`service/model/{ModelRouter,OpenAiCompatibleChatProvider,OllamaChatProvider}`、`security/SecurityConfig` |
-| **契约** | `docs/api/api-spec.md`（v3.0）、`docs/api/endpoints-assistant.md`、`docs/api/README.md` |
-| **设计与决策** | `docs/design/36-assistant-dual-model.md`（§12）、`DECISIONS.md`（`ADR-0077/0078/0079`） |
-| **测试报告** | `docs/test/2026-11-05-p5-round4-remediation.md`（A~I） |
-| **治理** | `TODO.md`、`HANDOFF.md`、`docs/journal/2026-11-05-lead-p5-round4.md` |
+| **数据库** | `db/migrations/V16__system_admin_audit_and_permissions.sql` |
+| **后端** | `controller/Admin*.java`、`service/admin/*`、`service/account/AccountStatusChecker`、`vo/admin/AdminViews`、`dto/admin/AdminRequests`、`common/audit/DbAuditRecorder` |
+| **前端** | `views/admin/{AdminOverviewView,AdminUsersView,AdminRolesView,AdminBranchesView,AdminAuditView,AdminSystemView}.vue`、`api/admin.ts`、`router/routes.ts` |
+| **测试** | `tools/tests/role-matrix.py`、`it/IsolatedSchemaGuard`、`it/AssistantPiiEgressIT`（场景 G） |
+| **设计/决策** | `docs/design/37-system-admin.md`、`ADR-0080` |
+| **报告** | `docs/test/2026-11-06-p6-round1-report.md` |
