@@ -184,28 +184,12 @@
 - 全文（含排除项与代价）已归档：`docs/archive/decisions/ADR-0070-knowledge-base.md`。
 
 ## ADR-0071 · 模型一致性做成检索条件；门控改为"语义下限或字面覆盖率"（`T-P403` 二轮）
-- **Status**: Accepted · **Date**: 2026-11-04 · 实施 `docs/design/33-embedding-migration.md` · 评测 `docs/test/2026-11-04-t404-retrieval-eval.md`
-- **Context**: embedding 由 `hashing`（384 维）换成 `bge-m3`（1024 维）：库里会并存两种维度的向量；阈值原按"归一化词法分数"设，而它按本轮最高分归一、恒为 1.0，等于没有门限（6 条无关问题 6 条都有结果）。
-- **Decision**:
-  1. **模型一致性是检索条件**：`model_id + dimension` 下推到 `findSearchCandidates` 的 SQL，候选集从构造上只含单一模型（Java 侧保留二次校验）。**不**"查回来再过滤"——旧模型块会进 BM25 通道参与排序，产出无法解释的混合结果。
-  2. **切换顺序固定**：改配置 → `POST /knowledge/reindex {scope:"STALE"}` → 轮询 `runId` → `index-status` 确认 `consistent=true`。未重建文档**按设计检索不到**，必须由 `staleDocs`/`warning` 与界面明示，不能把覆盖度下降说成"没有相关内容"。
-  3. **重建异步 + 逐篇事务**：新增 `kb_index_run`（V11 **只建表**，不触发 ALTER 扩权）；单篇"先删后插"单事务；`STALE` 只挑模型不一致或失败项，中断后原样重跑即续做；重启后残留 `status=0` 标记为"中断"。
-  4. **门控**：`cosine≥0.55` **或** `IDF 加权查询覆盖率≥0.18`；归一化 BM25 降级为"仅排序"。两值在 **tune 集**标定，heldout 只汇报。
-  5. **工单助手只检索**：上下文由服务端读工单并过 `OrderAccessGuard`，查询再走 `Desensitizer`；不判在保、不报价、不改状态、不生成结论。另修：512 字节头截断落在汉字中间会误判"不是合法 UTF-8"（22 篇里 16 篇被 400 拒），改为只允许末尾截断。
-- **Consequences**: 同集 Recall@5 **0.491→0.815**、nDCG@10 **0.427→0.727**。代价：换模型必有重建空窗；余弦阈值与模型强相关（须重标定）；**拒答仍 3/6**，`matched=false` 只能读作"未达下限"（`R76`）。
-- **排除**: 加 `embedding_generation` 双索引（多存一份向量）；Java 侧过滤；继续用归一化词法分数当门限；把 0.55 当通用常数；用 LLM 判定拒答（属 P5，会让检索依赖生成服务）。
+- **Status**: Accepted · **Date**: 2026-11-04 · **正文已归档**：`docs/archive/decisions/accepted-0071-0072.md`
+- 现行约束：`model_id + dimension` 下推到 SQL（不做事后过滤）；切模型必须重建并显式报告 `staleDocs`；门控 `cos≥0.55` 或 `IDF 覆盖率≥0.18`（tune 集标定）；工单助手只检索、不判定。
 
-# 第十八轮：P4 四轮审测问题集中修复（2026-11-04 `R74`/`R76`/`P1-01`~`P1-07`）
 ## ADR-0072 · 候选全量流式扫描 + 型号规范化列 + 重建租约（替代 ADR-0070 的候选截断与 ADR-0071 的重建单飞）
-- **Status**: Accepted · **Date**: 2026-11-04 · 依据 `docs/review/10-p4-round3-independent-audit.md` · 实施 `V12`
-- **Context**: 三轮审测实测：`ORDER BY document_id, chunk_no LIMIT 2000` 在 50k 块时只覆盖 40/1001 篇文档（针测试：无过滤 0 命中，加过滤 1 命中）；品牌/型号字符串精确匹配让"小米13"查不到《小米 13 手册》且仍返回通用资料；`scope=ALL` 的 `id ASC LIMIT 500` 到不了 501 篇；三并发重建互标"上次中断"（TOCTOU）；崩溃残留 `status=1` 永不被 STALE 选中；50k 检索 6.4 s 的根因是 `innodb_buffer_pool_size=128MB` 小于 392MB 工作集。
-- **Decision**:
-  1. **候选不再截断**：按主键游标（`c.id > ?`）**流式扫描全部可见块**，每批只保留统计量（id/余弦/长度/查询词频），Top-K 回表取正文；`STRAIGHT_JOIN` 强制以 `kb_chunk` 为驱动表（否则优化器按 `kb_document` 驱动、每批 filesort 5 万行，实测 25 s → 0.45 s/批）。保留 `maxScanChunks` 安全阀，触发时响应 `truncated=true` 并 WARN——**截断必须可见**。
-  2. **型号规范化是列不是函数**：`V12` 增加 `brand_norm`/`device_model_norm`，写入时由应用做 NFKC+去空白+去分隔符+小写（`DeviceModelNormalizer`），检索等值比较。等价类只抹书写差异：`小米 13≡小米13≡ｉＰｈｏｎｅ　１３`，但 `iPhone 13 ≠ 13 Pro`、`Mate 60 ≠ Mate 60 Pro`。响应新增 `scopeMatch`（MODEL/GENERIC/NONE/UNSCOPED），界面标"本机型资料/通用资料"。
-  3. **重建是带租约的任务**：`uk_kb_run_single`（`status=0` 生成列唯一键）做**数据库级原子认领**，替代 `countRunning()+abandonRunning()`；`heartbeat_at` 逐篇刷新，只有心跳超期才判中断；`scope=ALL` 改 keyset 游标（`last_document_id`）；超期 `status=1` 文档回收为 `status=3` 并写明原因。
-  4. **容量是部署基线**：`innodb_buffer_pool_size ≥ 1.5 × (kb_chunk 体积)`，`db/mysql/my.ini.example` + `db/scripts/check-db-capacity.sh` 把这条变成可断言项。
-- **Consequences**: 50k 片段 2 GB 缓冲池下 P50 1.49 s / P95 1.69 s（旧实现 1.05 s 但只覆盖 4% 文档）；128 MB 下 2.04/3.07 s。代价：**每次检索要读全部向量**（50k×4KB≈205MB），这是精确检索的固有成本；到 10 万块以上需要 ANN（届时另立 ADR）。
-- **排除**: 提高 LIMIT（只是把悬崖推后）；随机抽样候选（无法证明召回）；SQL `LIKE '%型号%'`（会把 Pro 手册套给非 Pro）；`GET_LOCK` 持连接做互斥（连接池占用不可控）；在应用启动时 `SET GLOBAL` 改 MySQL 参数（越权且不可审计）；为性能砍掉 BM25 或 Dense 任一通道。
+- **Status**: Accepted · **Date**: 2026-11-04 · **正文已归档**：`docs/archive/decisions/accepted-0071-0072.md`
+- 现行约束：主键游标流式扫描全部可见块（截断必须 `truncated=true`）；`brand_norm`/`device_model_norm` 写入时规范化；`uk_kb_run_single` 数据库级认领 + 心跳；`innodb_buffer_pool_size ≥ 1.5 × kb_chunk 体积`。
 
 # 第十九轮：P5 一轮 生成式维修助手（2026-11-04 `T-P501`/`T-P503`/`T-P504` 生成侧，设计 `docs/design/35-repair-assistant.md`）
 ## ADR-0073 · 生成式助手：本地 Ollama 生成 + 标签式引用绑定 + 两层拒答；模型产出永不落业务判定字段
@@ -296,3 +280,21 @@
 - **Decision**: ①新增 6 个权限码（`sys:user:read|write`、`sys:role:read`、`sys:branch:read`、`sys:audit:read`、`sys:config:read`），V16 只授予 ADMIN；②审计落库 `sys_audit_log`（只追加，UPDATE/DELETE 由触发器拒绝），日志文件双写保留；③**角色授权本轮只读**——在线改授权需先让令牌内权限可失效（权限版本号 + 强制重登），不在本轮硬做；角色分配仍可写，但受"不能改自己角色 / 最后一个管理员不可摘除"守卫；④停用账号用每请求状态校验（缓存 5s）实现秒级失效，不宣称瞬时；⑤IT 一律跑隔离 schema（`wxxm_it_*` 等），`IsolatedSchemaGuard` 拒绝共享库。
 - **Consequences**: 管理动作全部可检索、可追溯；`sys_menu` 42→49、`sys_role_menu` 124→130；新增 2 个触发器（总 9 个，DEFINER 仍为 `wxxm_migrator`）；在线改授权、网点增删、在线改配置延后到 `T-P614~T-P616`。
 - **正文**: `docs/design/37-system-admin.md`。**排除**: 给 `sys_user` 加 `role_code`（破坏一人多角色）；用日志文件充当审计查询源（无法分页/防篡改）；为"页面完整"先做点了不生效的权限编辑器。
+# 第二十一轮：P6 二轮 在线授权 / 配置中心 / 设备图谱（2026-11-06）
+## ADR-0081 · 权限版本 + 强制重新认证（替代 `ADR-0080 ③` 的"角色授权只读"）
+- **Status**: Accepted · **Date**: 2026-11-06 · 实施 `V17` + `AccountStatusChecker` + `X-Auth-Reason`
+- **Decision**: `sys_user.auth_version` 与 `sys_role.auth_version` 组合成授权代次 `u{userVer}r{roleVer}` 写进 JWT `ver`；每请求比对（缓存 3s，写操作主动失效），不符 → **401 + `X-Auth-Reason: AUTH_VERSION_CHANGED`**，前端**跳过续期**、清会话、回登录页说明原因。改角色授权/员工角色/网点/口令/启停/强制下线均 +1。守卫：不能编辑自己持有的角色、`sys:*` 只授 ADMIN、ADMIN 必须保留 4 个写权限、`expectedVersion` 防并发。
+- **Consequences**: 撤销与新增都要求重登（比"新增静默生效"更安全、更少歧义）；多实例靠同表 + 3s 缓存收敛；上线前签发、无 `ver` 的旧令牌会被跳过校验（最长一个 access TTL 的兼容窗口，如实登记）。
+- **排除**: 全局单一代次（改一个角色踢全公司）；令牌黑名单/Redis（引入新中间件，`ADR-0035` 禁止）；只改前端菜单。
+
+## ADR-0082 · 配置中心只承载"即时生效、无密钥"的运行期配置
+- **Status**: Accepted · **Date**: 2026-11-06 · 实施 `V17 sys_config/sys_config_history` + `ConfigCenterService`
+- **Decision**: 表**没有** `sensitive` 列，密钥类键名在服务层被黑名单拒绝；只收 5 个由 `AssistantProperties` 运行期读取的键；DB 覆盖 ENV（页面标 `source=DB`）；每次修改 `value_version+1` + 只追加历史 + 审计；回滚 = 用旧值再写一次（版本继续递增）。需要重启的配置（端口/数据源/multipart）不进表，页面只读。
+- **Consequences**: 多实例 5 秒调度收敛；"改了没生效"的假入口不存在；代价是每次配置变更多两次写（配置行 + 历史行）。
+- **排除**: 把数据库口令/JWT 密钥/模型 Key 放进配置中心；用环境变量当唯一真相（无法审计与回滚）；做"能改但要重启"的在线编辑。
+
+## ADR-0083 · 设备结构图走"静态版本化 SVG + 代码图谱"，第一版不建表
+- **Status**: Accepted · **Date**: 2026-11-06 · 扩展 `ADR-0060`（2D 热点优先），实施 `device-graph/*` + `DeviceDiagram`
+- **Decision**: 两个型号族（智能手机 / 笔记本电脑）各两张视图（正面/内部），组件 ID 稳定、坐标与 SVG 共用 `viewBox`；热点是多边形并随 `<g transform>` 缩放（**不用** CSS 绝对定位叠 `<img>`）；知识标签只作检索候选，不构成故障结论；只有出现"后台维护部件"的真实需求才引入 V18 数据模型。
+- **Consequences**: 无版权风险的通用结构图；新增型号族必须同时提供 SVG 与坐标，不能只加名字；**不代表具体型号精确拆机顺序**，页面必须标注。
+- **排除**: 抓取厂商 `.glb`/拆机图；用 PNG + 透明圆点冒充交互图；为每个具体型号各画一张图。
