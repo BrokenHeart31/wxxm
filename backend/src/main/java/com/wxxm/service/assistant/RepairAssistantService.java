@@ -618,7 +618,8 @@ public class RepairAssistantService {
             row.costCurrency = cost.currency();
             row.priceVersion = cost.priceVersion();
             row.streamed = trace.streamed() ? 1 : 0;
-            applyPii(row, sanitization, route);
+            applyPii(row, sanitization, trace.used() != null
+                    && "CLOUD".equals(trace.used().providerKind()));
             callLogMapper.insert(row);
             log.info("助手调用落库 orderId={} requestId={} category={} modelCalled={} provider={} fallback={}",
                     trace.orderId(), trace.requestId(), trace.resultCategory(), trace.modelCalled(),
@@ -680,7 +681,7 @@ public class RepairAssistantService {
                 row.costCurrency = attempt.cost() == null ? null : attempt.cost().currency();
                 row.priceVersion = attempt.cost() == null ? null : attempt.cost().priceVersion();
                 row.streamed = streamed ? 1 : 0;
-                applyPii(row, sanitization, decision);
+                applyPii(row, sanitization, attempt.cloud());
                 callLogMapper.insert(row);
             } catch (RuntimeException ex) {
                 log.error("model_call_log（历史尝试）写入失败 requestId={} attempt={}",
@@ -689,13 +690,21 @@ public class RepairAssistantService {
         }
     }
 
-    private void applyPii(ModelCallLog row, SanitizationResult sanitization, RouteDecision route) {
+    /**
+     * 写入脱敏审计列（`P6` 第一轮 / P5 遗留 3.1）。
+     *
+     * <p><b>判据是"实际出站的那个 Provider"</b>，不是 `route.primary()`：
+     * AUTO 模式的 primary 是本地，真正发出去的可能是一次 fallback 云端调用；
+     * 用 primary 判定会把这类调用的 `cloud_safe` 记成 NULL（审测 P2-1 实测复现）。
+     *
+     * <p>没有真正调用任何模型（路由被拒 / 六闸拦截）时保持 NULL——**没有出站就不该有"是否安全"的结论**，
+     * 拒绝原因由 `failure_category` / `fallback_reason` 承担。
+     */
+    private void applyPii(ModelCallLog row, SanitizationResult sanitization, boolean cloud) {
         if (sanitization != null) {
             row.piiStrategy = sanitization.strategyVersion();
             row.piiCategories = sanitization.categoriesCsv();
         }
-        boolean cloud = route != null && route.primary() != null
-                && "CLOUD".equals(route.primary().providerKind());
         row.cloudSafe = cloud ? (sanitization != null && sanitization.cloudSafe() ? 1 : 0) : null;
     }
 
@@ -914,7 +923,7 @@ public class RepairAssistantService {
     }
 
     /** 单次真实调用的审计快照（每次调用一行，含被重试/降级替换掉的调用）。 */
-    private record AttemptTrace(String provider, String model, String modelRevision, int attemptNo,
+    private record AttemptTrace(boolean cloud, String provider, String model, String modelRevision, int attemptNo,
                                 long elapsedMs, Integer promptTokens, Integer completionTokens,
                                 CostEstimate cost, String failureCategory, String errorBrief,
                                 boolean fallbackUsed, String fallbackReason) {
@@ -922,7 +931,8 @@ public class RepairAssistantService {
         static AttemptTrace of(LlmProvider provider, int attemptNo, long startedAtNanos, ChatResult result,
                                String failureCategory, String errorBrief, boolean fallbackUsed,
                                String fallbackReason, AssistantCostCalculator calculator) {
-            return new AttemptTrace(provider.providerId(), provider.modelId(),
+            return new AttemptTrace("CLOUD".equals(provider.providerKind()),
+                    provider.providerId(), provider.modelId(),
                     result == null ? provider.modelRevision() : result.modelRevision(),
                     attemptNo, (System.nanoTime() - startedAtNanos) / 1_000_000,
                     result == null ? null : result.promptTokens(),
@@ -936,7 +946,8 @@ public class RepairAssistantService {
         static AttemptTrace rejected(LlmProvider provider, int attemptNo, long startedAtNanos,
                                      String failureCategory, String errorBrief, boolean fallbackUsed,
                                      String fallbackReason) {
-            return new AttemptTrace(provider.providerId(), provider.modelId(), provider.modelRevision(),
+            return new AttemptTrace("CLOUD".equals(provider.providerKind()),
+                    provider.providerId(), provider.modelId(), provider.modelRevision(),
                     attemptNo, (System.nanoTime() - startedAtNanos) / 1_000_000, null, null,
                     CostEstimate.localUsage(), failureCategory, errorBrief, fallbackUsed, fallbackReason);
         }
