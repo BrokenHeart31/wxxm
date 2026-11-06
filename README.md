@@ -9,6 +9,9 @@
 
 ## 快速开始
 
+> **换了一台电脑？先读 [`docs/governance/environment-setup.md`](docs/governance/environment-setup.md)**
+> —— 从装工具链、建库、配环境变量到七角色登录冒烟，逐条可复制。下面的命令假设环境已配好。
+
 ```bash
 # 1) 环境自检（只读）
 bash scripts/preflight.sh
@@ -79,7 +82,8 @@ WXXM_DEV_PASSWORD=*** pnpm run screenshots
 | P3 UI 设计系统 | `docs/design/20-ui-design-system.md` |
 | P3 信息架构与 API 映射 | `docs/design/21-ui-information-architecture.md` |
 | 接口契约（唯一权威） | `docs/api/api-spec.md` + 三分册 |
-| 本地运行与排错 | `docs/design/19-local-runbook.md` |
+| **换机器 / 从零配环境** | **`docs/governance/environment-setup.md`** |
+| 本地运行与排错（P3 时期） | `docs/design/19-local-runbook.md`（与上文冲突时以 `environment-setup.md` 与脚本为准） |
 | 最新测试/验收证据 | `docs/test/2026-10-29-t-p204-t-p210-part-ledger.md`、`...-t-p207-demo-data.md`、`2026-10-29-p3-frontend.md` |
 | 每轮过程与踩坑 | `docs/journal/` |
 | 可复用知识与技能 | `docs/knowledge/`、`.agents/skills/` |

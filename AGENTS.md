@@ -118,6 +118,7 @@
 ### 3.5 启动与收尾
 
 - 启动：严格按 `docs/governance/START-CHECKLIST.md` 逐项执行；第 1~4 项未完成**不得写代码**。
+- **新机器/新 Agent 首次接手**：先按 `docs/governance/environment-setup.md` 配环境并走完其"验证矩阵"，再执行启动清单。
 - 收尾：严格按 `docs/governance/END-CHECKLIST.md` 逐项执行；第 1/3/10 项任一不通过**不得宣称完成**。
 - 可在 Git Bash 下运行 `scripts/preflight.sh` 自动完成启动清单的技术性检查。
 
