@@ -12,7 +12,7 @@ export type QueryValue = string | number | boolean | null | undefined | Array<st
 export type Query = Record<string, QueryValue>;
 
 export interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   query?: Query;
   idempotencyKey?: string;

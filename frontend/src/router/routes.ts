@@ -134,20 +134,68 @@ export const routes: RouteRecordRaw[] = [
       },
       {
         path: "system",
-        name: "system",
-        component: () => import("@/views/PlannedView.vue"),
-        props: {
-          title: "系统管理",
-          description:
-            "用户、角色与权限配置。当前 RBAC 只读数据由 V9 迁移维护，尚无用户/角色管理端点；本页不提供可点击的假动作。",
-          plannedTask: "P3 后续 / 未排期"
-        },
+        name: "admin-overview",
+        component: () => import("@/views/admin/AdminOverviewView.vue"),
         meta: {
           title: "系统管理",
           navGroup: "系统",
           icon: "settings",
-          perms: [],
-          planned: true
+          perms: ["sys:config:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "system/users",
+        name: "admin-users",
+        component: () => import("@/views/admin/AdminUsersView.vue"),
+        meta: {
+          title: "员工账户",
+          navGroup: "系统",
+          icon: "users",
+          perms: ["sys:user:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "system/roles",
+        name: "admin-roles",
+        component: () => import("@/views/admin/AdminRolesView.vue"),
+        meta: {
+          title: "角色与权限",
+          navGroup: "系统",
+          icon: "shield",
+          perms: ["sys:role:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "system/branches",
+        name: "admin-branches",
+        component: () => import("@/views/admin/AdminBranchesView.vue"),
+        meta: {
+          title: "网点管理",
+          navGroup: "系统",
+          icon: "map",
+          perms: ["sys:branch:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "system/audit",
+        name: "admin-audit",
+        component: () => import("@/views/admin/AdminAuditView.vue"),
+        meta: {
+          title: "操作审计",
+          navGroup: "系统",
+          icon: "list",
+          perms: ["sys:audit:read"]
+        } satisfies RouteMetaShape
+      },
+      {
+        path: "system/config",
+        name: "admin-config",
+        component: () => import("@/views/admin/AdminSystemView.vue"),
+        meta: {
+          title: "系统配置",
+          navGroup: "系统",
+          icon: "sliders",
+          perms: ["sys:config:read"]
         } satisfies RouteMetaShape
       },
       {
