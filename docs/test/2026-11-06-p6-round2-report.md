@@ -27,7 +27,7 @@
 | 2 | 后端：权限版本/在线授权/网点/配置中心 + IT | `99f6488` |
 | 3 | 前端：设备图/诊断入口/系统管理三页/强制重登 | `0ceda9a` |
 | 4 | 测试脚本：七角色闭环 + 浏览器实测 | `a12e3d8` |
-| 5 | 治理与报告（STATUS/TODO/HANDOFF/DECISIONS/design 38/api/journal/本报告） | 见 `git log` 末条 |
+| 5 | 治理与报告（STATUS/TODO/HANDOFF/DECISIONS/design 38/api/journal/本报告） | `35bd537` |
 
 ### A.3 冻结边界
 
