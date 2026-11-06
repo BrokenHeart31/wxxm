@@ -10,14 +10,16 @@
  * 产出：_logs/p6r2/browser-*.png + 控制台 PASS/FAIL 摘要。
  */
 import { chromium } from "@playwright/test";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const WEB = process.env.WXXM_WEB_BASE ?? "http://127.0.0.1:5174";
 const API = process.env.WXXM_API_BASE ?? "http://127.0.0.1:18095/api";
 const ADMIN_PW = process.env.WXXM_DEV_PASSWORD;
 const ROLE_PW = process.env.WXXM_ROLE_MATRIX_PASSWORD;
-const OUT = path.resolve("../_logs/p6r2");
+// 以脚本位置定位仓库根，保证从任意工作目录运行都写到同一个证据目录。
+const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../_logs/p6r2");
 
 const results = [];
 function record(name, ok, detail = "") {
@@ -294,7 +296,6 @@ async function main() {
 
   const passed = results.filter((r) => r.ok).length;
   console.log(`\n浏览器实测：${passed}/${results.length}`);
-  const { writeFile } = await import("node:fs/promises");
   await writeFile(path.join(OUT, "browser-result.json"),
     JSON.stringify({ web: WEB, orderId, orderNo, passed, total: results.length, results }, null, 2),
     "utf-8");
