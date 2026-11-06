@@ -1,8 +1,11 @@
 package com.wxxm.mapper;
 
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 import java.util.Map;
@@ -132,13 +135,13 @@ public interface AdminQueryMapper {
     List<Long> findRoleIdsOfUser(@Param("userId") Long userId);
 
     /** 清空某账号的角色（随后重新插入，整体替换语义）。 */
-    @org.apache.ibatis.annotations.Delete("""
+    @Delete("""
             DELETE FROM sys_user_role WHERE user_id = #{userId}
             """)
     int deleteUserRoles(@Param("userId") Long userId);
 
     /** 授予一个角色。 */
-    @org.apache.ibatis.annotations.Insert("""
+    @Insert("""
             INSERT INTO sys_user_role (user_id, role_id, created_by, updated_by)
             VALUES (#{userId}, #{roleId}, #{actor}, #{actor})
             """)
@@ -202,4 +205,142 @@ public interface AdminQueryMapper {
              GROUP BY u.branch_id, r.code
             """)
     List<Map<String, Object>> findBranchRoleCounts();
+
+    // ---------------------------------------------------------------- 授权代次（T-P615）
+
+    /**
+     * 账号的授权事实：状态 + 用户代次 + 角色最大代次。
+     *
+     * <p>一次查询拿到"是否可用"与"代次"，避免每个请求打两条 SQL。
+     * 停用角色（`r.status <> 1`）不参与 `MAX`：停用角色 = 授权整体失效，代次随之变化。
+     */
+    @Select("""
+            SELECT u.id            AS id,
+                   u.auth_version  AS auth_version,
+                   u.status        AS status,
+                   u.branch_id     AS branch_id,
+                   u.deleted_at    AS deleted_at,
+                   COALESCE(MAX(CASE WHEN r.status = 1 THEN r.auth_version END), 0) AS role_version
+              FROM sys_user u
+              LEFT JOIN sys_user_role ur ON ur.user_id = u.id
+              LEFT JOIN sys_role r ON r.id = ur.role_id
+             WHERE u.id = #{userId}
+             GROUP BY u.id, u.auth_version, u.status, u.branch_id, u.deleted_at
+            """)
+    Map<String, Object> findAuthFacts(@Param("userId") Long userId);
+
+    /** 用户代次 +1（角色/网点/口令/状态/强制下线）。 */
+    @Update("""
+            UPDATE sys_user
+               SET auth_version = auth_version + 1,
+                   updated_by = #{actor},
+                   updated_at = CURRENT_TIMESTAMP(3)
+             WHERE id = #{userId}
+            """)
+    int bumpUserAuthVersion(@Param("userId") Long userId, @Param("actor") String actor);
+
+    /** 角色代次 +1（权限集变更）。 */
+    @Update("""
+            UPDATE sys_role
+               SET auth_version = auth_version + 1,
+                   updated_by = #{actor},
+                   updated_at = CURRENT_TIMESTAMP(3)
+             WHERE id = #{roleId}
+            """)
+    int bumpRoleAuthVersion(@Param("roleId") Long roleId, @Param("actor") String actor);
+
+    /** 角色 id（含停用，用于守卫判定）。 */
+    @Select("SELECT id FROM sys_role WHERE code = #{code} LIMIT 1")
+    Long findRoleIdAnyStatus(@Param("code") String code);
+
+    /** 角色的权限码（只读矩阵与差异预览的"当前值"）。 */
+    @Select("""
+            SELECT m.perm_code
+              FROM sys_role_menu rm
+              JOIN sys_menu m ON m.id = rm.menu_id
+             WHERE rm.role_id = #{roleId} AND m.perm_code IS NOT NULL
+             ORDER BY m.perm_code
+            """)
+    List<String> findPermCodesOfRole(@Param("roleId") Long roleId);
+
+    /** 权限码 -> 菜单 id（只取权限行，不碰目录行）。 */
+    @Select("""
+            <script>
+            SELECT id AS menu_id, perm_code
+              FROM sys_menu
+             WHERE perm_code IN
+             <foreach item="code" collection="codes" open="(" separator="," close=")">#{code}</foreach>
+            </script>
+            """)
+    List<Map<String, Object>> findMenusByPermCodes(@Param("codes") List<String> codes);
+
+    /**
+     * 清空角色的**权限行**授权。
+     *
+     * <p>刻意只删 `perm_code IS NOT NULL` 的行：目录行（如"系统管理"）没有权限码，
+     * 它是否存在只影响菜单树渲染，不属于"授权集合"语义；一刀切删干净会把目录也删掉。
+     */
+    @Delete("""
+            DELETE FROM sys_role_menu
+             WHERE role_id = #{roleId}
+               AND menu_id IN (SELECT id FROM sys_menu WHERE perm_code IS NOT NULL)
+            """)
+    int deleteRolePerms(@Param("roleId") Long roleId);
+
+    /** 授予一个权限行。 */
+    @Insert("""
+            INSERT INTO sys_role_menu (role_id, menu_id, created_by, updated_by)
+            VALUES (#{roleId}, #{menuId}, #{actor}, #{actor})
+            """)
+    int insertRolePerm(@Param("roleId") Long roleId, @Param("menuId") Long menuId,
+                       @Param("actor") String actor);
+
+    /** 持有该角色的人数（未软删；用于"影响面"提示）。 */
+    @Select("""
+            SELECT COUNT(DISTINCT u.id)
+              FROM sys_user u
+              JOIN sys_user_role ur ON ur.user_id = u.id
+             WHERE ur.role_id = #{roleId} AND u.deleted_at IS NULL
+            """)
+    int countUsersWithRole(@Param("roleId") Long roleId);
+
+    /** 持有该角色且**在用**的人数（会被立即踢下线的人）。 */
+    @Select("""
+            SELECT COUNT(DISTINCT u.id)
+              FROM sys_user u
+              JOIN sys_user_role ur ON ur.user_id = u.id
+             WHERE ur.role_id = #{roleId} AND u.deleted_at IS NULL AND u.status = 1
+            """)
+    int countActiveUsersWithRole(@Param("roleId") Long roleId);
+
+    /** 角色当前代次（并发保护）。 */
+    @Select("SELECT auth_version FROM sys_role WHERE id = #{roleId}")
+    Integer findRoleAuthVersion(@Param("roleId") Long roleId);
+
+    // ---------------------------------------------------------------- 网点生命周期（T-P616）
+
+    /** 该网点未结束的工单数（70 交付 / 80 取消 视为结束）。 */
+    @Select("""
+            SELECT COUNT(*) FROM repair_order WHERE branch_id = #{branchId} AND status NOT IN (70,80)
+            """)
+    int countPendingOrdersByBranch(@Param("branchId") Long branchId);
+
+    /** 该网点历史工单总数（停用提示用，不阻断）。 */
+    @Select("SELECT COUNT(*) FROM repair_order WHERE branch_id = #{branchId}")
+    int countOrdersByBranch(@Param("branchId") Long branchId);
+
+    /** 该网点在用员工数（停用前必须为 0，否则员工会失去数据范围归属）。 */
+    @Select("""
+            SELECT COUNT(*) FROM sys_user
+             WHERE branch_id = #{branchId} AND deleted_at IS NULL AND status = 1
+            """)
+    int countActiveStaffByBranch(@Param("branchId") Long branchId);
+
+    /** 网点编码是否已被占用（含停用网点：编码不可复用）。 */
+    @Select("SELECT COUNT(*) FROM branch WHERE code = #{code}")
+    int countBranchCode(@Param("code") String code);
+
+    /** 启用中的网点数（"最后一个网点"守卫）。 */
+    @Select("SELECT COUNT(*) FROM branch WHERE status = 1")
+    int countEnabledBranches();
 }

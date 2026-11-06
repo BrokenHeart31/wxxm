@@ -37,6 +37,8 @@ public class JwtService {
     public static final String CLAIM_PERMS = "perms";
     public static final String CLAIM_BRANCH_ID = "branchId";
     public static final String CLAIM_TYP = "typ";
+    /** 授权代次（`P6` 二轮 / ADR-0081）：`u{userVer}r{roleVer}`，与库内实时值比对。 */
+    public static final String CLAIM_VER = "ver";
 
     private final SecretKey key;
     private final Duration accessTtl;
@@ -84,6 +86,7 @@ public class JwtService {
                 .claim(CLAIM_PERMS, new ArrayList<>(principal.perms() == null ? Set.of() : principal.perms()))
                 .claim(CLAIM_BRANCH_ID, principal.branchId())
                 .claim(CLAIM_TYP, typ)
+                .claim(CLAIM_VER, principal.authVersion())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(ttl)))
                 .signWith(key, Jwts.SIG.HS256)
@@ -118,7 +121,8 @@ public class JwtService {
                 toLong(claims.get(CLAIM_BRANCH_ID)),
                 toStringList(claims.get(CLAIM_ROLES)),
                 new LinkedHashSet<>(toStringList(claims.get(CLAIM_PERMS))),
-                claims.getId());
+                claims.getId(),
+                claims.get(CLAIM_VER, String.class));
     }
 
     private static Long toLong(Object raw) {

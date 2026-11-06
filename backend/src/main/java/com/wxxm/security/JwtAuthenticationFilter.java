@@ -52,12 +52,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String raw = header.substring(BEARER_PREFIX.length()).trim();
             try {
                 AuthPrincipal principal = jwtService.parse(raw, JwtService.TYP_ACCESS);
-                // 停用/删除的账号不能继续用未过期的令牌（P6 / 4.1）；状态缓存 5s，见 AccountStatusChecker
+                // 停用/删除的账号不能继续用未过期的令牌；同时校验授权代次（P6 二轮 / ADR-0081）。
+                // 缓存 3s：本进程写操作会主动失效，多实例最坏 3s 收敛。
                 AccountStatusChecker checker = accountStatusChecker.getIfAvailable();
-                if (checker != null && principal.isStaff() && !checker.isActive(principal.id())) {
-                    SecurityContextHolder.clearContext();
-                    chain.doFilter(request, response);
-                    return;
+                if (checker != null && principal.isStaff()) {
+                    AccountStatusChecker.State state = checker.state(principal.id());
+                    if (!state.active()) {
+                        SecurityContextHolder.clearContext();
+                        chain.doFilter(request, response);
+                        return;
+                    }
+                    String tokenVersion = principal.authVersion();
+                    // tokenVersion == null：本机制上线前签发的旧令牌（兼容窗口 ≤ 一个 access TTL）。
+                    // 新签发的令牌一定带 ver，因此"改权限后旧令牌失效"对它们即时成立。
+                    if (tokenVersion != null && state.version() != null
+                            && !tokenVersion.equals(state.version())) {
+                        request.setAttribute(AccountStatusChecker.ATTR_STALE, Boolean.TRUE);
+                        SecurityContextHolder.clearContext();
+                        chain.doFilter(request, response);
+                        return;
+                    }
                 }
                 List<SimpleGrantedAuthority> authorities = principal.perms().stream()
                         .map(SimpleGrantedAuthority::new)

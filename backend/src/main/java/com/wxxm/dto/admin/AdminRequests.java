@@ -39,4 +39,34 @@ public final class AdminRequests {
     /** 重置口令（管理员设定新口令；不回显、不落日志）。 */
     public record PasswordReset(String newPassword) {
     }
+
+    /**
+     * 在线修改角色授权（`T-P615` / 4.3）。
+     *
+     * @param permCodes       目标权限码集合（**整体替换**，不是增量）
+     * @param expectedVersion 预览时拿到的角色代次；与库内不一致 → 409（有人先改了）
+     * @param reason          变更原因（写审计；高危动作不能"无名修改"）
+     */
+    public record RolePermissions(List<String> permCodes, Integer expectedVersion, String reason) {
+    }
+
+    /** 新建网点（编码一经分配不可修改、不可复用）。 */
+    public record BranchCreate(String code, String name) {
+    }
+
+    /** 编辑网点（只允许改名；编码与 id 不在 DTO 里）。 */
+    public record BranchUpdate(String name) {
+    }
+
+    /** 启停网点。停用必须说明原因（写审计）。 */
+    public record BranchStatus(boolean enabled, String reason) {
+    }
+
+    /** 修改运行期配置。 */
+    public record ConfigUpdate(String value, Integer expectedVersion, String reason) {
+    }
+
+    /** 回滚配置到某个历史版本。 */
+    public record ConfigRollback(Integer targetVersion, String reason) {
+    }
 }

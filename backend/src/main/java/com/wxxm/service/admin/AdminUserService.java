@@ -181,7 +181,8 @@ public class AdminUserService {
 
         Map<String, Object> changes = new LinkedHashMap<>();
         changes.put("realName", realName);
-        if (!java.util.Objects.equals(user.getBranchId(), branch.getId())) {
+        boolean branchChanged = !java.util.Objects.equals(user.getBranchId(), branch.getId());
+        if (branchChanged) {
             changes.put("branchFrom", user.getBranchId());
             changes.put("branchTo", branch.getId());
         }
@@ -191,6 +192,11 @@ public class AdminUserService {
         user.setUpdatedBy(AuditActor.current());
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
+        if (branchChanged) {
+            // 网点是数据范围维度且进了令牌 claims：不换代次，对方会继续按旧网点读数据（ADR-0081）。
+            bumpAuthVersion(user.getId());
+            changes.put("authVersionBumped", true);
+        }
         audit.record(new AuditEvent(AuditActor.current(), "sys.user.update", user.getUsername(), changes));
         return detail(id, me);
     }
@@ -209,6 +215,7 @@ public class AdminUserService {
         user.setUpdatedBy(AuditActor.current());
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
+        bumpAuthVersion(user.getId());
         statusChecker.invalidate(user.getId());
         audit.record(new AuditEvent(AuditActor.current(), "sys.user.status", user.getUsername(),
                 Map.of("enabled", enabled)));
@@ -226,12 +233,35 @@ public class AdminUserService {
         if (!stillAdmin && hasRole(user.getId(), "ADMIN") && query.countActiveAdmins() <= 1) {
             throw new BadRequestException("这是最后一个在用管理员，不能移除管理员角色");
         }
+        List<String> before = query.findUserRoles(List.of(user.getId())).stream()
+                .map(row -> str(row, "role_code", "roleCode"))
+                .filter(java.util.Objects::nonNull)
+                .toList();
         replaceRoles(user.getId(), roleIds);
-        // 角色变了：令牌里的 perms 是旧的（最长 30 分钟），强制让状态检查触发一次刷新判定
-        statusChecker.invalidate(user.getId());
+        // 角色变了：令牌里的 perms 是旧的。换代次 → 该用户下一次请求即 401（≤3s），
+        // 前端据此清会话并要求重新登录（ADR-0081），而不是继续用旧权限操作。
+        bumpAuthVersion(user.getId());
         audit.record(new AuditEvent(AuditActor.current(), "sys.user.roles", user.getUsername(),
-                Map.of("roles", roleCodes)));
+                Map.of("before", before, "after", roleCodes)));
         return detail(id, me);
+    }
+
+    /**
+     * 强制某账号下线（`P6` 二轮 / 4.3）。
+     *
+     * <p>用于"账号疑似泄露 / 员工离岗但暂不停用"等场景：只换代次，不改状态、不改角色，
+     * 对方的下一个请求即 401，必须重新登录。管理员不能对自己执行（会把自己踢出当前会话，
+     * 属于自伤操作，且无法在同一个请求里给出有意义的反馈）。
+     */
+    @Transactional
+    public void revokeSessions(Long id, AuthPrincipal me) {
+        SysUser user = requireUser(id);
+        if (me != null && me.id() != null && me.id().equals(user.getId())) {
+            throw new BadRequestException("不能强制自己下线；如需退出请使用登出");
+        }
+        bumpAuthVersion(user.getId());
+        audit.record(new AuditEvent(AuditActor.current(), "sys.user.revoke_sessions", user.getUsername(),
+                Map.of("userId", user.getId())));
     }
 
     @Transactional
@@ -242,9 +272,17 @@ public class AdminUserService {
         user.setUpdatedBy(AuditActor.current());
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
+        // 口令变了：旧令牌必须失效（否则"改了口令但对方还能用"是安全漏洞）。
+        bumpAuthVersion(user.getId());
         // 只记"发生过重置"，绝不记录口令或其哈希
         audit.record(new AuditEvent(AuditActor.current(), "sys.user.password_reset", user.getUsername(),
                 Map.of("userId", user.getId())));
+    }
+
+    /** 换代次 + 本进程立即失效缓存；多实例由 3s 缓存窗口收敛。 */
+    private void bumpAuthVersion(Long userId) {
+        query.bumpUserAuthVersion(userId, AuditActor.current());
+        statusChecker.invalidate(userId);
     }
 
     // ------------------------------------------------------------------ 内部

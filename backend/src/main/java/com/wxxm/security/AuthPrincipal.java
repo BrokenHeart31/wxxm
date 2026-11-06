@@ -14,6 +14,8 @@ import java.util.Set;
  * @param roles    角色码（仅 STAFF；CUSTOMER 恒为空）
  * @param perms    权限码集合（进令牌 claims，供方法级鉴权快路径使用）
  * @param jti      令牌唯一标识（审计用）
+ * @param authVersion 签发时的授权代次（`u{userVer}r{roleVer}`，见 `AuthVersionChecker`）；
+ *                    `null` = 兼容本机制上线前签发的旧令牌（跳过代次校验，最长一个 access TTL）
  */
 public record AuthPrincipal(
         String ptype,
@@ -23,7 +25,19 @@ public record AuthPrincipal(
         Long branchId,
         List<String> roles,
         Set<String> perms,
-        String jti) {
+        String jti,
+        String authVersion) {
+
+    /**
+     * 兼容构造器：不携带授权代次。
+     *
+     * <p>保留它是为了让"不关心代次"的调用点（单测、内部工具、纯函数投影）不必改写；
+     * **真实登录路径必须用 9 参构造器**并把库内代次写进令牌，否则该令牌无法被撤销。
+     */
+    public AuthPrincipal(String ptype, Long id, String username, String realName, Long branchId,
+                         List<String> roles, Set<String> perms, String jti) {
+        this(ptype, id, username, realName, branchId, roles, perms, jti, null);
+    }
 
     public static final String PTYPE_STAFF = "STAFF";
     public static final String PTYPE_CUSTOMER = "CUSTOMER";

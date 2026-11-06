@@ -54,19 +54,22 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuditRecorder auditRecorder;
+    private final com.wxxm.service.account.AccountStatusChecker statusChecker;
 
     public AuthService(SysUserMapper sysUserMapper,
                        CustomerMapper customerMapper,
                        PermissionService permissionService,
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
-                       AuditRecorder auditRecorder) {
+                       AuditRecorder auditRecorder,
+                       com.wxxm.service.account.AccountStatusChecker statusChecker) {
         this.sysUserMapper = sysUserMapper;
         this.customerMapper = customerMapper;
         this.permissionService = permissionService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.auditRecorder = auditRecorder;
+        this.statusChecker = statusChecker;
     }
 
     public LoginResponse login(LoginRequest request, String ip) {
@@ -93,7 +96,8 @@ public class AuthService {
         List<String> roleCodes = roles.stream().map(RoleItem::getCode).toList();
 
         AuthPrincipal principal = new AuthPrincipal(AuthPrincipal.PTYPE_STAFF, user.getId(), user.getUsername(),
-                user.getRealName(), user.getBranchId(), roleCodes, new java.util.LinkedHashSet<>(perms), null);
+                user.getRealName(), user.getBranchId(), roleCodes, new java.util.LinkedHashSet<>(perms), null,
+                statusChecker.freshVersion(user.getId()));
         String access = jwtService.issueAccess(principal);
         String refresh = jwtService.issueRefresh(principal);
 
@@ -133,7 +137,7 @@ public class AuthService {
         List<String> perms = permissionService.loadPermCodes(user.getUsername());
         AuthPrincipal principal = new AuthPrincipal(AuthPrincipal.PTYPE_STAFF, user.getId(), user.getUsername(),
                 user.getRealName(), user.getBranchId(), roles.stream().map(RoleItem::getCode).toList(),
-                new java.util.LinkedHashSet<>(perms), null);
+                new java.util.LinkedHashSet<>(perms), null, statusChecker.freshVersion(user.getId()));
         String access = jwtService.issueAccess(principal);
         String refresh = jwtService.issueRefresh(principal);
         auditRecorder.record(new AuditEvent(user.getUsername(), "auth.refresh", user.getUsername(),

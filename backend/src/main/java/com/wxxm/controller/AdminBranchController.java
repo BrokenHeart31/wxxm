@@ -1,15 +1,20 @@
 package com.wxxm.controller;
 
-import com.wxxm.vo.PageResult;
 import com.wxxm.common.R;
+import com.wxxm.dto.admin.AdminRequests;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.admin.AdminBranchService;
 import com.wxxm.service.admin.AdminUserService;
+import com.wxxm.vo.PageResult;
 import com.wxxm.vo.admin.AdminViews;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,13 +22,15 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 网点管理端点（`P6` 第一轮 / 4.4）。
+ * 网点管理端点（`P6` 一轮只读；二轮 `T-P616` 增加创建/改名/启停）。
  *
- * <p>只读：网点清单、角色分布、网点内员工。员工的网点调整走账户编辑端点
- * （`PATCH /admin/users/{id}`，字段 `branchId`），因为那属于"人"的属性变更。
+ * <p>权限：读 `sys:branch:read`，写 `sys:branch:write`（V17 只授予 ADMIN）。
  *
- * <p>不提供删除网点：网点编码进单号序列、停用会牵动在途工单与库存归属，
- * 业务规则未定前不开放（ADR-0080 记录了这个取舍）。
+ * <p>**为什么没有 DELETE**：网点被历史工单引用，删除会制造孤儿数据；只提供停用，
+ * 且停用有在途工单/在用员工/最后网点三道前置（见 `AdminBranchService`）。
+ *
+ * <p>员工网点调整仍走 `PATCH /admin/users/{id}` 的 `branchId`：那是"人"的属性变更，
+ * 有独立的自我提权守卫与审计动作码，不塞进网点端点。
  */
 @RestController
 @RequestMapping("/admin/branches")
@@ -51,5 +58,28 @@ public class AdminBranchController {
                                                     @RequestParam(name = "size", defaultValue = "50") long size,
                                                     @AuthenticationPrincipal AuthPrincipal principal) {
         return R.ok(userService.list(null, null, id, null, current, size, principal));
+    }
+
+    /** 新建网点。 */
+    @PostMapping
+    @PreAuthorize("hasAuthority('sys:branch:write')")
+    public R<AdminViews.BranchView> create(@RequestBody(required = false) AdminRequests.BranchCreate body) {
+        return R.ok(branchService.create(body));
+    }
+
+    /** 改名（编码不可改；历史工单归属不受影响）。 */
+    @PatchMapping("/{id}")
+    @PreAuthorize("hasAuthority('sys:branch:write')")
+    public R<AdminViews.BranchView> rename(@PathVariable("id") Long id,
+                                           @RequestBody(required = false) AdminRequests.BranchUpdate body) {
+        return R.ok(branchService.rename(id, body));
+    }
+
+    /** 启用 / 停用。 */
+    @PutMapping("/{id}/status")
+    @PreAuthorize("hasAuthority('sys:branch:write')")
+    public R<AdminViews.BranchView> status(@PathVariable("id") Long id,
+                                           @RequestBody(required = false) AdminRequests.BranchStatus body) {
+        return R.ok(branchService.setStatus(id, body));
     }
 }

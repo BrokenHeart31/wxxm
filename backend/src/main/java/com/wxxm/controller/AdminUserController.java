@@ -99,4 +99,18 @@ public class AdminUserController {
         // 明确不回显口令；只回"已重置"
         return R.ok(Map.of("reset", true));
     }
+
+    /**
+     * 强制下线（`T-P615` / 4.3）：只换代次，不动状态与角色。
+     *
+     * <p>与"停用"的区别：停用是业务决定（此人不能再用系统）；强制下线是安全动作
+     * （怀疑令牌泄露、员工离岗未办交接），下一次登录仍可正常使用。
+     */
+    @PostMapping("/{id}/revoke-sessions")
+    @PreAuthorize("hasAuthority('sys:user:write')")
+    public R<Map<String, Object>> revokeSessions(@PathVariable("id") Long id,
+                                                 @AuthenticationPrincipal AuthPrincipal principal) {
+        service.revokeSessions(id, principal);
+        return R.ok(Map.of("revoked", true));
+    }
 }

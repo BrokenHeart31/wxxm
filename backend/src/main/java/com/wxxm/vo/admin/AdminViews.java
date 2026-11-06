@@ -59,14 +59,98 @@ public final class AdminViews {
             List<String> menus) {
     }
 
-    /** 网点视图（4.4）：人数 + 各角色人数。 */
+    /** 网点视图（4.4）：人数 + 各角色人数 + 生命周期前置检查所需计数。 */
     public record BranchView(
             Long id,
             String code,
             String name,
             Integer status,
             int staffCount,
-            Map<String, Integer> roleCounts) {
+            Map<String, Integer> roleCounts,
+            /** 未结束工单数（状态不在 70/80）；停用前必须为 0。 */
+            int pendingOrders,
+            /** 历史工单总数（停用不阻断，但页面要如实展示"这家网点干过多少活"）。 */
+            int totalOrders) {
+    }
+
+    /**
+     * 角色授权变更预览（`T-P615` / 4.3）。
+     *
+     * <p>差异由服务端计算：前端只提交"目标集合"，**不提交差异**——否则客户端可以
+     * 只显示一个无害的 diff 而实际提交另一份权限集。
+     *
+     * @param currentVersion 当前角色代次（提交时必须带回）
+     * @param affectedUsers  持有该角色且在用的人数（这些人会被强制重新登录）
+     * @param warnings       高危提示（如"该角色将失去全部管理能力"）
+     */
+    public record RolePermissionPreview(
+            String roleCode,
+            String roleName,
+            int currentVersion,
+            List<String> current,
+            List<String> next,
+            List<String> added,
+            List<String> removed,
+            int affectedUsers,
+            List<String> warnings) {
+    }
+
+    /** 角色授权变更结果。 */
+    public record RolePermissionResult(
+            String roleCode,
+            int version,
+            List<String> added,
+            List<String> removed,
+            int affectedUsers,
+            String message) {
+    }
+
+    /**
+     * 运行期配置项（`T-P616`）。
+     *
+     * @param source       DB / ENV：当前生效值来自哪里（DB 覆盖 ENV，页面必须显式标注）
+     * @param enumValues   ENUM 的闭集（其它类型为空）
+     * @param editable     是否允许在线编辑（本表只放可即时生效的项，恒为 true；
+     *                     保留该字段是为了将来出现"只读的 DB 行"时不用改契约）
+     */
+    public record ConfigView(
+            String key,
+            String group,
+            String label,
+            String description,
+            String valueType,
+            String value,
+            String defaultValue,
+            List<String> enumValues,
+            Long minValue,
+            Long maxValue,
+            int version,
+            boolean restartRequired,
+            String source,
+            String updatedBy,
+            LocalDateTime updatedAt,
+            boolean editable) {
+    }
+
+    /** 配置变更历史条目（只追加）。 */
+    public record ConfigHistoryView(
+            Long id,
+            String configKey,
+            String action,
+            String oldValue,
+            String newValue,
+            Integer oldVersion,
+            Integer newVersion,
+            String changedBy,
+            LocalDateTime changedAt,
+            String reason) {
+    }
+
+    /** 配置页载荷：可编辑项 + 只读项（环境变量托管）+ 提示。 */
+    public record ConfigPage(
+            List<ConfigView> items,
+            List<ConfigItem> readOnly,
+            List<String> notices) {
     }
 
     /** 权限点目录（按模块前缀分组，供矩阵表头使用）。 */

@@ -9,6 +9,10 @@ spring:
   flyway:
     enabled: false
 wxxm:
+  db:
+    # 启动自检的 schema 白名单（T-P308）。测试库由 WXXM_DB_NAME 指定，
+    # 因此白名单必须跟着同一个变量走，否则会出现"隔离守卫放行、启动自检拒绝"的自相矛盾。
+    allowed-schemas: ${WXXM_DB_NAME:wxxm_it_local}
   security:
     # 测试专用公开密钥（非生产凭据；仅用于 -Pit 集成测试）
     jwt-secret: wxxm-integration-test-secret-key-0123456789abcdef
