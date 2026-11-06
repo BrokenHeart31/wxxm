@@ -33,6 +33,8 @@ import AssistantAnswerCard from "@/components/domain/AssistantAnswerCard.vue";
 const props = defineProps<{
   orderId: number;
   canAssist: boolean;
+  /** 外部带入的问题（设备结构图/诊断草稿入口），只预填输入框，不自动发送。 */
+  seed?: { text: string; nonce: number } | null;
 }>();
 
 const conversations = ref<AssistantConversation[]>([]);
@@ -46,6 +48,17 @@ const sending = ref(false);
 const error = ref<string | null>(null);
 const errorKind = ref<"unavailable" | "timeout" | "rate" | "budget" | "forbidden" | null>(null);
 const question = ref("");
+
+// 外部带入的问题（设备结构图 → 智能助手）：只填进输入框，由技师决定是否发送。
+// 不自动发送是有意的——自动发送会让"助手建议"看起来像是系统主动下的结论。
+watch(
+  () => props.seed,
+  (value) => {
+    if (value?.text) {
+      question.value = value.text;
+    }
+  }
+);
 const generatedChars = ref(0);
 const phase = ref<string | null>(null);
 const streamRequestId = ref(0);

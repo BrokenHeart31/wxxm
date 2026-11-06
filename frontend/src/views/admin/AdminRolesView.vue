@@ -1,22 +1,44 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { adminApi, type AdminPermissionGroup, type AdminRoleView } from "@/api/admin";
+import {
+  adminApi,
+  type AdminPermissionGroup,
+  type AdminRolePermissionPreview,
+  type AdminRoleView
+} from "@/api/admin";
 import { errorMessage } from "@/api/errors";
+import { useAuthStore } from "@/stores/auth";
+import { useUiStore } from "@/stores/ui";
+import AppButton from "@/components/ui/AppButton.vue";
+import AppModal from "@/components/ui/AppModal.vue";
 import ErrorState from "@/components/ui/ErrorState.vue";
+import FormField from "@/components/ui/FormField.vue";
 import LoadingState from "@/components/ui/LoadingState.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 
 /**
- * 角色与权限（`P6` / 4.2、4.3）。
+ * 角色与权限（`P6` 一轮只读矩阵；二轮 `T-P615` 在线改授权）。
  *
- * <p>本轮是**只读矩阵**：授权改动需要先解决"令牌内权限最长 30 分钟不变"的生效问题，
- * 那是一次认证架构改动。页面如实标注这一点，不提供"点了没用的编辑按钮"。
+ * <p>三步式编辑，刻意不做"点勾就保存"：
+ * <ol>
+ *   <li>勾选目标权限集（本地态，不影响线上）；</li>
+ *   <li>**服务端**算差异并给出影响人数（前端不自行计算 diff）；</li>
+ *   <li>填写原因 → 二次确认 → 提交（角色代次 +1，持有者 3 秒内需重新登录）。</li>
+ * </ol>
+ *
+ * <p>不能编辑自己持有的角色：后端会 403，前端也提前禁用并说明原因，
+ * 避免管理员点了才看到失败。
  */
+const auth = useAuthStore();
+const ui = useUiStore();
+
 const roles = ref<AdminRoleView[]>([]);
 const groups = ref<AdminPermissionGroup[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
+
+const canWrite = computed(() => auth.hasPerm("sys:role:write"));
 
 const matrix = computed(() =>
   groups.value.map((group) => ({
@@ -30,6 +52,96 @@ const matrix = computed(() =>
 );
 
 const totalPerms = computed(() => groups.value.reduce((sum, group) => sum + group.items.length, 0));
+
+// ---------------------------------------------------------------- 编辑态
+const editing = ref<AdminRoleView | null>(null);
+const draft = ref<string[]>([]);
+const preview = ref<AdminRolePermissionPreview | null>(null);
+const reason = ref("");
+const previewing = ref(false);
+const submitting = ref(false);
+const editError = ref<string | null>(null);
+
+const draftSet = computed(() => new Set(draft.value));
+const canPreview = computed(() => !!editing.value && !previewing.value && !submitting.value);
+const canSubmit = computed(
+  () => !!preview.value && reason.value.trim().length >= 2 && !submitting.value && !previewing.value
+);
+
+function holdsRole(code: string): boolean {
+  return auth.roles.includes(code);
+}
+
+function openEdit(role: AdminRoleView): void {
+  if (!canWrite.value) {
+    return;
+  }
+  if (holdsRole(role.code)) {
+    ui.pushToast("danger", "不能编辑自己持有的角色", "请由另一位管理员操作（防自我提权）");
+    return;
+  }
+  editing.value = role;
+  draft.value = [...role.permissions];
+  preview.value = null;
+  reason.value = "";
+  editError.value = null;
+}
+
+function closeEdit(): void {
+  if (submitting.value) {
+    return;
+  }
+  editing.value = null;
+  preview.value = null;
+}
+
+function toggle(code: string): void {
+  if (draftSet.value.has(code)) {
+    draft.value = draft.value.filter((item) => item !== code);
+  } else {
+    draft.value = [...draft.value, code];
+  }
+  // 任何勾选变化都会让旧预览失效：防止"看的是 A 方案、提交的是 B 方案"。
+  preview.value = null;
+}
+
+async function doPreview(): Promise<void> {
+  if (!editing.value || !canPreview.value) {
+    return;
+  }
+  previewing.value = true;
+  editError.value = null;
+  try {
+    preview.value = await adminApi.previewRolePermissions(editing.value.code, draft.value);
+  } catch (ex) {
+    editError.value = errorMessage(ex);
+  } finally {
+    previewing.value = false;
+  }
+}
+
+async function submit(): Promise<void> {
+  if (!editing.value || !preview.value || !canSubmit.value) {
+    return;
+  }
+  submitting.value = true;
+  editError.value = null;
+  try {
+    const result = await adminApi.updateRolePermissions(editing.value.code, {
+      permCodes: draft.value,
+      expectedVersion: preview.value.currentVersion,
+      reason: reason.value.trim()
+    });
+    ui.pushToast("success", "授权已更新", result.message);
+    editing.value = null;
+    preview.value = null;
+    await load();
+  } catch (ex) {
+    editError.value = errorMessage(ex);
+  } finally {
+    submitting.value = false;
+  }
+}
 
 async function load() {
   loading.value = true;
@@ -53,7 +165,7 @@ onMounted(load);
     <PageHeader
       title="角色与权限"
       eyebrow="系统管理"
-      description="七个岗位的权限矩阵（只读）。权限码决定后端接口是否放行；菜单只是入口，隐藏菜单不等于安全。"
+      description="七个岗位的权限矩阵。权限码决定后端接口是否放行；菜单只是入口，隐藏菜单不等于安全。"
     />
 
     <ErrorState v-if="error" :message="error" @retry="load" />
@@ -71,6 +183,18 @@ onMounted(load);
             <span v-for="menu in role.menus" :key="menu" class="chip">{{ menu }}</span>
             <span v-if="role.menus.length === 0" class="muted">无页面入口</span>
           </p>
+          <div v-if="canWrite" class="summary__actions">
+            <AppButton
+              size="sm"
+              variant="secondary"
+              :disabled="holdsRole(role.code)"
+              :title="holdsRole(role.code) ? '不能编辑自己持有的角色（防自我提权）' : '编辑该角色的权限集'"
+              @click="openEdit(role)"
+            >
+              编辑授权
+            </AppButton>
+            <span v-if="holdsRole(role.code)" class="muted summary__hint">你持有该角色，需他人操作</span>
+          </div>
         </article>
       </div>
 
@@ -108,10 +232,80 @@ onMounted(load);
           </table>
         </div>
         <p class="matrix__note">
-          授权改动（在线编辑角色权限）本轮未开放：JWT 内的权限码最长 30 分钟才刷新，改了授权却看不出效果会造成"以为收权了"的错觉。
-          角色**分配**请到「员工账户」页操作（有独立守卫与审计）。
+          修改角色授权会让**所有持有该角色的账号**在 3 秒内被要求重新登录（旧令牌不再携带旧权限）。
+          角色分配（给某个人换岗位）请到「员工账户」页操作，两者各自独立守卫与审计。
         </p>
       </section>
+
+      <AppModal
+        :open="!!editing"
+        :title="editing ? `编辑授权 · ${editing.name}（${editing.code}）` : '编辑授权'"
+        description="勾选目标权限集 → 预览服务端差异 → 填写原因并提交。提交后角色代次 +1，旧令牌立即失效。"
+        size="lg"
+        :close-on-backdrop="false"
+        @close="closeEdit"
+      >
+        <div v-if="editing" class="editor">
+          <p class="editor__meta">
+            当前 {{ editing.permissions.length }} 项 · 目标 {{ draft.length }} 项
+            <span v-if="preview"> · 当前代次 v{{ preview.currentVersion }}</span>
+          </p>
+
+          <div class="editor__groups">
+            <section v-for="group in groups" :key="group.module" class="editor__group">
+              <h3>{{ group.module }}</h3>
+              <label v-for="item in group.items" :key="item.code" class="editor__row">
+                <input
+                  type="checkbox"
+                  :checked="draftSet.has(item.code)"
+                  :data-perm="item.code"
+                  @change="toggle(item.code)"
+                />
+                <span class="mono">{{ item.code }}</span>
+                <em>{{ item.name }}</em>
+              </label>
+            </section>
+          </div>
+
+          <div v-if="preview" class="diff" role="status">
+            <p class="diff__title">服务端差异预览</p>
+            <p v-if="preview.added.length === 0 && preview.removed.length === 0" class="muted">没有变化。</p>
+            <p v-if="preview.added.length" class="diff__line">
+              <span class="diff__tag diff__tag--add">新增</span>
+              <span v-for="code in preview.added" :key="code" class="chip chip--add">{{ code }}</span>
+            </p>
+            <p v-if="preview.removed.length" class="diff__line">
+              <span class="diff__tag diff__tag--remove">移除</span>
+              <span v-for="code in preview.removed" :key="code" class="chip chip--remove">{{ code }}</span>
+            </p>
+            <ul v-if="preview.warnings.length" class="diff__warnings">
+              <li v-for="warning in preview.warnings" :key="warning">{{ warning }}</li>
+            </ul>
+          </div>
+
+          <FormField label="变更原因" for-id="role-perm-reason" required>
+            <input
+              id="role-perm-reason"
+              v-model="reason"
+              class="input"
+              maxlength="200"
+              placeholder="例如：客服需要代客户确认报价"
+            />
+          </FormField>
+
+          <div v-if="editError" class="editor__error" role="alert">{{ editError }}</div>
+        </div>
+
+        <template #footer>
+          <AppButton variant="ghost" :disabled="submitting" @click="closeEdit">取消</AppButton>
+          <AppButton variant="secondary" :loading="previewing" :disabled="!canPreview" @click="doPreview">
+            预览差异
+          </AppButton>
+          <AppButton variant="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">
+            确认提交
+          </AppButton>
+        </template>
+      </AppModal>
     </template>
   </section>
 </template>
@@ -155,12 +349,30 @@ onMounted(load);
   flex-wrap: wrap;
   gap: var(--space-1);
 }
+.summary__actions {
+  margin-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.summary__hint {
+  font-size: 11px;
+}
 .chip {
   padding: 1px var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--color-surface-muted, #f3f4f6);
   color: var(--color-text-tertiary);
   font-size: 11px;
+}
+.chip--add {
+  background: var(--color-success-soft, #e6f4ea);
+  color: var(--color-success, #1a7f37);
+}
+.chip--remove {
+  background: var(--color-danger-soft, #fde8e8);
+  color: var(--color-danger, #b42318);
+  text-decoration: line-through;
 }
 .matrix {
   border: var(--border-default);
@@ -237,5 +449,79 @@ td.yes {
   color: var(--color-text-tertiary);
   font-size: var(--text-xs);
   border-top: var(--border-default);
+}
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.editor__meta {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.editor__groups {
+  max-height: 320px;
+  overflow: auto;
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+}
+.editor__group h3 {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+  letter-spacing: 0.04em;
+  margin: var(--space-2) 0 var(--space-1);
+}
+.editor__row {
+  display: grid;
+  grid-template-columns: auto minmax(180px, auto) 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 3px 0;
+  font-size: var(--text-sm);
+}
+.editor__row em {
+  font-style: normal;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+}
+.diff {
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+}
+.diff__title {
+  font-weight: var(--weight-semibold);
+  margin-bottom: var(--space-2);
+}
+.diff__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+.diff__tag {
+  font-weight: var(--weight-semibold);
+}
+.diff__tag--add {
+  color: var(--color-success, #1a7f37);
+}
+.diff__tag--remove {
+  color: var(--color-danger, #b42318);
+}
+.diff__warnings {
+  margin-top: var(--space-2);
+  padding-left: var(--space-4);
+  color: var(--color-warning, #8a5a00);
+  list-style: disc;
+}
+.editor__error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft, #fde8e8);
+  color: var(--color-danger, #b42318);
+  font-size: var(--text-sm);
 }
 </style>

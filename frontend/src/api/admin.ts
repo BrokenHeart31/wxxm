@@ -43,6 +43,65 @@ export interface AdminBranchView {
   status: number;
   staffCount: number;
   roleCounts: Record<string, number>;
+  /** 未结束工单数（停用前置）。 */
+  pendingOrders: number;
+  /** 历史工单总数。 */
+  totalOrders: number;
+}
+
+/** 角色授权变更预览（`T-P615`）。 */
+export interface AdminRolePermissionPreview {
+  roleCode: string;
+  roleName: string;
+  currentVersion: number;
+  current: string[];
+  next: string[];
+  added: string[];
+  removed: string[];
+  affectedUsers: number;
+  warnings: string[];
+}
+
+export interface AdminRolePermissionResult {
+  roleCode: string;
+  version: number;
+  added: string[];
+  removed: string[];
+  affectedUsers: number;
+  message: string;
+}
+
+/** 运行期配置项（`T-P616`）。 */
+export interface AdminRuntimeConfig {
+  key: string;
+  group: string;
+  label: string;
+  description: string | null;
+  valueType: "STRING" | "INT" | "BOOL" | "ENUM" | string;
+  value: string;
+  defaultValue: string | null;
+  enumValues: string[];
+  minValue: number | null;
+  maxValue: number | null;
+  version: number;
+  restartRequired: boolean;
+  source: "DB" | "ENV" | string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+  editable: boolean;
+}
+
+export interface AdminConfigHistory {
+  id: number;
+  configKey: string;
+  action: "UPDATE" | "ROLLBACK" | "RESET" | string;
+  oldValue: string | null;
+  newValue: string;
+  oldVersion: number | null;
+  newVersion: number;
+  changedBy: string;
+  changedAt: string | null;
+  reason: string | null;
 }
 
 export interface AdminPermissionItem {
@@ -179,6 +238,10 @@ export const adminApi = {
       body: { newPassword }
     });
   },
+  /** 强制下线（只换代次，不停用账号）：对方下一次请求即 401。 */
+  revokeSessions(id: number): Promise<{ revoked: boolean }> {
+    return request<{ revoked: boolean }>(`/admin/users/${id}/revoke-sessions`, { method: "POST" });
+  },
 
   roles(): Promise<AdminRoleView[]> {
     return request<AdminRoleView[]>("/admin/roles");
@@ -186,12 +249,53 @@ export const adminApi = {
   permissions(): Promise<AdminPermissionGroup[]> {
     return request<AdminPermissionGroup[]>("/admin/permissions");
   },
+  /** 差异预览：不改库，返回 added/removed 与影响人数。 */
+  previewRolePermissions(code: string, permCodes: string[]): Promise<AdminRolePermissionPreview> {
+    return request<AdminRolePermissionPreview>(`/admin/roles/${code}/permissions/preview`, {
+      method: "POST",
+      body: { permCodes }
+    });
+  },
+  updateRolePermissions(
+    code: string,
+    body: { permCodes: string[]; expectedVersion: number; reason: string }
+  ): Promise<AdminRolePermissionResult> {
+    return request<AdminRolePermissionResult>(`/admin/roles/${code}/permissions`, { method: "PUT", body });
+  },
 
   branches(): Promise<AdminBranchView[]> {
     return request<AdminBranchView[]>("/admin/branches");
   },
   branchUsers(id: number): Promise<PageResult<AdminUserView>> {
     return request<PageResult<AdminUserView>>(`/admin/branches/${id}/users`, { query: { current: 1, size: 100 } });
+  },
+  createBranch(body: { code: string; name: string }): Promise<AdminBranchView> {
+    return request<AdminBranchView>("/admin/branches", { method: "POST", body });
+  },
+  renameBranch(id: number, name: string): Promise<AdminBranchView> {
+    return request<AdminBranchView>(`/admin/branches/${id}`, { method: "PATCH", body: { name } });
+  },
+  setBranchStatus(id: number, enabled: boolean, reason?: string): Promise<AdminBranchView> {
+    return request<AdminBranchView>(`/admin/branches/${id}/status`, {
+      method: "PUT",
+      body: { enabled, reason }
+    });
+  },
+
+  configs(): Promise<AdminRuntimeConfig[]> {
+    return request<AdminRuntimeConfig[]>("/admin/config");
+  },
+  configHistory(key: string): Promise<AdminConfigHistory[]> {
+    return request<AdminConfigHistory[]>(`/admin/config/${encodeURIComponent(key)}/history`);
+  },
+  updateConfig(key: string, body: { value: string; expectedVersion: number; reason: string }): Promise<AdminRuntimeConfig> {
+    return request<AdminRuntimeConfig>(`/admin/config/${encodeURIComponent(key)}`, { method: "PUT", body });
+  },
+  rollbackConfig(key: string, body: { targetVersion: number; reason: string }): Promise<AdminRuntimeConfig> {
+    return request<AdminRuntimeConfig>(`/admin/config/${encodeURIComponent(key)}/rollback`, {
+      method: "POST",
+      body
+    });
   },
 
   auditLogs(params: AdminAuditQuery): Promise<PageResult<AdminAuditView>> {

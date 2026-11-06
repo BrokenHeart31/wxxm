@@ -21,6 +21,28 @@ const submitting = ref(false);
 
 const canSubmit = computed(() => username.value.trim().length > 0 && password.value.length > 0 && !submitting.value);
 
+/**
+ * 被管理员"请出"的原因（`T-P615`）。
+ *
+ * <p>展示在表单顶部而不是 toast：用户是被动回到登录页的，需要一句稳定的解释，
+ * 而不是 3 秒后消失的提示。文本不透露具体改了什么权限（那属于管理侧信息）。
+ */
+function readAuthNotice(): string | null {
+  if (route.query.reason === "auth-version") {
+    return "你的账号权限已被管理员调整，请重新登录以获取最新权限。";
+  }
+  try {
+    if (sessionStorage.getItem("wxxm.authNotice") === "auth-version") {
+      return "你的账号权限已被管理员调整，请重新登录以获取最新权限。";
+    }
+  } catch {
+    // 存储不可用：不显示提示，不影响登录
+  }
+  return null;
+}
+
+const sessionNotice = ref<string | null>(readAuthNotice());
+
 async function submit(): Promise<void> {
   if (!canSubmit.value) {
     return;
@@ -29,6 +51,11 @@ async function submit(): Promise<void> {
   submitting.value = true;
   try {
     await auth.login(username.value.trim(), password.value);
+    try {
+      sessionStorage.removeItem("wxxm.authNotice");
+    } catch {
+      // 忽略
+    }
     ui.pushToast("success", "登录成功", `欢迎回来，${auth.displayName}`);
     const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "/";
     await router.replace(redirect.startsWith("/") ? redirect : "/");
@@ -74,6 +101,11 @@ async function submit(): Promise<void> {
           <h2 id="login-title" class="login__title">登录工作台</h2>
           <p class="login__subtitle">使用内部员工账号。客户侧入口规划在微信小程序（P7）。</p>
         </header>
+
+        <div v-if="sessionNotice" class="login__notice" role="status">
+          <AppIcon name="shield" :size="16" />
+          <span>{{ sessionNotice }}</span>
+        </div>
 
         <div v-if="error" class="login__error" role="alert">
           <AppIcon name="alert" :size="16" />
@@ -138,6 +170,7 @@ async function submit(): Promise<void> {
 .login__title { font-size: var(--text-xl); }
 .login__subtitle { color: var(--color-text-tertiary); font-size: var(--text-sm); }
 .login__error { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-danger-border); border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: var(--text-sm); }
+.login__notice { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-warning-border, var(--color-border)); border-radius: var(--radius-sm); background: var(--color-warning-soft, var(--color-surface-muted)); color: var(--color-text); font-size: var(--text-sm); }
 .input { width: 100%; height: 38px; padding: 0 var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); }
 .input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
 .password { position: relative; }

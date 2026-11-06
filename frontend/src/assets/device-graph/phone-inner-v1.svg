@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="智能手机内部结构图：电池、主板、后置摄像头、充电接口、扬声器、排线">
+  <defs>
+    <linearGradient id="pi-chassis" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a424c"/>
+      <stop offset="0.5" stop-color="#262c33"/>
+      <stop offset="1" stop-color="#171c22"/>
+    </linearGradient>
+    <linearGradient id="pi-pcb" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b6a4e"/>
+      <stop offset="1" stop-color="#0f4634"/>
+    </linearGradient>
+    <linearGradient id="pi-battery" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a5562"/>
+      <stop offset="1" stop-color="#323b46"/>
+    </linearGradient>
+    <filter id="pi-shadow" x="-30%" y="-10%" width="160%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0b1220" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <rect width="640" height="480" fill="#f5f6f8"/>
+  <ellipse cx="320" cy="470" rx="118" ry="7" fill="#0b1220" opacity="0.07"/>
+
+  <!-- 中框（后盖已拆） -->
+  <rect x="218" y="16" width="204" height="444" rx="36" fill="url(#pi-chassis)"
+        stroke="#0f1419" stroke-width="1.5" filter="url(#pi-shadow)"/>
+  <rect x="228" y="26" width="184" height="424" rx="28" fill="#141a20" stroke="#0a0e12" stroke-width="1"/>
+
+  <!-- 无线充电线圈（电池下方的一层，虚线示意） -->
+  <circle cx="320" cy="300" r="86" fill="none" stroke="#6b7785" stroke-width="1.2" stroke-dasharray="3 4" opacity="0.35"/>
+  <circle cx="320" cy="300" r="70" fill="none" stroke="#6b7785" stroke-width="0.8" stroke-dasharray="2 5" opacity="0.25"/>
+
+  <!-- 电池总成（双电芯 + BMS 保护板） -->
+  <rect x="244" y="196" width="152" height="192" rx="9" fill="url(#pi-battery)" stroke="#1c232b" stroke-width="1.2"/>
+  <rect x="252" y="204" width="136" height="76" rx="5" fill="#3d4855" stroke="#202932" stroke-width="0.8"/>
+  <rect x="252" y="286" width="136" height="76" rx="5" fill="#3d4855" stroke="#202932" stroke-width="0.8"/>
+  <rect x="252" y="366" width="136" height="14" rx="3" fill="#1d242c" stroke="#0c1116" stroke-width="0.8"/>
+  <g stroke="#8b98a8" stroke-width="0.9" opacity="0.55">
+    <path d="M258 212h124"/><path d="M258 294h124"/>
+  </g>
+  <g fill="#9aa7b6" font-family="ui-monospace, monospace" font-size="8" opacity="0.75">
+    <text x="262" y="240">Li-ion 3.87V</text>
+    <text x="262" y="322">2-cell pack</text>
+  </g>
+  <!-- 电池排线 -->
+  <path d="M320 196V176h-18" fill="none" stroke="#c98b3a" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+  <path d="M320 196V176h-18" fill="none" stroke="#f0b968" stroke-width="1.6" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- 主板（L 形 PCB：上半区 + 右侧下延） -->
+  <path d="M240 56h160v78h-64v52h-96z" fill="url(#pi-pcb)" stroke="#0a2f22" stroke-width="1.2"/>
+  <!-- 屏蔽罩与芯片 -->
+  <g>
+    <rect x="262" y="72" width="52" height="40" rx="4" fill="#b9c0c9" stroke="#6f7883" stroke-width="0.8"/>
+    <rect x="322" y="72" width="64" height="40" rx="4" fill="#aab2bc" stroke="#6f7883" stroke-width="0.8"/>
+    <rect x="280" y="122" width="44" height="26" rx="3" fill="#1a1f26" stroke="#4a5561" stroke-width="0.8"/>
+    <rect x="332" y="122" width="40" height="22" rx="3" fill="#20262e" stroke="#4a5561" stroke-width="0.8"/>
+    <rect x="248" y="144" width="26" height="40" rx="3" fill="#98a2ad" stroke="#5c6671" stroke-width="0.8"/>
+  </g>
+  <g fill="#d7dee6" font-family="ui-monospace, monospace" font-size="6.5" opacity="0.8">
+    <text x="268" y="96">SoC</text>
+    <text x="330" y="96">RF / BB</text>
+    <text x="288" y="139">PMIC</text>
+  </g>
+
+  <!-- 后置摄像头模组（三摄 + 闪光灯） -->
+  <rect x="248" y="60" width="66" height="66" rx="12" fill="#0d1116" stroke="#2c343d" stroke-width="1.2"/>
+  <circle cx="266" cy="78" r="10.5" fill="#0a0d11" stroke="#3b4653" stroke-width="1.6"/>
+  <circle cx="266" cy="78" r="5.2" fill="#16283c"/>
+  <circle cx="266" cy="78" r="2.2" fill="#4a7fb3" opacity="0.85"/>
+  <circle cx="296" cy="78" r="10.5" fill="#0a0d11" stroke="#3b4653" stroke-width="1.6"/>
+  <circle cx="296" cy="78" r="5.2" fill="#16283c"/>
+  <circle cx="296" cy="78" r="1.8" fill="#4a7fb3" opacity="0.8"/>
+  <circle cx="266" cy="106" r="9" fill="#0a0d11" stroke="#3b4653" stroke-width="1.4"/>
+  <circle cx="266" cy="106" r="4" fill="#16283c"/>
+  <circle cx="298" cy="106" r="4.6" fill="#f2e6b8" stroke="#8d7c42" stroke-width="0.8"/>
+
+  <!-- 充电接口（USB-C）与尾插排线 -->
+  <rect x="298" y="424" width="44" height="14" rx="7" fill="#0b0e12" stroke="#586472" stroke-width="1.4"/>
+  <rect x="305" y="428" width="30" height="6" rx="3" fill="#1b222b" stroke="#3d4855" stroke-width="0.8"/>
+  <path d="M320 424V400h-76v-32" fill="none" stroke="#c98b3a" stroke-width="6" stroke-linecap="round" opacity="0.8"/>
+  <path d="M320 424V400h-76v-32" fill="none" stroke="#f0b968" stroke-width="1.5" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- 底部扬声器模块 -->
+  <rect x="350" y="404" width="46" height="34" rx="7" fill="#222a33" stroke="#0d1218" stroke-width="1"/>
+  <g fill="#5d6a79">
+    <circle cx="360" cy="414" r="1.6"/><circle cx="366" cy="414" r="1.6"/><circle cx="372" cy="414" r="1.6"/>
+    <circle cx="360" cy="421" r="1.6"/><circle cx="366" cy="421" r="1.6"/><circle cx="372" cy="421" r="1.6"/>
+    <circle cx="360" cy="428" r="1.6"/><circle cx="366" cy="428" r="1.6"/><circle cx="372" cy="428" r="1.6"/>
+  </g>
+
+  <!-- 振动马达 -->
+  <rect x="244" y="404" width="34" height="26" rx="4" fill="#2b333c" stroke="#11161c" stroke-width="1"/>
+  <circle cx="261" cy="417" r="7" fill="#3c4652" stroke="#1a2027" stroke-width="1"/>
+
+  <!-- 固定螺丝 -->
+  <g fill="#8f9aa6" stroke="#59636f" stroke-width="0.8">
+    <circle cx="238" cy="44" r="3.2"/><circle cx="402" cy="44" r="3.2"/>
+    <circle cx="238" cy="432" r="3.2"/><circle cx="402" cy="432" r="3.2"/>
+    <circle cx="402" cy="180" r="3.2"/>
+  </g>
+</svg>

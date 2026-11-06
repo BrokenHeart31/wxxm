@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="笔记本电脑底部结构图：电池、主板、双风扇、散热模组、固态硬盘、内存、扬声器">
+  <defs>
+    <linearGradient id="li-chassis" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3e4650"/>
+      <stop offset="1" stop-color="#22272d"/>
+    </linearGradient>
+    <linearGradient id="li-pcb" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a6449"/>
+      <stop offset="1" stop-color="#0d3f2e"/>
+    </linearGradient>
+    <linearGradient id="li-battery" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b5662"/>
+      <stop offset="1" stop-color="#343d47"/>
+    </linearGradient>
+    <linearGradient id="li-copper" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#c98b3a"/>
+      <stop offset="0.5" stop-color="#f0b968"/>
+      <stop offset="1" stop-color="#c98b3a"/>
+    </linearGradient>
+    <filter id="li-shadow" x="-20%" y="-10%" width="140%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0b1220" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <rect width="640" height="480" fill="#f5f6f8"/>
+  <ellipse cx="320" cy="458" rx="250" ry="8" fill="#0b1220" opacity="0.06"/>
+
+  <!-- D 面底壳（已拆底盖） -->
+  <rect x="80" y="38" width="480" height="404" rx="16" fill="url(#li-chassis)" stroke="#171c22" stroke-width="1.5" filter="url(#li-shadow)"/>
+  <rect x="94" y="52" width="452" height="376" rx="10" fill="#151a20" stroke="#0b0f13" stroke-width="1"/>
+
+  <!-- 主板（上半区 PCB） -->
+  <rect x="116" y="72" width="408" height="152" rx="5" fill="url(#li-pcb)" stroke="#082c20" stroke-width="1.2"/>
+
+  <!-- 散热模组：双风扇 + 两根热管 + 均热板 -->
+  <g>
+    <!-- 左风扇 -->
+    <circle cx="172" cy="118" r="47" fill="#2b323a" stroke="#11161b" stroke-width="1.4"/>
+    <circle cx="172" cy="118" r="41" fill="#1b2027" stroke="#4a5560" stroke-width="0.8"/>
+    <g fill="#5f6c79" opacity="0.95">
+      <path d="M172 118c-6-16-4-30 4-38 10 6 16 20 14 36z"/>
+      <path d="M172 118c16-6 30-4 38 4-6 10-20 16-36 14z"/>
+      <path d="M172 118c6 16 4 30-4 38-10-6-16-20-14-36z"/>
+      <path d="M172 118c-16 6-30 4-38-4 6-10 20-16 36-14z"/>
+    </g>
+    <circle cx="172" cy="118" r="9" fill="#3c4650" stroke="#12171c" stroke-width="1"/>
+
+    <!-- 右风扇 -->
+    <circle cx="468" cy="118" r="47" fill="#2b323a" stroke="#11161b" stroke-width="1.4"/>
+    <circle cx="468" cy="118" r="41" fill="#1b2027" stroke="#4a5560" stroke-width="0.8"/>
+    <g fill="#5f6c79" opacity="0.95">
+      <path d="M468 118c-6-16-4-30 4-38 10 6 16 20 14 36z"/>
+      <path d="M468 118c16-6 30-4 38 4-6 10-20 16-36 14z"/>
+      <path d="M468 118c6 16 4 30-4 38-10-6-16-20-14-36z"/>
+      <path d="M468 118c-16 6-30 4-38-4 6-10 20-16 36-14z"/>
+    </g>
+    <circle cx="468" cy="118" r="9" fill="#3c4650" stroke="#12171c" stroke-width="1"/>
+
+    <!-- 热管：CPU/GPU → 两侧风扇 -->
+    <path d="M282 132H212a10 10 0 0 1-10-10v-4" fill="none" stroke="url(#li-copper)" stroke-width="13" stroke-linecap="round"/>
+    <path d="M346 132h74a10 10 0 0 0 10-10v-4" fill="none" stroke="url(#li-copper)" stroke-width="13" stroke-linecap="round"/>
+    <path d="M282 152H212a10 10 0 0 0-10 10v6" fill="none" stroke="url(#li-copper)" stroke-width="10" stroke-linecap="round"/>
+    <!-- 均热板 -->
+    <rect x="268" y="120" width="92" height="52" rx="5" fill="#b87333" stroke="#7c4c1e" stroke-width="1"/>
+    <rect x="274" y="126" width="36" height="40" rx="3" fill="#2a2f36" stroke="#6d7681" stroke-width="0.8"/>
+    <rect x="318" y="126" width="34" height="40" rx="3" fill="#2a2f36" stroke="#6d7681" stroke-width="0.8"/>
+    <g fill="#c9d2dc" font-family="ui-monospace, monospace" font-size="6.5" opacity="0.85">
+      <text x="282" y="148">CPU</text>
+      <text x="326" y="148">GPU</text>
+    </g>
+  </g>
+
+  <!-- 内存插槽（两条 SO-DIMM） -->
+  <g>
+    <rect x="120" y="232" width="104" height="18" rx="2" fill="#1d2b24" stroke="#0a1c14" stroke-width="1"/>
+    <rect x="124" y="235" width="96" height="12" rx="1.5" fill="#2c4a3c" stroke="#4d6b5c" stroke-width="0.6"/>
+    <rect x="120" y="254" width="104" height="18" rx="2" fill="#1d2b24" stroke="#0a1c14" stroke-width="1"/>
+    <rect x="124" y="257" width="96" height="12" rx="1.5" fill="#2c4a3c" stroke="#4d6b5c" stroke-width="0.6"/>
+    <g fill="#93a4b5" font-family="ui-monospace, monospace" font-size="6.5" opacity="0.8">
+      <text x="126" y="245">RAM 1</text>
+      <text x="126" y="267">RAM 2</text>
+    </g>
+  </g>
+
+  <!-- 固态硬盘（M.2 2280） -->
+  <g>
+    <rect x="250" y="232" width="116" height="26" rx="3" fill="#20262d" stroke="#0d1116" stroke-width="1"/>
+    <rect x="254" y="236" width="86" height="18" rx="2" fill="#2f3740" stroke="#4d5761" stroke-width="0.6"/>
+    <rect x="346" y="240" width="14" height="10" rx="1" fill="#b08a3e" stroke="#6f5522" stroke-width="0.6"/>
+    <g fill="#c9d2dc" font-family="ui-monospace, monospace" font-size="6.5" opacity="0.85">
+      <text x="258" y="248">NVMe SSD</text>
+    </g>
+  </g>
+
+  <!-- 电池总成（三电芯） -->
+  <rect x="116" y="286" width="408" height="118" rx="8" fill="url(#li-battery)" stroke="#1a2027" stroke-width="1.2"/>
+  <g stroke="#222a32" stroke-width="1.4">
+    <path d="M252 292v106"/><path d="M388 292v106"/>
+  </g>
+  <g fill="#3f4a56" opacity="0.65">
+    <rect x="124" y="294" width="120" height="98" rx="5"/>
+    <rect x="260" y="294" width="120" height="98" rx="5"/>
+    <rect x="396" y="294" width="120" height="98" rx="5"/>
+  </g>
+  <g fill="#a7b4c2" font-family="ui-monospace, monospace" font-size="7.5" opacity="0.8">
+    <text x="132" y="312">Li-ion 3 cells</text>
+    <text x="132" y="326">11.4V / 60Wh</text>
+  </g>
+  <!-- 电池连接器 -->
+  <rect x="286" y="404" width="52" height="10" rx="2" fill="#1a2027" stroke="#5b6774" stroke-width="0.8"/>
+  <path d="M312 404v-22" fill="none" stroke="#c98b3a" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+
+  <!-- 左右扬声器 -->
+  <g>
+    <rect x="116" y="414" width="86" height="24" rx="4" fill="#252d36" stroke="#10151a" stroke-width="1"/>
+    <g fill="#5d6a79">
+      <circle cx="130" cy="426" r="1.5"/><circle cx="138" cy="426" r="1.5"/><circle cx="146" cy="426" r="1.5"/>
+      <circle cx="154" cy="426" r="1.5"/><circle cx="162" cy="426" r="1.5"/><circle cx="170" cy="426" r="1.5"/>
+    </g>
+    <rect x="438" y="414" width="86" height="24" rx="4" fill="#252d36" stroke="#10151a" stroke-width="1"/>
+    <g fill="#5d6a79">
+      <circle cx="452" cy="426" r="1.5"/><circle cx="460" cy="426" r="1.5"/><circle cx="468" cy="426" r="1.5"/>
+      <circle cx="476" cy="426" r="1.5"/><circle cx="484" cy="426" r="1.5"/><circle cx="492" cy="426" r="1.5"/>
+    </g>
+  </g>
+
+  <!-- 接口排线（左右两侧） -->
+  <path d="M116 208h-16" fill="none" stroke="#c98b3a" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+  <path d="M524 208h16" fill="none" stroke="#c98b3a" stroke-width="6" stroke-linecap="round" opacity="0.75"/>
+
+  <!-- 固定螺丝 -->
+  <g fill="#8f9aa6" stroke="#59636f" stroke-width="0.8">
+    <circle cx="104" cy="62" r="3.2"/><circle cx="536" cy="62" r="3.2"/>
+    <circle cx="104" cy="418" r="3.2"/><circle cx="536" cy="418" r="3.2"/>
+    <circle cx="320" cy="62" r="3.2"/>
+  </g>
+</svg>

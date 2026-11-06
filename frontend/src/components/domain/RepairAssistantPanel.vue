@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { assistantApi, type AssistantAnalysis } from "@/api/assistant";
 import { ApiError, errorMessage } from "@/api/errors";
 import AppButton from "@/components/ui/AppButton.vue";
@@ -28,10 +28,26 @@ const props = defineProps<{
   canRead: boolean;
   /** assistant:use（智能分析 / 对话子页）。 */
   canAssist: boolean;
+  /**
+   * 外部带入的问题（`P6` 设备结构图 → 智能助手）。
+   *
+   * <p>带入后切到"对话"子页（只有对话页的答案可采纳为草稿），但**不自动发送**：
+   * 是否发问、怎么补充现象，由技师决定。
+   */
+  seed?: { text: string; nonce: number } | null;
 }>();
 
 type SubTab = "assist" | "chat" | "search";
 const subTab = ref<SubTab>(props.canAssist ? "assist" : "search");
+
+watch(
+  () => props.seed,
+  (value) => {
+    if (value?.text && props.canAssist) {
+      subTab.value = "chat";
+    }
+  }
+);
 
 const question = ref("");
 const loading = ref(false);
@@ -128,7 +144,7 @@ async function analyze() {
     </div>
 
     <div v-else-if="subTab === 'chat'" role="tabpanel" aria-labelledby="assist-tab-chat" class="assist__body">
-      <AssistantConversationTab :order-id="orderId" :can-assist="canAssist" />
+      <AssistantConversationTab :order-id="orderId" :can-assist="canAssist" :seed="seed" />
     </div>
 
     <div v-else-if="subTab === 'assist'" role="tabpanel" aria-labelledby="assist-tab-analyze" class="assist__body">

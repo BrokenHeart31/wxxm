@@ -298,3 +298,44 @@ export const afterSalesApi = {
     return request<AfterSalesCaseView[]>(`/after-sales-cases/by-order/${orderId}`);
   }
 };
+
+/**
+ * 正式诊断提交（`T-P202` 契约，`P6` 二轮补齐前端入口）。
+ *
+ * <p>此前前端**没有**创建诊断的界面，技师只能通过接口工具提交——这是一条真实的岗位断链。
+ * 这里只补 UI 入口，不改变任何后端规则：诊断仍走 `POST /orders/{id}/diagnoses`，
+ * `result` 仍是 `REPAIRABLE/NFF` 闭集，NFF 仍必须有证据附件且 `qcRequired=false`。
+ */
+export interface DiagnosisCreateInput {
+  faultType: string;
+  result: "REPAIRABLE" | "NFF";
+  symptom?: string;
+  rootCause?: string;
+  suggestedAction: string;
+  qcRequired: boolean;
+  changeSummary?: string;
+  attachmentIds?: number[];
+  /** 可选：本次诊断使用了哪条 AI 采纳草稿（同事务回填，防止重复使用）。 */
+  adoptionId?: number;
+  expectedVersion?: number;
+  requestId: string;
+}
+
+export interface DiagnosisCreated {
+  revisionId: number;
+  revisionNo: number;
+  materialChange: boolean;
+  quoteVoided: boolean;
+  orderStatus: number;
+  currentQuoteVersionId: number | null;
+}
+
+export const diagnosisApi = {
+  create(orderId: number, body: DiagnosisCreateInput, idempotencyKey: string): Promise<DiagnosisCreated> {
+    return request<DiagnosisCreated>(`/orders/${orderId}/diagnoses`, {
+      method: "POST",
+      body,
+      idempotencyKey
+    });
+  }
+};

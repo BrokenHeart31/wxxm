@@ -99,6 +99,23 @@ function notifySessionExpired(): void {
   }
 }
 
+/** 授权代次失效（后端 `X-Auth-Reason`）：**不续期**，直接要求重新登录。 */
+function notifyAuthVersionChanged(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("wxxm:auth-version-changed"));
+  }
+}
+
+/**
+ * 后端在 401 上给出的原因（`RestAuthenticationEntryPoint`）。
+ *
+ * <p>`AUTH_VERSION_CHANGED` = 令牌本身没过期，但角色授权/角色/网点/口令变了。
+ * 此时**不能续期**：续期会拿到新权限并静默继续，用户会以为"还是原来的权限"。
+ * 正确做法是清会话、回登录页，用新权限重新进入。
+ */
+const AUTH_REASON_HEADER = "X-Auth-Reason";
+const AUTH_REASON_VERSION_CHANGED = "AUTH_VERSION_CHANGED";
+
 async function send(path: string, options: RequestOptions, retrying: boolean): Promise<Response> {
   const headers = new Headers({ Accept: "application/json" });
   const tokens = getTokens();
@@ -126,6 +143,12 @@ async function send(path: string, options: RequestOptions, retrying: boolean): P
   }
 
   if (response.status === 401 && !options.anonymous && !retrying) {
+    // 授权代次失效：跳过续期（见 notifyAuthVersionChanged 的说明）
+    if (response.headers.get(AUTH_REASON_HEADER) === AUTH_REASON_VERSION_CHANGED) {
+      clearTokens();
+      notifyAuthVersionChanged();
+      throw new UnauthorizedError("权限已变更，请重新登录");
+    }
     const refreshed = await ensureRefresh();
     if (refreshed) {
       return send(path, options, true);
@@ -172,6 +195,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
   if (response.status === 401) {
     clearTokens();
+    if (response.headers.get(AUTH_REASON_HEADER) === AUTH_REASON_VERSION_CHANGED) {
+      notifyAuthVersionChanged();
+      throw new UnauthorizedError(envelope?.msg ?? "权限已变更，请重新登录");
+    }
     notifySessionExpired();
     throw new UnauthorizedError(envelope?.msg ?? undefined);
   }

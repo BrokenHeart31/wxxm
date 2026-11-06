@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="笔记本电脑展开正视图：屏幕、键盘、触控板、电源键、左右接口区域">
+  <defs>
+    <linearGradient id="lt-lid" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b424b"/>
+      <stop offset="1" stop-color="#22272d"/>
+    </linearGradient>
+    <linearGradient id="lt-screen" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#132033"/>
+      <stop offset="1" stop-color="#0a111c"/>
+    </linearGradient>
+    <linearGradient id="lt-base" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a525c"/>
+      <stop offset="1" stop-color="#2b3138"/>
+    </linearGradient>
+    <filter id="lt-shadow" x="-20%" y="-10%" width="140%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0b1220" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <rect width="640" height="480" fill="#f5f6f8"/>
+  <ellipse cx="320" cy="462" rx="230" ry="8" fill="#0b1220" opacity="0.06"/>
+
+  <!-- 顶盖与显示模组 -->
+  <rect x="140" y="14" width="360" height="226" rx="10" fill="url(#lt-lid)" stroke="#181c22" stroke-width="1.4" filter="url(#lt-shadow)"/>
+  <rect x="152" y="26" width="336" height="196" rx="4" fill="url(#lt-screen)" stroke="#1e2a38" stroke-width="1"/>
+  <g opacity="0.14" fill="#8fb6ff">
+    <rect x="172" y="52" width="120" height="10" rx="5"/>
+    <rect x="172" y="72" width="196" height="6" rx="3"/>
+    <rect x="172" y="86" width="168" height="6" rx="3"/>
+    <rect x="172" y="112" width="296" height="58" rx="6"/>
+    <rect x="172" y="182" width="90" height="24" rx="4"/>
+  </g>
+  <circle cx="320" cy="34" r="3.2" fill="#0a0e14" stroke="#3c4652" stroke-width="0.8"/>
+  <circle cx="320" cy="34" r="1.2" fill="#3d6f9e" opacity="0.8"/>
+
+  <!-- 转轴 -->
+  <rect x="188" y="238" width="264" height="10" rx="5" fill="#1c2127" stroke="#0f1318" stroke-width="1"/>
+  <g stroke="#4d5661" stroke-width="1" opacity="0.7">
+    <path d="M206 243h228"/>
+  </g>
+
+  <!-- 底座（C 面） -->
+  <rect x="118" y="248" width="404" height="198" rx="12" fill="url(#lt-base)" stroke="#191e24" stroke-width="1.4" filter="url(#lt-shadow)"/>
+
+  <!-- 键盘区 -->
+  <rect x="136" y="262" width="368" height="112" rx="6" fill="#23282f" stroke="#14181d" stroke-width="1"/>
+  <g fill="#3a424b" stroke="#20262c" stroke-width="0.6">
+    <!-- 5 行 × 14 列按键（示意键位，不代表具体型号布局） -->
+    <g id="lt-keys">
+      <rect x="146" y="270" width="18" height="15" rx="2"/><rect x="168" y="270" width="18" height="15" rx="2"/><rect x="190" y="270" width="18" height="15" rx="2"/><rect x="212" y="270" width="18" height="15" rx="2"/><rect x="234" y="270" width="18" height="15" rx="2"/><rect x="256" y="270" width="18" height="15" rx="2"/><rect x="278" y="270" width="18" height="15" rx="2"/><rect x="300" y="270" width="18" height="15" rx="2"/><rect x="322" y="270" width="18" height="15" rx="2"/><rect x="344" y="270" width="18" height="15" rx="2"/><rect x="366" y="270" width="18" height="15" rx="2"/><rect x="388" y="270" width="18" height="15" rx="2"/><rect x="410" y="270" width="18" height="15" rx="2"/><rect x="432" y="270" width="18" height="15" rx="2"/>
+      <rect x="146" y="289" width="22" height="15" rx="2"/><rect x="172" y="289" width="18" height="15" rx="2"/><rect x="194" y="289" width="18" height="15" rx="2"/><rect x="216" y="289" width="18" height="15" rx="2"/><rect x="238" y="289" width="18" height="15" rx="2"/><rect x="260" y="289" width="18" height="15" rx="2"/><rect x="282" y="289" width="18" height="15" rx="2"/><rect x="304" y="289" width="18" height="15" rx="2"/><rect x="326" y="289" width="18" height="15" rx="2"/><rect x="348" y="289" width="18" height="15" rx="2"/><rect x="370" y="289" width="18" height="15" rx="2"/><rect x="392" y="289" width="18" height="15" rx="2"/><rect x="414" y="289" width="18" height="15" rx="2"/>
+      <rect x="146" y="308" width="24" height="15" rx="2"/><rect x="174" y="308" width="18" height="15" rx="2"/><rect x="196" y="308" width="18" height="15" rx="2"/><rect x="218" y="308" width="18" height="15" rx="2"/><rect x="240" y="308" width="18" height="15" rx="2"/><rect x="262" y="308" width="18" height="15" rx="2"/><rect x="284" y="308" width="18" height="15" rx="2"/><rect x="306" y="308" width="18" height="15" rx="2"/><rect x="328" y="308" width="18" height="15" rx="2"/><rect x="350" y="308" width="18" height="15" rx="2"/><rect x="372" y="308" width="18" height="15" rx="2"/><rect x="394" y="308" width="18" height="15" rx="2"/><rect x="416" y="308" width="34" height="15" rx="2"/>
+      <rect x="146" y="327" width="30" height="15" rx="2"/><rect x="180" y="327" width="18" height="15" rx="2"/><rect x="202" y="327" width="18" height="15" rx="2"/><rect x="224" y="327" width="18" height="15" rx="2"/><rect x="246" y="327" width="18" height="15" rx="2"/><rect x="268" y="327" width="18" height="15" rx="2"/><rect x="290" y="327" width="18" height="15" rx="2"/><rect x="312" y="327" width="18" height="15" rx="2"/><rect x="334" y="327" width="18" height="15" rx="2"/><rect x="356" y="327" width="18" height="15" rx="2"/><rect x="378" y="327" width="18" height="15" rx="2"/><rect x="400" y="327" width="50" height="15" rx="2"/>
+      <rect x="146" y="346" width="22" height="15" rx="2"/><rect x="172" y="346" width="18" height="15" rx="2"/><rect x="194" y="346" width="18" height="15" rx="2"/><rect x="216" y="346" width="120" height="15" rx="2"/><rect x="340" y="346" width="18" height="15" rx="2"/><rect x="362" y="346" width="18" height="15" rx="2"/><rect x="384" y="346" width="18" height="15" rx="2"/><rect x="406" y="346" width="44" height="15" rx="2"/>
+    </g>
+  </g>
+
+  <!-- 触控板 -->
+  <rect x="268" y="382" width="104" height="52" rx="6" fill="#343c45" stroke="#1a1f25" stroke-width="1"/>
+  <rect x="272" y="386" width="96" height="44" rx="4" fill="#2b323a" opacity="0.6"/>
+
+  <!-- 电源键（集成指纹） -->
+  <circle cx="500" cy="257" r="8" fill="#2f363e" stroke="#4b5560" stroke-width="1.2"/>
+  <circle cx="500" cy="257" r="3.4" fill="#5c6874" opacity="0.7"/>
+
+  <!-- 左侧接口区：USB-C ×2 + HDMI -->
+  <g fill="#12161b" stroke="#5a6673" stroke-width="1">
+    <rect x="112" y="296" width="7" height="12" rx="3.5"/>
+    <rect x="112" y="316" width="7" height="12" rx="3.5"/>
+    <rect x="112" y="340" width="7" height="10" rx="1.5"/>
+  </g>
+  <!-- 右侧接口区：USB-A + 3.5mm + SD -->
+  <g fill="#12161b" stroke="#5a6673" stroke-width="1">
+    <rect x="521" y="298" width="7" height="11" rx="1.5"/>
+    <circle cx="524" cy="326" r="4"/>
+    <rect x="521" y="342" width="7" height="9" rx="1.5"/>
+  </g>
+
+  <!-- 脚垫 -->
+  <g fill="#15191e" opacity="0.55">
+    <rect x="134" y="432" width="26" height="5" rx="2.5"/>
+    <rect x="480" y="432" width="26" height="5" rx="2.5"/>
+  </g>
+</svg>
