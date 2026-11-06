@@ -1,110 +1,93 @@
 # HANDOFF.md · 最近一次交接
 
-> **只保留最近一次交接**。历史交接移入 `docs/archive/handoff/`。
-> 规模预算 ≤ 150 行。本轮：**P6 二轮 · 七角色闭环 / 在线授权 / 配置中心 / 设备可视化维修（2026-11-06）**。
-> 正式报告：`docs/test/2026-11-06-p6-round2-report.md`（A~J）· 决策：`ADR-0081/0082/0083` · 设计：`docs/design/38-p6-round2-auth-config-device.md`
+> **只保留最近一次交接**。历史交接移入 `docs/archive/handoff/`（上一轮：`2026-11-06-p6-round2.md`）。
+> 规模预算 ≤ 150 行。本轮：**P6 三轮 · 独立审测（系统管理 / 七角色 / P6 设备可视化）**，2026-11-06。
+> 正式报告：`docs/test/2026-11-06-p6-round3-qa.md`（A~K，含 P0/P1/P2/P3 全量清单）
+> **本轮只审测，未修改任何被审代码。**
 
 ---
 
 ## 0. 三十秒版
 
-七个岗位**都能把手上的活干完**：一张工单从 CS 受理 → TECH 诊断/维修 → MGR 审批与保修裁决 → WH 预留/退回 →
-QC 质检/签发 → CS 交付 → FIN 审批退款，全链 62 项断言通过；技师在浏览器里能打开**可交互设备结构图**，
-点部件查资料、进助手、生成可编辑诊断草稿并正式提交。
+基线 `8fe1579`，独立 QA worktree 重构建 + 隔离库（`wxxm_e2e_p6r3` / `wxxm_it_p6r3`）实测。
 
-管理员现在能**安全地在线改授权**：改完 3 秒内，持有该角色的旧令牌直接 401（带 `X-Auth-Reason`），
-前端不续期、回登录页说明原因。网点可新建/改名/停用（三道前置），5 个运行期配置可改、有版本、有历史、可回滚。
+**好消息**：系统管理、七角色、P6 结构图**是能用的**——12 端点 × 7 角色共 **84 次调用零权限偏差**；
+一张工单从 CS 建单到 QC 放行全链跑通；多实例权限收敛实测 **2.84~3.00s**（设计上限 3s）；
+网点与配置 **28/28**；V17 全新迁移 18 个、36 表、11 触发器、DEFINER 11/11 正确。
 
-**最需要知道的三件事**：
-1. **权限变更是"强制重登"不是"静默生效"**：新增权限也要重登（更保守）。旧令牌兼容窗口最长 30 分钟（无 `ver` 的令牌）。
-2. **配置中心没有密钥**：表结构里没有 `sensitive` 列，密钥类键名被服务层拒绝；环境变量仍是密钥唯一来源。
-3. **设备图是通用族结构图**，不是具体型号拆机图；iPad 等未覆盖机型显示"暂无结构图"，不阻断诊断。
+**坏消息**：边界与并发没收口。**1 个 P0 + 8 个 P1**，其中 P0 会让系统进入"无人可管理"。
+
+**下一轮第一件事：修 P0-1（并发互停管理员），不要先做其它。**
 
 | 项 | 值 |
 |---|---|
-| 分支 / HEAD | `feat/p3-frontend-experience`（本轮提交见报告 §A） |
-| P2 冻结点 | `9423db6` —— V1~V16 无 M/D；**V17 为唯一新增** |
-| 门禁 | 单测 **336/336**；管理 IT **16/16**；七角色 **62/62**；浏览器 **17/17**；`vue-tsc` 0 错；构建成功 |
-| 数据库 | `wxxm_it_p6r2`（V17，36 表 / 11 触发器）、`wxxm_e2e_p6r2`（V17） |
-| 契约 | `v3.1`：+10 端点（70）、+3 权限码（44）、401 `X-Auth-Reason` |
+| 被审 commit | `8fe1579`（已合并 main；当前 main 见 `git log -1`） |
+| 构建 | JAR `664f39ca…824a5f`；dist 聚合 `9c313bb9…42861`（独立 worktree 重建） |
+| 隔离库 | `wxxm_e2e_p6r3`、`wxxm_it_p6r3`、`wxxm_e2e_p6r3up`（升级演练，失败） |
+| 门禁 | 全量 IT **343 项 / 8 失败 2 错误 10 跳过**；浏览器 **29 条 / 23 通过**；矩阵 **84/84** |
+| 准入 | **达到第四轮修复条件**（报告 §K），但 P0-1 必须单列优先 |
 
-**下一轮入口**：`T-P505`（采纳来源时效）、P6 三轮独立审测（含全量 IT / 跨实例验证 / 平板结构族）、`T-P619`（退款发起岗位边界待决策）。
+---
 
-## 1. 本轮改了什么（按主题）
+## 1. 必须先知道的缺陷
 
-| # | 主题 | 关键文件 |
+| 级 | ID | 一句话 | 位置 | 后果 |
+|---|---|---|---|---|
+| **P0** | P0-1 | 仅剩 2 个 ADMIN 时并发互停 → **0 管理员**，两个请求都 200 | `AdminUserService#setStatus` | 系统失去管理能力，只能改库恢复 |
+| P1 | P1-1 | 审计 `typeOf()` 把 `sys.*` 全映射 `CONFIG`（注释写 `USER`，实现矛盾） | `DbAuditRecorder#typeOf` | 按类型检索失效；拖挂 1 条 IT |
+| P1 | P1-2 | MyBatis-Plus 分页插件**根本未注册** | `MybatisPlusConfig` | `total=0`、`size` 失效、返回全量 |
+| P1 | P1-3 | 员工资料/角色并发无 `expectedVersion`，静默覆盖 | `AdminUserService#update/setRoles` | 两人同改互相覆盖；角色混合态 |
+| P1 | P1-4 | FIN 可下载业务附件；详情含诊断/质检明细 | `OrderAccessGuard`、`AttachmentService` | 只读财务角色超出最小必要 |
+| P1 | P1-5 | P6 品牌兜底把 **iPad / Watch** 判成手机族 | `device-graph/catalog.ts#matchDeviceFamily` | 未支持设备显示错误结构图 |
+| P1 | P1-6 | 结构图 → 助手预填**断链**（seed 传给不接收它的组件） | `OrderDetailView.vue:611-613` | 技师点完热点还要手打一遍 |
+| P1 | P1-7 | `R__` 行数断言硬编码 V17 终态 → `target=16` 必失败 | `db/seed/R__seed_reference.sql:142` | V16→V17 不可分段升级 |
+| P1 | P1-8 | `sys_config` DB 覆盖 ENV，云端 5 键静默失效 | `ConfigCenterService` + V17 种子 | 运维"配了不生效" |
+
+完整清单（含 P2×8 / P3×5、复现步骤、请求样例、修复建议）见报告 §J。
+
+---
+
+## 2. 下一轮建议顺序
+
+| 顺序 | 事项 | 验收标准 |
 |---|---|---|
-| 1 | **V17**：`auth_version`×2 + `sys_config`/`sys_config_history` + 3 权限点 + 5 配置行 | `db/migrations/V17__*.sql` |
-| 2 | **授权代次**：JWT `ver` + 3s 缓存 + 401 原因头 + 前端不续期 | `JwtService`、`AccountStatusChecker`、`JwtAuthenticationFilter`、`RestAuthenticationEntryPoint`、`api/client.ts`、`main.ts` |
-| 3 | **在线改授权**：预览/提交/五守卫/审计/强制下线 | `AdminRoleService`、`AdminRoleController`、`AdminUserService#revokeSessions` |
-| 4 | **网点生命周期**：创建/改名/启停 + 三道前置 + 编码不可复用 | `AdminBranchService`、`AdminBranchController` |
-| 5 | **配置中心**：5 键 + 版本 + 历史 + 回滚 + 5s 应用 + 密钥黑名单 | `ConfigCenterService`、`AdminConfigController` |
-| 6 | **设备图谱**：手机/笔记本 × 正反 4 张可交互 SVG + 代码配置 | `device-graph/*`、`assets/device-graph/*.svg` |
-| 7 | **设备图交互**：点击/多选/悬停/键盘/缩放不错位 | `DeviceDiagram.vue`、`DeviceRepairPanel.vue` |
-| 8 | **诊断入口补齐**：草稿→审阅→提交（此前前端没有入口） | `DiagnosisComposer.vue`、`api/write.ts` |
-| 9 | **测试资产**：七角色链式闭环 + 浏览器实测 + 3 个管理 IT | `tools/tests/role-flows.py`、`frontend/scripts/p6r2-browser.mjs`、`it/Admin*IT` |
-| 10 | **种子断言修复**：V16 加了 13 行菜单却没同步 `R__`，**全新库首次迁移必失败** | `db/seed/R__seed_reference.sql` |
+| 1 | **P0-1** | 两管理员并发互停后 `active_admin >= 1`，失败方 409 |
+| 2 | P1-1 + P1-2 | `targetType=USER` 能查到账户动作；`size=3` 时 `records<=3` 且 `total` 真实 |
+| 3 | P1-3 | 并发资料/角色修改一方 409，无混合角色 |
+| 4 | P1-4 + P1-6 | FIN 下载业务附件 403；点热点后助手输入框含部件名 |
+| 5 | P1-5 | iPad / Watch 显示"暂无结构图" |
+| 6 | P1-7 + P1-8 | `-Dflyway.target=16` 成功；`source` 能反映 ENV 覆盖 |
+| 7 | 10 条 IT | 全绿（不允许 skip 或归为"环境问题"） |
 
-## 2. Git 状态
+**不要**在第四轮扩设备族 / 加 3D / 加新页面——当前问题集中在并发一致性、审计可查询性、权限最小化、迁移可演进性，越晚修越贵。
 
-| 项 | 值 |
+---
+
+## 3. 本轮怎么做的（可复现）
+
+1. `git worktree add --detach D:/wxxm-qa-p6r3 8fe1579`，独立 `mvn package` + `pnpm build`（不复用任何旧产物）。
+2. 建 `wxxm_e2e_p6r3` / `wxxm_it_p6r3`，`provision-migrator.sh` 授权，**UNLOCK → migrate → LOCK** 受控窗口。
+3. 建应用账号 `wxxm_p6r3_app`（仅 4 项 DML），反向断言：`CREATE TABLE→1142`、`wxxm_test→1044`。
+4. 起三实例：A=18096、B=18097（多实例收敛）、C=18098（DB 故障注入，测完即停）。
+5. Python harness 打 API（账户/并发/网点/配置/七角色/附件），Playwright 打浏览器（P6/管理/角色）。
+6. 全量 IT 跑在 `wxxm_it_p6r3`，每个 IT 类都打印 `[IT-ISOLATION]` 证明未跨库。
+
+---
+
+## 4. 环境与入口（换机器先读这个）
+
+- **冷启动手册**：`docs/governance/environment-setup.md`（装工具链 → 建库 → 配变量 → 六项验证矩阵）
+- 当前机器仍是 `wxxm_test` + `_logs/env-local.sh` 的老布局，与手册一致。
+- 分支：`main` 为发布线，功能走 `feat/*`；本轮文档与报告已合入 main。
+
+---
+
+## 5. 已知的"看起来像缺陷但不是"
+
+| 现象 | 结论 |
 |---|---|
-| 起点 | `1459042`（P6 一轮收尾） |
-| 本轮提交 | 见报告 §A（按功能切分，未 push） |
-| 冻结面 | `git diff 9423db6..HEAD -- db/migrations`：V10~V17 **全部 A**，无 M/D |
-| 远端 | `origin/main=1c1194c`；本分支未推送 |
-
-## 3. 数字（都是本轮实测）
-
-| 门禁 | 结果 |
-|---|---|
-| 后端单测 | **336/336** |
-| 管理专项 IT | **16/16**（权限版本 7 / 网点 3 / 配置 6） |
-| 七角色业务闭环 | **62/62**（链式：受理→诊断→审批→报价→库存→维修→质检→报告→交付→退款） |
-| 浏览器实测 | **17/17**（7 角色入口 / 设备图多选+检索 / 诊断草稿 / 授权编辑器 / 网点新建 / 配置历史 / 强制重登） |
-| 前端 | `vue-tsc` 0 错；`vite build` 成功 |
-| 迁移 | V17 两库各一次；11 触发器 DEFINER 全为 `wxxm_migrator` |
-
-## 4. 环境（换机必读）
-
-1. MySQL 需手工启动：`mysqld.exe --console --basedir=D:/lims-tools/mysql-8.0.44-winx64 --datadir=D:/lims-tools/mysql-data --port=3306`。
-2. 迁移账号 `wxxm_migrator` **平时锁定**；迁移前 `ACCOUNT UNLOCK`，迁移后立刻 `LOCK`（本轮两次都按此执行）。
-3. **`SERVER__PORT` 环境变量会覆盖 `server.port`**：本机启动必须显式 `--server.port=8081`（或用 18095）。
-4. 运行/浏览器验证用 `wxxm_e2e_p6r2` + `wxxm_e2e_app`；IT 用 `wxxm_it_p6r2` + `wxxm_it`（本轮已授权）。
-5. 前端代理可用 `WXXM_E2E_API_TARGET=http://127.0.0.1:18095` 指向非默认后端。
-6. Playwright 自带 Chromium 未安装；浏览器脚本用系统 Chrome（`executablePath`）。
-7. 七角色账号口令在 `_logs/p6r1/role-matrix.env`，管理员口令在 `_logs/demo.env`（均 gitignored，**不入库、不进报告**）。
-8. `frontend/dist` 清理受安全删除阈值限制：一次删 >50 个文件会被拦，分批删或先清空再 build。
-
-## 5. 已知边界（不要越界承诺）
-
-| 边界 | 事实 |
-|---|---|
-| 授权生效 | ≤3s，不是瞬时；多实例靠同表收敛，无广播 |
-| 旧令牌 | 上线前签发、无 `ver` 的令牌跳过校验，最长 30 分钟 |
-| ADMIN 角色 | 不能在线编辑（管理员自己持有 → 403）；权限集只能靠迁移变更 |
-| 网点 | 只能停用，不能删除；编码不可复用 |
-| 配置中心 | 只纳管 5 个键；密钥与需重启项不在表内 |
-| 设备图 | 只覆盖手机/笔记本两个通用族；不是精确拆机图；无平板 |
-| 岗位边界 | TECH 不能单独提交诊断（需 MGR 先裁决保修）；FIN 只能审批退款、不能发起 |
-| 云端 / ClamAV | 仍未联调 / 未安装 |
-| 全量 IT | 本轮只跑相关 16 条，**未整体复跑 326+** |
-
-## 6. 下一轮建议顺序
-
-1. `T-P505` 采纳来源时效（P5 遗留，与设备图草稿同链路）。
-2. P6 三轮**独立审测**：全量 IT、跨实例（两个进程改配置/改权限）、并发改授权、配置回滚边界。
-3. 平板/可穿戴结构族（需新 SVG + 坐标，不能只加机型名）。
-4. `T-P619` 待决策：退款发起是否开放给 CS（当前只有 ADMIN 同时持有两权限）。
-
-## 7. 交接检查清单
-
-- [x] `mvn -o -B test` 336/336
-- [x] 管理 IT 16/16（隔离库 `wxxm_it_p6r2`）
-- [x] 七角色 62/62；浏览器 17/17
-- [x] `vue-tsc` 0 错；`vite build` 成功
-- [x] V17 在两库验证；11 触发器 DEFINER 正确；迁移账号已 LOCK
-- [x] `STATUS/HANDOFF/TODO/DECISIONS/design 38/journal/report` 已更新
-- [ ] 真实云端 API（无凭据）
-- [ ] 真实 ClamAV（`R69`）
-- [ ] 全量 IT 复跑（下一轮审测）
+| 前端 4 个 SVG，dist 只有 3 个 | `phone-front` 3.9KB < Vite 内联阈值，被转成 data URI，**不是缺失** |
+| 停用管理员"最后保护"看似不可达 | 由 `countActiveAdmins<=1` + 管理员必须归属网点双重兜底；**并发下才破** |
+| 业务动作不在 `sys_audit_log` | 设计如此：业务流水在 `order_status_log` / `qc_check` / `part_stock_txn` |
+| TECH 必须先裁决才能提交诊断 | 明确产品规则（保修资格不得由技师自判），不是权限顺序 bug；成本见报告 §E.4 |
+| 复制旧 `dist` 后页面正常但功能旧 | 必须从同一 commit 重建；本轮 JAR/dist 哈希见报告 §A.2 |

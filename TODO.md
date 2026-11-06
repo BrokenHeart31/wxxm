@@ -3,7 +3,7 @@
 > **只放活任务与最近完成的任务**。完成任务细节进 `docs/journal/`，超 30 条批量移入 `docs/archive/todo/`。
 > 规则：编号一经分配**不得复用、不得重排**；每个任务必须有 **依赖 / 涉及文件 / 验收标准**，缺一项不得开工。
 > 状态机：`⬜待办` → `🔵进行中(Owner)` → `✅完成(日期 证据)` / `⏸阻塞(原因)` / `🚫取消(原因)` / `❓待决策(问题)`
-> 规模预算 ≤ 250 行。最后更新：2026-11-06（**P5 二轮：双模型路由 / 对话持久化 / 流式 / 建议采纳 / 成本统计**；报告 `docs/test/2026-11-05-p5-round2-assistant.md`）。
+> 规模预算 ≤ 250 行。最后更新：2026-11-06（**P6 三轮：独立审测，新增 T-P620~T-P630 修复任务**；报告 `docs/test/2026-11-06-p6-round3-qa.md`）。
 
 ---
 
@@ -168,6 +168,27 @@
 | T-P616 | 网点生命周期与配置中心 | T-P614 | `AdminBranchService`、`ConfigCenterService`、`V17` | 网点停用有在途单据规则；配置修改有审计与回滚 | ✅完成(2026-11-06 网点创建/改名/启停（编码不可复用、三道停用前置、审计）；配置 5 键（版本/历史/回滚/5s 生效/密钥黑名单）；`AdminBranchLifecycleIT` 3/3 + `AdminConfigCenterIT` 6/6；契约 `v3.1` +10 端点) |
 | **T-P617** | **设备结构图与部件联动**（新增） | T-P602 | `frontend/src/device-graph/*`、`assets/device-graph/*.svg`、`DeviceDiagram.vue`、`DeviceRepairPanel.vue` | 手机/笔记本各两视图；稳定组件 ID；点击/多选/悬停/键盘/缩放不错位；与知识检索/助手/诊断草稿联动 | ✅完成(2026-11-06 4 张可交互 SVG + 2 型号族；浏览器实测 17/17；检索命中真实文档与章节；草稿预填 174 字；`ADR-0083`) |
 | **T-P618** | **诊断编制前端入口**（新增，发现于浏览器实测） | T-P202 | `DiagnosisComposer.vue`、`api/write.ts` | 技师可在浏览器完成"草稿 → 审阅 → 正式提交"；NFF 证据约束；版本冲突可读 | ✅完成(2026-11-06 此前**前端无诊断创建入口**，只能接口工具提交；本轮补齐：本地草稿、AI 采纳草稿关联、NFF 证据选择、`expectedVersion`、错误码映射) |
+
+---
+
+## P6-修 · 三轮独立审测缺陷（第四轮集中修复）
+
+> 来源：`docs/test/2026-11-06-p6-round3-qa.md` §J。**编号从 T-P620 起，不复用 T-P611~T-P618**。
+> 纪律：P0 单列优先；每条必须补一条**并发/负向**用例，不能只改实现。
+
+| ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
+|---|---|---|---|---|---|
+| **T-P620** | **P0-1 并发互停管理员导致零管理员** | — | `service/admin/AdminUserService#setStatus`、`mapper/AdminQueryMapper` | 仅剩 2 个 ADMIN 时并发互停：`active_admin>=1`，失败方 409；DB 层有不可绕过的兜底 | ⬜待办 |
+| T-P621 | P1-1 审计 `targetType` 按二级前缀细分 | T-P620 | `common/audit/DbAuditRecorder#typeOf` | `sys.user→USER`/`sys.role→ROLE`/`sys.branch→BRANCH`/`sys.config→CONFIG`；`targetType=USER` 可查到账户动作；`AdminPermissionVersionIT` 转绿 | ⬜待办 |
+| T-P622 | P1-2 注册 MyBatis-Plus 分页拦截器 | T-P620 | `config/MybatisPlusConfig` | `current=1&size=3` 与 `current=2&size=3` 返回不同页；`records<=3` 且 `total` 为真实 COUNT | ⬜待办 |
+| T-P623 | P1-3 员工资料/角色并发加 `expectedVersion` | T-P620 | `AdminUserService#update/setRoles`、`AdminRequests.UserUpdate/UserRoles` | 并发修改一方 409；`replaceRoles` 单事务且无混合角色；前端冲突提示可读 | ⬜待办 |
+| T-P624 | P1-4 FIN 可见范围收敛 | T-P620 | `service/order/OrderAccessGuard`、`AttachmentService#requireReadable`、`OrderService#detail` | FIN 下载业务附件 403；详情只含金额/状态/客户名/时间；客户手机号仍脱敏 | ⬜待办 |
+| T-P625 | P1-5 设备匹配加 `deviceTypes` 过滤 | T-P620 | `frontend/src/device-graph/catalog.ts` | iPad/Watch/平板/手环显示"暂无结构图"；手机/笔记本仍正确匹配；补 5 类匹配用例 | ⬜待办 |
+| T-P626 | P1-6 结构图→助手 seed 转发 | T-P620 | `views/OrderDetailView.vue`、`device/KnowledgeAssistantPanel.vue` | 点热点→打开助手→输入框含部件名且**不自动发送**；补一条 E2E | ⬜待办 |
+| T-P627 | P1-7 `R__` 断言改下界/差集 | T-P620 | `db/seed/R__seed_reference.sql` | `-Dflyway.target=16` 成功；V16→V17 可分段升级；全新库仍校验终态 | ⬜待办 |
+| T-P628 | P1-8 配置生效来源可解释 | T-P620 | `ConfigCenterService`、`AdminViews.ConfigView` | `source` 能表达 `ENV_OVERRIDDEN`；页面提示"被 DB 覆盖"；启动日志打印各键生效值与来源 | ⬜待办 |
+| T-P629 | H.2 的 10 条失败 IT 全绿 | T-P621,T-P627 | `it/Assistant*IT`、`it/DevProvisioningIT` | 343 项零失败零 skip；`DevProvisioningIT` 可在任意 `wxxm_it_*` 跑 | ⬜待办 |
+| T-P630 | 审测脚本固化为回归（可选） | T-P620~T-P629 | `tools/tests/`、`frontend/e2e/` | 评审后决定哪些并入；并入的不得依赖固定业务 id | ⬜待办 |
 
 ## P6-3D · Three.js 3D（有明确场景才做）
 
