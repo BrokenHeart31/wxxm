@@ -109,7 +109,17 @@ MYSQL_PWD='' /d/lims-tools/mysql-8.0.44-winx64/bin/mysql.exe -u root -h 127.0.0.
   -e "ALTER USER 'root'@'localhost' IDENTIFIED BY '<你的root口令>';"
 ```
 
-### 3.5 Git 与可选组件
+### 3.5 Git 身份（首次必配，否则 commit 直接失败）
+
+```bash
+git config --global user.name  "<你的名字>"
+git config --global user.email "<你的邮箱>"
+# 或只对本仓库生效：去掉 --global
+```
+
+`scripts/preflight.sh` 第 5 项会检查；未配置时报 `[FAIL] Git 身份未配置 → commit 会失败`。
+
+### 3.6 可选组件
 
 ```bash
 git --version
