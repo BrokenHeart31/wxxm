@@ -6,7 +6,7 @@
 # 安全门禁（顺序不可跳过）：
 #   ① 打印脱敏目标信息（host/port/db/user，口令恒显示 ***）
 #   ② 硬断言 DB_NAME ∈ {wxxm_test, wxxm_t113, wxxm_e2e_*}，否则 exit 1
-#      （wxxm_t113 仅用于隔离验证；wxxm_e2e_* 是 T-P321 的浏览器 E2E 专用隔离 schema，
+#      （wxxm_t113 仅用于隔离验证；wxxm_e2e_* / wxxm_it_* 分别是浏览器 E2E 与集成测试的专用隔离 schema，
 #       二者都要求显式 WXXM_ALLOW_ISOLATED=1，避免"环境变量填错就写进别的库"）
 #   ③ 硬拒绝 DB_USER=root（T-P113：普通迁移不得使用全局账号）
 #   ④ 连上后二次断言 CURRENT_USER() 是 wxxm_migrator 且 SELECT DATABASE() == 目标库
@@ -73,10 +73,10 @@ fi
 # 'wxxm'/'lims'/'mysql'/'sys' 以及任何其它名字仍一律拒绝。
 if [ "${DB_NAME}" != "${TARGET_DB}" ] && [ "${DB_NAME}" != "${ISOLATED_DB}" ]; then
   case "${DB_NAME}" in
-    wxxm_e2e_*) ;;
+    wxxm_e2e_*|wxxm_it_*) ;;
     *)
       echo "[ABORT] 拒绝执行：目标库为 '${DB_NAME}'，本脚本只允许 '${TARGET_DB}'、隔离验证库 '${ISOLATED_DB}'" >&2
-      echo "        或 E2E 专用隔离 schema 'wxxm_e2e_*'。" >&2
+      echo "        E2E 专用隔离 schema 'wxxm_e2e_*'，或 IT 专用隔离 schema 'wxxm_it_*'（P6 / 3.2）。" >&2
       echo "        wxxm（应用库）与 lims（上游只读库）绝不允许被本脚本写入。" >&2
       exit 1 ;;
   esac

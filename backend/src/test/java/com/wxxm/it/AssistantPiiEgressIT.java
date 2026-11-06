@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -288,6 +289,35 @@ class AssistantPiiEgressIT extends AbstractOrderItSupport {
 
     @Autowired
     private com.wxxm.service.model.LlmProvider localProvider;
+
+    @Test
+    @DisplayName("场景 G：AUTO 降级到云端时 cloud_safe 必须记 1（P6 / P5 遗留 3.1）")
+    void autoFallbackRecordsCloudSafe() throws Exception {
+        createUser(9_797_061L, "it_pii_mgr7", BRANCH_MAIN, "MGR");
+        createUser(9_797_062L, "it_pii_tech7", BRANCH_MAIN, "TECH");
+        String manager = login("it_pii_mgr7");
+        String tech = login("it_pii_tech7");
+        importManual(manager);
+        long orderId = fixtureOrder(7, "冯十一", "13100007777", "ITSN-PII-7");
+        long cid = newConversation(tech, orderId);
+
+        properties.getRouting().setAllowCloudFallback(true);
+        // 本地不可用 -> AUTO 走 fallback 云端；脱敏通过
+        ((com.wxxm.service.model.FakeChatProvider) localProvider).setMode("offline");
+
+        ask(tech, cid, "屏幕出现彩色竖线时，先断电重压排线座吗？客户冯十一 13100007777", "AUTO");
+
+        // 关键断言：这次**真的**走了云端，cloud_safe 必须是 1（修复前是 NULL）
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT provider, fallback_used, cloud_safe, pii_strategy FROM model_call_log "
+                        + "WHERE order_id = ? ORDER BY id DESC", orderId);
+        assertThat(rows).isNotEmpty();
+        Map<String, Object> row = rows.get(0);
+        assertThat(String.valueOf(row.get("provider"))).isEqualTo("fake-cloud");
+        assertThat(((Number) row.get("fallback_used")).intValue()).isEqualTo(1);
+        assertThat(row.get("cloud_safe")).as("云端出站必须记录脱敏结论").isEqualTo(1);
+        assertThat(String.valueOf(row.get("pii_strategy"))).isEqualTo("pii-v1");
+    }
 
     @Test
     @DisplayName("场景 F：LOCAL_ONLY 永不触发云端出站")

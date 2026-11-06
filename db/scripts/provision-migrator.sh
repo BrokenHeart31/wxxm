@@ -88,10 +88,10 @@ for s in "${SCHEMAS[@]}"; do
   done
   # E2E 专用隔离库（T-P321）按前缀放行；'wxxm'/'lims'/'mysql'/'sys' 不匹配该前缀，仍被拒。
   case "${s}" in
-    wxxm_e2e_*) ok=1 ;;
+    wxxm_e2e_*|wxxm_it_*) ok=1 ;;
   esac
   if [ "${ok}" -ne 1 ]; then
-    echo "[ABORT] 拒绝：schema '${s}' 不在白名单（${ALLOWED_SCHEMAS[*]} / wxxm_e2e_*）。" >&2
+    echo "[ABORT] 拒绝：schema '${s}' 不在白名单（${ALLOWED_SCHEMAS[*]} / wxxm_e2e_* / wxxm_it_*）。" >&2
     echo "        lims / wxxm / mysql / sys / *.* 一律不允许。" >&2
     exit 1
   fi

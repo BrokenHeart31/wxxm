@@ -93,8 +93,9 @@ class KnowledgeRebuildLifecycleIT {
         }
         String modelId = embeddingProvider.modelId();
         int dimension = embeddingProvider.dimension();
+        // 共享库里可能还有别的文档；断言"至少包含本用例的 520 篇"，而不是"整表恰好 520"
         assertThat(documentMapper.countRebuildCandidates("ALL", null, null, modelId, dimension))
-                .isEqualTo(MANY);
+                .isGreaterThanOrEqualTo(MANY);
 
         List<Long> visited = new ArrayList<>();
         Long afterId = null;
@@ -109,9 +110,14 @@ class KnowledgeRebuildLifecycleIT {
             assertThat(page.size()).isLessThanOrEqualTo(50);
         }
 
-        assertThat(visited).hasSize(MANY);
-        assertThat(new HashSet<>(visited)).hasSize(MANY);
+        // 不假设"整表只有本用例的 520 篇"：只要求"自己的 520 篇全部被访问、不重复、不跳号"
+        assertThat(visited.size()).isGreaterThanOrEqualTo(MANY);
+        assertThat(new HashSet<>(visited)).hasSize(visited.size());
         assertThat(visited).isSorted();
+        List<Long> ownIds = jdbc.queryForList("SELECT id FROM kb_document WHERE title LIKE ?",
+                Long.class, PREFIX + "%");
+        assertThat(ownIds).hasSize(MANY);
+        assertThat(visited).containsAll(ownIds);
         // 明确证明"第 501 篇之后"也在里面：取最后插入的那篇
         Long lastId = jdbc.queryForObject("SELECT MAX(id) FROM kb_document WHERE title LIKE ?", Long.class,
                 PREFIX + "%");

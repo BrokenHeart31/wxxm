@@ -1,6 +1,7 @@
 package com.wxxm.it;
 
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +47,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Tag("it")
 @EnabledIfEnvironmentVariable(named = "DB_PASSWORD", matches = ".+", disabledReason = "未设置 DB_PASSWORD，跳过集成测试")
 abstract class AbstractOrderItSupport {
+
+    /** 隔离库守卫（P6 / 3.2）：非隔离 schema 直接失败，避免写脏共享库。 */
+    @BeforeEach
+    void requireIsolatedSchema() {
+        IsolatedSchemaGuard.require(jdbc, getClass().getSimpleName());
+    }
+
 
     /** 公开测试口令（仅测试夹具，`ADR-0047`）。 */
     protected static final String TEST_PASSWORD = "ItTestPassw0rd!2026";
