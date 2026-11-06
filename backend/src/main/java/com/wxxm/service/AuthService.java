@@ -97,6 +97,13 @@ public class AuthService {
         String access = jwtService.issueAccess(principal);
         String refresh = jwtService.issueRefresh(principal);
 
+        // 最后登录痕迹（V16）：失败不影响登录本身，仅记录
+        try {
+            sysUserMapper.touchLogin(user.getId(), ip);
+        } catch (RuntimeException ex) {
+            log.warn("记录最后登录信息失败 userId={} err={}", user.getId(), ex.getMessage());
+        }
+
         auditRecorder.record(new AuditEvent(user.getUsername(), "auth.login", user.getUsername(),
                 Map.of("result", "OK", "ip", nullToDash(ip), "roles", roleCodes)));
         log.info("login success username={} roles={} ip={}", user.getUsername(), roleCodes, ip);

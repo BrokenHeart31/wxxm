@@ -25,6 +25,9 @@ public class SysUser {
     private Long branchId;
     private Integer status;
     private LocalDateTime deletedAt;
+    /** 最近登录（V16）；由登录成功路径写入，管理页面展示"最后登录信息"。 */
+    private LocalDateTime lastLoginAt;
+    private String lastLoginIp;
     private String createdBy;
     private LocalDateTime createdAt;
     private String updatedBy;
@@ -108,6 +111,22 @@ public class SysUser {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public LocalDateTime getLastLoginAt() {
+        return lastLoginAt;
+    }
+
+    public void setLastLoginAt(LocalDateTime lastLoginAt) {
+        this.lastLoginAt = lastLoginAt;
+    }
+
+    public String getLastLoginIp() {
+        return lastLoginIp;
+    }
+
+    public void setLastLoginIp(String lastLoginIp) {
+        this.lastLoginIp = lastLoginIp;
     }
 
     public String getUpdatedBy() {

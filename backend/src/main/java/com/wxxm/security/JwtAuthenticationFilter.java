@@ -1,10 +1,12 @@
 package com.wxxm.security;
 
+import com.wxxm.service.account.AccountStatusChecker;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -29,9 +31,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    /**
+     * 用 {@link ObjectProvider} 而不是硬依赖：切片测试（@WebMvcTest）只装配 SecurityConfig +
+     * 本过滤器，没有 service 层；硬依赖会让 11 个切片用例起不来。完整上下文里它一定存在，
+     * 此时账号状态校验照常生效。
+     */
+    private final ObjectProvider<AccountStatusChecker> accountStatusChecker;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, ObjectProvider<AccountStatusChecker> accountStatusChecker) {
         this.jwtService = jwtService;
+        this.accountStatusChecker = accountStatusChecker;
     }
 
     @Override
@@ -43,6 +52,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String raw = header.substring(BEARER_PREFIX.length()).trim();
             try {
                 AuthPrincipal principal = jwtService.parse(raw, JwtService.TYP_ACCESS);
+                // 停用/删除的账号不能继续用未过期的令牌（P6 / 4.1）；状态缓存 5s，见 AccountStatusChecker
+                AccountStatusChecker checker = accountStatusChecker.getIfAvailable();
+                if (checker != null && principal.isStaff() && !checker.isActive(principal.id())) {
+                    SecurityContextHolder.clearContext();
+                    chain.doFilter(request, response);
+                    return;
+                }
                 List<SimpleGrantedAuthority> authorities = principal.perms().stream()
                         .map(SimpleGrantedAuthority::new)
                         .toList();

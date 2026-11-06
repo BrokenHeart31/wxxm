@@ -1,0 +1,166 @@
+package com.wxxm.service.admin;
+
+import com.wxxm.config.AssistantProperties;
+import com.wxxm.config.KnowledgeProperties;
+import com.wxxm.config.WxxmAttachmentProperties;
+import com.wxxm.mapper.AdminQueryMapper;
+import com.wxxm.vo.admin.AdminViews;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 系统概览与运行状态（`P6` 第一轮 / 4.6、六.7、六.8）。
+ *
+ * <p><b>绝不返回密钥</b>：模型 API Key / 数据库口令 / 存储密钥只以"是否已就绪"表达。
+ * 这是硬规则——配置页一旦能回显密钥，整个系统的凭据边界就破了（一次截图就够）。
+ *
+ * <p><b>重启语义</b>：本轮的配置全部来自进程启动参数（环境变量 / application.yml），
+ * 因此页面上每一项都标 `restartRequired=true`，并明确提示"改配置需重启，不会即时生效"。
+ * 不做"看起来能改、其实没生效"的假编辑。
+ */
+@Service
+public class AdminSystemService {
+
+    private final AdminQueryMapper query;
+    private final WxxmAttachmentProperties attachment;
+    private final KnowledgeProperties knowledge;
+    private final AssistantProperties assistant;
+    private final String maxFileSize;
+    private final String maxRequestSize;
+
+    public AdminSystemService(AdminQueryMapper query,
+                              WxxmAttachmentProperties attachment,
+                              KnowledgeProperties knowledge,
+                              AssistantProperties assistant,
+                              @Value("${spring.servlet.multipart.max-file-size:20MB}") String maxFileSize,
+                              @Value("${spring.servlet.multipart.max-request-size:25MB}") String maxRequestSize) {
+        this.query = query;
+        this.attachment = attachment;
+        this.knowledge = knowledge;
+        this.assistant = assistant;
+        this.maxFileSize = maxFileSize;
+        this.maxRequestSize = maxRequestSize;
+    }
+
+    /** 概览：只用真实计数。 */
+    public AdminViews.Overview overview() {
+        int active = query.countActiveUsers();
+        int disabled = query.countDisabledUsers();
+        return new AdminViews.Overview(active + disabled, active, disabled,
+                query.countRoles(), query.countBranches(),
+                query.countAuditToday(), query.countCloudCallsToday(), query.countConversations());
+    }
+
+    /** 运行状态 + 配置项 + 风险提示。 */
+    public AdminViews.SystemView system() {
+        AdminViews.Runtime runtime = runtime();
+        List<AdminViews.ConfigItem> config = config(runtime);
+        List<String> notices = new ArrayList<>();
+        if (!runtime.cloudConfigured()) {
+            notices.add("云端生成通道未配置凭据：当前只能使用本地模型，CLOUD_ONLY 请求会被拒绝。");
+        }
+        if (runtime.cloudConfigured() && !runtime.cloudEnabled()) {
+            notices.add("云端凭据已配置，但管理员授权开关关闭：任何路由模式都不会访问云端。");
+        }
+        if ("fake".equalsIgnoreCase(runtime.scanProvider())) {
+            notices.add("附件扫描使用 Fake 实现（仅开发/测试）：生产部署必须切换为真实 ClamAV。");
+        }
+        if (assistant.getLimits().getDailyCloudBudgetMicros() == 0
+                || assistant.getLimits().getMonthlyCloudBudgetMicros() == 0) {
+            notices.add("云端日/月预算限额为 0：云端调用会被预算闸门拒绝（BUDGET_ZERO）。");
+        }
+        notices.add("本页配置均来自进程启动参数；修改后需重启服务才会生效，页面不会即时改变运行状态。");
+        return new AdminViews.SystemView(runtime, config, notices);
+    }
+
+    private AdminViews.Runtime runtime() {
+        String root = attachment.getRoot();
+        boolean writable = false;
+        try {
+            Path path = Path.of(root);
+            writable = Files.exists(path) && Files.isWritable(path);
+        } catch (RuntimeException ignored) {
+            writable = false;
+        }
+        AssistantProperties.Cloud cloud = assistant.getProvider().getCloud();
+        boolean configured = notBlank(cloud.getBaseUrl()) && notBlank(cloud.getApiKey()) && notBlank(cloud.getModel());
+        return new AdminViews.Runtime(
+                query.currentSchema(),
+                query.currentDbUser(),
+                query.schemaVersion(),
+                attachment.getStorage().getProvider(),
+                root,
+                writable,
+                attachment.getScan().getProvider(),
+                knowledge.getEmbedding().getProvider(),
+                knowledge.getEmbedding().getOllama().getModel(),
+                knowledge.getEmbedding().getOllama().getDimension(),
+                assistant.getProvider().getChat(),
+                assistant.getProvider().getOllama().getModel(),
+                configured,
+                cloud.isEnabled(),
+                assistant.getRouting().getMode(),
+                assistant.getRouting().isAllowCloudFallback());
+    }
+
+    private List<AdminViews.ConfigItem> config(AdminViews.Runtime runtime) {
+        List<AdminViews.ConfigItem> items = new ArrayList<>();
+        items.add(new AdminViews.ConfigItem("db.schema", "数据库 schema", runtime.dbSchema(),
+                "INFO", false, false, "应用连接的目标库"));
+        items.add(new AdminViews.ConfigItem("db.user", "数据库账号", runtime.dbUser(),
+                "INFO", false, false, "最小权限运行账号（无 DDL）"));
+        items.add(new AdminViews.ConfigItem("db.version", "迁移版本", "V" + runtime.schemaVersion(),
+                "INFO", false, false, "Flyway 已成功执行的最大版本"));
+        items.add(new AdminViews.ConfigItem("storage.provider", "附件存储", runtime.storageProvider(),
+                "READY", false, false, "当前只支持 local"));
+        items.add(new AdminViews.ConfigItem("storage.root", "附件根目录", runtime.storageRoot(),
+                runtime.storageWritable() ? "READY" : "WARNING", false, false,
+                runtime.storageWritable() ? "目录可写" : "目录不存在或不可写"));
+        items.add(new AdminViews.ConfigItem("scan.provider", "附件扫描引擎", runtime.scanProvider(),
+                "fake".equalsIgnoreCase(runtime.scanProvider()) ? "WARNING" : "READY", false, false,
+                "fake 仅限开发/测试"));
+        items.add(new AdminViews.ConfigItem("kb.embedding", "知识库向量模型",
+                runtime.embeddingProvider() + " / " + runtime.embeddingModel() + " (" + runtime.embeddingDimension() + "d)",
+                "READY", false, false, "换模型需全量重建索引"));
+        items.add(new AdminViews.ConfigItem("chat.local", "本地生成模型",
+                runtime.chatProvider() + " / " + runtime.chatModel(),
+                "READY", false, false, "CPU 推理，单次可能 30~190 秒"));
+        items.add(new AdminViews.ConfigItem("chat.cloud", "云端通道凭据",
+                runtime.cloudConfigured() ? "已配置" : "未配置",
+                runtime.cloudConfigured() ? "READY" : "MISSING", true, true,
+                "只显示是否就绪，永不回显 Key"));
+        items.add(new AdminViews.ConfigItem("chat.cloud.enabled", "云端管理员授权",
+                runtime.cloudEnabled() ? "已开启" : "已关闭",
+                runtime.cloudEnabled() ? "READY" : "INFO", false, true,
+                "关闭时任何模式都不访问云端"));
+        items.add(new AdminViews.ConfigItem("routing.mode", "默认路由模式", runtime.routingMode(),
+                "INFO", false, true, "LOCAL_ONLY / CLOUD_ONLY / AUTO"));
+        items.add(new AdminViews.ConfigItem("routing.fallback", "云端降级",
+                runtime.allowCloudFallback() ? "允许" : "不允许", "INFO", false, true,
+                "允许 = 本地失败后可降级云端（前提是六闸全过）"));
+        items.add(new AdminViews.ConfigItem("limits.daily_budget", "云端日预算（micros）",
+                String.valueOf(assistant.getLimits().getDailyCloudBudgetMicros()), "INFO", false, true,
+                "0 = 拒绝一切云端花费；负数 = 不限额"));
+        items.add(new AdminViews.ConfigItem("limits.monthly_budget", "云端月预算（micros）",
+                String.valueOf(assistant.getLimits().getMonthlyCloudBudgetMicros()), "INFO", false, true, "同上"));
+        items.add(new AdminViews.ConfigItem("limits.rate", "单用户每分钟请求上限",
+                String.valueOf(assistant.getLimits().getPerUserPerMinute()), "INFO", false, true,
+                "进程内限流；多实例时按实例生效"));
+        items.add(new AdminViews.ConfigItem("limits.input_chars", "单次输入字符上限",
+                String.valueOf(assistant.getLimits().getMaxInputChars()), "INFO", false, true, "上下文预算法定上限"));
+        items.add(new AdminViews.ConfigItem("upload.max_file", "单文件上传上限", maxFileSize,
+                "INFO", false, true, "Servlet 层限制"));
+        items.add(new AdminViews.ConfigItem("upload.max_request", "单请求上传上限", maxRequestSize,
+                "INFO", false, true, "多文件合计限制"));
+        return items;
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
+    }
+}
