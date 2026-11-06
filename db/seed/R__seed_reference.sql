@@ -119,9 +119,15 @@ SET @v_seed_ok := (
   (SELECT COUNT(*) = 1  FROM branch)
   AND (SELECT COUNT(*) = 7  FROM sys_role)
   AND (SELECT COUNT(*) = 5  FROM sys_user)
-  AND (SELECT COUNT(*) = 42 FROM sys_menu)          -- V9 37 + V10 3（目录105+kb 两码）+ V13 1（assistant:use）+ V14 1（assistant:admin）
+  -- 菜单/授权总数按**当前最新版本**断言（R__ 在版本化迁移之后执行，断言必须反映终态）：
+  --   sys_menu 52 = V9 37 + V10 3（目录 105 + kb 两码）+ V13 1（assistant:use）
+  --                 + V14 1（assistant:admin）+ V16 7（目录 106 + 6 个 sys 码）+ V17 3（三个 sys 写码）
+  --   sys_role_menu 133 = V9 111 + V10 7 + V13 5（assistant:use 五角色）+ V14 1（assistant:admin → ADMIN）
+  --                       + V16 6（ADMIN 的 6 个 sys 码）+ V17 3（ADMIN 的三个 sys 写码）
+  -- 历史教训：V16 只改了迁移、没同步本断言，全新库首次迁移会在 R__ 处失败（克隆库因 R__ 校验和未变而漏过）。
+  AND (SELECT COUNT(*) = 52 FROM sys_menu)
   AND (SELECT COUNT(*) = 5  FROM sys_user_role)
-  AND (SELECT COUNT(*) = 124 FROM sys_role_menu)    -- V9 111 + V10 7 + V13 5（assistant:use 五角色）+ V14 1（assistant:admin → ADMIN）
+  AND (SELECT COUNT(*) = 133 FROM sys_role_menu)
   AND (SELECT COUNT(*) = 3  FROM part)
   AND (SELECT COUNT(*) = 3  FROM part_stock)
   AND (IF(@v_seed_pristine,

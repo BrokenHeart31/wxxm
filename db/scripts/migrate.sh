@@ -216,7 +216,7 @@ fi
 
 echo
 echo "[DONE] 迁移链执行完毕（flyway:migrate exit=${MIGRATE_STATUS}）。"
-echo "       对象计数（应 24 表 / 7 触发器）："
+echo "       对象计数（表数 / 触发器数随版本增长，以下为当前库实测值）："
 mysql_db -N -B -e "SELECT CONCAT(' tables=', (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME NOT IN ('flyway_schema_history')), '  triggers=', (SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()), '  flyway_history=', (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='flyway_schema_history'))" || \
   echo "[WARN] 对象计数查询失败（不影响迁移结果）。" >&2
 
