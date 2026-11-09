@@ -1,18 +1,38 @@
 - link "跳到主要内容":
   - /url: "#main-content"
+- banner:
+  - strong: 维修台
+  - text: WXXM · SERVICE OS 售后维修 · 质保追溯 · 审计留痕
 - region "产品介绍":
-  - paragraph: 数码设备售后维修与质保追溯平台
+  - paragraph: AFTER-SALES INTELLIGENCE PLATFORM
   - heading "让每一台设备的 维修与质保都可追溯" [level=1]
   - paragraph: 从报修受理、故障诊断、报价确认，到维修、质检、交付与质保追溯—— 工单状态、配件流水和报告快照在同一条审计链上。
   - list:
-    - listitem: 八态状态机 + 四类流转白名单
-    - listitem: 配件预留 / 消耗 / 退回 / 释放台账
-    - listitem: 报告快照签发后不可变
-  - text: 本页不展示任何口令；演示账号由本地环境变量置备。
+    - listitem:
+      - strong: 八态状态机
+      - emphasis: 正向 / 退回 / 回退 / 召回四类白名单
+    - listitem:
+      - strong: 配件台账
+      - emphasis: 预留 · 消耗 · 退回 · 释放，全程可核
+    - listitem:
+      - strong: 报告快照
+      - emphasis: 签发即不可变，交付后可回溯
+  - emphasis: "01"
+  - text: 受理
+  - emphasis: "02"
+  - text: 诊断
+  - emphasis: "03"
+  - text: 报价
+  - emphasis: "04"
+  - text: 维修
+  - emphasis: "05"
+  - text: 质检
+  - emphasis: "06"
+  - text: 交付 3D 设备结构 · 笔记本 / 平板 / 手机
 - main "登录工作台":
   - paragraph: WXXM · 维修台
   - heading "登录工作台" [level=2]
-  - paragraph: 使用内部员工账号。客户侧入口规划在微信小程序（P7）。
+  - paragraph: 使用内部员工账号。客户侧入口规划在微信小程序。
   - alert: 用户名或密码错误
   - text: 账号 必填
   - textbox "账号 必填":
@@ -21,10 +41,13 @@
   - text: 口令 必填
   - textbox "口令 必填":
     - /placeholder: 输入本地置备的口令
-  - button "显示口令": 显示
+  - button "显示口令"
   - button "登录" [disabled]
   - paragraph:
     - text: 首次启动需由维护者用环境变量置备口令（见
     - code: docs/design/19-local-runbook.md
     - text: ）， 仓库与页面均不保存口令。
+  - paragraph: 令牌仅存于会话存储，离开标签页即失效
+- button "重播动效"
+- contentinfo: © 2026 WXXM · 数码设备售后维修与质保追溯平台 本页不展示任何口令；演示账号由本地环境变量置备
 - list

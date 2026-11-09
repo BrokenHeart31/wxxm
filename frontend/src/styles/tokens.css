@@ -1,98 +1,177 @@
 /* =============================================================================
-   WXXM P3 设计令牌（唯一色值/间距来源；禁止在组件里写死颜色与像素）
-   - 视觉关键词：精密、克制、可追溯。深青主色来自"仪器指示灯"，不是装饰渐变。
-   - 语义色同时提供 bg/border/text 三档，状态标签必须"文字 + 色"双编码。
-   - 数据密集区不用玻璃/模糊/大阴影（可读性优先）。
+   WXXM 设计令牌 v2 · “精密仪器 / 深空工作台”
+   -----------------------------------------------------------------------------
+   本轮重构的唯一视觉真相源。任何组件不得写死色值、圆角、时长。
+   两层语义：
+     · paper（浅色工作区）—— 数据密集页：白纸、细线、可读性优先。
+     · ink（深色场景）—— 登录、3D 设备、首屏叙事：石墨底、玉石光、材质感。
+   兼容策略：保留 v1 的变量名（--color-* / --space-* / --sidebar-* 等），
+   只升级取值。历史组件无需逐个改引用即可获得新视觉，新增变量用于新结构。
    ============================================================================= */
 :root {
-  /* ---- 基础色板 ---- */
+  /* ---------- 原始色板：石墨（ink） ---------- */
+  --ink-950: #05090a;
+  --ink-900: #080d0e;
+  --ink-850: #0b1213;
+  --ink-800: #0e1617;
+  --ink-750: #121c1d;
+  --ink-700: #172224;
+  --ink-600: #1f2d2f;
+  --ink-500: #2b3c3e;
+  --ink-400: #46595c;
+
+  /* ---------- 原始色板：玉石（jade，主色） ---------- */
+  --jade-700: #067f6b;
+  --jade-600: #0a9b83;
+  --jade-500: #12b79b;
+  --jade-400: #2fd0b2;
+  --jade-300: #6fe3cb;
+  --jade-100: #d5f6ee;
+  --jade-50: #ecfbf7;
+
+  /* ---------- 原始色板：中性纸面 ---------- */
+  --paper-0: #ffffff;
+  --paper-25: #fcfdfd;
+  --paper-50: #f7f9f9;
+  --paper-100: #f1f4f4;
+  --paper-200: #e7ecec;
+  --paper-300: #d8dfe0;
+  --paper-400: #bcc6c8;
+  --paper-500: #8c9a9d;
+  --paper-600: #647377;
+  --paper-700: #47575b;
+  --paper-800: #2c3a3d;
+  --paper-900: #16211f;
+
+  /* ---------- 语义：纸面 ---------- */
   --color-white: #ffffff;
-  --color-bg: #f5f7f8;
-  --color-bg-subtle: #eef2f3;
+  --color-black: #000000;
+  --color-bg: #f5f7f7;
+  --color-bg-subtle: #eef2f2;
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
-  --color-surface-sunken: #f2f5f6;
-  --color-border: #e2e8ea;
-  --color-border-strong: #c7d2d6;
-  --color-text: #10201e;
-  --color-text-secondary: #47585c;
-  --color-text-tertiary: #5f7075; /* 5.17:1 on surface / 4.81:1 on bg（WCAG AA 正文） */
+  --color-surface-sunken: #f3f6f6;
+  --color-surface-inset: #fafcfc;
+  --color-border: #e3e9e9;
+  --color-border-strong: #cfd9da;
+  --color-border-subtle: #edf1f1;
+  --color-text: #0f1a1b;
+  --color-text-secondary: #46575a;
+  --color-text-tertiary: #5a6b6e; /* 4.9:1 on #f5f7f7，正文级 AA（10px 也过） */
   --color-text-inverse: #ffffff;
+  --color-text-disabled: #9aa8aa;
 
-  /* ---- 主色：深青（仪器/精密感） ---- */
-  --color-primary: #0b6b5f;
-  --color-primary-hover: #08584e;
-  --color-primary-active: #06463e;
-  --color-primary-soft: #e3f2ef;
-  --color-primary-soft-border: #b7ddd6;
-  --color-accent: #1f5fa8;
-  --color-accent-soft: #e7eff9;
+  /* ---------- 语义：墨面（深色场景，登录 / 3D / 首屏） ---------- */
+  --scene-bg: var(--ink-900);
+  --scene-bg-deep: var(--ink-950);
+  --scene-surface: rgba(255, 255, 255, 0.04);
+  --scene-surface-strong: rgba(255, 255, 255, 0.07);
+  --scene-border: rgba(255, 255, 255, 0.1);
+  --scene-border-strong: rgba(255, 255, 255, 0.18);
+  --scene-text: #eef6f5;
+  --scene-text-muted: #a3b6b6;
+  --scene-text-faint: #74888a;
+  --scene-glow: rgba(47, 208, 178, 0.45);
 
-  /* ---- 语义状态 ---- */
+  /* ---------- 主色（由 v1 深青升级为信号玉） ---------- */
+  --color-primary: #066a59;
+  --color-primary-hover: #05594b;
+  --color-primary-active: #04483d;
+  --color-primary-soft: #e6f7f3;
+  --color-primary-soft-border: #b3e5da;
+  --color-primary-contrast: #ffffff;
+  --color-accent: #1d5f9e;
+  --color-accent-soft: #e9f1fa;
+  --color-accent-border: #c3d8ee;
+
+  /* ---------- 语义状态（文字与底色成对；状态必须“文字 + 色”双编码） ---------- */
   --color-success: #0a7a4a;
-  --color-success-soft: #e6f5ec;
-  --color-success-border: #b7e2c8;
-  --color-warning: #a15c00;
-  --color-warning-soft: #fdf3e2;
-  --color-warning-border: #f0d19b;
-  --color-danger: #b42318;
-  --color-danger-soft: #fdecea;
-  --color-danger-border: #f3b8b2;
+  --color-success-soft: #e8f6ee;
+  --color-success-border: #b5e2c8;
+  --color-warning: #9a5b05;
+  --color-warning-strong: #7c4903;
+  --color-warning-soft: #fdf4e3;
+  --color-warning-border: #f0d5a3;
+  --color-danger: #b02a20;
+  --color-danger-soft: #fdeeec;
+  --color-danger-border: #f2bcb6;
   --color-info: #175cd3;
-  --color-info-soft: #e9f0fc;
-  --color-info-border: #bcd0f5;
-  --color-neutral: #475467;
-  --color-neutral-soft: #f0f2f5;
-  --color-neutral-border: #d8dee6;
+  --color-info-soft: #ecf2fd;
+  --color-info-border: #c2d4f7;
+  --color-neutral: #46575a;
+  --color-neutral-soft: #f2f5f5;
+  --color-neutral-border: #dbe2e3;
 
-  /* ---- 图表色（顺序固定；图例同时给文字） ---- */
-  --chart-1: #0b6b5f;
-  --chart-2: #1f5fa8;
-  --chart-3: #a15c00;
+  /* ---------- 图表 ---------- */
+  --chart-1: #08806d;
+  --chart-2: #1d5f9e;
+  --chart-3: #b26a08;
   --chart-4: #6d5bd0;
   --chart-5: #0a7a4a;
-  --chart-6: #98a2b3;
+  --chart-6: #93a3a6;
+  --chart-grid: #e8eeee;
 
-  /* ---- 侧边栏（深色工作区，与内容区分层） ---- */
-  --sidebar-bg: #0d1b1a;
-  --sidebar-bg-hover: #152826;
-  --sidebar-bg-active: #1c3532;
-  --sidebar-text: #c9d6d3;
-  --sidebar-text-muted: #8fa5a1;
-  --sidebar-border: #1d302e;
-  --sidebar-accent: #5fd0bd;
-  --sidebar-text-strong: #f4fbf9;
-  --sidebar-user-text: #e8f2f0;
-  --sidebar-lead-text: #b9cbc7;
-  --sidebar-point-text: #d5e5e1;
-  --login-grid-line: rgba(95, 208, 189, 0.06);
-  --overlay-backdrop: rgba(11, 26, 24, 0.4);
-  --overlay-backdrop-strong: rgba(11, 26, 24, 0.45);
-  --color-black: #000000;
+  /* ---------- 侧边栏（墨面工作区） ---------- */
+  --sidebar-bg: #080f10;
+  --sidebar-bg-hover: rgba(255, 255, 255, 0.055);
+  --sidebar-bg-active: rgba(47, 208, 178, 0.12);
+  --sidebar-text: #b9c9c9;
+  --sidebar-text-muted: #6f8385;
+  --sidebar-border: rgba(255, 255, 255, 0.07);
+  --sidebar-accent: #2fd0b2;
+  --sidebar-text-strong: #f2fbf9;
+  --sidebar-user-text: #e7f2f1;
+  --sidebar-lead-text: #a9bcbc;
+  --sidebar-point-text: #cbdcda;
+  --login-grid-line: rgba(111, 227, 203, 0.055);
+  --overlay-backdrop: rgba(5, 12, 13, 0.52);
+  --overlay-backdrop-strong: rgba(5, 12, 13, 0.66);
 
-  /* ---- 字体 ---- */
-  --font-sans: "Inter", "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  /* ---------- 渐变与材质 ---------- */
+  --gradient-jade: linear-gradient(135deg, #2fd0b2 0%, #08806d 58%, #05564a 100%);
+  --gradient-ink: linear-gradient(180deg, #0b1213 0%, #05090a 100%);
+  --gradient-sheen: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.14) 46%, transparent 68%);
+  --gradient-paper: linear-gradient(180deg, #fbfdfd 0%, #f4f7f7 100%);
+  --texture-grid: linear-gradient(rgba(10, 139, 118, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(10, 139, 118, 0.05) 1px, transparent 1px);
 
+  /* ---------- 字体 ---------- */
+  --font-sans: "Inter", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-display: "Inter", "SF Pro Display", "Segoe UI Variable Display", "Segoe UI",
+    "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Courier New", monospace;
+
+  --text-micro: 10px;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;
-  --text-md: 16px;
-  --text-lg: 18px;
-  --text-xl: 22px;
-  --text-2xl: 28px;
-  --text-display: 34px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --text-3xl: 32px;
+  --text-display: 38px;
+  --text-hero: clamp(38px, 4.4vw, 60px);
+  --text-hero-sm: clamp(30px, 3.2vw, 42px);
 
-  --leading-tight: 1.25;
-  --leading-snug: 1.4;
+  --leading-none: 1;
+  --leading-tight: 1.16;
+  --leading-snug: 1.36;
   --leading-normal: 1.6;
+  --leading-relaxed: 1.72;
+
+  --tracking-tight: -0.022em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.06em;
+  --tracking-caps: 0.15em;
 
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
 
-  /* ---- 间距（4px 网格） ---- */
+  /* ---------- 间距（4px 基准） ---------- */
   --space-0: 0;
   --space-1: 4px;
   --space-2: 6px;
@@ -105,46 +184,125 @@
   --space-9: 40px;
   --space-10: 48px;
   --space-11: 64px;
+  --space-12: 80px;
+  --space-13: 104px;
 
-  /* ---- 圆角 ---- */
+  /* ---------- 圆角 ---------- */
   --radius-xs: 4px;
   --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
   --radius-pill: 999px;
 
-  /* ---- 边框 ---- */
+  /* ---------- 描边 ---------- */
   --border-width: 1px;
-  --border-default: var(--border-width) solid var(--color-border);
-  --border-strong: var(--border-width) solid var(--color-border-strong);
+  --border-hairline: 1px solid var(--color-border-subtle);
+  --border-default: 1px solid var(--color-border);
+  --border-strong: 1px solid var(--color-border-strong);
+  --border-scene: 1px solid var(--scene-border);
 
-  /* ---- 阴影（克制；数据区不用大阴影） ---- */
-  --shadow-xs: 0 1px 2px rgba(16, 32, 30, 0.04);
-  --shadow-sm: 0 1px 3px rgba(16, 32, 30, 0.08), 0 1px 2px rgba(16, 32, 30, 0.04);
-  --shadow-md: 0 4px 12px rgba(16, 32, 30, 0.08), 0 2px 4px rgba(16, 32, 30, 0.04);
-  --shadow-lg: 0 12px 32px rgba(16, 32, 30, 0.14);
+  /* ---------- 阴影 / 高度层 ---------- */
+  --shadow-xs: 0 1px 1px rgba(15, 26, 27, 0.03);
+  --shadow-sm: 0 1px 2px rgba(15, 26, 27, 0.05), 0 1px 1px rgba(15, 26, 27, 0.02);
+  --shadow-md: 0 4px 14px -4px rgba(15, 26, 27, 0.1), 0 2px 5px -2px rgba(15, 26, 27, 0.05);
+  --shadow-lg: 0 18px 44px -16px rgba(15, 26, 27, 0.2), 0 6px 16px -8px rgba(15, 26, 27, 0.08);
+  --shadow-xl: 0 34px 80px -28px rgba(15, 26, 27, 0.28), 0 12px 28px -14px rgba(15, 26, 27, 0.12);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --shadow-focus: 0 0 0 3px rgba(18, 183, 155, 0.24);
+  --shadow-focus-danger: 0 0 0 3px rgba(176, 42, 32, 0.2);
+  --elevation-0: none;
+  --elevation-1: 0 1px 2px rgba(15, 26, 27, 0.06);
+  --elevation-2: 0 8px 24px -12px rgba(15, 26, 27, 0.18);
+  --elevation-3: 0 24px 60px -24px rgba(15, 26, 27, 0.28);
 
-  /* ---- 层级 ---- */
+  /* ---------- 动效 ---------- */
+  --duration-instant: 90ms;
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 340ms;
+  --duration-slower: 480ms;
+  --duration-cinematic: 900ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-entrance: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-inout: cubic-bezier(0.45, 0, 0.55, 1);
+  --stagger-fast: 28ms;
+  --stagger-base: 60ms;
+  --stagger-slow: 110ms;
+  --motion-distance: 14px;
+  --motion-distance-lg: 28px;
+
+  /* ---------- 层级 ---------- */
   --z-base: 0;
+  --z-raised: 5;
   --z-sticky: 20;
   --z-header: 30;
   --z-drawer: 40;
   --z-modal: 50;
+  --z-palette: 55;
   --z-toast: 60;
+  --z-cursor: 70;
 
-  /* ---- 动效（<= 450ms；尊重 reduced-motion） ---- */
-  --duration-fast: 120ms;
-  --duration-base: 180ms;
-  --duration-slow: 260ms;
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
-
-  /* ---- 布局 ---- */
-  --layout-sidebar: 240px;
-  --layout-sidebar-collapsed: 64px;
-  --layout-topbar: 56px;
-  --layout-content-max: 1440px;
-  --table-row-height: 48px;
+  /* ---------- 布局 ---------- */
+  --layout-sidebar: 252px;
+  --layout-sidebar-collapsed: 72px;
+  --layout-topbar: 60px;
+  --layout-content-max: 1560px;
+  --layout-gutter: 28px;
+  --layout-gutter-md: 20px;
+  --layout-gutter-sm: 16px;
+  --layout-panel-gap: 18px;
+  --table-row-height: 52px;
+  --control-height: 36px;
+  --control-height-sm: 30px;
+  --control-height-lg: 44px;
   --focus-ring: 2px solid var(--color-primary);
   --focus-offset: 2px;
+  --focus-ring-scene: 2px solid var(--jade-300);
+
+  /* ---------- 断点（供 JS 读取；CSS 内仍写 media query） ---------- */
+  --bp-sm: 640px;
+  --bp-md: 900px;
+  --bp-lg: 1180px;
+  --bp-xl: 1440px;
+}
+
+/* -----------------------------------------------------------------------------
+   深色场景容器：把语义色在局部切成墨面，组件内部继续用同一套变量。
+   用法：<section class="scene scene--ink">…</section>
+   -------------------------------------------------------------------------- */
+.scene--ink {
+  --color-bg: var(--scene-bg);
+  --color-surface: rgba(255, 255, 255, 0.045);
+  --color-surface-raised: rgba(255, 255, 255, 0.07);
+  --color-surface-sunken: rgba(0, 0, 0, 0.28);
+  --color-border: var(--scene-border);
+  --color-border-strong: var(--scene-border-strong);
+  --color-border-subtle: rgba(255, 255, 255, 0.06);
+  --color-text: var(--scene-text);
+  --color-text-secondary: #c3d3d2;
+  --color-text-tertiary: var(--scene-text-muted);
+  --color-text-disabled: #5d7072;
+  --color-primary: var(--jade-400);
+  --color-primary-hover: var(--jade-300);
+  --color-primary-active: var(--jade-500);
+  --color-primary-soft: rgba(47, 208, 178, 0.14);
+  --color-primary-soft-border: rgba(47, 208, 178, 0.32);
+  --color-primary-contrast: #04100e;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 30px 70px -30px rgba(0, 0, 0, 0.85);
+  --focus-ring: var(--focus-ring-scene);
+  background: var(--scene-bg);
+  color: var(--scene-text);
+}
+
+/* 纸面容器（默认），显式类名便于阅读 */
+.scene--paper {
+  background: var(--color-bg);
+  color: var(--color-text);
 }

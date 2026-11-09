@@ -2,7 +2,7 @@
   - /url: "#main-content"
 - complementary "侧边栏":
   - strong: 维修台
-  - text: 售后维修 · 质保追溯
+  - text: SERVICE OS · 质保追溯
   - button "收起导航" [expanded]
   - navigation "主导航":
     - paragraph: 运营
@@ -20,12 +20,10 @@
     - paragraph: 知识
     - link "知识库":
       - /url: /knowledge
-    - paragraph: 系统
-    - link "系统管理 规划中":
-      - /url: /system
   - strong: 演示经理
   - text: 服务经理
   - button "退出登录"
+  - paragraph: 本地环境 · 审计开启
 - banner:
   - navigation "面包屑":
     - link "运营总览":
@@ -33,15 +31,16 @@
     - link "维修工单":
       - /url: /orders
     - text: 工单详情
+  - button "打开命令面板": 搜索 Ctrl K
   - text: 工作台 演示经理
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261103000039
-  - heading "E2E Model-6956807217" [level=1]
+  - paragraph: WX20261109000038
+  - heading "E2E Model-0815664297" [level=1]
   - text: 维修中
-  - paragraph: E2E 客户 6956807217 · SN E2E-SN-6956807217
-  - paragraph: 客户 E2E 客户 6956807217 · 139****8072 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 0815664297 · SN E2E-SN-0815664297
+  - paragraph: 客户 E2E 客户 0815664297 · 139****6642 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "维修完成"
   - button "回退一步"
@@ -60,6 +59,8 @@
     - tab "时间线" [selected]
     - tab "报价"
     - tab "配件"
+    - tab "设备结构"
+    - tab "诊断"
     - tab "智能助手"
     - tab "质检与报告"
     - tab "附件"
@@ -72,37 +73,37 @@
       - listitem:
         - strong: 建单受理
         - text: 正向流转
-        - time: 2026-11-03 09:32
+        - time: 2026-11-09 15:09
         - paragraph: 已受理
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-6956807217
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-0815664297
       - listitem:
         - strong: 开始诊断
         - text: 正向流转
-        - time: 2026-11-03 09:32
+        - time: 2026-11-09 15:09
         - paragraph: 已受理 → 诊断中
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-start-6956807217
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-start-0815664297
       - listitem:
         - strong: WARRANTY_DECISION
         - text: 字段变更
-        - time: 2026-11-03 09:32
+        - time: 2026-11-09 15:09
         - paragraph: 诊断中 → 诊断中
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-warranty-6956807217
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-warranty-0815664297
       - listitem:
         - strong: 提交诊断
         - text: 正向流转
-        - time: 2026-11-03 09:32
+        - time: 2026-11-09 15:09
         - paragraph: 诊断中 → 待客户确认
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-submit_d-56807217
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-submit_d-15664297
       - listitem:
         - strong: 发送报价
         - text: 字段变更
-        - time: 2026-11-03 09:32
+        - time: 2026-11-09 15:09
         - paragraph: 待客户确认 → 待客户确认
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-pre-send-6956807217
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-e2e-pre-send-0815664297
       - listitem:
         - strong: 确认报价
         - text: 正向流转
-        - time: 2026-11-03 09:32
+        - time: 2026-11-09 15:09
         - paragraph: 待客户确认 → 维修中
-        - paragraph: 操作人 演示管理员 (#1) · 请求 req-mw00jv0p-fchwz35o
+        - paragraph: 操作人 演示管理员 (#1) · 请求 req-mw8x7r94-ip2ejs07
 - list

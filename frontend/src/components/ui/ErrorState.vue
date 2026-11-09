@@ -15,10 +15,10 @@ defineEmits<{ retry: [] }>();
 
 <template>
   <div class="error-state" role="alert">
-    <span class="error-state__icon" aria-hidden="true"><AppIcon name="alert" :size="22" /></span>
+    <span class="error-state__icon" aria-hidden="true"><AppIcon name="alert" :size="20" /></span>
     <h3 class="error-state__title">{{ title }}</h3>
     <p class="error-state__message">{{ message }}</p>
-    <AppButton v-if="retryable" variant="secondary" icon="refresh" @click="$emit('retry')">重试</AppButton>
+    <AppButton v-if="retryable" variant="secondary" size="sm" icon="refresh" @click="$emit('retry')">重试</AppButton>
   </div>
 </template>
 
@@ -33,15 +33,16 @@ defineEmits<{ retry: [] }>();
   text-align: center;
 }
 .error-state__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px; height: 44px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   margin-bottom: var(--space-2);
   border-radius: 50%;
   background: var(--color-danger-soft);
+  border: 1px solid var(--color-danger-border);
   color: var(--color-danger);
 }
 .error-state__title { font-size: var(--text-md); }
-.error-state__message { max-width: 64ch; color: var(--color-text-secondary); font-size: var(--text-sm); }
+.error-state__message { max-width: 64ch; color: var(--color-text-secondary); font-size: var(--text-sm); margin-bottom: var(--space-2); }
 </style>

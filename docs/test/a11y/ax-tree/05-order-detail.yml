@@ -2,7 +2,7 @@
   - /url: "#main-content"
 - complementary "侧边栏":
   - strong: 维修台
-  - text: 售后维修 · 质保追溯
+  - text: SERVICE OS · 质保追溯
   - button "收起导航" [expanded]
   - navigation "主导航":
     - paragraph: 运营
@@ -20,12 +20,10 @@
     - paragraph: 知识
     - link "知识库":
       - /url: /knowledge
-    - paragraph: 系统
-    - link "系统管理 规划中":
-      - /url: /system
   - strong: 演示经理
   - text: 服务经理
   - button "退出登录"
+  - paragraph: 本地环境 · 审计开启
 - banner:
   - navigation "面包屑":
     - link "运营总览":
@@ -33,15 +31,16 @@
     - link "维修工单":
       - /url: /orders
     - text: 工单详情
+  - button "打开命令面板": 搜索 Ctrl K
   - text: 工作台 演示经理
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261103000039
-  - heading "E2E Model-6956807217" [level=1]
+  - paragraph: WX20261109000038
+  - heading "E2E Model-0815664297" [level=1]
   - text: 维修中
-  - paragraph: E2E 客户 6956807217 · SN E2E-SN-6956807217
-  - paragraph: 客户 E2E 客户 6956807217 · 139****8072 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: E2E 客户 0815664297 · SN E2E-SN-0815664297
+  - paragraph: 客户 E2E 客户 0815664297 · 139****6642 · 保修 在保 （MANUAL_DECISION）
   - button "刷新"
   - button "维修完成"
   - button "回退一步"
@@ -60,6 +59,8 @@
     - tab "时间线"
     - tab "报价"
     - tab "配件"
+    - tab "设备结构"
+    - tab "诊断"
     - tab "智能助手"
     - tab "质检与报告"
     - tab "附件"
@@ -67,7 +68,7 @@
   - tabpanel "概览":
     - heading "故障与诊断" [level=2]
     - heading "客户描述" [level=3]
-    - paragraph: E2E 用例：屏幕闪烁（6956807217）
+    - paragraph: E2E 用例：屏幕闪烁（0815664297）
     - heading "诊断结论" [level=3]
     - term: 故障类型
     - definition: POWER
@@ -92,19 +93,19 @@
     - term: 应付总额
     - definition: ¥ 135.60
     - term: 发送时间
-    - definition: 2026-11-03 09:32
+    - definition: 2026-11-09 15:09
     - term: 快照哈希
-    - definition: 6cb798a4d6320551bc57282f19604e97b900f3ab9491031d15189d363aa44ef3
+    - definition: cd43d0fd04e35be16e0d73caf583816edd82d4855a2efdd6e47be32004a03988
     - complementary:
       - heading "客户与设备" [level=2]
       - term: 客户
-      - definition: E2E 客户 6956807217（个人）
+      - definition: E2E 客户 0815664297（个人）
       - term: 联系电话
-      - definition: 139****8072
+      - definition: 139****6642
       - term: 设备
-      - definition: E2E Model-6956807217
+      - definition: E2E Model-0815664297
       - term: 序列号
-      - definition: E2E-SN-6956807217
+      - definition: E2E-SN-0815664297
       - term: 购买日期
       - definition: 2026-06-01
       - term: 购买渠道

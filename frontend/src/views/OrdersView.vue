@@ -340,8 +340,7 @@ watch(
 .chip:hover { border-color: var(--color-border-strong); background: var(--color-surface-sunken); }
 .chip--active { border-color: var(--color-primary-soft-border); background: var(--color-primary-soft); color: var(--color-primary); }
 .chip .dot { background: currentColor; }
-.control { height: 34px; padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); min-width: 160px; }
-.control:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
+.control { min-width: 160px; }
 .active-filters { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--text-xs); }
 .active-filter { display: inline-flex; align-items: center; gap: var(--space-2); padding: 1px var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius-xs); color: var(--color-text-secondary); }
 .active-filter button { border: none; background: transparent; color: var(--color-text-tertiary); padding: 0 2px; }

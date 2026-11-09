@@ -4,14 +4,24 @@ import App from "./App.vue";
 import { router } from "./router";
 import { useAuthStore } from "./stores/auth";
 import { permission } from "./directives/permission";
+import { reveal, enableRevealMode } from "./directives/reveal";
+import { prefersReducedMotion } from "./motion/gsap";
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./styles/components.css";
+import "./styles/motion.css";
+
+// 只有脚本真正执行到这里，才启用"滚动揭示"的初态；脚本失败时内容保持可见。
+if (!prefersReducedMotion()) {
+  enableRevealMode();
+}
 
 const app = createApp(App);
 const pinia = createPinia();
 app.use(pinia);
 app.use(router);
 app.directive("permission", permission);
+app.directive("reveal", reveal);
 
 // 令牌续期失败（client 派发）：清会话并跳登录，避免页面停在"假登录"状态。
 window.addEventListener("wxxm:session-expired", () => {

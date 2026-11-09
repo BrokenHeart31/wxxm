@@ -1,7 +1,7 @@
 # STATUS.md · 当前可验证状态
 
 > **只写"现在有效"的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-11-09 · 更新者：主理人 Agent（**P6 四轮：P0 + 八项 P1 已修，1 个新缺陷随修**）
+> 最后更新：2026-11-09 · 更新者：主理人 Agent（**P7 UI/UX 视觉系统重构：设计系统 + 全站页面 + 3D 设备拆解**）
 > 规模预算 ≤ 150 行。本轮报告 `docs/test/2026-11-09-p6-round4-report.md`；上一轮审测 `docs/test/2026-11-06-p6-round3-qa.md`。
 
 ---
@@ -105,3 +105,19 @@
 | **测试** | `tools/tests/p6r4-admin-concurrency.py`、`tools/tests/p6r4-fin-access.py`、`frontend/scripts/p6r4-browser.mjs`、`it/AdminPaginationIT`、`unit/LastAdminGuardTest`、`unit/DbAuditRecorderTypeOfTest`、`frontend/tests/unit/{device-graph,assist-seed}.spec.ts` |
 | **决策** | `ADR-0084`（单号全局）、`ADR-0085`（row_version）、`ADR-0086`（分页模块）、`ADR-0087`（配置来源） |
 | **报告** | `docs/test/2026-11-09-p6-round4-report.md`、`docs/journal/2026-11-09-lead-p6-round4-fix.md` |
+
+## 7. P7 UI/UX 重构（2026-11-09）【已核实】
+
+| 项 | 结果 |
+|---|---|
+| 设计系统 | `tokens.css` v2（paper/ink 双层语义 + 动效/布局/层级令牌）；新增 `components.css`（控件皮肤）、`motion.css`（揭示/转场/环境光） |
+| 共享组件 | 17 个 UI 组件全部重写视觉（按钮/表格/筛选/指标/徽章/表单/弹窗/抽屉/Toast/空错载/分页/图表/图标/命令面板） |
+| 页面 | 15 条路由全部套用新骨架；登录、运营总览、工单详情设备分区、设备档案做结构重做 |
+| 3D | `three@0.181` 程序化模型：笔记本 15 件 / 手机 11 件 / 平板 7 件；四阶段爆炸、拾取、聚焦、隔离、显隐、正交切换、热点投影 |
+| 动效 | `v-reveal` + GSAP 镜头/计数；`prefers-reduced-motion` 全量降级；低性能设备降精度 |
+| 构建 | `vue-tsc --noEmit` 0 错；`vite build` 成功；three/gsap 动态 import（`builders` 517KB 仅在 3D 场景加载） |
+| 浏览器 | Dashboard 数据口径 **4/4**；axe **12/12（违规 0）**；keyboard + a11y-tree **16/17**（唯一失败：附件上传因 ClamAV 未装返回 503，环境项） |
+| 全量 e2e | **49 passed / 31 failed**：30 项根因为 ClamAV 未安装（fail-closed 503）与 Playwright 产物清理守卫；1 项为附件 live region（同上） |
+| 响应式 | 1920/1440/1024/768/390/360 六档 × 15 页 = 90 张截图，**横向溢出 0** |
+| 截图 | `frontend/run-artifacts/ui/final/`；3D 四态 `frontend/run-artifacts/ui/3d/` |
+| 未完成 | 未产出 HyperFrames/Remotion 成片（理由见 REFERENCE-STUDY §6）；模型为示意结构，未接真实 GLB；真人读屏未测 |

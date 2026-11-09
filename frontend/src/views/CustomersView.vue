@@ -144,6 +144,5 @@ onMounted(load);
 <style scoped>
 .result-count { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .result-count strong { color: var(--color-text); }
-.control { height: 34px; padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); min-width: 200px; }
-.control:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
+.control { min-width: 200px; }
 </style>

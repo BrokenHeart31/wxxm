@@ -294,3 +294,6 @@
 - **Status**: Accepted · **Date**: 2026-11-09 · MP 3.5.9+ 把 `PaginationInnerInterceptor` 拆到该模块且 starter 不传递；不装则 `selectPage` 静默退化为全量查询（P1-2）。**排除**: 手写 `LIMIT`+COUNT（重复造轮子）、升级 starter（不解决模块缺失）。
 ## ADR-0087 · 配置来源模型：部署值初始化「未接管」行，管理员接管后以 DB 为准
 - **Status**: Accepted · **Date**: 2026-11-09 · 取代 `ADR-0082` 的"DB 恒覆盖 ENV"：`value_version=1` 视为**未被管理员接管**，启动时把该行对齐到部署配置（`source=ENV`）；`>1` 表示配置中心负责（`source=DB`，页面提示"部署值为 X"）；密钥类属 `SECRET_ENV`，永不进表、页面只显示已配置/未配置。**排除**: ENV 恒优先（管理员改了会被下次重启反弹）、DB 恒优先（就是被修的假生效：种子写死 0 覆盖 ENV，云端静默失效并报 4704）。
+# 第二十三轮：UI/UX 视觉系统重构（2026-11-09）
+## ADR-0088 · 前端引入 `three` 与 `gsap`（按需异步加载，不进主包）
+- **Status**: Accepted · **Date**: 2026-11-09 · **Decision**: 3D 设备结构用 `three@0.181`（MIT），镜头/拆解/计数的编排用 `gsap@3.13`（标准版，未用 Club 插件）；两者均**动态 import**，只在登录页、设备结构分区、Dashboard 首屏加载；`prefers-reduced-motion` 与低性能设备降级，WebGL 不可用时回退 2D 结构图。**排除**: 用图片序列冒充 3D（业务要求真实拾取与拆解）、引入 R3F（主项目非 React）、为动画引入 UI 框架（现有自研组件已够用）。

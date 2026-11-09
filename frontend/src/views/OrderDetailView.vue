@@ -30,6 +30,7 @@ import DeliverDialog from "@/components/domain/DeliverDialog.vue";
 import NffCloseDialog from "@/components/domain/NffCloseDialog.vue";
 import ReportSummary from "@/components/domain/ReportSummary.vue";
 import DeviceRepairPanel from "@/components/domain/DeviceRepairPanel.vue";
+import Device3DPanel from "@/components/domain/Device3DPanel.vue";
 import DiagnosisComposer from "@/components/domain/DiagnosisComposer.vue";
 import { assistantApi, type AssistantAdoption } from "@/api/assistant";
 
@@ -577,6 +578,11 @@ watch(orderId, () => void load());
       </section>
 
       <section v-else-if="tab === 'device'" :id="`panel-device`" role="tabpanel" :aria-labelledby="`tab-device`" class="stack">
+        <Device3DPanel
+          :brand="detail.device.brand"
+          :model="detail.device.model"
+          :order-id="orderId"
+        />
         <DeviceRepairPanel
           :order-id="orderId"
           :device="detail.device"

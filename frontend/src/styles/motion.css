@@ -1,0 +1,216 @@
+/* =============================================================================
+   动效层：全站统一的节奏、缓动与"可清理"的进入方式
+   -----------------------------------------------------------------------------
+   原则（来自 motion-design 技能）：
+   1. 进场用减速曲线（ease-entrance），退场用加速曲线（ease-exit）；
+   2. 微反馈 < 150ms，卡片 < 340ms，页面切换 < 480ms，叙事镜头才用 900ms+；
+   3. 同一屏同时运动元素不超过 1/3；stagger 总预算 < 500ms；
+   4. 只动 transform / opacity / filter，避免触发布局；
+   5. prefers-reduced-motion 下：有信息价值的变化保留"终态"，装饰性动画关闭。
+   ============================================================================= */
+
+/* ------------------------------- 关键帧 ----------------------------------- */
+@keyframes wxxm-fade-up {
+  from { opacity: 0; transform: translate3d(0, var(--motion-distance, 14px), 0); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes wxxm-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes wxxm-blur-in {
+  from { opacity: 0; filter: blur(8px); transform: scale(0.985); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+@keyframes wxxm-scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes wxxm-sweep {
+  0% { transform: translateX(-120%) skewX(-12deg); opacity: 0; }
+  35% { opacity: 0.9; }
+  100% { transform: translateX(220%) skewX(-12deg); opacity: 0; }
+}
+@keyframes wxxm-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+@keyframes wxxm-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.5; }
+  50% { transform: translate3d(2%, -3%, 0) scale(1.06); opacity: 0.72; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.5; }
+}
+@keyframes wxxm-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(47, 208, 178, 0.35); }
+  70% { box-shadow: 0 0 0 12px rgba(47, 208, 178, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(47, 208, 178, 0); }
+}
+@keyframes wxxm-scan {
+  0% { transform: translateY(-110%); opacity: 0; }
+  12% { opacity: 0.85; }
+  88% { opacity: 0.85; }
+  100% { transform: translateY(110%); opacity: 0; }
+}
+@keyframes wxxm-blink {
+  0%, 45% { opacity: 1; }
+  50%, 95% { opacity: 0.25; }
+  100% { opacity: 1; }
+}
+@keyframes wxxm-spin-slow { to { transform: rotate(360deg); } }
+
+/* ------------------------------- 滚动进入 --------------------------------
+   JS（v-reveal）或 IntersectionObserver 给元素加 .is-revealed。
+   无 JS 时元素默认可见（避免"JS 失败 = 页面空白"），由 .reveal-ready 接管初态。
+   ---------------------------------------------------------------------- */
+.reveal-ready [data-reveal] {
+  opacity: 0;
+  transform: translate3d(0, var(--reveal-distance, 16px), 0);
+  filter: blur(var(--reveal-blur, 4px));
+  transition:
+    opacity var(--duration-slower) var(--ease-entrance),
+    transform var(--duration-slower) var(--ease-entrance),
+    filter var(--duration-slower) var(--ease-entrance);
+  transition-delay: calc(var(--reveal-index, 0) * var(--stagger-base));
+  will-change: opacity, transform;
+}
+.reveal-ready [data-reveal].is-revealed {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.reveal-ready [data-reveal="fade"] { --reveal-distance: 0px; --reveal-blur: 0px; }
+.reveal-ready [data-reveal="scale"] { --reveal-distance: 0px; --reveal-blur: 0px; transform: scale(0.97); }
+.reveal-ready [data-reveal="scale"].is-revealed { transform: none; }
+
+/* 入场动画（不依赖滚动，页面挂载即播放） */
+.enter-up { animation: wxxm-fade-up var(--duration-slower) var(--ease-entrance) both; }
+.enter-in { animation: wxxm-fade-in var(--duration-base) var(--ease-standard) both; }
+.enter-blur { animation: wxxm-blur-in var(--duration-slower) var(--ease-entrance) both; }
+.enter-scale { animation: wxxm-scale-in var(--duration-slow) var(--ease-entrance) both; }
+.delay-1 { animation-delay: 60ms; }
+.delay-2 { animation-delay: 120ms; }
+.delay-3 { animation-delay: 180ms; }
+.delay-4 { animation-delay: 240ms; }
+.delay-5 { animation-delay: 320ms; }
+
+/* ------------------------------- 环境呼吸 --------------------------------
+   使用范围：登录、Dashboard 首屏、3D 查看器。表格页禁用。
+   ---------------------------------------------------------------------- */
+.ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ambient__orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(48px);
+  opacity: 0.55;
+  animation: wxxm-drift 18s var(--ease-inout) infinite;
+}
+.ambient__orb--jade { background: radial-gradient(circle, rgba(47, 208, 178, 0.5), transparent 68%); }
+.ambient__orb--blue { background: radial-gradient(circle, rgba(56, 132, 255, 0.34), transparent 68%); }
+.ambient__orb--dim { animation-duration: 26s; opacity: 0.35; }
+
+.ambient__grid {
+  position: absolute;
+  inset: 0;
+  background-image: var(--texture-grid);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse at 50% 30%, #000 0%, transparent 74%);
+  opacity: 0.7;
+}
+
+.float { animation: wxxm-float 7s var(--ease-inout) infinite; }
+
+/* 扫描线（3D 设备/登录页；仅深色场景） */
+.scanline {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 24%;
+  background: linear-gradient(180deg, transparent, rgba(111, 227, 203, 0.16), transparent);
+  animation: wxxm-scan 5.5s var(--ease-inout) infinite;
+  pointer-events: none;
+}
+
+/* ------------------------------- 页面切换 --------------------------------
+   AppShell 用 <Transition name="page">；只做轻量位移 + 淡入，避免"每次跳页都像换应用"。
+   ---------------------------------------------------------------------- */
+.page-enter-active {
+  transition: opacity var(--duration-slow) var(--ease-entrance),
+    transform var(--duration-slow) var(--ease-entrance),
+    filter var(--duration-slow) var(--ease-entrance);
+}
+.page-leave-active {
+  transition: opacity var(--duration-fast) var(--ease-exit),
+    transform var(--duration-fast) var(--ease-exit);
+}
+.page-enter-from { opacity: 0; transform: translate3d(0, 12px, 0); filter: blur(2px); }
+.page-leave-to { opacity: 0; transform: translate3d(0, -6px, 0); }
+
+/* 弹窗 / 抽屉的遮罩与面板 */
+.fade-enter-active, .fade-leave-active { transition: opacity var(--duration-base) var(--ease-standard); }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+
+/* ------------------------------- 共享元素（View Transitions API） ----------
+   设备卡片 → 3D 查看器：给两边元素同一个 view-transition-name。
+   浏览器不支持时自动退化为普通页面切换，不影响功能。
+   ---------------------------------------------------------------------- */
+::view-transition-old(device-hero) {
+  animation: wxxm-fade-in var(--duration-fast) var(--ease-exit) reverse;
+}
+::view-transition-new(device-hero) {
+  animation: wxxm-fade-in var(--duration-slow) var(--ease-entrance);
+}
+
+/* 3D 查看器加载进度：不是无限转圈，而是有确定进度的扫描 */
+.model-progress {
+  position: relative;
+  width: 148px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.12);
+}
+.model-progress__bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--jade-400);
+  box-shadow: 0 0 12px rgba(47, 208, 178, 0.7);
+  transition: width 240ms var(--ease-standard);
+}
+
+/* 光标跟随的柔光（只在精确指针设备启用） */
+.pointer-glow {
+  position: fixed;
+  z-index: var(--z-cursor);
+  width: 420px;
+  height: 420px;
+  margin: -210px 0 0 -210px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(47, 208, 178, 0.1), transparent 62%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+@media (pointer: coarse) {
+  .pointer-glow { display: none; }
+}
+
+/* ------------------------------- reduced motion --------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .reveal-ready [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+  .enter-up, .enter-in, .enter-blur, .enter-scale,
+  .float, .ambient__orb, .scanline, .skeleton, .spinner, .btn__spinner {
+    animation: none !important;
+  }
+  .scanline, .ambient__orb, .pointer-glow { display: none !important; }
+  .page-enter-from, .page-leave-to { transform: none; filter: none; }
+}

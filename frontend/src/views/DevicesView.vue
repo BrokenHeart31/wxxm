@@ -10,6 +10,7 @@ import EmptyState from "@/components/ui/EmptyState.vue";
 import FilterBar from "@/components/ui/FilterBar.vue";
 import FormField from "@/components/ui/FormField.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
+import Device3DPanel from "@/components/domain/Device3DPanel.vue";
 import PaginationBar from "@/components/ui/PaginationBar.vue";
 
 const columns: TableColumn[] = [
@@ -33,6 +34,8 @@ const pages = ref(0);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const forbidden = ref(false);
+
+const viewerOpen = ref(false);
 
 const hasFilters = computed(() => sn.value.trim() !== "" || customerId.value.trim() !== "" || brand.value.trim() !== "");
 
@@ -102,19 +105,24 @@ onMounted(load);
     <PageHeader eyebrow="业务" title="设备档案" description="一机一档：序列号活跃唯一；历史工单通过设备归档可回溯。按 SN 精确查询最常用。">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 台</span>
+        <AppButton variant="secondary" icon="layers" @click="viewerOpen = !viewerOpen">
+          {{ viewerOpen ? "收起结构预览" : "3D 结构预览" }}
+        </AppButton>
         <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>
       </template>
     </PageHeader>
 
+    <Device3DPanel v-if="viewerOpen" compact :brand="records[0]?.brand ?? ''" :model="records[0]?.model ?? ''" />
+
     <FilterBar label="设备筛选" @submit="apply">
       <FormField label="序列号" for-id="device-sn">
-        <input id="device-sn" v-model="sn" class="control" placeholder="精确匹配 SN" />
+        <input id="device-sn" v-model="sn" class="input" placeholder="精确匹配 SN" />
       </FormField>
       <FormField label="客户 ID" for-id="device-customer">
-        <input id="device-customer" v-model="customerId" class="control" inputmode="numeric" placeholder="正整数" />
+        <input id="device-customer" v-model="customerId" class="input" inputmode="numeric" placeholder="正整数" />
       </FormField>
       <FormField label="品牌" for-id="device-brand">
-        <input id="device-brand" v-model="brand" class="control" placeholder="模糊匹配品牌" />
+        <input id="device-brand" v-model="brand" class="input" placeholder="模糊匹配品牌" />
       </FormField>
       <template #actions>
         <AppButton variant="ghost" @click="reset">重置</AppButton>
@@ -163,7 +171,6 @@ onMounted(load);
 <style scoped>
 .result-count { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .result-count strong { color: var(--color-text); }
-.control { height: 34px; padding: 0 var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); min-width: 180px; }
-.control:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
+.input { min-width: 180px; }
 .num { text-align: right; }
 </style>

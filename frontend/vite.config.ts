@@ -15,6 +15,18 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) }
   },
+  // 预构建 3D / 动画依赖：避免开发期反复发现新依赖触发缓存重建（本项目环境对批量删除有守卫）
+  optimizeDeps: {
+    include: [
+      "three",
+      "three/addons/controls/OrbitControls.js",
+      "three/addons/environments/RoomEnvironment.js",
+      "three/addons/geometries/RoundedBoxGeometry.js",
+      "gsap",
+      "gsap/ScrollTrigger",
+      "gsap/Flip"
+    ]
+  },
   server: {
     host: "127.0.0.1",
     port: 5174,

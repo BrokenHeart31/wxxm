@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { errorMessage } from "@/api/errors";
 import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
+import { prefersReducedMotion } from "@/motion/gsap";
+import type { HeroScene } from "@/three/HeroScene";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppIcon from "@/components/ui/AppIcon.vue";
 import FormField from "@/components/ui/FormField.vue";
@@ -18,6 +20,10 @@ const password = ref("");
 const showPassword = ref(false);
 const error = ref<string | null>(null);
 const submitting = ref(false);
+const sceneHost = ref<HTMLElement | null>(null);
+const introDone = ref(true);
+const canReplay = ref(false);
+let hero: HeroScene | null = null;
 
 const canSubmit = computed(() => username.value.trim().length > 0 && password.value.length > 0 && !submitting.value);
 
@@ -43,6 +49,77 @@ function readAuthNotice(): string | null {
 
 const sessionNotice = ref<string | null>(readAuthNotice());
 
+/**
+ * 入场动画：只做"一次"。
+ * - 同一会话内再次访问不重播（用户只想登录，不想每次看 5 秒镜头）；
+ * - reduced-motion 直接终态；
+ * - 任意时刻可点"跳过"立即到位。
+ */
+function playIntro(): void {
+  if (prefersReducedMotion()) {
+    introDone.value = true;
+    return;
+  }
+  let seen = false;
+  try {
+    seen = sessionStorage.getItem("wxxm.loginIntroSeen") === "1";
+  } catch {
+    seen = false;
+  }
+  if (seen) {
+    introDone.value = true;
+    canReplay.value = true;
+    return;
+  }
+  introDone.value = false;
+  window.setTimeout(() => {
+    introDone.value = true;
+    canReplay.value = true;
+    try {
+      sessionStorage.setItem("wxxm.loginIntroSeen", "1");
+    } catch {
+      // 隐私模式：不记录
+    }
+  }, 760);
+}
+
+function skipIntro(): void {
+  introDone.value = true;
+  canReplay.value = true;
+}
+
+function replay(): void {
+  introDone.value = false;
+  window.setTimeout(() => {
+    introDone.value = true;
+  }, 80);
+}
+
+onMounted(() => {
+  playIntro();
+  if (prefersReducedMotion()) {
+    return;
+  }
+  void nextTick(async () => {
+    if (!sceneHost.value) {
+      return;
+    }
+    try {
+      // 动态加载：首屏文案与表单先可用，three 在空闲时再下载
+      const { HeroScene: Scene } = await import("@/three/HeroScene");
+      hero = new Scene(sceneHost.value);
+    } catch {
+      // WebGL 不可用：深色渐变背景本身仍是完整视觉，不阻断登录
+      hero = null;
+    }
+  });
+});
+
+onBeforeUnmount(() => {
+  hero?.dispose();
+  hero = null;
+});
+
 async function submit(): Promise<void> {
   if (!canSubmit.value) {
     return;
@@ -57,6 +134,7 @@ async function submit(): Promise<void> {
       // 忽略
     }
     ui.pushToast("success", "登录成功", `欢迎回来，${auth.displayName}`);
+    void hero?.playExit();
     const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "/";
     await router.replace(redirect.startsWith("/") ? redirect : "/");
   } catch (ex) {
@@ -69,119 +147,485 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div class="login">
-    <section class="login__brand" aria-label="产品介绍">
-      <div class="login__brand-inner">
-        <span class="login__mark" aria-hidden="true">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-            <path d="M4 7h7v10H4z" />
-            <path d="M13 7h7v6h-7z" />
-            <path d="M7.5 4v6M17.5 16v4" />
+  <div class="login scene--ink" :class="{ 'is-ready': introDone }">
+    <div ref="sceneHost" class="login__scene" aria-hidden="true" />
+    <div class="login__veil" aria-hidden="true" />
+    <div class="login__grain" aria-hidden="true" />
+    <div class="login__scan" aria-hidden="true" />
+
+    <header class="login__top intro intro--1">
+      <span class="brand">
+        <span class="brand__mark" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 26 26" fill="none">
+            <defs>
+              <linearGradient id="login-mark" x1="2" y1="2" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#6FE3CB" />
+                <stop offset="1" stop-color="#08806D" />
+              </linearGradient>
+            </defs>
+            <rect x="3.2" y="5" width="12.4" height="9.2" rx="2" stroke="url(#login-mark)" stroke-width="1.6" />
+            <rect x="10.4" y="11.8" width="12.4" height="9.2" rx="2" stroke="url(#login-mark)" stroke-width="1.6" fill="#080F10" />
+            <path d="M14.6 16.4l1.7 1.7 3-3.2" stroke="#6FE3CB" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </span>
-        <p class="login__eyebrow">数码设备售后维修与质保追溯平台</p>
-        <h1 class="login__headline">让每一台设备的<br />维修与质保都可追溯</h1>
-        <p class="login__lead">
+        <span class="brand__text">
+          <strong>维修台</strong>
+          <small>WXXM · SERVICE OS</small>
+        </span>
+      </span>
+      <span class="login__edition">售后维修 · 质保追溯 · 审计留痕</span>
+    </header>
+
+    <div class="login__layout">
+      <section class="login__story" aria-label="产品介绍">
+        <p class="eyebrow login__eyebrow intro intro--2">
+          <span class="login__tick" aria-hidden="true" />
+          AFTER-SALES INTELLIGENCE PLATFORM
+        </p>
+        <h1 class="login__headline intro intro--3">
+          让每一台设备的<br />
+          <span class="login__headline-accent">维修与质保都可追溯</span>
+        </h1>
+        <p class="login__lead intro intro--4">
           从报修受理、故障诊断、报价确认，到维修、质检、交付与质保追溯——
           工单状态、配件流水和报告快照在同一条审计链上。
         </p>
-        <ul class="login__points">
-          <li><AppIcon name="shield" :size="16" />八态状态机 + 四类流转白名单</li>
-          <li><AppIcon name="package" :size="16" />配件预留 / 消耗 / 退回 / 释放台账</li>
-          <li><AppIcon name="file" :size="16" />报告快照签发后不可变</li>
+
+        <ul class="login__points intro intro--5">
+          <li>
+            <span class="login__point-icon"><AppIcon name="shield" :size="16" /></span>
+            <span><strong>八态状态机</strong><em>正向 / 退回 / 回退 / 召回四类白名单</em></span>
+          </li>
+          <li>
+            <span class="login__point-icon"><AppIcon name="package" :size="16" /></span>
+            <span><strong>配件台账</strong><em>预留 · 消耗 · 退回 · 释放，全程可核</em></span>
+          </li>
+          <li>
+            <span class="login__point-icon"><AppIcon name="file" :size="16" /></span>
+            <span><strong>报告快照</strong><em>签发即不可变，交付后可回溯</em></span>
+          </li>
         </ul>
-        <div class="login__footnote">本页不展示任何口令；演示账号由本地环境变量置备。</div>
-      </div>
-    </section>
 
-    <main id="main-content" class="login__panel" aria-labelledby="login-title">
-      <form class="login__form" novalidate @submit.prevent="submit">
-        <header class="login__header">
-          <p class="login__eyebrow">WXXM · 维修台</p>
-          <h2 id="login-title" class="login__title">登录工作台</h2>
-          <p class="login__subtitle">使用内部员工账号。客户侧入口规划在微信小程序（P7）。</p>
-        </header>
-
-        <div v-if="sessionNotice" class="login__notice" role="status">
-          <AppIcon name="shield" :size="16" />
-          <span>{{ sessionNotice }}</span>
+        <div class="login__flow intro intro--6" aria-label="业务链路">
+          <template v-for="(step, index) in ['受理', '诊断', '报价', '维修', '质检', '交付']" :key="step">
+            <span class="login__flow-step">
+              <em class="mono">0{{ index + 1 }}</em>{{ step }}
+            </span>
+            <span v-if="index < 5" class="login__flow-line" aria-hidden="true" />
+          </template>
         </div>
 
-        <div v-if="error" class="login__error" role="alert">
-          <AppIcon name="alert" :size="16" />
-          <span>{{ error }}</span>
+        <div class="login__device-hint intro intro--6">
+          <span class="login__device-dot" aria-hidden="true" />
+          <span>3D 设备结构 · 笔记本 / 平板 / 手机</span>
         </div>
+      </section>
 
-        <FormField label="账号" for-id="login-username" required>
-          <input id="login-username" v-model="username" class="input" name="username" autocomplete="username" autofocus placeholder="例如 admin" />
-        </FormField>
+      <main id="main-content" class="login__panel" aria-labelledby="login-title">
+        <div class="login__card intro intro--4">
+          <header class="login__header">
+            <p class="eyebrow login__eyebrow">WXXM · 维修台</p>
+            <h2 id="login-title" class="login__title">登录工作台</h2>
+            <p class="login__subtitle">使用内部员工账号。客户侧入口规划在微信小程序。</p>
+          </header>
 
-        <FormField label="口令" for-id="login-password" required>
-          <div class="password">
-            <input
-              id="login-password"
-              v-model="password"
-              class="input"
-              :type="showPassword ? 'text' : 'password'"
-              name="password"
-              autocomplete="current-password"
-              placeholder="输入本地置备的口令"
-            />
-            <button type="button" class="password__toggle" :aria-label="showPassword ? '隐藏口令' : '显示口令'" @click="showPassword = !showPassword">
-              {{ showPassword ? "隐藏" : "显示" }}
-            </button>
+          <div v-if="sessionNotice" class="login__notice" role="status">
+            <AppIcon name="shield" :size="16" />
+            <span>{{ sessionNotice }}</span>
           </div>
-        </FormField>
 
-        <AppButton type="submit" variant="primary" block :loading="submitting" :disabled="!canSubmit">登录</AppButton>
+          <div v-if="error" class="login__error" role="alert">
+            <AppIcon name="alert" :size="16" />
+            <span>{{ error }}</span>
+          </div>
 
-        <p class="login__hint">
-          首次启动需由维护者用环境变量置备口令（见 <code>docs/design/19-local-runbook.md</code>），
-          仓库与页面均不保存口令。
+          <form class="login__form" novalidate @submit.prevent="submit">
+            <FormField label="账号" for-id="login-username" required>
+              <input
+                id="login-username"
+                v-model="username"
+                class="input login__input"
+                name="username"
+                autocomplete="username"
+                autofocus
+                placeholder="例如 admin"
+              />
+            </FormField>
+
+            <FormField label="口令" for-id="login-password" required>
+              <div class="login__password">
+                <input
+                  id="login-password"
+                  v-model="password"
+                  class="input login__input"
+                  :type="showPassword ? 'text' : 'password'"
+                  name="password"
+                  autocomplete="current-password"
+                  placeholder="输入本地置备的口令"
+                />
+                <button
+                  type="button"
+                  class="login__toggle"
+                  :aria-label="showPassword ? '隐藏口令' : '显示口令'"
+                  :aria-pressed="showPassword"
+                  @click="showPassword = !showPassword"
+                >
+                  <AppIcon :name="showPassword ? 'minus' : 'eye'" :size="15" />
+                </button>
+              </div>
+            </FormField>
+
+            <AppButton type="submit" variant="primary" size="lg" block :loading="submitting" :disabled="!canSubmit">
+              {{ submitting ? "正在验证…" : "登录" }}
+            </AppButton>
+          </form>
+
+          <p class="login__hint">
+            首次启动需由维护者用环境变量置备口令（见 <code>docs/design/19-local-runbook.md</code>），
+            仓库与页面均不保存口令。
+          </p>
+        </div>
+
+        <p class="login__footnote intro intro--6">
+          <AppIcon name="shield" :size="12" />
+          令牌仅存于会话存储，离开标签页即失效
         </p>
-      </form>
-    </main>
+      </main>
+    </div>
+
+    <button v-if="!introDone" type="button" class="login__skip" @click="skipIntro">跳过动画</button>
+    <button v-else-if="canReplay" type="button" class="login__skip login__skip--ghost" @click="replay">重播动效</button>
+
+    <footer class="login__footer">
+      <span>© 2026 WXXM · 数码设备售后维修与质保追溯平台</span>
+      <span class="login__footer-sep" aria-hidden="true" />
+      <span>本页不展示任何口令；演示账号由本地环境变量置备</span>
+    </footer>
   </div>
 </template>
 
 <style scoped>
-.login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(420px, 0.95fr); background: var(--color-bg); }
-.login__brand { position: relative; overflow: hidden; background: var(--sidebar-bg); color: var(--sidebar-user-text); display: flex; align-items: center; padding: var(--space-11); }
-.login__brand::before {
-  content: "";
-  position: absolute; inset: 0;
-  background-image: linear-gradient(var(--login-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--login-grid-line) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: radial-gradient(circle at 30% 30%, var(--color-black) 0%, transparent 72%);
+.login {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #050b0c;
+  color: var(--scene-text);
+  isolation: isolate;
 }
-.login__brand-inner { position: relative; max-width: 560px; }
-.login__mark { display: inline-flex; color: var(--sidebar-accent); margin-bottom: var(--space-7); }
-.login__eyebrow { color: var(--sidebar-text-muted); font-size: var(--text-xs); letter-spacing: 0.12em; }
-.login__headline { margin-top: var(--space-4); font-size: clamp(28px, 3.2vw, 42px); line-height: 1.18; letter-spacing: -0.015em; }
-.login__lead { margin-top: var(--space-5); color: var(--sidebar-lead-text); font-size: var(--text-sm); line-height: 1.75; max-width: 52ch; }
-.login__points { margin-top: var(--space-8); display: flex; flex-direction: column; gap: var(--space-3); color: var(--sidebar-point-text); font-size: var(--text-sm); }
-.login__points li { display: flex; align-items: center; gap: var(--space-3); }
-.login__points :deep(svg) { color: var(--sidebar-accent); }
-.login__footnote { margin-top: var(--space-9); color: var(--sidebar-text-muted); font-size: var(--text-xs); }
-.login__panel { display: flex; align-items: center; justify-content: center; padding: var(--space-8); }
-.login__form { width: min(400px, 100%); display: flex; flex-direction: column; gap: var(--space-5); }
-.login__header { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-2); }
-.login__header .login__eyebrow { color: var(--color-primary); }
-.login__title { font-size: var(--text-xl); }
-.login__subtitle { color: var(--color-text-tertiary); font-size: var(--text-sm); }
-.login__error { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-danger-border); border-radius: var(--radius-sm); background: var(--color-danger-soft); color: var(--color-danger); font-size: var(--text-sm); }
-.login__notice { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-warning-border, var(--color-border)); border-radius: var(--radius-sm); background: var(--color-warning-soft, var(--color-surface-muted)); color: var(--color-text); font-size: var(--text-sm); }
-.input { width: 100%; height: 38px; padding: 0 var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); }
-.input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-soft); }
-.password { position: relative; }
-.password .input { padding-right: 64px; }
-.password__toggle { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); border: none; background: transparent; color: var(--color-text-tertiary); font-size: var(--text-xs); padding: var(--space-1) var(--space-2); border-radius: var(--radius-xs); }
-.password__toggle:hover { background: var(--color-surface-sunken); color: var(--color-text); }
-.login__hint { color: var(--color-text-tertiary); font-size: var(--text-xs); line-height: 1.6; }
-.login__hint code { background: var(--color-surface-sunken); color: var(--color-text-secondary); padding: 1px 4px; border-radius: var(--radius-xs); }
-@media (max-width: 900px) {
-  .login { grid-template-columns: 1fr; }
-  .login__brand { display: none; }
-  .login__panel { min-height: 100vh; }
+
+/* 3D 主视觉：铺满，内容叠在上层 */
+.login__scene {
+  position: absolute;
+  inset: -6% -4% auto -4%;
+  height: 108%;
+  z-index: -3;
+  opacity: 0.95;
+}
+.login__scene :deep(canvas) { display: block; width: 100% !important; height: 100% !important; }
+
+/* 左侧压暗保证文字对比，右侧留出设备轮廓 */
+.login__veil {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(120% 90% at 78% 42%, rgba(47, 208, 178, 0.16), transparent 58%),
+    radial-gradient(90% 80% at 12% 18%, rgba(6, 20, 21, 0.2), rgba(4, 10, 11, 0.92) 62%),
+    linear-gradient(100deg, rgba(4, 10, 11, 0.96) 0%, rgba(4, 10, 11, 0.66) 44%, rgba(4, 10, 11, 0.2) 100%);
+}
+.login__grain {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.32;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 3px 3px;
+  pointer-events: none;
+}
+.login__scan {
+  position: absolute;
+  left: 0; right: 0;
+  top: 0;
+  height: 30%;
+  z-index: -1;
+  background: linear-gradient(180deg, transparent, rgba(111, 227, 203, 0.07), transparent);
+  animation: wxxm-scan 9s var(--ease-inout) infinite;
+  pointer-events: none;
+}
+
+/* 顶部 */
+.login__top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-6) clamp(20px, 4vw, 56px);
+}
+.brand { display: inline-flex; align-items: center; gap: 11px; }
+.brand__mark { display: inline-flex; filter: drop-shadow(0 0 16px rgba(47, 208, 178, 0.3)); }
+.brand__text { display: flex; flex-direction: column; line-height: 1.18; }
+.brand__text strong { font-size: var(--text-md); letter-spacing: 0.06em; color: #f2fbf9; }
+.brand__text small { margin-top: 3px; font-size: 9px; letter-spacing: 0.18em; color: var(--scene-text-faint); }
+.login__edition {
+  color: var(--scene-text-faint);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* 主体 */
+.login__layout {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(380px, 0.85fr);
+  align-items: center;
+  gap: clamp(32px, 5vw, 88px);
+  padding: clamp(20px, 3vw, 40px) clamp(20px, 5vw, 72px) clamp(32px, 4vw, 56px);
+}
+.login__story { max-width: 620px; padding-bottom: 6vh; }
+.login__eyebrow { color: var(--jade-300); display: inline-flex; align-items: center; gap: 8px; }
+.login__tick { width: 18px; height: 1px; background: currentColor; display: inline-block; }
+.login__headline {
+  margin-top: var(--space-4);
+  font-size: var(--text-hero);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  font-weight: var(--weight-semibold);
+  color: #f4fbfa;
+  text-shadow: 0 2px 40px rgba(0, 0, 0, 0.45);
+}
+.login__headline-accent {
+  background: linear-gradient(100deg, #d9fff8 0%, #6fe3cb 42%, #12b79b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.login__lead {
+  margin-top: var(--space-5);
+  max-width: 54ch;
+  color: var(--scene-text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.8;
+}
+.login__points {
+  margin-top: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.login__points li { display: flex; align-items: flex-start; gap: 12px; }
+.login__point-icon {
+  display: grid;
+  place-items: center;
+  width: 30px; height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(47, 208, 178, 0.22);
+  background: rgba(47, 208, 178, 0.08);
+  color: var(--jade-300);
+  flex: 0 0 auto;
+}
+.login__points span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.login__points strong { font-size: var(--text-sm); font-weight: var(--weight-medium); color: #e4f2f0; }
+.login__points em { font-style: normal; color: var(--scene-text-faint); font-size: var(--text-xs); }
+.login__flow {
+  margin-top: var(--space-8);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.login__flow-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #cfe0de;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.login__flow-step em {
+  font-style: normal;
+  color: rgba(255, 255, 255, 0.28);
+  font-size: 8px;
+}
+.login__flow-line { width: 14px; height: 1px; background: rgba(255, 255, 255, 0.16); }
+.login__device-hint {
+  margin-top: var(--space-5);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px 5px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--scene-text-muted);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.login__device-dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--jade-400);
+  box-shadow: 0 0 8px var(--jade-400);
+  animation: wxxm-blink 2.6s var(--ease-inout) infinite;
+}
+
+/* 登录卡 */
+.login__panel { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.login__card {
+  width: min(404px, 100%);
+  padding: 30px 30px 24px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-2xl);
+  background: linear-gradient(180deg, rgba(16, 26, 27, 0.76), rgba(8, 15, 16, 0.82));
+  box-shadow:
+    0 40px 90px -36px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(22px) saturate(1.15);
+}
+.login__header { display: flex; flex-direction: column; gap: 5px; margin-bottom: var(--space-5); }
+.login__header .login__eyebrow { color: var(--jade-300); }
+.login__title { font-size: var(--text-2xl); letter-spacing: -0.03em; color: #f6fdfc; }
+.login__subtitle { color: var(--scene-text-faint); font-size: var(--text-xs); line-height: 1.5; }
+
+.login__form { display: flex; flex-direction: column; gap: var(--space-4); }
+
+/* 深色输入：只覆盖颜色，不改结构，保证与全局输入一致的交互 */
+.login__input {
+  height: 44px;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f1fbf9;
+  border-radius: var(--radius-md);
+}
+.login__input::placeholder { color: rgba(255, 255, 255, 0.26); }
+.login__input:hover:not(:disabled) { border-color: rgba(255, 255, 255, 0.26); }
+.login__input:focus {
+  border-color: var(--jade-400);
+  box-shadow: 0 0 0 3px rgba(47, 208, 178, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+}
+.login__password { position: relative; }
+.login__password .login__input { padding-right: 44px; }
+.login__toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 28px; height: 28px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.42);
+}
+.login__toggle:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+.login__error,
+.login__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: var(--space-3);
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+.login__error { border: 1px solid rgba(207, 81, 72, 0.4); background: rgba(176, 42, 32, 0.14); color: #ffb4ac; }
+.login__notice { border: 1px solid rgba(240, 213, 163, 0.28); background: rgba(154, 91, 5, 0.14); color: #f3d7a4; }
+
+.login__hint { margin-top: var(--space-4); color: rgba(255, 255, 255, 0.3); font-size: 10px; line-height: 1.7; }
+.login__hint code { background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.52); }
+
+.login__footnote {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(255, 255, 255, 0.3);
+  font-size: 10px;
+}
+
+/* 跳过 / 重播 */
+.login__skip {
+  position: absolute;
+  right: clamp(16px, 3vw, 40px);
+  bottom: 58px;
+  z-index: 3;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-pill);
+  background: rgba(8, 15, 16, 0.6);
+  color: var(--scene-text-muted);
+  font-size: 10px;
+  backdrop-filter: blur(8px);
+}
+.login__skip:hover { color: #fff; border-color: rgba(255, 255, 255, 0.3); }
+.login__skip--ghost { opacity: 0.6; }
+.login__skip--ghost:hover { opacity: 1; }
+
+.login__footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px clamp(20px, 4vw, 56px) 18px;
+  color: rgba(255, 255, 255, 0.24);
+  font-size: 10px;
+  flex-wrap: wrap;
+}
+.login__footer-sep { width: 1px; height: 10px; background: rgba(255, 255, 255, 0.16); }
+
+/* 入场：未就绪时元素下沉+透明；就绪后依次到位 */
+.intro {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  filter: blur(6px);
+  transition:
+    opacity 720ms var(--ease-entrance),
+    transform 720ms var(--ease-entrance),
+    filter 720ms var(--ease-entrance);
+}
+.is-ready .intro { opacity: 1; transform: none; filter: none; }
+.is-ready .intro--1 { transition-delay: 40ms; }
+.is-ready .intro--2 { transition-delay: 120ms; }
+.is-ready .intro--3 { transition-delay: 200ms; }
+.is-ready .intro--4 { transition-delay: 300ms; }
+.is-ready .intro--5 { transition-delay: 400ms; }
+.is-ready .intro--6 { transition-delay: 500ms; }
+
+@media (max-width: 1080px) {
+  .login__layout { grid-template-columns: 1fr; gap: 28px; }
+  .login__story { display: none; }
+  .login__panel { min-height: auto; }
+  .login__scene { inset: -10% -20% auto -20%; height: 82%; opacity: 0.5; }
+  .login__veil { background: radial-gradient(120% 100% at 50% 0%, rgba(12, 30, 30, 0.6), rgba(4, 10, 11, 0.94) 60%); }
+  .login__card { margin: 0 auto; }
+}
+@media (max-width: 640px) {
+  .login__layout { align-items: center; justify-content: center; }
+  .login__top { padding: var(--space-5) var(--space-4); }
+  .login__edition { display: none; }
+  .login__layout { padding: var(--space-4) var(--space-4) var(--space-7); align-items: flex-start; }
+  .login__scene { display: none; }
+  .login__card { padding: 22px 18px 18px; border-radius: var(--radius-xl); }
+  .login__title { font-size: var(--text-xl); }
+  .login__skip { bottom: 54px; right: 12px; }
+  .login__footer { padding: 10px 16px 14px; gap: 6px; }
+  .login__footer-sep { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro { transition: none; }
+  .login__scan, .login__device-dot { animation: none; }
 }
 </style>

@@ -2,7 +2,7 @@
   - /url: "#main-content"
 - complementary "侧边栏":
   - strong: 维修台
-  - text: 售后维修 · 质保追溯
+  - text: SERVICE OS · 质保追溯
   - button "收起导航" [expanded]
   - navigation "主导航":
     - paragraph: 运营
@@ -20,12 +20,10 @@
     - paragraph: 知识
     - link "知识库":
       - /url: /knowledge
-    - paragraph: 系统
-    - link "系统管理 规划中":
-      - /url: /system
   - strong: 演示经理
   - text: 服务经理
   - button "退出登录"
+  - paragraph: 本地环境 · 审计开启
 - banner:
   - navigation "面包屑":
     - link "运营总览":
@@ -33,15 +31,16 @@
     - link "维修工单":
       - /url: /orders
     - text: 工单详情
+  - button "打开命令面板": 搜索 Ctrl K
   - text: 工作台 演示经理
 - main:
   - link "← 返回工单列表":
     - /url: /orders
-  - paragraph: WX20261103000014
-  - heading "E2E Model-6944242825" [level=1]
+  - paragraph: DM20261018000007
+  - heading "Apple iPhone 13" [level=1]
   - text: 已交付
-  - paragraph: E2E 客户 6944242825 · SN E2E-SN-6944242825
-  - paragraph: 客户 E2E 客户 6944242825 · 139****2428 · 保修 在保 （MANUAL_DECISION）
+  - paragraph: 孙浩 · SN DM-SN-0007
+  - paragraph: 客户 孙浩 · 155****0007 · 保修 超保 （W-03）
   - button "刷新"
   - region "工单进度":
     - list "工单进度":
@@ -58,6 +57,8 @@
     - tab "时间线"
     - tab "报价"
     - tab "配件"
+    - tab "设备结构"
+    - tab "诊断"
     - tab "智能助手"
     - tab "质检与报告" [selected]
     - tab "附件"
@@ -65,7 +66,7 @@
   - tabpanel "质检与报告":
     - region "质检写操作":
       - heading "质检" [level=2]
-      - paragraph: 最新第 1 轮：通过 · 2026-11-03 09:30
+      - paragraph: 最新第 1 轮：通过 · 2026-10-20 15:40
       - button "提交质检轮次"
     - heading "质检轮次" [level=2]
     - paragraph: 退回后新开轮次（round_no+1），历史轮次不覆盖。
@@ -77,62 +78,65 @@
           - columnheader "质检员"
           - columnheader "完成时间"
       - rowgroup:
-        - row "#1 通过 STAFF:1 2026-11-03 09:30":
+        - row "#1 通过 qc01 2026-10-20 15:40":
           - cell "#1"
           - cell "通过"
-          - cell "STAFF:1"
-          - cell "2026-11-03 09:30"
+          - cell "qc01"
+          - cell "2026-10-20 15:40"
     - heading "维修报告" [level=2]
     - paragraph: 报告只读快照；签发后内容冻结，更正必须生成新版本。
     - list:
       - listitem:
-        - strong: WG20261103000015
-        - text: 版本 V1 · 草稿 b659615799aa16dc…
+        - strong: WG20261020000001
+        - text: 版本 V1 · 草稿 92f63ea9700db175…
         - button "查看报告"
         - button "签发"
 - list
-- dialog "WG20261103000015 · V1":
+- dialog "WG20261020000001 · V1":
   - banner:
-    - heading "WG20261103000015 · V1" [level=2]
+    - heading "WG20261020000001 · V1" [level=2]
     - paragraph: 报告内容取自 report_version.snapshot_json 的不可变快照；页面不实时聚合业务表。
     - button "关闭"
   - region "报告要点（文字版）":
     - heading "报告要点（文字版）" [level=3]
     - paragraph: 与下方版式原件同源（同一份快照），供读屏与小屏阅读；版式差异以原件为准。
     - term: 报告号
-    - definition: WG20261103000015
+    - definition: WG20261020000001
     - term: 版本
     - definition: V1
     - term: 模板
     - definition: NORMAL / v1
     - term: 生成时间
-    - definition: 2026-11-03T09:30:45.535+08:00
+    - definition: 2026-10-20 17:05:00.000
     - term: 工单号
-    - definition: WX20261103000014
+    - definition: DM20261018000007
     - term: 设备
-    - definition: E2E Model-6944242825
+    - definition: Apple iPhone 13
     - term: 序列号
-    - definition: E2E-SN-6944242825
+    - definition: DM-SN-0007
     - term: 维修说明
-    - definition: E2E：更换电源键组件，通电测试正常
+    - definition: 更换尾插排线，清理接口氧化层，充电与数据传输测试通过。
     - heading "诊断" [level=4]
     - term: 故障类型
-    - definition: POWER
+    - definition: PORT
     - term: 结论
     - definition: REPAIRABLE
     - term: 故障现象
-    - definition: E2E：按下电源无反应
+    - definition: 充电口接触不良
     - term: 根本原因
-    - definition: 电源键微动开关断裂
+    - definition: 尾插排线氧化、针脚磨损
     - term: 建议处置
-    - definition: 更换电源键组件
+    - definition: 更换尾插排线并清理接口
     - heading "报价" [level=4]
     - term: 折后净额
-    - definition: ¥ 120.00
+    - definition: ¥ 209.00
     - term: 税额
-    - definition: ¥ 15.60
+    - definition: ¥ 27.17
     - term: 总额
-    - definition: ¥ 135.60
+    - definition: ¥ 236.17
+    - heading "更换配件" [level=4]
+    - list:
+      - listitem: 尾插排线 × 1.00 件（单价 ¥ 129.00）
     - heading "质检（第 1 轮）" [level=4]
     - paragraph: 结论：PASSED
     - list:
@@ -142,13 +146,13 @@
       - listitem: 屏幕检查：PASS
     - heading "交付" [level=4]
     - term: 交付时间
-    - definition: 2026-11-03T09:30:45.519+08:00
+    - definition: 2026-10-20 16:30:00.000
     - term: 签收人
-    - definition: E2E 签收人
+    - definition: 孙浩
     - term: 实收
-    - definition: ¥ 0.00
+    - definition: ¥ 236.17
     - term: 质保至
-    - definition: 2027-02-03
+    - definition: 2027-01-20
   - region "版式原件（隔离渲染）":
     - heading "版式原件（隔离渲染）" [level=3]
     - paragraph:
