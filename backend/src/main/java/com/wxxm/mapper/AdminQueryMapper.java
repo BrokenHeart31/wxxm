@@ -95,7 +95,7 @@ public interface AdminQueryMapper {
             """)
     List<Map<String, Object>> findBranchStats();
 
-    /** 在用（未软删 + 启用）的管理员数量——"最后一个管理员"守卫的依据。 */
+    /** 在用（未软删 + 启用）的管理员数量——**只读用途**（概览/展示）。 */
     @Select("""
             SELECT COUNT(DISTINCT u.id)
               FROM sys_user u
@@ -104,6 +104,55 @@ public interface AdminQueryMapper {
              WHERE u.deleted_at IS NULL AND u.status = 1 AND r.code = 'ADMIN'
             """)
     int countActiveAdmins();
+
+    // ---------------------------------------------------------------- 最后管理员互斥（T-P620 / P0-1）
+
+    /**
+     * 取得"有效管理员数量"的**全局互斥锁**（`SELECT ... FOR UPDATE`）。
+     *
+     * <p>为什么锁 `sys_role` 的 ADMIN 行，而不是锁被操作的两个员工行：
+     * <ul>
+     *   <li>锁员工行只能串行化"操作同一个人"，两个管理员互停时锁的是**不同的行**，
+     *       双方都能通过计数检查（这正是 P0-1 的成因）；</li>
+     *   <li>`sys_role.code='ADMIN'` 是**稳定单行**（RBAC 基线由 V9 建立、不随业务变化），
+     *       所有"会改变有效 ADMIN 数量"的事务都竞争同一行，天然串行；</li>
+     *   <li>锁在 InnoDB 里、随事务提交自动释放，因此**多实例共享**，
+     *       不依赖 JVM `synchronized` 或本地缓存。</li>
+     * </ul>
+     *
+     * <p>加锁顺序约定（全仓唯一）：**先 ADMIN 角色行，再员工行**。任何新增的
+     * "改管理员数量"的操作都必须遵守这个顺序，否则会引入死锁。
+     *
+     * @return ADMIN 角色 id；角色不存在时返回 {@code null}（调用方按 fail-loud 处理）
+     */
+    @Select("""
+            SELECT id FROM sys_role WHERE code = 'ADMIN' FOR UPDATE
+            """)
+    Long lockAdminRoleRow();
+
+    /**
+     * 当前读（`FOR UPDATE`）取所有**在用管理员**的 id。
+     *
+     * <p>为什么不能用 {@link #countActiveAdmins()}：普通 `SELECT` 在 `REPEATABLE READ`
+     * 下读的是事务开始时的**一致性快照**。事务里先查过员工（`requireUser`）就已经建立了快照，
+     * 此时再 `COUNT(*)` 会返回加锁前的旧值——两个并发事务都读到 2，锁再正确也没用。
+     * `FOR UPDATE` 是**当前读**，读最新已提交版本，并把读到的行锁住直到提交。
+     *
+     * <p>只取 id 不取 `COUNT(*)`：`SELECT COUNT(*) ... FOR UPDATE` 在 MySQL 里同样会锁扫描行，
+     * 但返回聚合值无法在 Java 侧复核"锁到的到底是哪些人"；取 id 便于审计与断言。
+     *
+     * @return 在用管理员 id（升序，保证加锁顺序稳定）
+     */
+    @Select("""
+            SELECT u.id
+              FROM sys_user u
+              JOIN sys_user_role ur ON ur.user_id = u.id
+              JOIN sys_role r ON r.id = ur.role_id AND r.status = 1
+             WHERE u.deleted_at IS NULL AND u.status = 1 AND r.code = 'ADMIN'
+             ORDER BY u.id
+             FOR UPDATE
+            """)
+    List<Long> lockActiveAdminIds();
 
     /** 某账号是否持有指定角色码（用于"不能给自己加未授权角色"的判定）。 */
     @Select("""

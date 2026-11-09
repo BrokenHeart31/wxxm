@@ -7,7 +7,9 @@ import com.wxxm.vo.PageResult;
 import com.wxxm.common.audit.AuditActor;
 import com.wxxm.common.audit.AuditEvent;
 import com.wxxm.common.audit.AuditRecorder;
+import com.wxxm.common.exception.ApiException;
 import com.wxxm.common.exception.BadRequestException;
+import com.wxxm.common.exception.ConflictException;
 import com.wxxm.common.exception.ForbiddenException;
 import com.wxxm.common.exception.NotFoundException;
 import com.wxxm.dto.admin.AdminRequests;
@@ -19,9 +21,13 @@ import com.wxxm.mapper.SysUserMapper;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.account.AccountStatusChecker;
 import com.wxxm.vo.admin.AdminViews;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -47,6 +53,11 @@ import java.util.regex.Pattern;
  *       {@link AccountStatusChecker} 在 5 秒内切断——如实说明是"秒级"而非"瞬时"。</li>
  * </ol>
  *
+ * <p><b>并发纪律（`T-P620` / P0-1）</b>：会改变"有效 ADMIN 数量"的写操作
+ * （停用、降级、提权、新建管理员）一律先取 {@link LastAdminGuard} 的数据库行锁，
+ * 再用**当前读**复核数量，判断与写入在同一事务内完成。详见该类的注释。
+ * 刻意**不**用 `synchronized` / 本地锁：应用是多实例部署，进程内锁挡不住另一个实例。
+ *
  * <p>数据范围：账户管理是**全局**能力（ADMIN），不按网点过滤；列表里的网点只是归属信息。
  */
 @Service
@@ -58,22 +69,35 @@ public class AdminUserService {
     private static final int PASSWORD_MAX = 64;
     private static final long MAX_PAGE_SIZE = 100;
 
+    /**
+     * 锁竞争的重试次数。
+     *
+     * <p>正常路径下所有"改管理员数量"的事务都在同一行上串行，等待时间是一次事务的长度
+     * （毫秒级）。重试只为覆盖两种情况：死锁被 InnoDB 选中回滚、`innodb_lock_wait_timeout`。
+     * 两者都是**可安全重放**的（事务已完整回滚），所以重试不会产生半写状态。
+     */
+    private static final int MAX_LOCK_ATTEMPTS = 3;
+
     private final SysUserMapper userMapper;
     private final AdminQueryMapper query;
     private final BranchMapper branchMapper;
     private final PasswordEncoder passwordEncoder;
     private final AuditRecorder audit;
     private final AccountStatusChecker statusChecker;
+    private final TransactionTemplate txTemplate;
+    private final LastAdminGuard lastAdminGuard;
 
     public AdminUserService(SysUserMapper userMapper, AdminQueryMapper query, BranchMapper branchMapper,
                             PasswordEncoder passwordEncoder, AuditRecorder audit,
-                            AccountStatusChecker statusChecker) {
+                            AccountStatusChecker statusChecker, PlatformTransactionManager txManager) {
         this.userMapper = userMapper;
         this.query = query;
         this.branchMapper = branchMapper;
         this.passwordEncoder = passwordEncoder;
         this.audit = audit;
         this.statusChecker = statusChecker;
+        this.lastAdminGuard = new LastAdminGuard(query);
+        this.txTemplate = new TransactionTemplate(txManager);
     }
 
     // ------------------------------------------------------------------ 查询
@@ -150,6 +174,12 @@ public class AdminUserService {
         List<Long> roleIds = resolveRoles(req.roleCodes());
         String password = validatePassword(req.password(), username);
 
+        // 新建管理员会**增加**有效管理员数量，本身不破坏不变量；
+        // 仍然先取同一把锁，是为了让"所有改管理员数量的事务"共享同一加锁顺序（避免将来引入死锁）。
+        if (containsAdmin(req.roleCodes())) {
+            lastAdminGuard.lockAndLoadActiveAdminIds();
+        }
+
         SysUser user = new SysUser();
         user.setUsername(username);
         user.setRealName(realName);
@@ -161,7 +191,13 @@ public class AdminUserService {
         user.setUpdatedBy(AuditActor.current());
         user.setCreatedAt(LocalDateTime.now());
         user.setUpdatedAt(LocalDateTime.now());
-        userMapper.insert(user);
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException ex) {
+            // 并发创建同名账号：唯一键 uk_sys_user_username 挡下第二个写。
+            // 这是**业务冲突**（登录名已被占用），不是系统异常——不能让客户端看到 500。
+            throw new BadRequestException("登录名已存在：" + username);
+        }
 
         replaceRoles(user.getId(), roleIds);
         audit.record(new AuditEvent(AuditActor.current(), "sys.user.create", username,
@@ -201,38 +237,93 @@ public class AdminUserService {
         return detail(id, me);
     }
 
-    @Transactional
+    /**
+     * 启用 / 停用账号。
+     *
+     * <p>**P0-1 的修复点**：判断"是不是最后一个管理员"与写入状态必须在同一事务内，
+     * 且判断必须在 {@link LastAdminGuard} 的数据库行锁之后、用当前读完成。
+     * 否则两个管理员并发互停时，两个事务都会读到 `count=2` 而各自通过检查。
+     *
+     * <p>审计在**事务提交之后**写：回滚或重试的尝试不会留下 `OK` 记录，
+     * 被拒绝的请求留 `DENIED` 记录，因此"账户状态"与"审计结论"始终一致。
+     */
     public AdminViews.UserView setStatus(Long id, boolean enabled, AuthPrincipal me) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("enabled", enabled);
+        return runAdminMutation("sys.user.status", id, request, () -> doSetStatus(id, enabled, me));
+    }
+
+    /**
+     * 整体替换角色集合。
+     *
+     * <p>降级（移除 ADMIN）与停用共用同一把锁与同一条不变量；
+     * 只给 {@code setStatus} 加锁而放过本方法，会让"把最后一个管理员降级"成为绕过口子。
+     */
+    public AdminViews.UserView setRoles(Long id, List<String> roleCodes, AuthPrincipal me) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("roleCodes", roleCodes);
+        return runAdminMutation("sys.user.roles", id, request, () -> doSetRoles(id, roleCodes, me));
+    }
+
+    // ------------------------------------------------------------------ 受锁保护的管理变更（P0-1）
+
+    /**
+     * 停用的真实实现：**必须在事务内、且已持有全局锁**。
+     *
+     * <p>顺序不可交换：先锁 → 再当前读 → 再判断 → 再写。
+     */
+    private Outcome doSetStatus(Long id, boolean enabled, AuthPrincipal me) {
         SysUser user = requireUser(id);
         boolean isSelf = me != null && me.id() != null && me.id().equals(user.getId());
         if (isSelf && !enabled) {
             throw new BadRequestException("不能停用当前登录账号");
         }
-        if (!enabled && hasRole(user.getId(), "ADMIN") && query.countActiveAdmins() <= 1) {
-            throw new BadRequestException("这是最后一个在用管理员账号，停用后将无人可管理系统");
+        int target = enabled ? 1 : 0;
+        if (user.getStatus() != null && user.getStatus() == target) {
+            // 幂等：已经是目标状态，不改变有效管理员数量，也不写审计噪音
+            return new Outcome(detail(id, me), user.getUsername(),
+                    Map.of("enabled", enabled, "noop", true));
         }
-        user.setStatus(enabled ? 1 : 0);
+
+        // 统一加锁：即使本次只会"增加"管理员，也走同一把锁，保证全仓只有一种加锁顺序。
+        List<Long> activeAdmins = lastAdminGuard.lockAndLoadActiveAdminIds();
+        if (!enabled && activeAdmins.contains(user.getId())) {
+            lastAdminGuard.requireAnotherAdminRemains(activeAdmins, user.getId(),
+                    "这是最后一个在用管理员账号，停用后将无人可管理系统");
+        }
+
+        user.setStatus(target);
         user.setUpdatedBy(AuditActor.current());
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
         bumpAuthVersion(user.getId());
         statusChecker.invalidate(user.getId());
-        audit.record(new AuditEvent(AuditActor.current(), "sys.user.status", user.getUsername(),
-                Map.of("enabled", enabled)));
-        return detail(id, me);
+
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("enabled", enabled);
+        detail.put("activeAdminsBefore", activeAdmins.size());
+        detail.put("activeAdminsAfter", enabled ? activeAdmins.size() + 1 : activeAdmins.size() - 1);
+        return new Outcome(detail(id, me), user.getUsername(), detail);
     }
 
-    @Transactional
-    public AdminViews.UserView setRoles(Long id, List<String> roleCodes, AuthPrincipal me) {
+    /** 角色整体替换的真实实现（同样必须在事务内、且已持有全局锁）。 */
+    private Outcome doSetRoles(Long id, List<String> roleCodes, AuthPrincipal me) {
         SysUser user = requireUser(id);
         if (me != null && me.id() != null && me.id().equals(user.getId())) {
             throw new ForbiddenException("不能修改自己的角色（防自我提权）；请由其他管理员操作");
         }
         List<Long> roleIds = resolveRoles(roleCodes);
-        boolean stillAdmin = roleCodes.stream().anyMatch("ADMIN"::equalsIgnoreCase);
-        if (!stillAdmin && hasRole(user.getId(), "ADMIN") && query.countActiveAdmins() <= 1) {
-            throw new BadRequestException("这是最后一个在用管理员，不能移除管理员角色");
+        boolean stillAdmin = containsAdmin(roleCodes);
+
+        List<Long> activeAdmins = lastAdminGuard.lockAndLoadActiveAdminIds();
+        // 当前读判定"现在是不是有效管理员"，而不是用事务快照里的角色表：
+        // 并发场景下快照可能已经过期（对方刚被提权/降级）。
+        boolean wasAdmin = activeAdmins.contains(user.getId());
+        if (wasAdmin && !stillAdmin) {
+            lastAdminGuard.requireAnotherAdminRemains(activeAdmins, user.getId(),
+                    "这是最后一个在用管理员，不能移除管理员角色");
         }
+
         List<String> before = query.findUserRoles(List.of(user.getId())).stream()
                 .map(row -> str(row, "role_code", "roleCode"))
                 .filter(java.util.Objects::nonNull)
@@ -241,9 +332,82 @@ public class AdminUserService {
         // 角色变了：令牌里的 perms 是旧的。换代次 → 该用户下一次请求即 401（≤3s），
         // 前端据此清会话并要求重新登录（ADR-0081），而不是继续用旧权限操作。
         bumpAuthVersion(user.getId());
-        audit.record(new AuditEvent(AuditActor.current(), "sys.user.roles", user.getUsername(),
-                Map.of("before", before, "after", roleCodes)));
-        return detail(id, me);
+
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("before", before);
+        detail.put("after", roleCodes);
+        detail.put("activeAdminsBefore", activeAdmins.size());
+        detail.put("activeAdminsAfter", stillAdmin ? activeAdmins.size() + (wasAdmin ? 0 : 1)
+                : activeAdmins.size() - 1);
+        return new Outcome(detail(id, me), user.getUsername(), detail);
+    }
+
+    /**
+     * 事务 + 锁竞争重试 + 提交后审计的统一外壳。
+     *
+     * <p><b>为什么审计要放在事务外</b>：{@code DbAuditRecorder} 用 `REQUIRES_NEW` 独立提交。
+     * 如果它在业务事务内被调用，业务事务随后回滚/重试时，那条 `OK` 审计已经落库，
+     * 于是"审计说成功、账户状态没变"——正是本轮要消除的不一致。放到提交之后，
+     * 审计只反映**真实提交**的结果；被拒绝的路径单独记 `DENIED`。
+     *
+     * <p><b>为什么重试是安全的</b>：只对死锁/锁等待超时重试，此时事务已被 InnoDB 完整回滚，
+     * 重放不会产生半写状态；审计尚未写入，也不会重复。
+     */
+    private AdminViews.UserView runAdminMutation(String action, Long userId, Map<String, Object> requested,
+                                                 TransactionalAdminAction body) {
+        Outcome outcome;
+        try {
+            outcome = executeWithLockRetry(body);
+        } catch (ApiException ex) {
+            Map<String, Object> denied = new LinkedHashMap<>(requested);
+            denied.put("result", "DENIED");
+            denied.put("reason", ex.getMessage());
+            denied.put("targetUserId", userId);
+            audit.record(new AuditEvent(AuditActor.current(), action, String.valueOf(userId), denied));
+            throw ex;
+        }
+        Map<String, Object> detail = new LinkedHashMap<>(outcome.detail());
+        detail.put("result", "OK");
+        audit.record(new AuditEvent(AuditActor.current(), action, outcome.target(), detail));
+        return outcome.view();
+    }
+
+    private Outcome executeWithLockRetry(TransactionalAdminAction body) {
+        TransientDataAccessException last = null;
+        for (int attempt = 1; attempt <= MAX_LOCK_ATTEMPTS; attempt++) {
+            try {
+                return txTemplate.execute(status -> body.run());
+            } catch (TransientDataAccessException ex) {
+                last = ex;
+                if (attempt == MAX_LOCK_ATTEMPTS) {
+                    break;
+                }
+                try {
+                    Thread.sleep(20L * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("retryable", true);
+        data.put("attempts", MAX_LOCK_ATTEMPTS);
+        data.put("reason", last == null ? "unknown" : last.getClass().getSimpleName());
+        throw new ConflictException("并发冲突：管理员变更存在锁竞争，请稍后重试", data);
+    }
+
+    /** 事务内的一次管理变更结果（审计目标与明细由实现给出）。 */
+    private record Outcome(AdminViews.UserView view, String target, Map<String, Object> detail) {
+    }
+
+    @FunctionalInterface
+    private interface TransactionalAdminAction {
+        Outcome run();
+    }
+
+    private static boolean containsAdmin(List<String> roleCodes) {
+        return roleCodes != null && roleCodes.stream().anyMatch("ADMIN"::equalsIgnoreCase);
     }
 
     /**
