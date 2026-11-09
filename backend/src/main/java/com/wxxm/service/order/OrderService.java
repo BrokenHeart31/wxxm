@@ -603,10 +603,13 @@ public class OrderService {
         OrderDetailVO.ApprovalView view = new OrderDetailVO.ApprovalView();
         view.approvalId = record.id == null ? 0L : record.id;
         view.approver = record.approver;
-        // 单条审批：一次查询即可，无 N+1
-        StaffDirectory.StaffRef ref = staffDirectory
-                .resolveByActors(java.util.List.of(record.approver == null ? "" : record.approver))
-                .get(StaffDirectory.parseStaffId(record.approver));
+        // 单条审批：一次查询即可，无 N+1。
+        // 审批人可能为空（历史数据/系统自动审批）：此时不能调用 Map.get(null)——
+        // 不可变 Map 对 null 键抛 NPE，会把整张工单详情打成 500。
+        Long approverStaffId = record.approver == null ? null : StaffDirectory.parseStaffId(record.approver);
+        StaffDirectory.StaffRef ref = approverStaffId == null
+                ? null
+                : staffDirectory.resolveByActors(java.util.List.of(record.approver)).get(approverStaffId);
         view.approverName = ref == null ? null : ref.displayName();
         view.approverActive = ref == null ? null : ref.active();
         view.approvedAt = TimeFormats.iso(record.approvedAt);
