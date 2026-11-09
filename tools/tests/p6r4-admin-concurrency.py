@@ -137,14 +137,23 @@ def ensure_admin(username, base, token_admin):
         return body["data"]["id"]
     if body.get("code") == 400 and "已存在" in str(body.get("msg")):
         uid = int(sql("SELECT id FROM sys_user WHERE username='%s'" % username))
-        call(base, "PUT", "/admin/users/%d/roles" % uid, token_admin, {"roleCodes": ["ADMIN"]})
-        call(base, "PUT", "/admin/users/%d/status" % uid, token_admin, {"enabled": True})
+        set_roles(base, token_admin, uid, ["ADMIN"])
+        set_status(base, token_admin, uid, True)
         return uid
     raise RuntimeError("创建管理员失败 %s: %s %s" % (username, status, body))
 
 
+def user_version(base, token, uid):
+    """读取账号当前 row_version（V18 起改角色必须带 expectedVersion）。"""
+    status, body = call(base, "GET", "/admin/users/%d" % uid, token)
+    if status != 200 or body.get("code") != 0:
+        raise RuntimeError("读账号版本失败 %s: %s" % (uid, body.get("msg")))
+    return (body.get("data") or {}).get("version", 0)
+
+
 def set_roles(base, token, uid, roles):
-    return call(base, "PUT", "/admin/users/%d/roles" % uid, token, {"roleCodes": roles})
+    return call(base, "PUT", "/admin/users/%d/roles" % uid, token,
+                {"roleCodes": roles, "expectedVersion": user_version(base, token, uid)})
 
 
 def set_status(base, token, uid, enabled):

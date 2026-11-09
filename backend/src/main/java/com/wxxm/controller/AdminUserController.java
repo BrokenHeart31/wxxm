@@ -88,7 +88,10 @@ public class AdminUserController {
     public R<AdminViews.UserView> roles(@PathVariable("id") Long id,
                                         @RequestBody(required = false) AdminRequests.UserRoles body,
                                         @AuthenticationPrincipal AuthPrincipal principal) {
-        return R.ok(service.setRoles(id, body == null ? null : body.roleCodes(), principal));
+        return R.ok(service.setRoles(id,
+                body == null ? null : body.roleCodes(),
+                body == null ? null : body.expectedVersion(),
+                principal));
     }
 
     @PostMapping("/{id}/password-reset")

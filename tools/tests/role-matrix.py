@@ -47,6 +47,14 @@ ENDPOINTS = [
 RESULTS = []
 
 
+def user_version(user_id, token):
+    """读取账号当前 row_version（V18 起改角色/资料必须带 expectedVersion）。"""
+    status, body = call("GET", f"/admin/users/{user_id}", token)
+    if status != 200 or body.get("code") != 0:
+        raise RuntimeError(f"读账号版本失败 {user_id}: {body.get('msg')}")
+    return body["data"]["version"]
+
+
 def call(method, path, token=None, body=None, timeout=60):
     url = BASE + path
     headers = {"Content-Type": "application/json"}
@@ -149,7 +157,8 @@ def main():
     if admin_row:
         status, body = call("PUT", f"/admin/users/{admin_row['id']}/status", admin_token, {"enabled": False})
         record("GUARD-self-off", "不能停用自己", body.get("code") == 400, f"{status} {body.get('msg')}")
-        status, body = call("PUT", f"/admin/users/{admin_row['id']}/roles", admin_token, {"roleCodes": ["TECH"]})
+        status, body = call("PUT", f"/admin/users/{admin_row['id']}/roles", admin_token,
+                            {"roleCodes": ["TECH"], "expectedVersion": user_version(admin_row["id"], admin_token)})
         record("GUARD-self-role", "不能改自己的角色", body.get("code") in (400, 403), f"{status} {body.get('msg')}")
 
     status, body = call("POST", "/admin/users", admin_token, {
@@ -207,10 +216,12 @@ def main():
     # ---- 9) 角色分配（给 MGR 加 QC，再还原）验证角色即时生效
     mgr = accounts.get("MGR")
     if mgr:
-        status, body = call("PUT", f"/admin/users/{mgr['id']}/roles", admin_token, {"roleCodes": ["MGR", "QC"]})
+        status, body = call("PUT", f"/admin/users/{mgr['id']}/roles", admin_token,
+                            {"roleCodes": ["MGR", "QC"], "expectedVersion": user_version(mgr["id"], admin_token)})
         ok = body.get("code") == 0 and set(body["data"]["roles"]) == {"MGR", "QC"}
         record("ROLE-1", "角色整体替换生效", ok, f"{status} roles={body.get('data', {}).get('roles')}")
-        status, body = call("PUT", f"/admin/users/{mgr['id']}/roles", admin_token, {"roleCodes": ["MGR"]})
+        status, body = call("PUT", f"/admin/users/{mgr['id']}/roles", admin_token,
+                            {"roleCodes": ["MGR"], "expectedVersion": user_version(mgr["id"], admin_token)})
         record("ROLE-2", "角色还原", body.get("code") == 0, str(body.get("data", {}).get("roles")))
 
     failed = [r for r in RESULTS if not r["pass"]]

@@ -151,9 +151,18 @@ def ensure_account(admin, username, role, real_name):
         user_id = body["data"]["id"]
     else:
         user_id = rows[0]["id"]
-        call("PUT", "/admin/users/%s/roles" % user_id, admin, body={"roleCodes": [role]})
+        call("PUT", "/admin/users/%s/roles" % user_id, admin,
+             body={"roleCodes": [role], "expectedVersion": user_version(user_id, admin)})
         call("POST", "/admin/users/%s/password-reset" % user_id, admin, body={"newPassword": ROLE_PW})
     return user_id
+
+
+def user_version(user_id, admin):
+    """读取账号当前 row_version（V18 起改角色/资料必须带 expectedVersion）。"""
+    status, body, _ = call("GET", "/admin/users/%s" % user_id, admin)
+    if status != 200 or body.get("code") != 0:
+        raise RuntimeError("读账号版本失败 %s: %s" % (user_id, body.get("msg")))
+    return body["data"]["version"]
 
 
 def upload_multipart(token, path, fields, filename, content, content_type):
@@ -273,7 +282,8 @@ def main():
            status == 200 and "diagnosis:write" in body["data"]["perms"],
            "perms=%s" % ",".join(body["data"]["perms"]))
 
-    status, body, _ = call("PUT", "/admin/users/%s/roles" % emp_id, admin, body={"roleCodes": ["QC"]})
+    status, body, _ = call("PUT", "/admin/users/%s/roles" % emp_id, admin,
+                           body={"roleCodes": ["QC"], "expectedVersion": user_version(emp_id, admin)})
     expect("ADMIN", "调整测试员工角色 TECH→QC", (status, body, {}))
 
     status, body, headers = call("GET", "/auth/me", emp_token)

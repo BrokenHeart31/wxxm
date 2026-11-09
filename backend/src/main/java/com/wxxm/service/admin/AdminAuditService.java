@@ -11,6 +11,8 @@ import com.wxxm.vo.admin.AdminViews;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -51,6 +53,15 @@ public class AdminAuditService {
      * @param from       起始日期（含）
      * @param to         结束日期（含当天）
      */
+    /**
+     * 审计分页查询。
+     *
+     * <p>**为什么用独立事务（`REQUIRES_NEW` + 只读）**：审计写入走 `REQUIRES_NEW`（业务事务回滚也要留痕），
+     * 因此在本事务的快照里**看不见**刚写入的审计行。审计页的语义是"看已经记录下来的事实"，
+     * 必须读最新已提交状态；否则会出现"刚操作完，审计页查不到"（P1-1 的集成测试正是这样失败的）。
+     * 独立只读事务会拿到新快照，且不影响调用方事务。
+     */
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public PageResult<AdminViews.AuditView> list(String actor, String action, String result, String targetType,
                                                  LocalDate from, LocalDate to, long current, long size) {
         long pageNo = Math.max(1, current);

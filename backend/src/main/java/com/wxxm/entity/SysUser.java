@@ -25,6 +25,13 @@ public class SysUser {
     private Long branchId;
     private Integer status;
     private LocalDateTime deletedAt;
+    /**
+     * 行版本（`V18` / `ADR-0085`）：资料/角色/状态/口令变更时 +1。
+     *
+     * <p>与 `auth_version` 分工：`auth_version` 是"授权代次"（变了就让令牌失效），
+     * 本字段只用于 `expectedVersion` 的乐观并发（不改变登录态）。
+     */
+    private Long rowVersion;
     /** 最近登录（V16）；由登录成功路径写入，管理页面展示"最后登录信息"。 */
     private LocalDateTime lastLoginAt;
     private String lastLoginIp;
@@ -111,6 +118,14 @@ public class SysUser {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Long getRowVersion() {
+        return rowVersion;
+    }
+
+    public void setRowVersion(Long rowVersion) {
+        this.rowVersion = rowVersion;
     }
 
     public LocalDateTime getLastLoginAt() {

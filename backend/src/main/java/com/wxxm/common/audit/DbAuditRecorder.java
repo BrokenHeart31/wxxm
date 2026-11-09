@@ -107,17 +107,50 @@ public class DbAuditRecorder implements AuditRecorder {
         };
     }
 
-    /** 动作码前缀 -> 目标类型（sys.user.create -> USER）。 */
-    private static String typeOf(String action) {
+    /**
+     * 动作码 -> 目标类型（`P1-1` 修复）。
+     *
+     * <p><b>原实现的错误</b>：只取**一级**前缀，`case "sys" -> "CONFIG"`。
+     * 结果 `sys.user.*` / `sys.role.*` / `sys.branch.*` 全被记成 `CONFIG`，
+     * 审计页按"账号/角色/网点"筛选恒为 0，`AdminPermissionVersionIT` 因此失败。
+     * 方法注释写着"sys.user.create -> USER"，实现却指向 CONFIG——注释与实现直接矛盾。
+     *
+     * <p><b>现在的口径</b>：按**二级前缀**显式映射；无法归类的记 `UNKNOWN`。
+     * 不用"一级前缀兜底"，因为一级前缀（`sys`）没有语义——它只是命名空间。
+     * 新增动作码若忘记登记，会落到 `UNKNOWN` 而不是被悄悄塞进某个大类：
+     * 前者在页面上立刻能看出来（可用 `targetType=UNKNOWN` 检索），后者会长期误导。
+     *
+     * @param action 动作码（如 `sys.user.create`）
+     * @return 目标类型；`action` 为空时返回 null
+     */
+    static String typeOf(String action) {
         if (action == null) {
             return null;
         }
-        String prefix = action.contains(".") ? action.substring(0, action.indexOf('.')) : action;
-        return switch (prefix) {
-            case "sys" -> "CONFIG";
+        int dot = action.indexOf('.');
+        if (dot < 0) {
+            return "UNKNOWN";
+        }
+        String head = action.substring(0, dot);
+        String rest = action.substring(dot + 1);
+        return switch (head) {
+            case "sys" -> switch (secondLevel(rest)) {
+                case "user" -> "USER";
+                case "role" -> "ROLE";
+                case "branch" -> "BRANCH";
+                case "config" -> "CONFIG";
+                case "audit" -> "AUDIT";
+                default -> "UNKNOWN";
+            };
             case "auth" -> "SESSION";
-            default -> prefix.toUpperCase();
+            default -> "UNKNOWN";
         };
+    }
+
+    /** 取剩余部分的第一段（`user.create` -> `user`）；没有二级段时返回空串。 */
+    private static String secondLevel(String rest) {
+        int dot = rest.indexOf('.');
+        return dot < 0 ? rest : rest.substring(0, dot);
     }
 
     private static AuthPrincipal currentPrincipal() {

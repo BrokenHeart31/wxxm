@@ -145,7 +145,7 @@ class AdminPermissionVersionIT extends AbstractOrderItSupport {
         mvc.perform(put("/admin/users/" + csId + "/roles")
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"roleCodes\":[\"QC\"]}"))
+                        .content("{\"roleCodes\":[\"QC\"],\"expectedVersion\":" + rowVersion(csId) + "}"))
                 .andExpect(status().isOk());
 
         mvc.perform(get("/auth/me").header("Authorization", "Bearer " + csToken))
@@ -177,7 +177,8 @@ class AdminPermissionVersionIT extends AbstractOrderItSupport {
                         .patch("/admin/users/" + userId)
                         .header("Authorization", "Bearer " + admin)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"realName\":\"IT move\",\"branchId\":" + branchId + "}"))
+                        .content("{\"realName\":\"IT move\",\"branchId\":" + branchId
+                                + ",\"expectedVersion\":" + rowVersion(userId) + "}"))
                 .andExpect(status().isOk());
 
         mvc.perform(get("/auth/me").header("Authorization", "Bearer " + token))
@@ -212,6 +213,53 @@ class AdminPermissionVersionIT extends AbstractOrderItSupport {
     }
 
     @Test
+    @DisplayName("员工资料/角色并发：过期版本 409，且不覆盖他人修改")
+    void shouldRejectStaleUserRowVersion() throws Exception {
+        String admin = adminToken(12);
+        long userId = BASE_USER + 13;
+        createUser(userId, "it_pv_ver_13", BRANCH_MAIN, "TECH");
+        long v0 = rowVersion(userId);
+
+        // ① 正常提交：版本 +1
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/admin/users/" + userId)
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"realName\":\"IT ver A\",\"branchId\":" + BRANCH_MAIN
+                                + ",\"expectedVersion\":" + v0 + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(v0 + 1))
+                .andExpect(jsonPath("$.data.realName").value("IT ver A"));
+
+        // ② 用同一个旧版本再提交：409 + currentVersion，而不是静默覆盖
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/admin/users/" + userId)
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"realName\":\"IT ver B\",\"branchId\":" + BRANCH_MAIN
+                                + ",\"expectedVersion\":" + v0 + "}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.data.currentVersion").value(v0 + 1));
+
+        // ③ 资料仍是 ① 写的那份
+        assertThat(jdbc.queryForObject("SELECT real_name FROM sys_user WHERE id = ?", String.class, userId))
+                .isEqualTo("IT ver A");
+
+        // ④ 不带版本 → 400；带过期版本改角色 → 409
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .patch("/admin/users/" + userId)
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"realName\":\"IT ver C\",\"branchId\":" + BRANCH_MAIN + "}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/admin/users/" + userId + "/roles")
+                        .header("Authorization", "Bearer " + admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleCodes\":[\"QC\"],\"expectedVersion\":" + v0 + "}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     @DisplayName("强制下线：不停用账号，但旧令牌立即失效")
     void shouldRevokeSessionsWithoutDisabling() throws Exception {
         String admin = adminToken(11);
@@ -236,6 +284,17 @@ class AdminPermissionVersionIT extends AbstractOrderItSupport {
     }
 
     // ------------------------------------------------------------------ 辅助
+
+    /**
+     * 读取账号当前 `row_version`（`V18`）。
+     *
+     * <p>资料/角色更新必须带 `expectedVersion`（`P1-3`）：没带 → 400，带错 → 409。
+     * 测试夹具每次改动前都重新读一次，避免用例之间相互影响。
+     */
+    private long rowVersion(long userId) {
+        Long version = jdbc.queryForObject("SELECT row_version FROM sys_user WHERE id = ?", Long.class, userId);
+        return version == null ? 0L : version;
+    }
 
     private String adminToken(long seq) throws Exception {
         long id = BASE_USER + seq;

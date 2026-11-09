@@ -24,16 +24,24 @@ public final class AdminRequests {
             String password) {
     }
 
-    /** 编辑基本资料（**不含**用户名/状态/角色/口令）。 */
-    public record UserUpdate(String realName, String phone, Long branchId) {
+    /**
+     * 编辑基本资料（**不含**用户名/状态/角色/口令）。
+     *
+     * @param expectedVersion 读取时拿到的 `row_version`；与库内不一致 → 409（有人先改了）
+     */
+    public record UserUpdate(String realName, String phone, Long branchId, Long expectedVersion) {
     }
 
     /** 启用 / 停用。 */
     public record UserStatus(boolean enabled) {
     }
 
-    /** 整体替换角色集合（不是增量）。 */
-    public record UserRoles(List<String> roleCodes) {
+    /**
+     * 整体替换角色集合（不是增量）。
+     *
+     * @param expectedVersion 读取时拿到的 `row_version`；与库内不一致 → 409
+     */
+    public record UserRoles(List<String> roleCodes, Long expectedVersion) {
     }
 
     /** 重置口令（管理员设定新口令；不回显、不落日志）。 */

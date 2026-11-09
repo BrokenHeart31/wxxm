@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
 import { adminApi, type AdminBranchView, type AdminRoleView, type AdminUserView } from "@/api/admin";
-import { errorMessage } from "@/api/errors";
+import { errorMessage, isApiError } from "@/api/errors";
 import { useUiStore } from "@/stores/ui";
 import AppButton from "@/components/ui/AppButton.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
@@ -173,13 +173,21 @@ async function submitEdit() {
     await adminApi.updateUser(editing.value.id, {
       realName: editForm.realName.trim(),
       phone: editForm.phone.trim() || undefined,
-      branchId: Number(editForm.branchId)
+      branchId: Number(editForm.branchId),
+      // 行版本必须原样回传：别人先改过时后端返回 409，而不是静默覆盖
+      expectedVersion: editing.value.version
     });
     editOpen.value = false;
     ui.pushToast("success", "资料已更新", editing.value.username);
     void load();
   } catch (ex) {
-    ui.pushToast("danger", "更新失败", errorMessage(ex));
+    if (isApiError(ex) && ex.isStaleVersion) {
+      editOpen.value = false;
+      ui.pushToast("warning", "资料已被他人修改", "已刷新最新数据，请确认后重新编辑");
+      void load();
+    } else {
+      ui.pushToast("danger", "更新失败", errorMessage(ex));
+    }
   } finally {
     editBusy.value = false;
   }
@@ -212,12 +220,18 @@ async function submitRoles() {
   }
   rolesBusy.value = true;
   try {
-    await adminApi.setRoles(roleTarget.value.id, roleSelection.value);
+    await adminApi.setRoles(roleTarget.value.id, roleSelection.value, roleTarget.value.version);
     rolesOpen.value = false;
     ui.pushToast("success", "角色已更新", `${roleTarget.value.username}：${roleSelection.value.join(" / ")}`);
     void load();
   } catch (ex) {
-    ui.pushToast("danger", "角色更新失败", errorMessage(ex));
+    if (isApiError(ex) && ex.isStaleVersion) {
+      rolesOpen.value = false;
+      ui.pushToast("warning", "角色已被他人修改", "已刷新最新数据，请确认后重新提交");
+      void load();
+    } else {
+      ui.pushToast("danger", "角色更新失败", errorMessage(ex));
+    }
   } finally {
     rolesBusy.value = false;
   }

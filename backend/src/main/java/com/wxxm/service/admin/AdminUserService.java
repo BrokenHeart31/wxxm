@@ -205,11 +205,21 @@ public class AdminUserService {
         return detail(user.getId(), me);
     }
 
+    /**
+     * 编辑员工资料（`P1-3`：必须带 `expectedVersion`）。
+     *
+     * <p><b>原实现的问题</b>：直接 `updateById`，两个管理员同时 PATCH 同一员工时后写静默覆盖，
+     * 谁都不会收到冲突提示。现在版本比对进入 `WHERE`，0 行受影响即 409。
+     *
+     * <p>版本与"授权代次"分开（`ADR-0085`）：只有**网点变化**才换代次（因为网点进了令牌 claims），
+     * 改姓名/手机号不踢人下线——但两者都会推进 `row_version`，所以并发编辑仍会被拦住。
+     */
     @Transactional
     public AdminViews.UserView update(Long id, AdminRequests.UserUpdate req, AuthPrincipal me) {
         if (req == null) {
             throw new BadRequestException("请求体必填");
         }
+        long expected = requireExpectedVersion(req.expectedVersion());
         SysUser user = requireUser(id);
         String realName = requireText(req.realName(), "姓名", 2, 32);
         String phone = optionalPhone(req.phone());
@@ -222,19 +232,43 @@ public class AdminUserService {
             changes.put("branchFrom", user.getBranchId());
             changes.put("branchTo", branch.getId());
         }
-        user.setRealName(realName);
-        user.setPhone(phone);
-        user.setBranchId(branch.getId());
-        user.setUpdatedBy(AuditActor.current());
-        user.setUpdatedAt(LocalDateTime.now());
-        userMapper.updateById(user);
+        int affected = query.updateProfileIfVersionMatches(user.getId(), realName, phone, branch.getId(),
+                expected, AuditActor.current());
+        if (affected != 1) {
+            throw conflictOnUser(user.getId(), expected);
+        }
         if (branchChanged) {
             // 网点是数据范围维度且进了令牌 claims：不换代次，对方会继续按旧网点读数据（ADR-0081）。
             bumpAuthVersion(user.getId());
             changes.put("authVersionBumped", true);
         }
+        changes.put("version", expected + 1);
         audit.record(new AuditEvent(AuditActor.current(), "sys.user.update", user.getUsername(), changes));
         return detail(id, me);
+    }
+
+    /**
+     * 版本冲突的统一出口（409 + `currentVersion`）。
+     *
+     * <p>返回 409 而不是 400：这是**并发语义**，不是参数错误（`ADR-0052`）。
+     * 前端据此提示"已被他人修改，已刷新"，而不是让用户以为是表单填错。
+     */
+    private ConflictException conflictOnUser(Long userId, long expected) {
+        Long current = query.findRowVersion(userId);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("currentVersion", current == null ? 0L : current);
+        data.put("expectedVersion", expected);
+        return new ConflictException("该账号已被其他管理员修改，请刷新后重试", data);
+    }
+
+    private static long requireExpectedVersion(Long expected) {
+        if (expected == null) {
+            throw new BadRequestException("expectedVersion 必填（先读取当前版本再提交）");
+        }
+        if (expected < 0) {
+            throw new BadRequestException("expectedVersion 非法");
+        }
+        return expected;
     }
 
     /**
@@ -259,10 +293,12 @@ public class AdminUserService {
      * <p>降级（移除 ADMIN）与停用共用同一把锁与同一条不变量；
      * 只给 {@code setStatus} 加锁而放过本方法，会让"把最后一个管理员降级"成为绕过口子。
      */
-    public AdminViews.UserView setRoles(Long id, List<String> roleCodes, AuthPrincipal me) {
+    public AdminViews.UserView setRoles(Long id, List<String> roleCodes, Long expectedVersion, AuthPrincipal me) {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("roleCodes", roleCodes);
-        return runAdminMutation("sys.user.roles", id, request, () -> doSetRoles(id, roleCodes, me));
+        request.put("expectedVersion", expectedVersion);
+        return runAdminMutation("sys.user.roles", id, request,
+                () -> doSetRoles(id, roleCodes, expectedVersion, me));
     }
 
     // ------------------------------------------------------------------ 受锁保护的管理变更（P0-1）
@@ -296,6 +332,7 @@ public class AdminUserService {
         user.setUpdatedBy(AuditActor.current());
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
+        query.bumpRowVersion(user.getId());
         bumpAuthVersion(user.getId());
         statusChecker.invalidate(user.getId());
 
@@ -307,7 +344,8 @@ public class AdminUserService {
     }
 
     /** 角色整体替换的真实实现（同样必须在事务内、且已持有全局锁）。 */
-    private Outcome doSetRoles(Long id, List<String> roleCodes, AuthPrincipal me) {
+    private Outcome doSetRoles(Long id, List<String> roleCodes, Long rawExpectedVersion, AuthPrincipal me) {
+        long expected = requireExpectedVersion(rawExpectedVersion);
         SysUser user = requireUser(id);
         if (me != null && me.id() != null && me.id().equals(user.getId())) {
             throw new ForbiddenException("不能修改自己的角色（防自我提权）；请由其他管理员操作");
@@ -322,6 +360,11 @@ public class AdminUserService {
         if (wasAdmin && !stillAdmin) {
             lastAdminGuard.requireAnotherAdminRemains(activeAdmins, user.getId(),
                     "这是最后一个在用管理员，不能移除管理员角色");
+        }
+
+        // 先推进账号行版本（CAS）：拿不到写权就整笔放弃，避免"角色已被别人改过还继续覆盖"。
+        if (query.bumpRowVersionIfMatches(user.getId(), expected, AuditActor.current()) != 1) {
+            throw conflictOnUser(user.getId(), expected);
         }
 
         List<String> before = query.findUserRoles(List.of(user.getId())).stream()
@@ -339,6 +382,7 @@ public class AdminUserService {
         detail.put("activeAdminsBefore", activeAdmins.size());
         detail.put("activeAdminsAfter", stillAdmin ? activeAdmins.size() + (wasAdmin ? 0 : 1)
                 : activeAdmins.size() - 1);
+        detail.put("version", expected + 1);
         return new Outcome(detail(id, me), user.getUsername(), detail);
     }
 
@@ -436,6 +480,7 @@ public class AdminUserService {
         user.setUpdatedBy(AuditActor.current());
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
+        query.bumpRowVersion(user.getId());
         // 口令变了：旧令牌必须失效（否则"改了口令但对方还能用"是安全漏洞）。
         bumpAuthVersion(user.getId());
         // 只记"发生过重置"，绝不记录口令或其哈希
@@ -489,7 +534,8 @@ public class AdminUserService {
                     u.getStatus(), u.getStatus() != null && u.getStatus() == 1 ? "启用" : "停用",
                     List.copyOf(codes), List.copyOf(names),
                     u.getLastLoginAt(), u.getLastLoginIp(), u.getCreatedAt(), u.getUpdatedAt(),
-                    selfId != null && selfId.equals(u.getId())));
+                    selfId != null && selfId.equals(u.getId()),
+                    u.getRowVersion() == null ? 0L : u.getRowVersion()));
         }
         return out;
     }

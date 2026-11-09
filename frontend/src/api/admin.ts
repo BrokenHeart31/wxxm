@@ -24,6 +24,11 @@ export interface AdminUserView {
   createdAt: string | null;
   updatedAt: string | null;
   self: boolean;
+  /**
+   * 行版本（V18）：编辑资料/改角色时必须原样回传为 `expectedVersion`。
+   * 与库内不一致 → 409（有人先改了），前端应刷新后重试而不是继续覆盖。
+   */
+  version: number;
 }
 
 export interface AdminRoleView {
@@ -223,14 +228,20 @@ export const adminApi = {
   }): Promise<AdminUserView> {
     return request<AdminUserView>("/admin/users", { method: "POST", body });
   },
-  updateUser(id: number, body: { realName: string; phone?: string; branchId: number }): Promise<AdminUserView> {
+  updateUser(
+    id: number,
+    body: { realName: string; phone?: string; branchId: number; expectedVersion: number }
+  ): Promise<AdminUserView> {
     return request<AdminUserView>(`/admin/users/${id}`, { method: "PATCH", body });
   },
   setStatus(id: number, enabled: boolean): Promise<AdminUserView> {
     return request<AdminUserView>(`/admin/users/${id}/status`, { method: "PUT", body: { enabled } });
   },
-  setRoles(id: number, roleCodes: string[]): Promise<AdminUserView> {
-    return request<AdminUserView>(`/admin/users/${id}/roles`, { method: "PUT", body: { roleCodes } });
+  setRoles(id: number, roleCodes: string[], expectedVersion: number): Promise<AdminUserView> {
+    return request<AdminUserView>(`/admin/users/${id}/roles`, {
+      method: "PUT",
+      body: { roleCodes, expectedVersion }
+    });
   },
   resetPassword(id: number, newPassword: string): Promise<{ reset: boolean }> {
     return request<{ reset: boolean }>(`/admin/users/${id}/password-reset`, {

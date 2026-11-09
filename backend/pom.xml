@@ -60,6 +60,18 @@
             <version>${mybatis-plus.version}</version>
         </dependency>
 
+        <!--
+          分页拦截器（PaginationInnerInterceptor）所在模块。
+          MP 3.5.9+ 把它从 mybatis-plus-extension 拆到这里，starter **不再传递依赖**；
+          缺了它 selectPage 不会报错，只会静默退化成全量查询（total=0、size 失效）——
+          P1-2 的根因。版本必须与 starter 完全一致（ADR-0086）。
+        -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
+            <version>${mybatis-plus.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>

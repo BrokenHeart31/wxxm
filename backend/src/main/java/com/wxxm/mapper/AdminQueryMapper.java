@@ -177,6 +177,66 @@ public interface AdminQueryMapper {
             """)
     int countActiveUsername(@Param("username") String username);
 
+    // ---------------------------------------------------------------- 员工行版本（T-P622 / P1-3）
+
+    /**
+     * 条件更新员工资料（`expectedVersion` 乐观并发）。
+     *
+     * <p>为什么用一条 `UPDATE ... WHERE row_version = ?` 而不是"先读后比对再写"：
+     * 后者在两次读之间仍有窗口（正是 P1-3 的静默覆盖）。把版本比对放进 `WHERE`，
+     * InnoDB 的行锁会让"比对 + 写"成为原子操作。
+     *
+     * @return 1 = 成功且版本 +1；0 = 版本已过期（或账号不存在/已删）
+     */
+    @Update("""
+            UPDATE sys_user
+               SET real_name = #{realName},
+                   phone = #{phone},
+                   branch_id = #{branchId},
+                   row_version = row_version + 1,
+                   updated_by = #{actor},
+                   updated_at = NOW(3)
+             WHERE id = #{userId} AND deleted_at IS NULL AND row_version = #{expectedVersion}
+            """)
+    int updateProfileIfVersionMatches(@Param("userId") Long userId,
+                                      @Param("realName") String realName,
+                                      @Param("phone") String phone,
+                                      @Param("branchId") Long branchId,
+                                      @Param("expectedVersion") long expectedVersion,
+                                      @Param("actor") String actor);
+
+    /**
+     * 条件递增行版本（角色整体替换前调用；版本不匹配即放弃本次替换）。
+     *
+     * <p>角色存放在 `sys_user_role`（多行），无法用一条 UPDATE 完成 CAS；
+     * 因此先用"账号行上的版本号"做一次条件推进：推进成功即表示本事务拿到了该账号的写权，
+     * 之后再 `DELETE + INSERT` 角色行。失败则整笔回滚，不会出现"半套角色"。
+     *
+     * @return 1 = 成功；0 = 版本已过期
+     */
+    @Update("""
+            UPDATE sys_user
+               SET row_version = row_version + 1,
+                   updated_by = #{actor},
+                   updated_at = NOW(3)
+             WHERE id = #{userId} AND deleted_at IS NULL AND row_version = #{expectedVersion}
+            """)
+    int bumpRowVersionIfMatches(@Param("userId") Long userId,
+                                @Param("expectedVersion") long expectedVersion,
+                                @Param("actor") String actor);
+
+    /** 无条件递增行版本（启停/重置口令等"不需要用户提交版本"的管理动作）。 */
+    @Update("""
+            UPDATE sys_user
+               SET row_version = row_version + 1
+             WHERE id = #{userId}
+            """)
+    int bumpRowVersion(@Param("userId") Long userId);
+
+    /** 当前行版本（409 响应体里给前端刷新用）。 */
+    @Select("SELECT row_version FROM sys_user WHERE id = #{userId}")
+    Long findRowVersion(@Param("userId") Long userId);
+
     /** 某账号当前的角色 id（替换授权前先读，便于计算差异与守卫）。 */
     @Select("""
             SELECT ur.role_id FROM sys_user_role ur WHERE ur.user_id = #{userId} ORDER BY ur.role_id

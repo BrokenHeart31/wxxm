@@ -38,7 +38,9 @@ public final class AdminViews {
             String lastLoginIp,
             LocalDateTime createdAt,
             LocalDateTime updatedAt,
-            boolean self) {
+            boolean self,
+            /** 行版本（V18）：编辑/改角色时作为 `expectedVersion` 回传，用于并发冲突检测。 */
+            long version) {
     }
 
     /**
