@@ -53,7 +53,7 @@ export class HeroScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.42;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -76,7 +76,7 @@ export class HeroScene {
     const build = DEVICE_BUILDERS.LAPTOP.build();
     this.model = build.root;
     // 构图：设备放在画面中右侧、卡片下方，左侧留给标题（避免与登录卡互相遮挡）
-    this.model.position.set(2.4, -3.4, 0);
+    this.model.position.set(1.2, -2.4, 0);
     this.model.scale.setScalar(1.0);
     this.model.rotation.y = -0.24;
     this.model.rotation.x = 0.04;
@@ -124,7 +124,7 @@ export class HeroScene {
 
   private setupLights(): void {
     this.scene.add(new THREE.HemisphereLight(0xbfe9e2, 0x04090a, 0.5));
-    const key = new THREE.DirectionalLight(0xffffff, 3.0);
+    const key = new THREE.DirectionalLight(0xffffff, 4.2);
     key.position.set(22, 30, 20);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -135,7 +135,7 @@ export class HeroScene {
     key.shadow.bias = -0.0007;
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0x9fe6da, 2.4);
+    const rim = new THREE.DirectionalLight(0x9fe6da, 3.4);
     rim.position.set(-20, 8, -18);
     this.scene.add(rim);
 
@@ -144,7 +144,7 @@ export class HeroScene {
     this.scene.add(fill);
 
     // 屏幕溢出的柔光：让"设备"在深色背景里有明确的发光面
-    const screenGlow = new THREE.PointLight(0x2fd0b2, 18, 60, 2);
+    const screenGlow = new THREE.PointLight(0x2fd0b2, 30, 70, 2);
     screenGlow.position.set(0, 10, 12);
     this.scene.add(screenGlow);
   }
