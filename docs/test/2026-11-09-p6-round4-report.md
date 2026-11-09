@@ -145,7 +145,7 @@
 
 五项云端配置实测（IT 库启动后）：`cloud.enabled=true`、日预算 `5000000`、月预算 `50000000`、
 `per-user=30`、`routing=LOCAL_ONLY`，全部与测试 profile 的真实配置一致（此前被种子写死的 `false/0` 覆盖）。
-效果：`AssistantBudgetConcurrencyIT` / `AssistantPiiEgressIT` / `AssistantRoutingIT` 共 **19 项由失败转通过**。
+效果：`AssistantBudgetConcurrencyIT` / `AssistantPiiEgressIT` / `AssistantRoutingIT` 三个类共 **19 项全绿**（其中此前失败的 7 项——2 预算并发 + 4 PII 出站 + 1 路由——全部转通过）。
 
 **R__ 断言**：改为"R__ 自有表精确 + RBAC 结构不变量"（≥37 菜单/≥111 授权、无孤儿授权、ADMIN 持有全部权限码、
 六个核心权限码在场），版本号只用于展示。R__ checksum 变化 → 已迁移库下次执行会重跑（幂等）。
@@ -200,7 +200,7 @@ dist 聚合 `45b25660ed1fa211937f0f7d4955a3d0f4032e580440d620ced8350dd47beef3`�
 | P1-5 | 设备图品牌兜底误匹配 | ✅ 关闭 | 单测 13 + 浏览器 iPad/Watch/笔记本 |
 | P1-6 | 助手预填断链 | ✅ 关闭 | 浏览器端到端（预填/不自动发/可编辑/手动发送） |
 | P1-7 | R__ 断言写死终态 | ✅ 关闭 | target=16 / V16→V18 / 重复执行 |
-| P1-8 | 配置 DB 覆盖 ENV 静默失效 | ✅ 关闭 | 5 键来源可查；19 项助手 IT 转绿 |
+| P1-8 | 配置 DB 覆盖 ENV 静默失效 | ✅ 关闭 | 5 键来源可查；原先失败的 7 项助手 IT 转绿（三类共 19 项全绿） |
 | **新 P1-9** | `order_no` 全局唯一 vs 按网点发号 → 第二个网点当天建单 500 | ✅ 关闭（本轮新发现并修） | `V18 order_seq`；双网点建单实测成功 |
 | P2-3 | 并发建同名账号返回 500 | ✅ 关闭（顺手） | `DuplicateKeyException` → 400 |
 | P2-4 | 390px 横向溢出 | ✅ 关闭 | 390/360 实测 `scrollWidth == clientWidth` |
