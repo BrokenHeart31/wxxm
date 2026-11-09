@@ -60,7 +60,7 @@ import java.util.Set;
  *       一律按服务端当前指针与"最新一轮通过"读取，**客户端提供即为伪造**（请求白名单里没有这三个键）。</li>
  * </ol>
  *
- * <p>`report_no` 走 `branch` 单一计数器（前缀 `WG`），与 `WX`/`SH` 共用同一个 `seq_value`（`C-13`）：
+ * <p>`report_no` 走**全局**单号计数器（前缀 `WG`，`V18`/`ADR-0084`），与 `WX`/`SH` 共用同一行 `order_seq`：
  * 每出一版都是新号，**不回收作废版本的号**。先发号后落库，若 INSERT 撞唯唯一键并改走"原地重建"，
  * 会留下号段空洞——这是为保证"快照里必须有报告号"（`R-I2`）而接受的取舍，不影响唯一性与可追溯性。
  *
@@ -167,7 +167,7 @@ public class ReportService {
             target = new ReportVersion();
             target.orderId = orderId;
             target.versionNo = reportVersionMapper.nextVersionNo(orderId);
-            target.reportNo = orderNoGenerator.nextReportNo(branchIdOf(order), actor);
+            target.reportNo = orderNoGenerator.nextReportNo(actor);
             ReportVersion latest = reportVersionMapper.findLatest(orderId);
             target.supersedesVersionId = latest == null ? null : latest.id;
             target.status = 1;
@@ -402,7 +402,7 @@ public class ReportService {
         ReportVersion version = new ReportVersion();
         version.orderId = order.id;
         version.versionNo = reportVersionMapper.nextVersionNo(order.id);
-        version.reportNo = orderNoGenerator.nextReportNo(branchIdOf(order), actor);
+        version.reportNo = orderNoGenerator.nextReportNo(actor);
         version.status = 1;
         version.templateCode = templateCode;
         version.templateVersion = ReportTemplates.VERSION;

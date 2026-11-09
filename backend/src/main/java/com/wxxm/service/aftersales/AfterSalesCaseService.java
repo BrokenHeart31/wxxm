@@ -187,7 +187,7 @@ public class AfterSalesCaseService {
 
         String actor = AuditActor.current();
         AfterSalesCase row = new AfterSalesCase();
-        row.caseNo = orderNoGenerator.nextCaseNo(order.branchId, actor);
+        row.caseNo = orderNoGenerator.nextCaseNo(actor);
         row.orderId = orderId;
         row.type = type;
         row.status = CaseStatus.OPEN.getCode();
@@ -417,7 +417,7 @@ public class AfterSalesCaseService {
     private Long createReworkOrder(AfterSalesCase current, RepairOrder original, String requestId) {
         String actor = AuditActor.current();
         RepairOrder derived = new RepairOrder();
-        derived.orderNo = orderNoGenerator.nextOrderNo(original.branchId, actor);
+        derived.orderNo = orderNoGenerator.nextOrderNo(actor);
         derived.customerId = original.customerId;
         derived.deviceId = original.deviceId;
         derived.branchId = original.branchId;

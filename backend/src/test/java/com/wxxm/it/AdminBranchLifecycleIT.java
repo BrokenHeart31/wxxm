@@ -67,9 +67,13 @@ class AdminBranchLifecycleIT extends AbstractOrderItSupport {
                         .content("{\"code\":\"1bad-code\",\"name\":\"非法编码\"}"))
                 .andExpect(status().isBadRequest());
 
-        // 新建网点从 0 开始发号（第一张单号序号是 1）
-        Integer seq = jdbc.queryForObject("SELECT seq_value FROM branch WHERE id = ?", Integer.class, branchId);
-        assertThat(seq).isZero();
+        // 新建网点是可用状态（V18 起单号由**全局**计数器发号，
+        // branch.seq_value 不再参与编号，因此这里不再断言该列）
+        Integer status = jdbc.queryForObject("SELECT status FROM branch WHERE id = ?", Integer.class, branchId);
+        assertThat(status).isEqualTo(1);
+        Integer orders = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM repair_order WHERE branch_id = ?", Integer.class, branchId);
+        assertThat(orders).isZero();
     }
 
     @Test

@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { knowledgeApi, type KnowledgeOrderSuggestion } from "@/api/knowledge";
 import { errorMessage } from "@/api/errors";
-import { matchDeviceFamily } from "@/device-graph/catalog";
+import { describeDeviceGraphGap, matchDeviceFamily } from "@/device-graph/catalog";
 import type { DeviceComponent } from "@/device-graph/types";
 import AppButton from "@/components/ui/AppButton.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
@@ -36,6 +36,8 @@ const emit = defineEmits<{
 }>();
 
 const match = computed(() => matchDeviceFamily(props.device.brand, props.device.model));
+/** 没有结构图时的**具体原因**（平板/手表/未知分别说明，而不是一句"不支持"）。 */
+const gap = computed(() => describeDeviceGraphGap(props.device.brand, props.device.model));
 const viewId = ref<string>("");
 const selected = ref<string[]>([]);
 
@@ -155,13 +157,11 @@ function askAssistant(): void {
     </header>
 
     <div v-if="!match" class="device-panel__unsupported">
-      <EmptyState
-        title="该机型暂无结构图"
-        :description="`当前只覆盖智能手机与笔记本电脑两类通用结构；${deviceLabel} 没有被识别为这两类。设备部位选择只是诊断辅助，缺失结构图不影响正常诊断与维修流程。`"
-      />
+      <EmptyState title="该机型暂无结构图" :description="gap.reason" />
       <p class="muted">
         已支持：智能手机（iPhone / Mate / Xiaomi / OPPO / vivo 等）、笔记本电脑（MacBook / ThinkPad / XPS 等）。
-        新增结构族需要同时提供可交互 SVG 与部件坐标，不能只加一个机型名。
+        平板、手表与未识别设备一律显示"暂无结构图"——<strong>不会</strong>用同品牌的手机图代替，
+        因为那会让技师按错误的部件位置排查。新增结构族需要同时提供可交互 SVG 与部件坐标。
       </p>
     </div>
 

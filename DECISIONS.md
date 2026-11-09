@@ -265,21 +265,11 @@
 - **Consequences**: 每次云端调用多一次事务与两行更新（可接受）；预算口径由"事后汇总"变为"账本 + 预留"，管理页同时展示 `used` 与 `reserved`；`INSERT IGNORE + FOR UPDATE` 的组合被明确禁止（实测会死锁并被映射成 409/4202）。
 - **排除**: `synchronized`/本地 AtomicLong（多实例失效）；Redis 分布式锁（项目无 Redis，且行锁已足够）；只在出站前做一次 `SELECT` 预检（就是被修复的写法）。
 
-## ADR-0079 · 流式预览只给进度 + 带超时的行读取
-- **Status**: Accepted · **Date**: 2026-11-05 · 修复 P5 三审 `P2-3`/`P2-6`，并修掉 SSE 在真实容器 401 的运行时缺陷
-- **Context**: ①`generation.delta` 直接把模型正在拼的 JSON 原文推给浏览器，技师等待 40~90 s 看到的是半截 JSON；②流式读取用 `iterator.hasNext()`，`HttpRequest.timeout` 只覆盖到响应头，对端挂起会**永久占用线程**（线程池只有 2 个核心线程）；③运行时实测发现 `/messages/stream` 对**所有**已登录用户返回 401：Spring Security 对 `SseEmitter` 完成后的 ASYNC 分派再次鉴权，而 `SecurityContext` 不在该线程上。
-- **Decision**:
-  1. `generation.delta` 只发 `receivedChars`（已生成字数），**不发原文**；前端显示阶段提示 + 字数，正式建议与来源只在 schema 校验 + `CitationBinder` 之后展示。
-  2. 新增 `BoundedLineStream`：读线程入有界队列，调用方带空闲超时与总时限取行；超时即关闭底层流并中断泵线程，映射 `4702`。
-  3. `SecurityConfig` 放行 `DispatcherType.ASYNC/ERROR`（仅同一请求的后续分派，初次 REQUEST 仍要求认证）；`/messages/stream` 去掉 `produces`（`SseEmitter` 自带 `text/event-stream`）；错误响应显式 `Content-Type: application/json`，避免客户端 `Accept: text/event-stream` 时错误体变空。
-- **Consequences**: 流式阶段不再有"逐字预览"，但也不再展示未校验内容；Ollama 无 cancel API 的限制保留（不断言推理级中断，只保证服务端线程/连接/队列受控）。
-- **排除**: 前端剥离 JSON 语法继续展示（仍可能误导）；调大线程池掩盖阻塞（治标且更吃内存）；为 SSE 单独放开全部鉴权（会削弱安全边界）。
+## ADR-0079 · 流式预览只给进度 + 带超时的行读取（已实施并冻结）
+- **Status**: Archived · **Date**: 2026-11-05 · 正文：`docs/archive/decisions/ADR-0079-streaming-preview.md`
 
-## ADR-0080 · 系统管理中心的权限与审计模型
-- **Status**: Accepted · **Date**: 2026-11-06 · P6 第一轮（对应 P5 审测 §I.5）
-- **Decision**: ①新增 6 个权限码（`sys:user:read|write`、`sys:role:read`、`sys:branch:read`、`sys:audit:read`、`sys:config:read`），V16 只授予 ADMIN；②审计落库 `sys_audit_log`（只追加，UPDATE/DELETE 由触发器拒绝），日志文件双写保留；③**角色授权本轮只读**——在线改授权需先让令牌内权限可失效（权限版本号 + 强制重登），不在本轮硬做；角色分配仍可写，但受"不能改自己角色 / 最后一个管理员不可摘除"守卫；④停用账号用每请求状态校验（缓存 5s）实现秒级失效，不宣称瞬时；⑤IT 一律跑隔离 schema（`wxxm_it_*` 等），`IsolatedSchemaGuard` 拒绝共享库。
-- **Consequences**: 管理动作全部可检索、可追溯；`sys_menu` 42→49、`sys_role_menu` 124→130；新增 2 个触发器（总 9 个，DEFINER 仍为 `wxxm_migrator`）；在线改授权、网点增删、在线改配置延后到 `T-P614~T-P616`。
-- **正文**: `docs/design/37-system-admin.md`。**排除**: 给 `sys_user` 加 `role_code`（破坏一人多角色）；用日志文件充当审计查询源（无法分页/防篡改）；为"页面完整"先做点了不生效的权限编辑器。
+## ADR-0080 · 系统管理中心的权限与审计模型（部分被 0081/0082/0083 取代）
+- **Status**: Archived · **Date**: 2026-11-06 · 正文：`docs/archive/decisions/ADR-0080-system-admin-model.md`
 # 第二十一轮：P6 二轮 在线授权 / 配置中心 / 设备图谱（2026-11-06）
 ## ADR-0081 · 权限版本 + 强制重新认证（替代 `ADR-0080 ③` 的"角色授权只读"）
 - **Status**: Accepted · **Date**: 2026-11-06 · 实施 `V17` + `AccountStatusChecker` + `X-Auth-Reason`
@@ -298,3 +288,13 @@
 - **Decision**: 两个型号族（智能手机 / 笔记本电脑）各两张视图（正面/内部），组件 ID 稳定、坐标与 SVG 共用 `viewBox`；热点是多边形并随 `<g transform>` 缩放（**不用** CSS 绝对定位叠 `<img>`）；知识标签只作检索候选，不构成故障结论；只有出现"后台维护部件"的真实需求才引入 V18 数据模型。
 - **Consequences**: 无版权风险的通用结构图；新增型号族必须同时提供 SVG 与坐标，不能只加名字；**不代表具体型号精确拆机顺序**，页面必须标注。
 - **排除**: 抓取厂商 `.glb`/拆机图；用 PNG + 透明圆点冒充交互图；为每个具体型号各画一张图。
+
+# 第二十二轮：P6 四轮 并发一致性 / 最小权限 / 迁移可演进（2026-11-09）
+## ADR-0084 · 单号计数器全局化（`V18 order_seq`）
+- **Status**: Accepted · **Date**: 2026-11-09 · 修四轮新发现缺陷：第二个网点当天建单 500
+- **Decision**: `order_no/report_no/case_no` 全局唯一，计数器就必须全局：新增 `order_seq`（每天一行，`INSERT … ON DUPLICATE KEY UPDATE` 的行锁即互斥），发号器改用该表；`branch.seq_value` 保留但停用（不 DROP，保可回滚）；单号格式 `WX{yyyyMMdd}{6}` 与 16 字符契约不变，`WX/WG/SH` 仍共用一个计数器。
+- **Consequences**: 多网点可在同一天各自建单；升级时按当日已用号回填，不会撞历史单；`branch.seq_value` 成为历史列。**排除**: 单号里加网点码（破坏契约与既有单号语义）、按网点初始化 seq（第二天仍会撞）、改用 `MAX(id)+1`（并发与取消单都会错）。
+## ADR-0085 · 员工并发保护用独立 `row_version`，不复用 `auth_version`
+- **Status**: Accepted · **Date**: 2026-11-09 · 实施 `V18` + `expectedVersion`（资料/角色更新）
+- **Decision**: `auth_version` 语义是"授权代次"（变更即让令牌失效），`row_version` 语义是"行版本"（乐观并发）。两者分开：资料/角色/状态/口令变更同时 `row_version+1`，但只有"改变有效授权"的变更才 `auth_version+1`。冲突返回 409 + `currentVersion`，最后管理员保护继续独立生效。
+- **Consequences**: 并发编辑不再静默覆盖，也不会因为"别人先改了"把人踢下线；代价是每次写多一次版本比对。**排除**: 复用 `auth_version` 做 CAS（会把并发冲突降级成强制重登）、只在前端比对版本（服务端仍可被并发覆盖）。

@@ -35,6 +35,7 @@ import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.master.CustomerService;
 import com.wxxm.service.master.DeviceService;
 import com.wxxm.service.attachment.AttachmentService;
+import com.wxxm.service.attachment.AttachmentVisibilityPolicy;
 import com.wxxm.service.staff.StaffDirectory;
 import com.wxxm.service.quote.AmountCalculator;
 import com.wxxm.vo.AttachmentVO;
@@ -228,7 +229,7 @@ public class OrderService {
         String actor = AuditActor.current();
         Long branchId = principal.branchId() == null ? 1L : principal.branchId();
         RepairOrder order = new RepairOrder();
-        order.orderNo = orderNoGenerator.nextOrderNo(branchId, actor);
+        order.orderNo = orderNoGenerator.nextOrderNo(actor);
         order.customerId = customer.id;
         order.deviceId = device.id;
         order.branchId = branchId;
@@ -428,6 +429,9 @@ public class OrderService {
         RepairOrder order = accessGuard.requireExisting(orderId);
         accessGuard.requireRead(order, principal);
         boolean customerView = principal == null || !principal.isStaff();
+        // 财务最小必要投影（P1-4）：FIN 是"全网点只读"的财务报表岗，
+        // 但"能读工单"不等于"能读全部维修细节"——诊断过程/质检细节/维修证据与财务无关。
+        boolean financeView = !customerView && AttachmentVisibilityPolicy.isFinanceOnly(principal);
 
         OrderDetailVO vo = new OrderDetailVO();
         vo.orderId = order.id;
@@ -473,7 +477,7 @@ public class OrderService {
             vo.device = view;
         }
 
-        if (order.currentDiagnosisRevisionId != null) {
+        if (!financeView && order.currentDiagnosisRevisionId != null) {
             DiagnosisRevision revision = diagnosisRevisionMapper.findById(order.currentDiagnosisRevisionId);
             if (revision != null) {
                 vo.currentDiagnosis = toDiagnosisView(revision);
@@ -495,20 +499,22 @@ public class OrderService {
             vo.currentQuoteSummary = summary;
         }
 
-        List<QcRoundRow> rounds = qcCheckMapper.findByOrder(order.id);
         List<OrderDetailVO.QcRoundView> qcViews = new ArrayList<>();
-        for (QcRoundRow round : rounds) {
-            OrderDetailVO.QcRoundView view = new OrderDetailVO.QcRoundView();
-            view.qcCheckId = round.id == null ? 0L : round.id;
-            view.roundNo = round.roundNo == null ? 0 : round.roundNo;
-            view.result = round.result == null ? 0 : round.result;
-            view.inspector = round.inspector;
-            view.checkedAt = TimeFormats.iso(round.checkedAt);
-            qcViews.add(view);
+        if (!financeView) {
+            List<QcRoundRow> rounds = qcCheckMapper.findByOrder(order.id);
+            for (QcRoundRow round : rounds) {
+                OrderDetailVO.QcRoundView view = new OrderDetailVO.QcRoundView();
+                view.qcCheckId = round.id == null ? 0L : round.id;
+                view.roundNo = round.roundNo == null ? 0 : round.roundNo;
+                view.result = round.result == null ? 0 : round.result;
+                view.inspector = round.inspector;
+                view.checkedAt = TimeFormats.iso(round.checkedAt);
+                qcViews.add(view);
+            }
         }
         vo.qcRounds = qcViews;
 
-        vo.reports = reportVersionMapper.findByOrder(order.id).stream().map(row -> {
+        vo.reports = financeView ? List.of() : reportVersionMapper.findByOrder(order.id).stream().map(row -> {
             OrderDetailVO.ReportRefView view = new OrderDetailVO.ReportRefView();
             view.reportVersionId = row.id;
             view.reportNo = row.reportNo;
@@ -532,6 +538,25 @@ public class OrderService {
             // 附件与审批同为内部信息（含网点内文件名、审批人）：客户视图不返回
             vo.attachments = List.of();
             vo.nffApproval = null;
+        } else if (financeView) {
+            // 财务投影（P1-4 / 最小必要）：只保留"这笔账"需要的字段。
+            // 保留：单号/状态/金额/报价摘要/客户名与脱敏手机号/设备识别信息/交付时间/保修状态。
+            // 裁剪：诊断过程、质检明细、报告引用、NFF 审批、阻塞原因、内部保修依据、收件人 PII。
+            vo.blockedReason = null;
+            vo.blockedSince = null;
+            vo.faultDesc = null;
+            vo.warrantyBasis = null;
+            vo.warrantyRuleCode = null;
+            vo.receiverName = null;
+            vo.receiverPhoneMasked = null;
+            vo.currentDiagnosis = null;
+            vo.qcRounds = List.of();
+            vo.reports = List.of();
+            vo.nffApproval = null;
+            // 财务岗没有业务动作权限；下发空集合，避免前端渲染出点了必然 403 的按钮
+            vo.allowedActions = List.of();
+            vo.attachments = attachmentService.listForOrder(order, principal).stream()
+                    .map(OrderService::toAttachmentView).toList();
         } else {
             vo.blockedReason = order.blockedReason;
             vo.blockedSince = TimeFormats.iso(order.blockedSince);

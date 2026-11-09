@@ -235,6 +235,26 @@ public class AttachmentService {
                 .toList();
     }
 
+    /**
+     * 本单**对当前主体可见**的附件（详情展示用）。
+     *
+     * <p>与 {@link #open} 共用同一份白名单（`AttachmentVisibilityPolicy`）：
+     * 列表里不出现的东西，直接拼 id 也下载不到——否则"隐藏"只是视觉上的。
+     *
+     * @param order     工单
+     * @param principal 已认证主体（可空 = 按内部视图返回，调用方已校验读权限）
+     * @return 过滤后的附件列表
+     */
+    public List<AttachmentVO> listForOrder(RepairOrder order, AuthPrincipal principal) {
+        List<AttachmentVO> all = listForOrder(order);
+        if (!AttachmentVisibilityPolicy.isFinanceOnly(principal)) {
+            return all;
+        }
+        return all.stream()
+                .filter(vo -> AttachmentVisibilityPolicy.financeMayRead(vo.bizType() == null ? 0 : vo.bizType()))
+                .toList();
+    }
+
     // ================================================================ 内部
 
     /**
@@ -392,25 +412,59 @@ public class AttachmentService {
         }
     }
 
-    /** 下载鉴权：能读所属工单即可读附件；暂存件只对上传人本人开放。 */
+    /**
+     * 下载鉴权：能读所属工单即可读附件；暂存件只对上传人本人开放。
+     *
+     * <p>**P1-4 的修复点**：在"能读工单"之后再加一道**业务类型**闸门。
+     * `FIN` 是可跨网点只读的财务岗，但"能读这张工单"不等于"能读这张工单上的所有证据"；
+     * 诊断照片/质检证据/客户证件对它没有业务必要，一律拒绝（白名单见
+     * {@link AttachmentVisibilityPolicy}）。跨网点的财务凭证（交付签收/售后）仍然允许，
+     * 这是财务核账的真实需要，不是放宽。
+     */
     private void requireReadable(Attachment row, AuthPrincipal principal) {
         long bizId = row.bizId == null ? 0L : row.bizId;
+        int bizType = row.bizType == null ? 0 : row.bizType;
         if (bizId == 0L) {
             if (!AuditActor.current().equals(row.uploadedBy)) {
                 throw new ForbiddenException("暂存附件仅上传人本人可见");
             }
             return;
         }
-        RepairOrder order = resolveOrderOf(row.bizType == null ? 0 : row.bizType, bizId);
+        // 类型闸门先判：它只依赖附件类型，不依赖归属能否解析。
+        // 先判 = fail-closed（归属行即使已悬空，财务岗也拿不到非财务类附件）。
+        requireFinanceTypeAllowed(bizType, principal);
+        RepairOrder order = resolveOrderOf(bizType, bizId);
         if (order != null) {
             accessGuard.requireRead(order, principal);
             return;
         }
-        if (row.bizType != null && row.bizType == TYPE_CUSTOMER_ID) {
+        if (bizType == TYPE_CUSTOMER_ID) {
             requireCustomerDocPermission(principal);
             return;
         }
         throw new NotFoundException("附件不存在");
+    }
+
+    /**
+     * 纯财务岗的附件类型闸门。
+     *
+     * <p>不在白名单时抛 **403**（不是 404）：附件确实存在，是该岗位无权读取该类型；
+     * 用 404 会让人误以为"附件丢了"，也会掩盖越权尝试的审计价值。
+     *
+     * @param bizType   附件业务类型
+     * @param principal 已认证主体
+     * @throws ForbiddenException 纯财务岗读取非财务类附件
+     */
+    private void requireFinanceTypeAllowed(int bizType, AuthPrincipal principal) {
+        if (!AttachmentVisibilityPolicy.isFinanceOnly(principal)) {
+            return;
+        }
+        if (!AttachmentVisibilityPolicy.financeMayRead(bizType)) {
+            log.warn("财务岗读取非财务类附件被拒绝 bizType={} type={} actor={}",
+                    bizType, AttachmentVisibilityPolicy.typeLabel(bizType), AuditActor.current());
+            throw new ForbiddenException("财务岗位只能访问交付签收与售后凭证类附件，"
+                    + AttachmentVisibilityPolicy.typeLabel(bizType) + "不在财务职责范围内");
+        }
     }
 
     /** 客户证件类附件的读取/写入权限：仅跨网点角色（`ADMIN`/`MGR`）。 */
