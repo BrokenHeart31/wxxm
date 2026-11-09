@@ -9,6 +9,11 @@ spring:
   flyway:
     enabled: false
 wxxm:
+  dev:
+    provision:
+      # 开发置备只允许在"预期库"上执行（防误写共享库）。集成测试跑在隔离 schema 上，
+      # 因此预期库必须跟随 WXXM_DB_NAME，而不是写死 wxxm_test（P2-7）。
+      expected-database: ${WXXM_DB_NAME:wxxm_it_local}
   db:
     # 启动自检的 schema 白名单（T-P308）。测试库由 WXXM_DB_NAME 指定，
     # 因此白名单必须跟着同一个变量走，否则会出现"隔离守卫放行、启动自检拒绝"的自相矛盾。

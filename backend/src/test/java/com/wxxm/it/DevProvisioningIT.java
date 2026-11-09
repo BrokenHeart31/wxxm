@@ -61,7 +61,9 @@ class DevProvisioningIT {
 
         DevCredentialService.ProvisionReport first = service.provision(List.of("it_prov"), TEST_PASSWORD);
         assertThat(first.totalRows()).isEqualTo(1);
-        assertThat(first.database()).isEqualTo("wxxm_test");
+        // 预期库跟随隔离 schema（P2-7）：写死 wxxm_test 会让本类在隔离库上必然失败
+        assertThat(first.database())
+                .isEqualTo(System.getenv().getOrDefault("WXXM_DB_NAME", "wxxm_it_local"));
 
         String hash1 = hashOf("it_prov");
         assertThat(hash1).isNotEqualTo("CHANGE_ME").startsWith("$2").hasSize(60);

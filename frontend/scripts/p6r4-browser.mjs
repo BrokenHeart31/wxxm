@@ -20,7 +20,7 @@ import path from "node:path";
 
 const BASE = process.env.WXXM_E2E_BASE ?? "http://127.0.0.1:5174";
 const PASSWORD = process.env.WXXM_DEV_PASSWORD;
-const ORDER_ID = process.env.WXXM_ORDER_ID ?? "11";
+let ORDER_ID = process.env.WXXM_ORDER_ID ?? "";
 const OUT_DIR = process.env.WXXM_E2E_OUT ?? path.resolve(process.cwd(), "../_logs/p6r4/browser");
 if (!PASSWORD) {
   throw new Error("WXXM_DEV_PASSWORD 未设置");
@@ -31,6 +31,46 @@ const results = [];
 function record(name, ok, detail) {
   results.push({ name, ok: Boolean(ok), detail: String(detail).slice(0, 400) });
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}  ${String(detail).slice(0, 180)}`);
+}
+
+/**
+ * 新建一张手机工单（每次运行都用全新单，避免上一轮遗留的对话/消息把断言搅浑）。
+ * 走真实接口，不直接写库。
+ */
+async function createFreshOrder(deviceOverride) {
+  const loginResp = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "cs01", password: PASSWORD })
+  });
+  const loginBody = await loginResp.json();
+  const token = loginBody?.data?.accessToken;
+  if (!token) throw new Error("cs01 登录失败：" + JSON.stringify(loginBody).slice(0, 200));
+  const stamp = String(Date.now()).slice(-8);
+  const resp = await fetch(`${BASE}/api/orders`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + token,
+      "Idempotency-Key": "browser-" + stamp
+    },
+    body: JSON.stringify({
+      requestId: "req-browser-" + stamp,
+      customer: { name: "浏览器验收客户" + stamp, phone: "136" + stamp.slice(-8) },
+      device: {
+        brand: deviceOverride?.brand ?? "Apple",
+        model: deviceOverride?.model ?? "iPhone 13",
+        sn: "SN-BROWSER-" + stamp,
+        purchaseDate: "2026-05-01",
+        purchaseChannel: "JD",
+        warrantyMonths: 12
+      },
+      faultDesc: "屏幕摔裂，触控局部失灵；电池掉电快。"
+    })
+  });
+  const body = await resp.json();
+  if (!resp.ok || body?.code !== 0) throw new Error("建单失败：" + JSON.stringify(body).slice(0, 200));
+  return String(body.data.orderId);
 }
 
 async function login(page, username) {
@@ -73,6 +113,10 @@ async function measureOverflow(page) {
 }
 
 async function run() {
+  if (!ORDER_ID) {
+    ORDER_ID = await createFreshOrder();
+    console.log(`[setup] 新建工单 orderId=${ORDER_ID}`);
+  }
   const browser = await chromium.launch({ channel: "msedge" });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
@@ -108,12 +152,11 @@ async function run() {
     seeded.includes("显示屏") && seeded.includes("电池") && seeded.includes("iPhone 13"),
     `value=${seeded.slice(0, 120)}`);
 
-  // 未自动发送：观察窗口内消息条数不得增加（会话可能是复用的，里面本来就有历史消息，
-  // 所以判据是"这段时间没有新增消息"，而不是"消息数为 0"或"文本不出现"）。
+  // 未自动发送：用的是**全新工单**（无历史对话），所以判据是"消息数始终为 0"。
   const beforeIdle = await page.locator(".chat__messages > *").count();
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(1800);
   const afterIdle = await page.locator(".chat__messages > *").count();
-  record("预填不自动发送（观察窗口内无新增消息）", afterIdle === beforeIdle,
+  record("预填不自动发送（全新工单：消息数保持 0）", beforeIdle === 0 && afterIdle === 0,
     `messages ${beforeIdle} -> ${afterIdle}`);
 
   // 技师可编辑
@@ -156,10 +199,37 @@ async function run() {
     await page.screenshot({ path: path.join(OUT_DIR, `order-${width}-selected.png`), fullPage: false });
   }
 
-  // ---------------------------------------------------------------- 未支持设备
-  // 用 iPad 型号造一张单不现实（需要建单），这里直接验证页面在"暂无结构图"分支的布局：
-  // 通过前端路由与已存在的非手机设备单（如果有）跳过，由单测覆盖匹配逻辑。
+  // ---------------------------------------------------------------- 未支持设备（端到端）
+  // 建一张 iPad 单：品牌是 Apple（同时覆盖手机族与笔记本族），若不先判类型就会
+  // 被品牌兜底成手机图——这正是 P1-5。这里断言页面走"暂无结构图"分支。
+  const ipadOrder = await createFreshOrder({ brand: "Apple", model: "iPad Pro 12.9" });
+  const watchOrder = await createFreshOrder({ brand: "Apple", model: "Watch Series 9" });
   await page.setViewportSize({ width: 1280, height: 900 });
+  for (const [label, orderId] of [["iPad", ipadOrder], ["Apple Watch", watchOrder]]) {
+    await page.goto(`${BASE}/orders/${orderId}`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: /设备结构/ }).click();
+    await page.waitForSelector(".device-panel", { timeout: 15000 });
+    const unsupported = await page.locator(".device-panel__unsupported").count();
+    const badge = await page.locator(".device-panel__badge").count();
+    const text = await page.locator(".device-panel").innerText();
+    record(`${label} 不误匹配为手机图（显示暂无结构图）`,
+      unsupported === 1 && badge === 0 && text.includes("暂无结构图"),
+      `unsupported=${unsupported} badge=${badge} text=${text.slice(0, 80).replace(/\n/g, " | ")}`);
+  }
+  // 笔记本仍应正确匹配
+  const laptopOrder = await createFreshOrder({ brand: "Lenovo", model: "ThinkPad X1 Carbon" });
+  await page.goto(`${BASE}/orders/${laptopOrder}`, { waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: /设备结构/ }).click();
+  await page.waitForSelector(".device-panel", { timeout: 15000 });
+  const laptopBadge = await page.locator(".device-panel__badge").first().textContent();
+  record("笔记本工单匹配到笔记本结构族", laptopBadge?.includes("LAPTOP"), `badge=${laptopBadge}`);
+
+  // 未支持设备不应渲染任何可交互热点
+  await page.goto(`${BASE}/orders/${ipadOrder}`, { waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: /设备结构/ }).click();
+  await page.waitForSelector(".device-panel", { timeout: 15000 });
+  const hotspots = await page.locator('.device-panel [role="button"][aria-label]').count();
+  record("未支持设备不显示可交互热点", hotspots === 0, `hotspots=${hotspots}`);
 
   // ---------------------------------------------------------------- 管理页窄屏
   await login(page, "admin");
