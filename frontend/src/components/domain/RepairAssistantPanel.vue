@@ -38,15 +38,20 @@ const props = defineProps<{
 }>();
 
 type SubTab = "assist" | "chat" | "search";
-const subTab = ref<SubTab>(props.canAssist ? "assist" : "search");
-
+/**
+ * 初始子页：带 seed 进来时**直接落在"对话"**（只有对话页的答案能采纳为草稿）。
+ *
+ * <p>这里同时用 `immediate` 的 watch 兜住"挂载后 seed 又变"的情况（技师连点不同部件）。
+ */
+const subTab = ref<SubTab>(props.canAssist ? (props.seed?.text ? "chat" : "assist") : "search");
 watch(
   () => props.seed,
   (value) => {
     if (value?.text && props.canAssist) {
       subTab.value = "chat";
     }
-  }
+  },
+  { immediate: true }
 );
 
 const question = ref("");

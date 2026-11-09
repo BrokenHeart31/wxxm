@@ -15,6 +15,7 @@ import com.wxxm.mapper.SysConfigMapper;
 import com.wxxm.vo.admin.AdminViews;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.MDC;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -69,12 +70,40 @@ public class ConfigCenterService {
     /** 已应用的版本（键 -> value_version），用于 5 秒调度只应用变化项。 */
     private final Map<String, Integer> appliedVersions = new ConcurrentHashMap<>();
 
+    /**
+     * **部署配置的原始值**（启动时、应用 DB 之前抓取一次）。
+     *
+     * <p>用途有两个：① 把"尚未被管理员接管"的种子行对齐到真实部署值（否则 ENV 改了不生效）；
+     * ② 在页面上解释"部署值是 X，当前由配置中心负责"。抓完快照后 `AssistantProperties`
+     * 会被 DB 值覆盖，所以必须在此之前保存。
+     */
+    private final Map<String, String> deploymentValues = new ConcurrentHashMap<>();
+
     public ConfigCenterService(SysConfigMapper configMapper, SysConfigHistoryMapper historyMapper,
                                AssistantProperties assistant, AuditRecorder audit) {
         this.configMapper = configMapper;
         this.historyMapper = historyMapper;
         this.assistant = assistant;
         this.audit = audit;
+    }
+
+    /**
+     * 抓取部署配置快照（`@PostConstruct` 早于任何 `apply`）。
+     *
+     * <p>这里刻意**不用** `System.getenv` 逐 key 读环境变量：值可能来自 `application.yml`
+     * 的占位符，也可能来自 profile 覆盖，唯一可靠的来源是**已经绑定好的配置对象**。
+     */
+    @PostConstruct
+    void snapshotDeploymentValues() {
+        deploymentValues.put("assistant.routing.mode", String.valueOf(assistant.getRouting().getMode()));
+        deploymentValues.put("assistant.cloud.enabled",
+                String.valueOf(assistant.getProvider().getCloud().isEnabled()));
+        deploymentValues.put("assistant.limits.daily-cloud-budget-micros",
+                String.valueOf(assistant.getLimits().getDailyCloudBudgetMicros()));
+        deploymentValues.put("assistant.limits.monthly-cloud-budget-micros",
+                String.valueOf(assistant.getLimits().getMonthlyCloudBudgetMicros()));
+        deploymentValues.put("assistant.limits.per-user-per-minute",
+                String.valueOf(assistant.getLimits().getPerUserPerMinute()));
     }
 
     // ------------------------------------------------------------------ 读
@@ -185,14 +214,60 @@ public class ConfigCenterService {
 
     // ------------------------------------------------------------------ 应用
 
-    /** 启动时把 DB 值应用到内存配置（DB 覆盖环境变量）。 */
+    /**
+     * 启动时把配置应用到内存。
+     *
+     * <p>顺序是硬约束：**先对齐、再应用**。
+     * <ol>
+     *   <li>`reconcileDeploymentValues()`：把仍处于种子态（`value_version=1`）的行对齐到部署值，
+     *       并写回 `default_value`；</li>
+     *   <li>`refresh()`：把最终值写入内存配置对象。</li>
+     * </ol>
+     * 反过来的话，第一步就会把 DB 里的旧种子值（如预算 0）写进内存，之后再怎么对齐都不生效。
+     */
     @EventListener(ApplicationReadyEvent.class)
     public void applyOnStartup() {
         try {
+            reconcileDeploymentValues();
             refresh();
         } catch (RuntimeException ex) {
             // 启动阶段表可能尚未迁移（如只跑单测切片）：只告警，不阻断启动。
             log.warn("配置中心启动应用失败（可能未迁移 V17）：{}", ex.getMessage());
+        }
+    }
+
+    /**
+     * 把"未被管理员接管"的配置行对齐到**部署配置值**（`ADR-0087`）。
+     *
+     * <p>解决的是这样一个陷阱：V17 种子把 `assistant.cloud.enabled=false`、两个预算 `0`
+     * 写进了库，而服务层是"DB 覆盖 ENV"。于是运维用环境变量开启云端/调高预算时，
+     * 改动**不会生效**，页面还显示 DB 里的 0——不是报错，是静默失效。
+     *
+     * <p>口径（配置来源模型）：
+     * <ul>
+     *   <li>`value_version = 1`：管理员从未改过 → 该键属于**部署配置**，DB 行只是它的镜像，
+     *       启动时对齐（页面 `source=ENV`）；</li>
+     *   <li>`value_version > 1`：管理员改过 → 该键由**配置中心**负责，部署值不再覆盖
+     *       （页面 `source=DB`，并提示部署值不同）；</li>
+     *   <li>密钥类（DB 口令 / JWT 密钥 / 云 API Key）**永不进表**，只从环境读，页面只显示
+     *       "已配置/未配置"（`SECRET_ENV`）。</li>
+     * </ul>
+     * 这样既不会"配了不生效"，也不会"管理员改了却被环境变量反弹"。
+     */
+    void reconcileDeploymentValues() {
+        for (SysConfig row : configMapper.findAll()) {
+            if (row.getValueVersion() != null && row.getValueVersion() > 1) {
+                continue; // 已被管理员接管：部署值不得覆盖
+            }
+            String deployed = deploymentValues.get(row.getConfigKey());
+            if (deployed == null || deployed.equals(row.getConfigValue())) {
+                continue;
+            }
+            int affected = configMapper.reconcileSeedValue(row.getConfigKey(), deployed, "startup");
+            if (affected == 1) {
+                log.info("配置按部署值初始化 key={} deployment={}（此前库内为 {}，管理员未接管）",
+                        row.getConfigKey(), deployed, row.getConfigValue());
+            }
         }
     }
 
@@ -250,13 +325,17 @@ public class ConfigCenterService {
         List<String> enums = row.getEnumValues() == null || row.getEnumValues().isBlank()
                 ? List.of()
                 : Arrays.stream(row.getEnumValues().split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
+        int version = row.getValueVersion() == null ? 1 : row.getValueVersion();
+        String deployed = deploymentValues.get(row.getConfigKey());
+        String source = version > 1 ? "DB" : (deployed == null ? "DEFAULT" : "ENV");
+        boolean differs = deployed != null && !deployed.equals(row.getConfigValue());
         return new AdminViews.ConfigView(
                 row.getConfigKey(), row.getConfigGroup(), row.getLabel(), row.getDescription(),
                 row.getValueType(), row.getConfigValue(), row.getDefaultValue(), enums,
-                row.getMinValue(), row.getMaxValue(),
-                row.getValueVersion() == null ? 1 : row.getValueVersion(),
+                row.getMinValue(), row.getMaxValue(), version,
                 row.getRestartRequired() != null && row.getRestartRequired() == 1,
-                "DB", row.getUpdatedBy(), row.getUpdatedAt(), true);
+                source, row.getUpdatedBy(), row.getUpdatedAt(), true,
+                deployed, differs);
     }
 
     private SysConfig row(String key) {

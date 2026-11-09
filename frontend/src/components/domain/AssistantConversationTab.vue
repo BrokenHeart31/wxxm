@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
+import { useAssistSeed } from "@/composables/useAssistSeed";
 import {
   assistantApi,
   streamAssistantMessage,
@@ -51,14 +52,8 @@ const question = ref("");
 
 // 外部带入的问题（设备结构图 → 智能助手）：只填进输入框，由技师决定是否发送。
 // 不自动发送是有意的——自动发送会让"助手建议"看起来像是系统主动下的结论。
-watch(
-  () => props.seed,
-  (value) => {
-    if (value?.text) {
-      question.value = value.text;
-    }
-  }
-);
+// `immediate` 是必需的：本组件通常是在"设置 seed + 切 tab"的同一 tick 里被新建的。
+useAssistSeed(() => props.seed, question);
 const generatedChars = ref(0);
 const phase = ref<string | null>(null);
 const streamRequestId = ref(0);
@@ -410,6 +405,13 @@ watch(
 onMounted(async () => {
   await loadOptions();
   await loadConversations();
+  // 带预填问题进来、但还没有可用的对话：**新建一个空对话**给预填一个落点。
+  // 不这样做的话，"对话"子页只显示空态（还没有对话），输入框根本不存在，
+  // 预填问题就无处安放——这正是 P1-6 的最后一环。
+  // 只建对话、不发消息：是否发问由技师决定（自动发送会让助手建议像是系统下的结论）。
+  if (props.seed?.text && props.canAssist && !active.value) {
+    await createConversation();
+  }
 });
 </script>
 

@@ -269,7 +269,15 @@ onMounted(load);
               </td>
               <td>
                 <span class="mono">v{{ item.version }}</span>
-                <StatusBadge :label="item.source" :tone="item.source === 'DB' ? 'success' : 'neutral'" :dot="false" />
+                <StatusBadge
+                  :label="item.source === 'ENV' ? '部署配置' : item.source === 'DB' ? '配置中心' : item.source"
+                  :tone="item.source === 'DB' ? 'success' : 'neutral'"
+                  :dot="false"
+                />
+                <p v-if="item.deploymentDiffers" class="config__desc">
+                  部署值为 <span class="mono">{{ item.deploymentValue }}</span>，该键已由配置中心接管，
+                  环境变量不再覆盖；如需回退到部署值，请改回该值。
+                </p>
               </td>
               <td class="note">
                 {{ item.updatedBy || "—" }}<br />

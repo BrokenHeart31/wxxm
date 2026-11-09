@@ -90,10 +90,14 @@ export interface AdminRuntimeConfig {
   maxValue: number | null;
   version: number;
   restartRequired: boolean;
-  source: "DB" | "ENV" | string;
+  source: "DB" | "ENV" | "DEFAULT" | string;
   updatedBy: string | null;
   updatedAt: string | null;
   editable: boolean;
+  /** 部署配置里该键的值（ENV）；解释"环境变量为什么没生效"用。 */
+  deploymentValue: string | null;
+  /** 部署值与当前生效值是否不同（配置中心已接管时为 true）。 */
+  deploymentDiffers: boolean;
 }
 
 export interface AdminConfigHistory {

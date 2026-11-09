@@ -92,19 +92,27 @@ ON DUPLICATE KEY UPDATE part_id = part_id;
 -- 说明：sys_role / sys_menu / sys_role_menu 三项是**只读断言**（Owner = V9），
 --       本文件既不写它们，也不能在断言失败时"补数"——补数属于 V9 的职责。
 -- ---------------------------------------------------------------------------
+-- 当前迁移版本（R__ 要知道"跑在第几版之后"，才能判断菜单/授权应该有多少）
+SET @v_schema_version := (
+  SELECT COALESCE(MAX(CAST(version AS UNSIGNED)), 0)
+    FROM flyway_schema_history
+   WHERE success = 1 AND version IS NOT NULL
+);
+
 SELECT
-  (SELECT COUNT(*) FROM branch)        AS should_be_1_branch,
-  (SELECT COUNT(*) FROM sys_role)       AS should_be_7_roles_owned_by_v9,
-  (SELECT COUNT(*) FROM sys_user)       AS should_be_5_users,
-  (SELECT COUNT(*) FROM sys_menu)       AS should_be_42_menus_v9_v10_v13_v14,
-  (SELECT COUNT(*) FROM sys_user_role)  AS should_be_5_user_roles,
-  (SELECT COUNT(*) FROM sys_role_menu)  AS should_be_124_role_menus_v9_v10_v13_v14,
-  (SELECT COUNT(*) FROM part)           AS should_be_3_parts,
-  (SELECT COUNT(*) FROM part_stock)     AS should_be_3_part_stocks,
-  (SELECT COUNT(*) FROM customer)       AS should_be_0_customers,
-  (SELECT COUNT(*) FROM device)         AS should_be_0_devices,
-  (SELECT COUNT(*) FROM repair_order)   AS should_be_0_orders,
-  (SELECT COUNT(*) FROM part_stock_txn) AS should_be_0_stock_txns;
+  @v_schema_version                    AS current_schema_version,
+  (SELECT COUNT(*) FROM branch)        AS branch_rows,
+  (SELECT COUNT(*) FROM sys_role)       AS sys_role_rows,
+  (SELECT COUNT(*) FROM sys_user)       AS sys_user_rows,
+  (SELECT COUNT(*) FROM sys_menu)       AS sys_menu_rows,
+  (SELECT COUNT(*) FROM sys_user_role)  AS sys_user_role_rows,
+  (SELECT COUNT(*) FROM sys_role_menu)  AS sys_role_menu_rows,
+  (SELECT COUNT(*) FROM part)           AS part_rows,
+  (SELECT COUNT(*) FROM part_stock)     AS part_stock_rows,
+  (SELECT COUNT(*) FROM customer)       AS customer_rows,
+  (SELECT COUNT(*) FROM device)         AS device_rows,
+  (SELECT COUNT(*) FROM repair_order)   AS repair_order_rows,
+  (SELECT COUNT(*) FROM part_stock_txn) AS part_stock_txn_rows;
 
 -- 断言（fail-loud）：种子行数必须与契约一致（09 §7 / 设计 10 §1）
 -- 可重放性：重复迁移必须能在**已有业务数据**的库上重跑（P4 V10 改本文件时踩到）。
@@ -115,21 +123,52 @@ SET @v_seed_pristine := ((SELECT COUNT(*) FROM repair_order) = 0
                      AND (SELECT COUNT(*) FROM customer) = 0
                      AND (SELECT COUNT(*) FROM device) = 0);
 
+-- ---------------------------------------------------------------------------
+-- RBAC 断言为什么从"等于终态"改成"下界 + 结构不变量"（P6 四轮 / P1-7）
+--
+-- 原实现：`sys_menu = 52` / `sys_role_menu = 133`（V17 之后的终态）。
+-- 后果：`flyway -target=16` 时 R__ 在 V16 之后执行，菜单只有 49 行 → 断言必然失败
+--       （ERROR 3819），V16→V17 的灰度升级完全不可演练。
+-- 这不是"数字写错了"，而是**把可变终态写进了可重复迁移**：每加一版都要改这里，
+-- 忘改就炸全新库，改了就与旧版本的中间态冲突。
+--
+-- 现在的口径：
+--   ① R__ 自己拥有的表（branch/sys_user/sys_user_role/part/part_stock）→ 仍然**精确**断言；
+--   ② RBAC（归 V9/V10/V13/V14/V16/V17 所有）→ 只断言**不变量**，与版本无关：
+--      · 基线存在（V9 建立的 37 菜单 / 111 授权）→ 只增不减；
+--      · 无孤儿授权行（role_menu 指向不存在的 menu/role）；
+--      · **ADMIN 持有全部权限码**——"新增权限点忘了授权"正是 V16 踩过的坑；
+--      · 六个核心业务权限码必须在场（防止"删了菜单但计数仍够"）。
+--   ③ 版本号只用于**展示**（帮排障判断跑在哪一版之后），不参与断言。
+--
+-- R__ 的 checksum 因此会变化 → 已迁移库下次执行时会**重新跑一遍**本文件（这就是
+-- Repeatable Migration 的语义）。重跑是幂等的：所有写入都是 ON DUPLICATE KEY / INSERT IGNORE。
+-- ---------------------------------------------------------------------------
 SET @v_seed_ok := (
   (SELECT COUNT(*) = 1  FROM branch)
   AND (SELECT COUNT(*) = 7  FROM sys_role)
   AND (SELECT COUNT(*) = 5  FROM sys_user)
-  -- 菜单/授权总数按**当前最新版本**断言（R__ 在版本化迁移之后执行，断言必须反映终态）：
-  --   sys_menu 52 = V9 37 + V10 3（目录 105 + kb 两码）+ V13 1（assistant:use）
-  --                 + V14 1（assistant:admin）+ V16 7（目录 106 + 6 个 sys 码）+ V17 3（三个 sys 写码）
-  --   sys_role_menu 133 = V9 111 + V10 7 + V13 5（assistant:use 五角色）+ V14 1（assistant:admin → ADMIN）
-  --                       + V16 6（ADMIN 的 6 个 sys 码）+ V17 3（ADMIN 的三个 sys 写码）
-  -- 历史教训：V16 只改了迁移、没同步本断言，全新库首次迁移会在 R__ 处失败（克隆库因 R__ 校验和未变而漏过）。
-  AND (SELECT COUNT(*) = 52 FROM sys_menu)
   AND (SELECT COUNT(*) = 5  FROM sys_user_role)
-  AND (SELECT COUNT(*) = 133 FROM sys_role_menu)
   AND (SELECT COUNT(*) = 3  FROM part)
   AND (SELECT COUNT(*) = 3  FROM part_stock)
+  -- ② RBAC 基线只增不减（V9 的 37 / 111）
+  AND (SELECT COUNT(*) >= 37  FROM sys_menu)
+  AND (SELECT COUNT(*) >= 111 FROM sys_role_menu)
+  -- ② 无孤儿授权（引用完整性：本项目不用物理外键，靠断言兜住）
+  AND (SELECT COUNT(*) = 0 FROM sys_role_menu rm
+        LEFT JOIN sys_menu m ON m.id = rm.menu_id WHERE m.id IS NULL)
+  AND (SELECT COUNT(*) = 0 FROM sys_role_menu rm
+        LEFT JOIN sys_role r ON r.id = rm.role_id WHERE r.id IS NULL)
+  -- ② ADMIN 持有全部权限码（少一个 = 管理员看不到那个入口）
+  AND (SELECT COUNT(*) FROM sys_menu m
+        WHERE m.perm_code IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm
+                            JOIN sys_role r ON r.id = rm.role_id
+                           WHERE r.code = 'ADMIN' AND rm.menu_id = m.id)) = 0
+  -- ② 核心业务权限码必须在场（六个，V1/V9 建立，任何版本都不该缺）
+  AND (SELECT COUNT(DISTINCT perm_code) = 6 FROM sys_menu
+        WHERE perm_code IN ('order:read','order:create','diagnosis:write',
+                            'quote:create','qc:inspect','part:issue'))
   AND (IF(@v_seed_pristine,
           (SELECT COUNT(*) = 0 FROM customer)
           AND (SELECT COUNT(*) = 0 FROM device)

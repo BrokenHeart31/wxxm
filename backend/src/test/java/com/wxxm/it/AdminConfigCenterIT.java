@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -45,14 +46,28 @@ class AdminConfigCenterIT extends AbstractOrderItSupport {
     }
 
     @Test
-    @DisplayName("列表：5 个可管理项，全部标 source=DB 且不需要重启")
+    @DisplayName("列表：5 个可管理项；来源标注与接管状态一致，且都不需要重启")
     void shouldListManagedConfigs() throws Exception {
         String admin = adminToken(1);
-        mvc.perform(get("/admin/config").header("Authorization", "Bearer " + admin))
+        MvcResult result = mvc.perform(get("/admin/config").header("Authorization", "Bearer " + admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(5))
-                .andExpect(jsonPath("$.data[0].source").value("DB"))
-                .andExpect(jsonPath("$.data[0].restartRequired").value(false));
+                .andExpect(jsonPath("$.data[0].restartRequired").value(false))
+                .andReturn();
+        List<Map<String, Object>> items = JsonPath.read(
+                result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.data");
+        for (Map<String, Object> item : items) {
+            int version = ((Number) item.get("version")).intValue();
+            String source = String.valueOf(item.get("source"));
+            // 口径（ADR-0087）：管理员没接管过（v1）→ 部署配置；改过（v2+）→ 配置中心
+            if (version > 1) {
+                assertThat(source).as("已接管的键必须是 DB：%s", item.get("key")).isEqualTo("DB");
+            } else {
+                assertThat(source).as("未接管的键必须标部署配置：%s", item.get("key"))
+                        .isIn("ENV", "DEFAULT");
+            }
+            assertThat(item.get("deploymentValue")).as("必须暴露部署值以便解释生效来源").isNotNull();
+        }
     }
 
     @Test

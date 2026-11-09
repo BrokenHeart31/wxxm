@@ -828,8 +828,20 @@ watch(orderId, () => void load());
 .blocked-actions ul { display: flex; flex-direction: column; gap: var(--space-2); }
 .blocked-actions li { display: flex; gap: var(--space-3); font-size: var(--text-xs); color: var(--color-text-tertiary); flex-wrap: wrap; }
 .blocked-actions strong { color: var(--color-text-secondary); font-weight: var(--weight-medium); }
-.tabs { display: flex; gap: var(--space-1); border-bottom: var(--border-default); }
-.tab { border: none; background: transparent; padding: var(--space-3) var(--space-4); color: var(--color-text-tertiary); font-size: var(--text-sm); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: var(--border-default);
+  /* 窄屏（<=390px）：9 个分区放不下一行，**分区条自己横向滚动**，
+     而不是把整页撑宽（整页撑宽会让右侧内容永远够不到）。 */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+.tabs::-webkit-scrollbar { height: 4px; }
+.tabs::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 2px; }
+.tab { flex: 0 0 auto; white-space: nowrap; border: none; background: transparent; padding: var(--space-3) var(--space-4); color: var(--color-text-tertiary); font-size: var(--text-sm); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tab:hover { color: var(--color-text); }
 .tab--active { color: var(--color-primary); border-bottom-color: var(--color-primary); font-weight: var(--weight-medium); }
 .detail-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 0.8fr); gap: var(--space-5); align-items: start; }

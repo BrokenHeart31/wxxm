@@ -128,10 +128,15 @@ public final class AdminViews {
             Long maxValue,
             int version,
             boolean restartRequired,
+            /** 生效来源：`ENV`（部署配置，尚未被配置中心接管）/ `DB`（管理员已接管）/ `DEFAULT`。 */
             String source,
             String updatedBy,
             LocalDateTime updatedAt,
-            boolean editable) {
+            boolean editable,
+            /** 部署配置里该键的值（用于解释"环境变量被 DB 覆盖"）；无部署配置时为 null。 */
+            String deploymentValue,
+            /** 部署值与当前生效值是否不同（页面据此提示"配置中心已接管"）。 */
+            boolean deploymentDiffers) {
     }
 
     /** 配置变更历史条目（只追加）。 */

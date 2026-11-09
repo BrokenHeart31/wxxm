@@ -232,13 +232,7 @@
 - **排除**: 把 delta 当正式回答；失败也写助手消息；采纳直接改业务字段；为采纳另造一套正式诊断入口；对话表存 prompt 全文或全部检索候选。
 
 ## ADR-0076 · 迁移账号增加 `ALTER`（仅本 schema；仍无 `DROP`/全局权限）
-- **Status**: Accepted · **Date**: 2026-11-05 · 替代 `ADR-0056` 的"8 项权限"为"9 项权限"
-- **Context**: V14 需给 `model_call_log` 增 13 列；V1~V13 从未使用 `ALTER`，`wxxm_migrator` 未被授予该权限。另有两种规避方案（新开扩展表 / 重建表）都会破坏"一次调用一行自证"的审计口径或造成数据丢失。
-- **Decision**: 迁移账号在**原 schema 白名单**内增加 `ALTER`（`provision-migrator.sh` 的 `PRIVILEGES` 由 8 项改 9 项）；仍**无** `DROP`、`TRUNCATE`、`CREATE VIEW`、无 `ON *.*`、无 `GRANT OPTION`。`verify-migrator-denials.sh` 不再断言 ALTER 被拒，改为继续断言 `DROP`/`TRUNCATE`/`CREATE VIEW` 被拒。存量账号必须由管理员**显式重跑** `provision-migrator.sh`；未扩权时 V14 以 `1142` fail-loud。
-- **补充（同日实施）**：`migrate.sh` / `provision-migrator.sh` 的库名白名单按前缀增加 **`wxxm_e2e_*`**（`T-P321` 浏览器 E2E 专用隔离 schema），并要求显式 `WXXM_ALLOW_ISOLATED=1`；`wxxm`/`lims`/`mysql`/`sys` 及任何其它名字仍一律拒绝。起因：E2E 隔离库停在 V13 时无法用受控账号迁移，只能靠 root 旁路，等于在 E2E 场景绕过了 `ADR-0056`。本轮 V14 在 `wxxm_e2e_2026110402` 已由 `wxxm_migrator` 在 `UNLOCK → migrate → LOCK` 窗口内完成（31 表 / 7 触发器）。
-- **Consequences**: 迁移面扩大一项（可改表结构，但仍不能跨 schema、不能删表/删库）；多一个受控白名单前缀（仍非通配、仍需显式开关）；变更可审计性依赖 Flyway 历史与 `db/migrations/` 版本文件，不依赖账号权限本身。
-- **排除**: 用 root 执行 V14（违反 `ADR-0056`）；新建 `assistant_call_route` 扩展表（拆散单行审计、统计需 join）；`CREATE TABLE ... LIKE` + 拷贝重建（丢历史行且同样需要 DROP）；把任意库名加入白名单。
-
+- **Status**: Archived · **Date**: 2026-11-05 · 正文：`docs/archive/decisions/ADR-0076-migrator-alter.md`
 ## ADR-0077 · 出站 PII 脱敏闭环（SanitizationResult 与真实六闸）
 - **Status**: Accepted · **Date**: 2026-11-05 · 修复 P5 三审 `P0-1`/`P0-2`
 - **Context**: 审测用受控 HTTP stub 捕获到：第二轮追问把第一轮的**完整手机号/姓名/序列号/地址**经 `<对话历史>` 原样发往云端；根因有二：①历史消息从 `assistant_message.content` 取原文，未走出站脱敏；②`RepairAssistantService` 调用路由时把 `desensitized`/`orderAuthorized` **硬编码为 true**，六闸中的第 3 闸运行期不可达。另有脱敏器只认"客户：张伟"这种带冒号写法，自由文本里的姓名/地址漏掉。
@@ -279,7 +273,7 @@
 
 ## ADR-0082 · 配置中心只承载"即时生效、无密钥"的运行期配置
 - **Status**: Accepted · **Date**: 2026-11-06 · 实施 `V17 sys_config/sys_config_history` + `ConfigCenterService`
-- **Decision**: 表**没有** `sensitive` 列，密钥类键名在服务层被黑名单拒绝；只收 5 个由 `AssistantProperties` 运行期读取的键；DB 覆盖 ENV（页面标 `source=DB`）；每次修改 `value_version+1` + 只追加历史 + 审计；回滚 = 用旧值再写一次（版本继续递增）。需要重启的配置（端口/数据源/multipart）不进表，页面只读。
+- **Decision**: 表**没有** `sensitive` 列，密钥类键名在服务层被黑名单拒绝；只收 5 个由 `AssistantProperties` 运行期读取的键；DB 覆盖 ENV（页面标 `source=DB`；**该优先级条款已被 `ADR-0087` 取代**）；每次修改 `value_version+1` + 只追加历史 + 审计；回滚 = 用旧值再写一次（版本继续递增）。需要重启的配置（端口/数据源/multipart）不进表，页面只读。
 - **Consequences**: 多实例 5 秒调度收敛；"改了没生效"的假入口不存在；代价是每次配置变更多两次写（配置行 + 历史行）。
 - **排除**: 把数据库口令/JWT 密钥/模型 Key 放进配置中心；用环境变量当唯一真相（无法审计与回滚）；做"能改但要重启"的在线编辑。
 
@@ -298,3 +292,5 @@
 - **Consequences**: 并发编辑不再静默覆盖，也不会因为"别人先改了"把人踢下线；代价是每次写多一次版本比对。**排除**: 复用 `auth_version` 做 CAS（会把并发冲突降级成强制重登）、只在前端比对版本（服务端仍可被并发覆盖）。
 ## ADR-0086 · 引入 `mybatis-plus-jsqlparser`（分页拦截器所在模块）
 - **Status**: Accepted · **Date**: 2026-11-09 · MP 3.5.9+ 把 `PaginationInnerInterceptor` 拆到该模块且 starter 不传递；不装则 `selectPage` 静默退化为全量查询（P1-2）。**排除**: 手写 `LIMIT`+COUNT（重复造轮子）、升级 starter（不解决模块缺失）。
+## ADR-0087 · 配置来源模型：部署值初始化「未接管」行，管理员接管后以 DB 为准
+- **Status**: Accepted · **Date**: 2026-11-09 · 取代 `ADR-0082` 的"DB 恒覆盖 ENV"：`value_version=1` 视为**未被管理员接管**，启动时把该行对齐到部署配置（`source=ENV`）；`>1` 表示配置中心负责（`source=DB`，页面提示"部署值为 X"）；密钥类属 `SECRET_ENV`，永不进表、页面只显示已配置/未配置。**排除**: ENV 恒优先（管理员改了会被下次重启反弹）、DB 恒优先（就是被修的假生效：种子写死 0 覆盖 ENV，云端静默失效并报 4704）。
