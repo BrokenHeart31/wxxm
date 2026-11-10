@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { errorMessage } from "@/api/errors";
 import { useAuthStore } from "@/stores/auth";
@@ -24,8 +24,22 @@ const sceneHost = ref<HTMLElement | null>(null);
 const introDone = ref(true);
 const canReplay = ref(false);
 let hero: HeroScene | null = null;
+let heroBooting = false;
+let introTimer: number | null = null;
 
 const canSubmit = computed(() => username.value.trim().length > 0 && password.value.length > 0 && !submitting.value);
+
+watch(
+  () => ui.reducedMotion,
+  (reduced) => {
+    if (reduced) {
+      clearIntroTimer();
+      introDone.value = true;
+      canReplay.value = true;
+    }
+    void nextTick(() => void syncHero());
+  }
+);
 
 /**
  * 被管理员"请出"的原因（`T-P615`）。
@@ -72,7 +86,7 @@ function playIntro(): void {
     return;
   }
   introDone.value = false;
-  window.setTimeout(() => {
+  introTimer = window.setTimeout(() => {
     introDone.value = true;
     canReplay.value = true;
     try {
@@ -83,39 +97,63 @@ function playIntro(): void {
   }, 760);
 }
 
+function clearIntroTimer(): void {
+  if (introTimer !== null) {
+    window.clearTimeout(introTimer);
+    introTimer = null;
+  }
+}
+
 function skipIntro(): void {
+  clearIntroTimer();
   introDone.value = true;
   canReplay.value = true;
 }
 
 function replay(): void {
+  clearIntroTimer();
   introDone.value = false;
-  window.setTimeout(() => {
+  introTimer = window.setTimeout(() => {
     introDone.value = true;
   }, 80);
+}
+
+/** 3D 主视觉的启动/停止统一走这里：用户开关或 OS 偏好都会生效。 */
+async function syncHero(): Promise<void> {
+  if (prefersReducedMotion()) {
+    hero?.dispose();
+    hero = null;
+    return;
+  }
+  if (hero || heroBooting || !sceneHost.value) {
+    return;
+  }
+  heroBooting = true;
+  try {
+    const { HeroScene: Scene } = await import("@/three/HeroScene");
+    if (!sceneHost.value || prefersReducedMotion()) {
+      return;
+    }
+    hero = new Scene(sceneHost.value);
+  } catch {
+    // WebGL 不可用：深色渐变背景本身仍是完整视觉，不阻断登录
+    hero = null;
+  } finally {
+    heroBooting = false;
+  }
 }
 
 onMounted(() => {
   playIntro();
   if (prefersReducedMotion()) {
+    introDone.value = true;
     return;
   }
-  void nextTick(async () => {
-    if (!sceneHost.value) {
-      return;
-    }
-    try {
-      // 动态加载：首屏文案与表单先可用，three 在空闲时再下载
-      const { HeroScene: Scene } = await import("@/three/HeroScene");
-      hero = new Scene(sceneHost.value);
-    } catch {
-      // WebGL 不可用：深色渐变背景本身仍是完整视觉，不阻断登录
-      hero = null;
-    }
-  });
+  void nextTick(() => void syncHero());
 });
 
 onBeforeUnmount(() => {
+  clearIntroTimer();
   hero?.dispose();
   hero = null;
 });
@@ -173,7 +211,20 @@ async function submit(): Promise<void> {
           <small>WXXM · SERVICE OS</small>
         </span>
       </span>
-      <span class="login__edition">售后维修 · 质保追溯 · 审计留痕</span>
+      <div class="login__top-actions">
+        <span class="login__edition">售后维修 · 质保追溯 · 审计留痕</span>
+        <button
+          type="button"
+          class="login__motion"
+          :class="{ 'is-on': ui.reducedMotion }"
+          :aria-pressed="ui.reducedMotion"
+          :title="ui.reducedMotion ? '已减少动态效果（系统偏好仍会生效）' : '减少动态效果'"
+          @click="ui.setReducedMotion(!ui.reducedMotion)"
+        >
+          <AppIcon name="activity" :size="13" />
+          {{ ui.reducedMotion ? "动效已减少" : "减少动效" }}
+        </button>
+      </div>
     </header>
 
     <div class="login__layout">
@@ -281,8 +332,7 @@ async function submit(): Promise<void> {
           </form>
 
           <p class="login__hint">
-            首次启动需由维护者用环境变量置备口令（见 <code>docs/design/19-local-runbook.md</code>），
-            仓库与页面均不保存口令。
+            内部员工账号 · 口令只由部署环境置备，仓库与页面均不保存。
           </p>
         </div>
 
@@ -317,25 +367,26 @@ async function submit(): Promise<void> {
   isolation: isolate;
 }
 
-/* 3D 主视觉：铺满，内容叠在上层 */
+/* 3D 主视觉：只占右侧产品舞台，避免整块深色模型压住标题 */
 .login__scene {
   position: absolute;
-  inset: -6% -4% auto -4%;
-  height: 108%;
+  inset: 2% -4% 2% 42%;
   z-index: -3;
-  opacity: 0.95;
+  opacity: 1;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
 }
 .login__scene :deep(canvas) { display: block; width: 100% !important; height: 100% !important; }
 
-/* 左侧压暗保证文字对比，右侧留出设备轮廓 */
+/* 左侧压暗保证标题对比，右侧把空间让给设备 */
 .login__veil {
   position: absolute;
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(120% 90% at 78% 42%, rgba(47, 208, 178, 0.16), transparent 58%),
-    radial-gradient(90% 80% at 12% 18%, rgba(6, 20, 21, 0.2), rgba(4, 10, 11, 0.92) 62%),
-    linear-gradient(100deg, rgba(4, 10, 11, 0.96) 0%, rgba(4, 10, 11, 0.66) 44%, rgba(4, 10, 11, 0.2) 100%);
+    radial-gradient(90% 90% at 82% 44%, rgba(47, 208, 178, 0.13), transparent 58%),
+    radial-gradient(70% 80% at 12% 18%, rgba(6, 20, 21, 0.28), rgba(4, 10, 11, 0.92) 70%),
+    linear-gradient(100deg, rgba(4, 10, 11, 0.94) 0%, rgba(4, 10, 11, 0.68) 42%, rgba(4, 10, 11, 0.12) 100%);
 }
 .login__grain {
   position: absolute;
@@ -377,6 +428,26 @@ async function submit(): Promise<void> {
   font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+.login__top-actions { display: inline-flex; align-items: center; gap: 10px; }
+.login__motion {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--scene-text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.login__motion:hover { color: #fff; border-color: rgba(255, 255, 255, 0.32); }
+.login__motion.is-on {
+  border-color: rgba(47, 208, 178, 0.42);
+  background: rgba(47, 208, 178, 0.12);
+  color: var(--jade-300);
 }
 
 /* 主体 */
@@ -612,11 +683,17 @@ async function submit(): Promise<void> {
   .login__card { margin: 0 auto; }
 }
 @media (max-width: 640px) {
-  .login__layout { align-items: center; justify-content: center; }
   .login__top { padding: var(--space-5) var(--space-4); }
   .login__edition { display: none; }
-  .login__layout { padding: var(--space-4) var(--space-4) var(--space-7); align-items: flex-start; }
-  .login__scene { display: none; }
+  .login__layout { padding: var(--space-5) var(--space-4) var(--space-7); align-items: center; justify-content: center; }
+  .login__scene {
+    display: block;
+    inset: 10% -32% auto -32%;
+    height: 46%;
+    opacity: 0.34;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 92%);
+    mask-image: linear-gradient(180deg, #000 0%, transparent 92%);
+  }
   .login__card { padding: 22px 18px 18px; border-radius: var(--radius-xl); }
   .login__title { font-size: var(--text-xl); }
   .login__skip { bottom: 54px; right: 12px; }
@@ -628,4 +705,8 @@ async function submit(): Promise<void> {
   .intro { transition: none; }
   .login__scan, .login__device-dot { animation: none; }
 }
+
+html[data-reduced-motion="true"] .intro { transition: none; }
+html[data-reduced-motion="true"] .login__scan,
+html[data-reduced-motion="true"] .login__device-dot { animation: none; }
 </style>
