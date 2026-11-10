@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { navItems, type NavGroup } from "@/router/routes";
+import { dashboardViewFor } from "@/utils/dashboardRole";
 import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import AppIcon from "@/components/ui/AppIcon.vue";
@@ -39,6 +40,7 @@ const roleText = computed(() => {
 });
 
 const initials = computed(() => auth.displayName.slice(0, 1).toUpperCase());
+const dashboardLabel = computed(() => dashboardViewFor(auth.roles).title);
 
 /** 详情页归属：让侧边栏在详情页仍高亮父级，而不是整列失去焦点。 */
 const DETAIL_PARENT: Record<string, string> = {
@@ -57,9 +59,9 @@ function isActive(name: string, path: string): boolean {
 const breadcrumbs = computed(() => {
   const title = route.meta.title;
   if (!title || route.name === "dashboard") {
-    return [{ label: "运营总览", to: "/" }];
+    return [{ label: dashboardLabel.value, to: "/" }];
   }
-  const crumbs = [{ label: "运营总览", to: "/" }];
+  const crumbs = [{ label: dashboardLabel.value, to: "/" }];
   if (route.meta.breadcrumb) {
     crumbs.push({ label: route.meta.breadcrumb, to: route.name === "order-detail" ? "/orders" : route.path });
   }
@@ -126,12 +128,12 @@ watch(
             :to="item.path"
             class="nav__link"
             :class="{ 'nav__link--active': isActive(item.name, item.path) }"
-            :aria-label="ui.sidebarCollapsed ? item.title : undefined"
+            :aria-label="ui.sidebarCollapsed ? (item.name === 'dashboard' ? dashboardLabel : item.title) : undefined"
             :aria-current="isActive(item.name, item.path) ? 'page' : undefined"
-            :title="ui.sidebarCollapsed ? item.title : undefined"
+            :title="ui.sidebarCollapsed ? (item.name === 'dashboard' ? dashboardLabel : item.title) : undefined"
           >
             <span class="nav__icon"><AppIcon :name="item.icon" :size="17" /></span>
-            <span class="nav__label">{{ item.title }}</span>
+            <span class="nav__label">{{ item.name === "dashboard" ? dashboardLabel : item.title }}</span>
             <span v-if="item.planned" class="nav__badge">规划</span>
             <span class="nav__active-dot" aria-hidden="true" />
           </RouterLink>
@@ -181,6 +183,17 @@ watch(
         </nav>
 
         <div class="topbar__right">
+          <button
+            type="button"
+            class="motion-toggle"
+            :class="{ 'is-on': ui.reducedMotion }"
+            :aria-pressed="ui.reducedMotion"
+            :title="ui.reducedMotion ? '已减少动态效果（系统偏好仍会生效）' : '减少动态效果'"
+            @click="ui.setReducedMotion(!ui.reducedMotion)"
+          >
+            <AppIcon name="activity" :size="15" />
+            <span class="motion-toggle__text">{{ ui.reducedMotion ? "减少动效" : "动效开启" }}</span>
+          </button>
           <button type="button" class="cmd-trigger" @click="palette?.open()">
             <AppIcon name="search" :size="15" />
             <span class="cmd-trigger__text">搜索</span>
@@ -456,6 +469,25 @@ watch(
 }
 
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.motion-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+  transition: border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
+}
+.motion-toggle:hover { border-color: var(--color-border-strong); color: var(--color-text-secondary); }
+.motion-toggle.is-on {
+  border-color: var(--color-primary-soft-border);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
 .cmd-trigger {
   display: inline-flex;
   align-items: center;
@@ -516,7 +548,8 @@ watch(
 }
 
 @media (max-width: 720px) {
-  .topbar__user, .cmd-trigger__text, .cmd-trigger__kbd { display: none; }
+  .topbar__user, .cmd-trigger__text, .cmd-trigger__kbd, .motion-toggle__text { display: none; }
   .cmd-trigger { width: 32px; padding: 0; justify-content: center; }
+  .motion-toggle { width: 32px; padding: 0; justify-content: center; }
 }
 </style>

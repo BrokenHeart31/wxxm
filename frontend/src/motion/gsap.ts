@@ -21,12 +21,19 @@ export function ensureGsap(): typeof gsap {
   return gsap;
 }
 
-/** 减少动态偏好：所有"编排"必须先问这一句。 */
+/** 减少动态偏好：用户开关与 OS 偏好取或；所有"编排"必须先问这一句。 */
 export function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || !window.matchMedia) {
+  if (typeof window === "undefined") {
     return false;
   }
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const manual = (() => {
+    try {
+      return window.localStorage.getItem("wxxm.ui.reducedMotion") === "1";
+    } catch {
+      return false;
+    }
+  })();
+  return manual || (window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)").matches : false);
 }
 
 /** 低性能设备（核显/省电模式）判定：3D 与重动效降级。 */

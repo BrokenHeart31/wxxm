@@ -61,7 +61,11 @@ export function inventoryRisk(part: PartItem, stock: PartStockView): InventoryRi
   };
 }
 
-export function riskLevel(risk: InventoryRisk): "danger" | "warning" | "ok" {
+/** 库存风险分级：<=0 缺货，<=3 低库存，其余正常；未初始化 = 未知，不得误报缺货。 */
+export function riskLevel(risk: InventoryRisk): "danger" | "warning" | "ok" | "unknown" {
+  if (!risk.initialized) {
+    return "unknown";
+  }
   if (risk.available <= 0) {
     return "danger";
   }

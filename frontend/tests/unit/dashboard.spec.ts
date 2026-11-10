@@ -55,21 +55,22 @@ describe("dashboard metrics", () => {
     expect(averageLeadTimeDays(orders)).toBe(2.5);
   });
 
-  it("库存风险分级：<=0 缺货，<=3 低库存，其余正常", () => {
+  it("库存风险分级：<=0 缺货，<=3 低库存，其余正常；未初始化为未知", () => {
     const part = { partId: 1, code: "P", name: "件", unit: "件", refPrice: "1.00", status: 1 };
-    const stock = (available: string) => ({
+    const stock = (available: string, initialized = true) => ({
       partId: 1,
       branchId: 1,
       qtyOnHand: available,
       qtyReserved: "0.00",
       available,
       version: 0,
-      stockInitialized: true,
+      stockInitialized: initialized,
       updatedAt: null
     });
     expect(riskLevel(inventoryRisk(part, stock("0.00")))).toBe("danger");
     expect(riskLevel(inventoryRisk(part, stock("3.00")))).toBe("warning");
     expect(riskLevel(inventoryRisk(part, stock("4.00")))).toBe("ok");
+    expect(riskLevel(inventoryRisk(part, stock("0.00", false)))).toBe("unknown");
   });
 
   it("状态分布固定八态顺序且补零", () => {

@@ -17,6 +17,8 @@ import {
 } from "@/utils/dashboard";
 import { formatDate, formatDateTime, warrantyLabel } from "@/utils/format";
 import { statusMeta } from "@/utils/orderStatus";
+import { dashboardViewFor, resolveDashboardRole, type RoleViewSpec } from "@/utils/dashboardRole";
+import { useAuthStore } from "@/stores/auth";
 import { useCountUp } from "@/motion/interactions";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppIcon from "@/components/ui/AppIcon.vue";
@@ -27,25 +29,52 @@ import StatCard from "@/components/ui/StatCard.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 
 /**
- * 运营总览（`T-P208` / `T-P311`）。
+ * 运营总览 / 七角色工作台（`T-P208` / `T-P311` / `T-P631`）。
  *
- * <p>**信息层级（按"下一步做什么"排，不按"卡片好不好看"排）**：
- * ① 待处理调度（谁卡在谁手上）→ ② 六个关键指标（现在什么规模）→ ③ 最近工单与状态分布（趋势）
- * → ④ 库存风险 → ⑤ 指标口径（折叠，不再占一屏）。
+ * <p>**角色化原则**：页面按“当前账号最高优先级的角色”给出关注队列与快捷入口，
+ * 但**数据请求与入口始终按权限码判断**——FIN 没有 `part:read` 时，本页不发配件请求，
+ * 也不会显示“配件台账”假入口；后端 `@PreAuthorize` 仍是最终边界。
  *
- * <p>**本轮视觉重构不改口径**：所有数字仍逐项来自真实接口；首屏"最久等待"只是从调度队列里
- * 取 created_at 最早的一条，没有新增计算规则，也没有引入假数据。
+ * <p>**不改口径**：所有数字仍逐项来自真实接口；列表接口不支持“负责人筛选”，
+ * 因此队列写“当前数据范围内”，不写“我的工单”。
  */
 const STATUS_CODES = [10, 20, 30, 40, 50, 60, 70, 80];
-/** 队列每列取几条：固定 4 条，配合固定行高，数据到达前后不改变卡片高度（CLS）。 */
 const QUEUE_SIZE = 3;
-/** 库存风险最多检查的配件数（避免"100 个配件 = 100 个请求"的扇出；超出时页面如实标注）。 */
 const STOCK_SCAN_LIMIT = 60;
-/** 库存请求并发上限：串行太慢，全并发会在首屏制造请求尖峰。 */
 const STOCK_CONCURRENCY = 6;
+
+type StatTone = "neutral" | "primary" | "warning" | "danger" | "success" | "info";
+interface StatMetric {
+  compact: true;
+  label: string;
+  value: string | number;
+  unit?: string;
+  hint: string;
+  tone: StatTone;
+  icon: string;
+}
+
+const auth = useAuthStore();
+const activeRole = computed(() => resolveDashboardRole(auth.roles));
+const roleSpec = computed<RoleViewSpec>(() => dashboardViewFor(auth.roles));
+
+const quickActions = computed(() => {
+  const actions: Array<{ to: string; label: string; perms: string[] }> = [
+    { to: "/orders", label: "维修工单", perms: ["order:read"] },
+    { to: "/parts", label: "配件台账", perms: ["part:read"] },
+    { to: "/customers", label: "客户档案", perms: ["customer:read"] },
+    { to: "/devices", label: "设备档案", perms: ["device:read"] },
+    { to: "/knowledge", label: "知识库", perms: ["kb:read"] },
+    { to: "/system", label: "系统管理", perms: ["sys:config:read"] }
+  ];
+  return actions.filter((action) => auth.hasAnyPerm(action.perms)).slice(0, 4);
+});
+
+const canReadParts = computed(() => auth.hasPerm("part:read"));
 
 const loading = ref(true);
 const error = ref<string | null>(null);
+const stockError = ref<string | null>(null);
 const counts = ref<StatusCount[]>([]);
 const recent = ref<OrderListItem[]>([]);
 const delivered = ref<OrderListItem[]>([]);
@@ -58,28 +87,25 @@ const totalParts = ref(0);
 const total = computed(() => totalOrders(counts.value));
 const pending = computed(() => pendingCount(counts.value));
 const diagnosing = computed(() => countOf(counts.value, 20));
+const received = computed(() => countOf(counts.value, 10));
 const repairing = computed(() => countOf(counts.value, 40));
+const waitingQuote = computed(() => countOf(counts.value, 30));
+const waitingQc = computed(() => countOf(counts.value, 50));
 const ready = computed(() => countOf(counts.value, 60));
 const deliveredCount = computed(() => countOf(counts.value, 70));
 const leadTime = computed(() => averageLeadTimeDays(delivered.value));
-const risky = computed(() => risks.value.filter((risk) => riskLevel(risk) !== "ok"));
+const risky = computed(() => risks.value.filter((risk) => ["danger", "warning"].includes(riskLevel(risk))));
+const uninitializedStock = computed(() => risks.value.filter((risk) => !risk.initialized).length);
 
-const queue = ref<{ quote: OrderListItem[]; qc: OrderListItem[]; ready: OrderListItem[] }>({
-  quote: [],
-  qc: [],
-  ready: []
-});
-const waitingQuote = computed(() => countOf(counts.value, 30));
-const waitingQc = computed(() => countOf(counts.value, 50));
-const waitingReady = computed(() => countOf(counts.value, 60));
-const dispatchTotal = computed(() => waitingQuote.value + waitingQc.value + waitingReady.value);
+const queue = ref<Record<number, OrderListItem[]>>({});
+const dispatchTotal = computed(() => roleSpec.value.queues.reduce((sum, spec) => sum + countOf(counts.value, spec.code), 0));
 
 /** 首屏数字滚动：只用于叙事区；KPI 数字必须立即可读（数据口径测试要读它）。 */
 const heroTotal = useCountUp(total, { duration: 0.95 });
 
-/** 队列中等待最久的一条（真实数据；没有队列时为空）。 */
+/** 队列中等待最久的一条（仅当前三列样本；不声称全局最久）。 */
 const focusOrder = computed<OrderListItem | null>(() => {
-  const all = [...queue.value.quote, ...queue.value.qc, ...queue.value.ready];
+  const all = roleSpec.value.queues.flatMap((spec) => queue.value[spec.code] ?? []);
   if (all.length === 0) {
     return null;
   }
@@ -92,11 +118,93 @@ const focusOrder = computed<OrderListItem | null>(() => {
 
 const focusWait = computed(() => (focusOrder.value ? relativeTime(focusOrder.value.createdAt) : "—"));
 
-const pipeline = computed(() => [
-  { code: 30, label: "待客户确认", count: waitingQuote.value },
-  { code: 50, label: "待质检", count: waitingQc.value },
-  { code: 60, label: "待交付", count: waitingReady.value }
-]);
+const pipeline = computed(() =>
+  roleSpec.value.queues.map((spec) => ({
+    code: spec.code,
+    label: spec.label,
+    count: countOf(counts.value, spec.code)
+  }))
+);
+
+const dispatchFormula = computed(() => {
+  if (activeRole.value === "ADMIN" || activeRole.value === "MGR") {
+    return [
+      `调度口径＝待确认 ${waitingQuote.value} ＋ 待质检 ${waitingQc.value} ＋ 待交付 ${ready.value}；`,
+      `「待处理 ${pending.value}」＝诊断中 ${diagnosing.value} ＋ 待确认 ${waitingQuote.value} ＋ 待质检 ${waitingQc.value}。`,
+      "两个口径的成员不同，数字不相等是正常的，不是漏算。"
+    ];
+  }
+  return [
+    `${roleSpec.value.queues.map((spec) => `${spec.label} ${countOf(counts.value, spec.code)}`).join(" ＋ ")}；`,
+    "队列为当前数据范围内的最近样本，不表示个人归属。"
+  ];
+});
+
+const leadHint = computed(() =>
+  deliveredCount.value > 0 ? `基于 ${delivered.value.length} 个已交付样本` : "暂无已交付样本"
+);
+
+const kpis = computed<StatMetric[]>(() => {
+  const common = { compact: true } as const;
+  if (activeRole.value === "ADMIN" || activeRole.value === "MGR") {
+    return [
+      { ...common, label: "全部工单", value: total.value, hint: "八态合计（逐态 COUNT）", tone: "neutral", icon: "orders" },
+      { ...common, label: "待处理", value: pending.value, hint: "诊断中 + 待确认 + 待质检", tone: "warning", icon: "clock" },
+      { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
+      { ...common, label: "待交付", value: ready.value, hint: "质检通过或 NFF 结案", tone: "success", icon: "package" },
+      { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
+      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用量 ≤ 3 或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+    ];
+  }
+  if (activeRole.value === "CS") {
+    return [
+      { ...common, label: "全部工单", value: total.value, hint: "当前数据范围内", tone: "neutral", icon: "orders" },
+      { ...common, label: "待受理", value: received.value, hint: "刚报修，尚未分派", tone: "primary", icon: "plus" },
+      { ...common, label: "待客户确认", value: waitingQuote.value, hint: "报价等待客户回复", tone: "warning", icon: "clock" },
+      { ...common, label: "待交付", value: ready.value, hint: "可通知客户取机", tone: "success", icon: "package" },
+      { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
+      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用量 ≤ 3 或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+    ];
+  }
+  if (activeRole.value === "TECH") {
+    return [
+      { ...common, label: "全部工单", value: total.value, hint: "当前数据范围内", tone: "neutral", icon: "orders" },
+      { ...common, label: "诊断中", value: diagnosing.value, hint: "等待诊断结论", tone: "info", icon: "search" },
+      { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
+      { ...common, label: "待质检", value: waitingQc.value, hint: "维修完成后等待质检", tone: "warning", icon: "check" },
+      { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
+      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用量 ≤ 3 或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+    ];
+  }
+  if (activeRole.value === "QC") {
+    return [
+      { ...common, label: "全部工单", value: total.value, hint: "当前数据范围内", tone: "neutral", icon: "orders" },
+      { ...common, label: "待质检", value: waitingQc.value, hint: "等待质检结论", tone: "primary", icon: "check" },
+      { ...common, label: "待交付", value: ready.value, hint: "质检通过后可交付", tone: "info", icon: "package" },
+      { ...common, label: "已交付", value: deliveredCount.value, hint: "绝对终态，不可回退", tone: "success", icon: "shield" },
+      { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
+      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用量 ≤ 3 或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+    ];
+  }
+  if (activeRole.value === "WH") {
+    return [
+      { ...common, label: "已扫描配件", value: scannedParts.value, hint: totalParts.value > scannedParts.value ? `共 ${totalParts.value} 个配件` : "全部配件", tone: "neutral", icon: "box" },
+      { ...common, label: "库存告警", value: risky.value.length, hint: "低库存 + 缺货（不含未初始化）", tone: risky.value.length > 0 ? "danger" : "success", icon: "alert" },
+      { ...common, label: "未初始化库存", value: uninitializedStock.value, hint: "未录入台账，不能判为缺货", tone: uninitializedStock.value > 0 ? "warning" : "neutral", icon: "info" },
+      { ...common, label: "维修中", value: repairing.value, hint: "业务背景，不推断用料", tone: "info", icon: "wrench" },
+      { ...common, label: "待质检", value: waitingQc.value, hint: "业务背景", tone: "warning", icon: "check" },
+      { ...common, label: "待交付", value: ready.value, hint: "业务背景", tone: "success", icon: "package" }
+    ];
+  }
+  return [
+    { ...common, label: "全部工单", value: total.value, hint: "当前数据范围内", tone: "neutral", icon: "orders" },
+    { ...common, label: "待客户确认", value: waitingQuote.value, hint: "报价等待客户回复", tone: "warning", icon: "clock" },
+    { ...common, label: "待交付", value: ready.value, hint: "交付前应收核对", tone: "info", icon: "package" },
+    { ...common, label: "已交付", value: deliveredCount.value, hint: "金额明细在工单详情", tone: "success", icon: "shield" },
+    { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
+    { ...common, label: "最近工单", value: recent.value.length, hint: "本页展示最近 6 条", tone: "neutral", icon: "list" }
+  ];
+});
 
 /**
  * 相对时间（"2 小时前"）：列表里比绝对时间更容易扫。
@@ -159,31 +267,46 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
+  stockError.value = null;
   try {
-    const [countPages, recentPage, deliveredPage, partPage, quoteQueue, qcQueue, readyQueue] = await Promise.all([
+    const queueSpecs = roleSpec.value.queues;
+    const [countPages, recentPage, deliveredPage, ...queuePages] = await Promise.all([
       Promise.all(STATUS_CODES.map((code) => orderApi.list({ status: [code], size: 1 }))),
       orderApi.list({ size: 6 }),
       orderApi.list({ status: [70], size: 100 }),
-      partApi.list({ size: 100 }),
-      orderApi.list({ status: [30], size: QUEUE_SIZE }),
-      orderApi.list({ status: [50], size: QUEUE_SIZE }),
-      orderApi.list({ status: [60], size: QUEUE_SIZE })
+      ...queueSpecs.map((spec) => orderApi.list({ status: [spec.code], size: QUEUE_SIZE }))
     ]);
-    queue.value = { quote: quoteQueue.records, qc: qcQueue.records, ready: readyQueue.records };
 
-    counts.value = countPages.map((page, index) => ({ code: STATUS_CODES[index], count: page.total }));
+    const queueNext: Record<number, OrderListItem[]> = {};
+    queueSpecs.forEach((spec, index) => {
+      queueNext[spec.code] = queuePages[index]?.records ?? [];
+    });
+    queue.value = queueNext;
+    counts.value = countPages.map((page, index) => ({ code: STATUS_CODES[index]!, count: page.total }));
     recent.value = recentPage.records;
     delivered.value = deliveredPage.records;
-    parts.value = partPage.records;
-
-    totalParts.value = partPage.total;
-    const scanned = partPage.records.slice(0, STOCK_SCAN_LIMIT);
-    scannedParts.value = scanned.length;
-    const stocks = await mapLimit(scanned, STOCK_CONCURRENCY, (part: PartItem): Promise<PartStockView> =>
-      partApi.stock(part.partId)
-    );
-    risks.value = scanned.map((part, index) => inventoryRisk(part, stocks[index]));
+    parts.value = [];
+    risks.value = [];
+    totalParts.value = 0;
+    scannedParts.value = 0;
     refreshedAt.value = new Date();
+
+    // FIN 等无 part:read 的角色：零配件请求，不产生 403，也不显示假库存口径。
+    if (canReadParts.value) {
+      try {
+        const partPage = await partApi.list({ size: 100 });
+        parts.value = partPage.records;
+        totalParts.value = partPage.total;
+        const scanned = partPage.records.slice(0, STOCK_SCAN_LIMIT);
+        scannedParts.value = scanned.length;
+        const stocks = await mapLimit(scanned, STOCK_CONCURRENCY, (part: PartItem): Promise<PartStockView> =>
+          partApi.stock(part.partId)
+        );
+        risks.value = scanned.map((part, index) => inventoryRisk(part, stocks[index]!));
+      } catch (ex) {
+        stockError.value = errorMessage(ex);
+      }
+    }
   } catch (ex) {
     error.value = errorMessage(ex);
   } finally {
@@ -207,15 +330,22 @@ onMounted(load);
       <div class="hero__inner">
         <div class="hero__main">
           <PageHeader
-            eyebrow="运营 · Operations"
-            title="运营总览"
-            description="先看待处理调度（谁在等下一步），再看整体面。所有数字来自实时接口，不缓存、不估算。"
+            :eyebrow="roleSpec.eyebrow"
+            :title="roleSpec.title"
+            :description="roleSpec.description"
           >
             <template #actions>
               <span class="refresh-time">{{ refreshedAt ? `更新于 ${refreshedAt.toLocaleTimeString("zh-CN", { hour12: false })}` : "" }}</span>
               <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>
             </template>
           </PageHeader>
+
+          <nav class="role-actions" aria-label="角色快捷入口">
+            <RouterLink v-for="action in quickActions" :key="action.to" :to="action.to" class="role-actions__link">
+              {{ action.label }}
+              <AppIcon name="arrowRight" :size="12" />
+            </RouterLink>
+          </nav>
 
           <div class="hero__stats">
             <div class="hero__stat">
@@ -225,15 +355,15 @@ onMounted(load);
             </div>
             <div class="hero__divider" aria-hidden="true" />
             <div class="hero__stat">
-              <span class="hero__stat-label">在途调度</span>
+              <span class="hero__stat-label">{{ roleSpec.heroSecondaryLabel }}</span>
               <strong class="hero__stat-value mono">{{ dispatchTotal }}</strong>
-              <span class="hero__stat-hint">待确认 + 待质检 + 待交付</span>
+              <span class="hero__stat-hint">{{ roleSpec.queues.map((item) => item.label).join(" + ") }}</span>
             </div>
           </div>
         </div>
 
         <aside class="focus" aria-label="最久等待工单">
-          <p class="focus__eyebrow"><span class="dot" aria-hidden="true" />当前最久等待</p>
+          <p class="focus__eyebrow"><span class="dot" aria-hidden="true" />队列焦点 · 较久等待</p>
           <template v-if="focusOrder">
             <RouterLink :to="`/orders/${focusOrder.orderId}`" class="focus__body">
               <span class="focus__no mono">{{ focusOrder.orderNo }}</span>
@@ -288,102 +418,61 @@ onMounted(load);
             </p>
           </div>
           <p class="dispatch__formula">
-            调度口径＝待确认 {{ waitingQuote }} ＋ 待质检 {{ waitingQc }} ＋ 待交付 {{ waitingReady }}；
-            「待处理 {{ pending }}」＝诊断中 {{ diagnosing }} ＋ 待确认 {{ waitingQuote }} ＋ 待质检 {{ waitingQc }}。
-            <span class="dispatch__formula-note">两个口径的成员不同，数字不相等是正常的，不是漏算。</span>
+            <span v-for="(line, index) in dispatchFormula" :key="index" :class="{ 'dispatch__formula-note': index === dispatchFormula.length - 1 }">
+              {{ line }}
+            </span>
           </p>
         </header>
 
         <div class="dispatch__cols">
-          <article class="dispatch__col dispatch__col--quote">
+          <article
+            v-for="spec in roleSpec.queues"
+            :key="spec.code"
+            class="dispatch__col"
+            :class="`dispatch__col--${spec.tone}`"
+          >
             <div class="dispatch__col-head">
               <div class="dispatch__col-title">
-                <span class="dispatch__stage" aria-hidden="true">01</span>
-                <h3>待客户确认报价</h3>
+                <span class="dispatch__stage" aria-hidden="true">{{ String(spec.code).padStart(2, "0") }}</span>
+                <h3>{{ spec.label }}</h3>
               </div>
-              <span class="dispatch__count">{{ waitingQuote }}</span>
+              <span class="dispatch__count">{{ countOf(counts, spec.code) }}</span>
             </div>
             <ul class="dispatch__list">
-              <li v-for="order in queue.quote" :key="order.orderId">
+              <li v-for="order in queue[spec.code] ?? []" :key="order.orderId">
                 <RouterLink :to="`/orders/${order.orderId}`" class="dispatch__link">
                   <span class="dispatch__no mono">{{ order.orderNo }}</span>
                   <span class="dispatch__time">{{ relativeTime(order.createdAt) }}</span>
                   <span class="dispatch__meta">{{ order.customerName }} · {{ order.deviceModel }}</span>
                 </RouterLink>
               </li>
-              <li v-if="queue.quote.length > 0 && waitingQuote > queue.quote.length" class="dispatch__more">
-                另有 {{ waitingQuote - queue.quote.length }} 单未展开
+              <li
+                v-if="(queue[spec.code] ?? []).length > 0 && countOf(counts, spec.code) > (queue[spec.code] ?? []).length"
+                class="dispatch__more"
+              >
+                另有 {{ countOf(counts, spec.code) - (queue[spec.code] ?? []).length }} 单未展开
               </li>
-              <li v-if="queue.quote.length === 0" class="dispatch__empty">没有待确认报价</li>
+              <li v-if="(queue[spec.code] ?? []).length === 0" class="dispatch__empty">当前没有{{ spec.label }}工单</li>
             </ul>
-            <RouterLink to="/orders?status=30" class="dispatch__all">查看全部 {{ waitingQuote }} 单 <AppIcon name="arrowRight" :size="12" /></RouterLink>
-          </article>
-
-          <article class="dispatch__col dispatch__col--qc">
-            <div class="dispatch__col-head">
-              <div class="dispatch__col-title">
-                <span class="dispatch__stage" aria-hidden="true">02</span>
-                <h3>待质检</h3>
-              </div>
-              <span class="dispatch__count">{{ waitingQc }}</span>
-            </div>
-            <ul class="dispatch__list">
-              <li v-for="order in queue.qc" :key="order.orderId">
-                <RouterLink :to="`/orders/${order.orderId}`" class="dispatch__link">
-                  <span class="dispatch__no mono">{{ order.orderNo }}</span>
-                  <span class="dispatch__time">{{ relativeTime(order.createdAt) }}</span>
-                  <span class="dispatch__meta">{{ order.customerName }} · {{ order.deviceModel }}</span>
-                </RouterLink>
-              </li>
-              <li v-if="queue.qc.length > 0 && waitingQc > queue.qc.length" class="dispatch__more">
-                另有 {{ waitingQc - queue.qc.length }} 单未展开
-              </li>
-              <li v-if="queue.qc.length === 0" class="dispatch__empty">没有待质检工单</li>
-            </ul>
-            <RouterLink to="/orders?status=50" class="dispatch__all">查看全部 {{ waitingQc }} 单 <AppIcon name="arrowRight" :size="12" /></RouterLink>
-          </article>
-
-          <article class="dispatch__col dispatch__col--ready">
-            <div class="dispatch__col-head">
-              <div class="dispatch__col-title">
-                <span class="dispatch__stage" aria-hidden="true">03</span>
-                <h3>待交付</h3>
-              </div>
-              <span class="dispatch__count">{{ waitingReady }}</span>
-            </div>
-            <ul class="dispatch__list">
-              <li v-for="order in queue.ready" :key="order.orderId">
-                <RouterLink :to="`/orders/${order.orderId}`" class="dispatch__link">
-                  <span class="dispatch__no mono">{{ order.orderNo }}</span>
-                  <span class="dispatch__time">{{ relativeTime(order.createdAt) }}</span>
-                  <span class="dispatch__meta">{{ order.customerName }} · {{ order.deviceModel }}</span>
-                </RouterLink>
-              </li>
-              <li v-if="queue.ready.length > 0 && waitingReady > queue.ready.length" class="dispatch__more">
-                另有 {{ waitingReady - queue.ready.length }} 单未展开
-              </li>
-              <li v-if="queue.ready.length === 0" class="dispatch__empty">没有待交付工单</li>
-            </ul>
-            <RouterLink to="/orders?status=60" class="dispatch__all">查看全部 {{ waitingReady }} 单 <AppIcon name="arrowRight" :size="12" /></RouterLink>
+            <RouterLink :to="`/orders?status=${spec.code}`" class="dispatch__all">
+              查看全部 {{ countOf(counts, spec.code) }} 单 <AppIcon name="arrowRight" :size="12" />
+            </RouterLink>
           </article>
         </div>
       </section>
 
       <section v-reveal="1" class="kpis" aria-label="关键指标">
-        <StatCard compact label="全部工单" :value="total" hint="八态合计（逐态 COUNT）" tone="neutral" icon="orders" />
-        <StatCard compact label="待处理" :value="pending" hint="诊断中 + 待确认 + 待质检" tone="warning" icon="clock" />
-        <StatCard compact label="维修中" :value="repairing" hint="报价已确认，正在维修" tone="primary" icon="wrench" />
-        <StatCard compact label="待交付" :value="ready" hint="质检通过或 NFF 结案" tone="success" icon="package" />
         <StatCard
+          v-for="metric in kpis"
+          :key="metric.label"
           compact
-          label="平均交付时效"
-          :value="leadTime === null ? '—' : leadTime"
-          :unit="leadTime === null ? '' : '天'"
-          :hint="deliveredCount > 0 ? `基于 ${delivered.length} 个已交付样本` : '暂无已交付样本'"
-          tone="info"
-          icon="activity"
+          :label="metric.label"
+          :value="metric.value"
+          :unit="metric.unit ?? ''"
+          :hint="metric.hint"
+          :tone="metric.tone"
+          :icon="metric.icon"
         />
-        <StatCard compact label="库存告警" :value="risky.length" hint="可用量 ≤ 3 或已缺货" :tone="risky.length > 0 ? 'danger' : 'success'" icon="box" />
       </section>
 
       <div class="dash-grid">
@@ -446,7 +535,7 @@ onMounted(load);
       </div>
 
       <!-- 库存风险：独立全宽条带。放在右列时，空状态会把右列拉得比左表高一截，形成"凸出来"的参差。 -->
-      <section v-reveal="2" class="card risk-band" aria-labelledby="risk-title">
+      <section v-if="canReadParts" v-reveal="2" class="card risk-band" aria-labelledby="risk-title">
         <div class="risk-band__head">
           <div class="risk-band__title">
             <h2 id="risk-title" class="card-title">库存风险</h2>
@@ -458,8 +547,17 @@ onMounted(load);
             <span class="status-dot" aria-hidden="true" />
             {{ risky.length === 0 ? "全部正常" : `${risky.length} 项待补货` }}
           </span>
-          <RouterLink to="/parts" class="text-link">配件台账 <AppIcon name="arrowRight" :size="12" /></RouterLink>
+          <RouterLink v-if="auth.hasPerm('part:read')" to="/parts" class="text-link">配件台账 <AppIcon name="arrowRight" :size="12" /></RouterLink>
         </div>
+
+        <p v-if="stockError" class="risk-error" role="status">
+          <AppIcon name="alert" :size="12" />
+          <span>库存数据暂不可用：{{ stockError }}</span>
+        </p>
+        <p v-else-if="uninitializedStock > 0" class="risk-note" role="status">
+          <AppIcon name="info" :size="12" />
+          <span>{{ uninitializedStock }} 个配件未初始化库存台账，未计入缺货告警。</span>
+        </p>
 
         <p v-if="risky.length === 0" class="risk-empty">
           <span class="risk-empty__icon" aria-hidden="true"><AppIcon name="check" :size="12" /></span>
@@ -471,8 +569,11 @@ onMounted(load);
               <span class="risk__name">{{ risk.name }}</span>
               <span class="mono risk__code">{{ risk.code }}</span>
             </div>
-            <span class="mono risk__num">可用 {{ risk.available }}</span>
-            <StatusBadge :label="risk.available <= 0 ? '缺货' : '低库存'" :tone="risk.available <= 0 ? 'danger' : 'warning'" />
+            <span class="mono risk__num">{{ risk.initialized ? `可用 ${risk.available}` : "未初始化" }}</span>
+            <StatusBadge
+              :label="!risk.initialized ? '未初始化' : risk.available <= 0 ? '缺货' : '低库存'"
+              :tone="!risk.initialized ? 'neutral' : risk.available <= 0 ? 'danger' : 'warning'"
+            />
           </li>
         </ul>
       </section>
@@ -554,6 +655,32 @@ onMounted(load);
 }
 .hero__stat-hint { color: var(--scene-text-faint); font-size: 10px; }
 .hero__divider { width: 1px; background: rgba(255, 255, 255, 0.12); }
+
+.role-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+.role-actions__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--scene-text-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.role-actions__link:hover {
+  color: #fff;
+  border-color: rgba(47, 208, 178, 0.4);
+  background: rgba(47, 208, 178, 0.12);
+  text-decoration: none;
+}
 
 .focus {
   position: relative;
@@ -676,9 +803,10 @@ onMounted(load);
   background: var(--stage-color, var(--color-border-strong));
   opacity: 0.9;
 }
-.dispatch__col--quote { --stage-color: var(--color-warning); }
-.dispatch__col--qc { --stage-color: var(--color-info); }
-.dispatch__col--ready { --stage-color: var(--color-success); }
+.dispatch__col--warning { --stage-color: var(--color-warning); }
+.dispatch__col--info { --stage-color: var(--color-info); }
+.dispatch__col--success { --stage-color: var(--color-success); }
+.dispatch__col--primary { --stage-color: var(--color-primary); }
 
 .dispatch__col-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .dispatch__col-title { display: flex; align-items: center; gap: 8px; }
@@ -809,6 +937,24 @@ onMounted(load);
 }
 .risk-band__state.is-ok { color: var(--color-success); background: var(--color-success-soft); border-color: var(--color-success-border); }
 .risk-band__state.is-alert { color: var(--color-danger); background: var(--color-danger-soft); border-color: var(--color-danger-border); }
+.risk-error,
+.risk-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-5) var(--space-4);
+  padding: 8px var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+.risk-error {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+.risk-note {
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
 .risk-empty {
   display: flex;
   align-items: center;

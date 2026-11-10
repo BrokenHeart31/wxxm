@@ -124,8 +124,9 @@ test.describe("运营总览数据口径", () => {
     let risky = 0;
     for (const part of parts.slice(0, 60)) {
       const stockResponse = await api.get(`/api/parts/${part.partId}/stock`);
-      const stock = ((await stockResponse.json()) as { data: { available: string } }).data;
-      if (Number(stock.available) <= 3) {
+      const stock = ((await stockResponse.json()) as { data: { available: string; stockInitialized: boolean } }).data;
+      // 未初始化库存是“未知”，不能误报为缺货/低库存（与页面 riskLevel 同口径）。
+      if (stock.stockInitialized && Number(stock.available) <= 3) {
         risky += 1;
       }
     }
