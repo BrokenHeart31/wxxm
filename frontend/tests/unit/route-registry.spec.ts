@@ -28,14 +28,13 @@ describe("explicit route registry", () => {
     }
   });
 
-  it("计划中模块必须显式标记 planned=true（已交付模块不得再标 planned）", () => {
-    // P4 已交付知识库（列表/检索/导入/详情），故 knowledge 不应再是"规划中"。
-    // P5 二轮新增的 assistant-stats 是已实现页面，也不带 planned。
+  it("已交付模块不得再标 planned", () => {
+    // P4 知识库、P5 助手统计、P6 系统管理均已交付；planned 只用于真正未开放的模块。
     const knowledge = navItems.find((item) => item.name === "knowledge");
     const system = navItems.find((item) => item.name === "system");
     const assistantStats = navItems.find((item) => item.name === "assistant-stats");
     expect(knowledge?.planned).toBeFalsy();
     expect(assistantStats?.planned).toBeFalsy();
-    expect(system?.planned).toBe(true);
+    expect(system?.planned).toBeFalsy();
   });
 });

@@ -7,13 +7,19 @@ function response(status: number, body: unknown): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
+    headers: new Headers(),
     text: async () => JSON.stringify(body),
     json: async () => body
   } as unknown as Response;
 }
 
 function emptyResponse(status: number): Response {
-  return { ok: status >= 200 && status < 300, status, text: async () => "" } as unknown as Response;
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers(),
+    text: async () => ""
+  } as unknown as Response;
 }
 
 describe("api client", () => {
