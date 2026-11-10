@@ -111,7 +111,7 @@ onMounted(load);
           </p>
           <p class="panel__row">今日：{{ money(stats.budget.dailyUsed, stats.currency) }} / {{ money(stats.budget.dailyLimit, stats.currency) }}</p>
           <p class="panel__row">本月：{{ money(stats.budget.monthlyUsed, stats.currency) }} / {{ money(stats.budget.monthlyLimit, stats.currency) }}</p>
-          <p class="panel__note">限额 0 表示禁止云端花费；负数表示不限额。超预算时 AUTO 回退本地、CLOUD_ONLY 拒绝生成。</p>
+          <p class="panel__note">限额为 0 表示不产生云端费用；负数表示不限额。超出预算后云端请求会被拒绝。</p>
         </section>
 
         <section class="panel" aria-label="路由配置">
@@ -155,7 +155,7 @@ onMounted(load);
         <div class="table-wrap">
           <table class="table">
             <thead>
-              <tr><th>Provider</th><th>模型</th><th>调用</th><th>失败</th><th>平均延迟</th><th>输入/输出 token</th><th>估算成本</th></tr>
+              <tr><th>来源</th><th>模型</th><th>调用</th><th>失败</th><th>平均延迟</th><th>输入/输出 token</th><th>估算成本</th></tr>
             </thead>
             <tbody>
               <tr v-for="row in stats.byModel" :key="`${row.provider}:${row.model}`">

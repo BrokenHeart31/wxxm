@@ -28,7 +28,7 @@ const props = withDefaults(
   {
     ownerId: undefined,
     title: "故障证据附件",
-    description: "支持 JPG / PNG / WebP / PDF，单文件 ≤ 10MB。文件类型由服务端读取文件头判定，不采信扩展名。",
+    description: "支持 JPG / PNG / WebP / PDF，单文件 ≤ 10MB。",
     emptyText: "还没有上传任何证据。",
     embedded: false
   }

@@ -103,7 +103,7 @@ onMounted(load);
     <PageHeader
       title="操作审计"
       eyebrow="系统管理"
-      description="账户、角色、网点与系统配置的操作留痕。只追加：数据库层禁止修改与删除。页面不展示口令、令牌、密钥与客户敏感信息。"
+      description="账户、角色、网点与系统配置的改动记录。记录不可修改与删除，也不包含口令与客户敏感信息。"
     />
 
     <FilterBar label="审计筛选" :busy="loading" @submit="search">

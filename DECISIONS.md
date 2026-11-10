@@ -277,23 +277,24 @@
 - **Consequences**: 多实例 5 秒调度收敛；"改了没生效"的假入口不存在；代价是每次配置变更多两次写（配置行 + 历史行）。
 - **排除**: 把数据库口令/JWT 密钥/模型 Key 放进配置中心；用环境变量当唯一真相（无法审计与回滚）；做"能改但要重启"的在线编辑。
 
-## ADR-0083 · 设备结构图走"静态版本化 SVG + 代码图谱"，第一版不建表
-- **Status**: Accepted · **Date**: 2026-11-06 · 扩展 `ADR-0060`（2D 热点优先），实施 `device-graph/*` + `DeviceDiagram`
-- **Decision**: 两个型号族（智能手机 / 笔记本电脑）各两张视图（正面/内部），组件 ID 稳定、坐标与 SVG 共用 `viewBox`；热点是多边形并随 `<g transform>` 缩放（**不用** CSS 绝对定位叠 `<img>`）；知识标签只作检索候选，不构成故障结论；只有出现"后台维护部件"的真实需求才引入 V18 数据模型。
-- **Consequences**: 无版权风险的通用结构图；新增型号族必须同时提供 SVG 与坐标，不能只加名字；**不代表具体型号精确拆机顺序**，页面必须标注。
-- **排除**: 抓取厂商 `.glb`/拆机图；用 PNG + 透明圆点冒充交互图；为每个具体型号各画一张图。
-
+## ADR-0083 · 设备结构图走"静态版本化 SVG + 代码图谱"，第一版不建表（**已落地，正文归档** `docs/archive/decisions/implemented-0083.md`）
+- **Status**: Accepted · **Date**: 2026-11-06 · 实施：`device-graph/*` + `DeviceDiagram`；组件 ID 稳定、热点为多边形且与 SVG 共用 `viewBox`，页面必须标注"通用结构图，不代表精确拆机顺序"。
 # 第二十二轮：P6 四轮 并发一致性 / 最小权限 / 迁移可演进（2026-11-09）
-## ADR-0084 · 单号计数器全局化（`V18 order_seq`）
-- **Status**: Accepted · **Date**: 2026-11-09 · **Decision**: 修四轮新发现缺陷（第二个网点当天建单 500）——`order_no/report_no/case_no` 全局唯一，计数器就必须全局：新增 `order_seq`（每天一行，`INSERT … ON DUPLICATE KEY UPDATE` 的行锁即互斥），发号器改用该表；`branch.seq_value` 保留但停用（不 DROP，保可回滚）；单号格式 `WX{yyyyMMdd}{6}` 与 16 字符契约不变，`WX/WG/SH` 仍共用一个计数器。
-- **Consequences**: 多网点可在同一天各自建单；升级时按当日已用号回填，不会撞历史单；`branch.seq_value` 成为历史列。**排除**: 单号里加网点码（破坏契约与既有单号语义）、按网点初始化 seq（第二天仍会撞）、改用 `MAX(id)+1`（并发与取消单都会错）。
-## ADR-0085 · 员工并发保护用独立 `row_version`，不复用 `auth_version`
-- **Status**: Accepted · **Date**: 2026-11-09 · **Decision**: 实施 `V18` + `expectedVersion`（资料/角色更新）——`auth_version` 语义是"授权代次"（变更即让令牌失效），`row_version` 语义是"行版本"（乐观并发）。两者分开：资料/角色/状态/口令变更同时 `row_version+1`，但只有"改变有效授权"的变更才 `auth_version+1`。冲突返回 409 + `currentVersion`，最后管理员保护继续独立生效。
-- **Consequences**: 并发编辑不再静默覆盖，也不会因为"别人先改了"把人踢下线；代价是每次写多一次版本比对。**排除**: 复用 `auth_version` 做 CAS（会把并发冲突降级成强制重登）、只在前端比对版本（服务端仍可被并发覆盖）。
-## ADR-0086 · 引入 `mybatis-plus-jsqlparser`（分页拦截器所在模块）
-- **Status**: Accepted · **Date**: 2026-11-09 · MP 3.5.9+ 把 `PaginationInnerInterceptor` 拆到该模块且 starter 不传递；不装则 `selectPage` 静默退化为全量查询（P1-2）。**排除**: 手写 `LIMIT`+COUNT（重复造轮子）、升级 starter（不解决模块缺失）。
+## ADR-0084 · 单号计数器全局化（`V18 order_seq`）（**已落地，正文归档** `docs/archive/decisions/implemented-0084-0085.md`）
+- **Status**: Accepted · **Date**: 2026-11-09 · 实现：`order_seq` 表 + `OrderNoGenerator`；`WX/WG/SH` 共用计数器，单号格式不变。
+## ADR-0085 · 员工并发保护用独立 `row_version`，不复用 `auth_version`（**已落地，正文归档** 同上）
+- **Status**: Accepted · **Date**: 2026-11-09 · 实现：`sys_user.row_version` + `expectedVersion`，冲突 409 + `currentVersion`。
+## ADR-0086 · 引入 `mybatis-plus-jsqlparser`（分页拦截器所在模块） · MP 3.5.9+ 把分页拦截器拆到该模块且 starter 不传递，不装则 `selectPage` 静默退化为全量查询；**排除**手写 `LIMIT`+COUNT。
 ## ADR-0087 · 配置来源模型：部署值初始化「未接管」行，管理员接管后以 DB 为准
 - **Status**: Accepted · **Date**: 2026-11-09 · 取代 `ADR-0082` 的"DB 恒覆盖 ENV"：`value_version=1` 视为**未被管理员接管**，启动时把该行对齐到部署配置（`source=ENV`）；`>1` 表示配置中心负责（`source=DB`，页面提示"部署值为 X"）；密钥类属 `SECRET_ENV`，永不进表、页面只显示已配置/未配置。**排除**: ENV 恒优先（管理员改了会被下次重启反弹）、DB 恒优先（就是被修的假生效：种子写死 0 覆盖 ENV，云端静默失效并报 4704）。
 # 第二十三轮：UI/UX 视觉系统重构（2026-11-09）
 ## ADR-0088 · 前端引入 `three` 与 `gsap`（按需异步加载，不进主包）
 - **Status**: Accepted · **Date**: 2026-11-09 · **Decision**: 3D 设备结构用 `three@0.181`（MIT），镜头/拆解/计数的编排用 `gsap@3.13`（标准版，未用 Club 插件）；两者均**动态 import**，只在登录页、设备结构分区、Dashboard 首屏加载；`prefers-reduced-motion` 与低性能设备降级，WebGL 不可用时回退 2D 结构图。**排除**: 用图片序列冒充 3D（业务要求真实拾取与拆解）、引入 R3F（主项目非 React）、为动画引入 UI 框架（现有自研组件已够用）。
+
+# 第二十四轮：业务流程闭环 + 双模型 + 全站 UX（2026-11-10）
+## ADR-0089 · 密钥加密落库 + Provider 可热更新 + 操作能力模型
+- **Status**: Accepted · **Date**: 2026-11-10 · 实施：`V19`/`V20`、`SecretVault`、`AiProviderService`、`Reloadable*ChatProvider`、`OrderCapabilityPlanner`。
+- **Context**: 用户要求"助手窗口真实切换本地/DeepSeek，并在页面配置 Key"。原架构云端凭据只来自环境变量、启动时装配，"在线配置"只能二选一：要么假（改了不生效），要么把 Key 交给前端（不可接受）。前端同时一直用"状态码 + 本地权限表"猜按钮，与服务端判定迟早分叉。
+- **Decision**: ① `sys_secret`（AES-256-GCM、AAD 绑定密钥名、**只写不读**、接口只回掩码）+ `ai_provider`（不含密文），主密钥来自环境变量或本机密钥文件、永不入库；② Provider 改**可热更新外壳**，配置写完即重建底层实现，协议实现仍复用既有 `OpenAiCompatible`/`Ollama`，**不建第二套调用系统**；③ 云端配置**在线优先、部署兜底**，都没有即未配置（绝不静默改本地）；④ 服务端下发操作能力计划（纯函数：当前阶段 + 唯一主操作 + 每条阻断原因），前端只渲染不判断；⑤ 3D 部件与工单关联落库（`order_fault_part`），标记属诊断权限。
+- **Consequences**: 页面配 Key 即生效、无需重启；任何响应都读不回密钥；切模型不影响 RAG embedding 与既有索引；不会出现"能点但一点就报错"。代价：多一张密钥表与 DB/ENV 两条装配路径，必须保持 `probe` 与 `cloudRuntime` 口径一致（已由 IT 钉死）。
+- **排除**: Key 存 `sys_config`（其服务层对密钥键有硬拒绝，塞进去等于拆掉既有边界）；Key 下发前端直连（泄露且无法做服务端脱敏/预算闸门）；仅环境变量（无法"页面配置即生效"）；前端继续自行判断按钮可用性。

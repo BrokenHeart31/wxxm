@@ -595,7 +595,7 @@ onMounted(load);
           </div>
           <div>
             <dt>库存风险</dt>
-            <dd><code>GET /api/parts/{id}/stock</code> 的 <code>available</code>（服务端算）≤ 3 记为低库存，≤ 0 记为缺货；最多扫描 {{ STOCK_SCAN_LIMIT }} 个配件，并发 {{ STOCK_CONCURRENCY }}。</dd>
+            <dd>可用量 ≤ 3 记为低库存，≤ 0 记为缺货；每次最多检查 {{ STOCK_SCAN_LIMIT }} 个常用配件。</dd>
           </div>
           <div>
             <dt>金额展示</dt>

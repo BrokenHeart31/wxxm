@@ -116,7 +116,7 @@ onMounted(load);
 
 <template>
   <div class="page page-stack">
-    <PageHeader eyebrow="业务" title="配件库存" description="配件主数据与当前网点库存余额。可用量由服务端计算，前端不自行相减。">
+    <PageHeader eyebrow="业务" title="配件库存" description="配件主数据与当前网点库存余额。">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 种</span>
         <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>
@@ -202,7 +202,7 @@ onMounted(load);
           </div>
           <div>
             <dt>库存口径</dt>
-            <dd>可用量 = 服务端返回的 <code>available</code>；页面不做客户端重算，避免与服务端出现第二套真相。</dd>
+            <dd>可用量 = 在库 − 已预留；退回与消耗会实时反映。</dd>
           </div>
           <div v-if="rows.length > 0">
             <dt>最近更新</dt>

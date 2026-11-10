@@ -284,8 +284,11 @@ public class AiProviderService {
         if (!envCloudReady(limits)) {
             return null;
         }
-        return new RuntimeSpec(DEEPSEEK, "CLOUD", stripTrailingSlash(limits.getBaseUrl()), limits.getModel(),
-                limits.getApiKey(), limits.getStructuredOutput(), limits.getContextTokens(),
+        // 部署式配置沿用其自身标识（默认 `openai-compatible`），
+        // 这样历史 model_call_log 的 provider 口径不会因为"接入了切换器"而整体改名
+        String envProviderId = isBlank(limits.getProviderId()) ? "openai-compatible" : limits.getProviderId();
+        return new RuntimeSpec(envProviderId, "CLOUD", stripTrailingSlash(limits.getBaseUrl()),
+                limits.getModel(), limits.getApiKey(), limits.getStructuredOutput(), limits.getContextTokens(),
                 limits.getTimeoutMs(), limits.getMaxOutputTokens(), limits.isStreamIncludeUsage(),
                 limits.getStreamIdleTimeoutMs());
     }

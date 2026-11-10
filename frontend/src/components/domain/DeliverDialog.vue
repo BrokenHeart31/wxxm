@@ -142,7 +142,7 @@ async function submit(): Promise<void> {
       },
       newIdempotencyKey()
     );
-    ui.pushToast("success", "已交付", "状态、签收信息与报告草稿已同事务落库，质保期开始计算。");
+    ui.pushToast("success", "已交付", "签收信息已保存，质保期开始计算。");
     emit("submitted");
     emit("close");
   } catch (ex) {
@@ -169,7 +169,7 @@ function close(): void {
   emit("close");
 }
 
-/** 供父组件在提交前展示的前置条件（全部来自服务端下发，不本地推断）。 */
+/** 提交前展示的前置条件（由服务端下发，页面不自行推断）。 */
 const preconditions = computed(() => {
   const order = props.order;
   if (!order) {
@@ -177,7 +177,7 @@ const preconditions = computed(() => {
   }
   return [
     { label: "工单处于待交付（S60）", ok: order.statusCode === 60 },
-    { label: "应收金额已由服务端算出", ok: order.receivableAmount !== null },
+    { label: "应收金额已确定", ok: order.receivableAmount !== null },
     { label: `已绑定签名附件（${props.signatureAttachments.length} 张）`, ok: props.signatureAttachments.length > 0 }
   ];
 });
@@ -188,14 +188,14 @@ const preconditions = computed(() => {
   <AppModal
     :open="open"
     title="确认交付"
-    description="交付会写入签收人、实收金额与质保期，并同事务生成报告草稿；完成后工单进入终态。"
+    description="填写签收人与实收金额，完成后工单结束并开始计算质保。"
     size="lg"
     :close-on-backdrop="false"
     @close="close"
   >
     <div v-if="order" class="deliver">
       <section class="deliver__check" aria-label="交付前置条件">
-        <p class="deliver__check-title">服务端前置条件</p>
+        <p class="deliver__check-title">提交前检查</p>
         <ul>
           <li v-for="item in preconditions" :key="item.label" :class="{ 'is-ok': item.ok, 'is-no': !item.ok }">
             <AppIcon :name="item.ok ? 'check' : 'x'" :size="14" />
@@ -203,7 +203,7 @@ const preconditions = computed(() => {
           </li>
         </ul>
         <p class="deliver__check-note">
-          以上是页面已能读到的条件；配件结清、质检轮次等其余前置仍由服务端在提交时校验，失败会返回明确原因，不会静默成功。
+          若仍有未满足的条件（如配件未结清），提交时会给出具体原因。
         </p>
       </section>
 
@@ -225,7 +225,7 @@ const preconditions = computed(() => {
         <FormField
           label="应收金额（只读）"
           for-id="deliver-receivable"
-          hint="服务端按「已确认报价 + 检测费」派生；在保/特批为 0"
+          hint="按已确认报价与检测费计算；保修期内为 0"
         >
           <input id="deliver-receivable" class="input input--readonly" :value="formatMoney(order.receivableAmount)" readonly />
         </FormField>

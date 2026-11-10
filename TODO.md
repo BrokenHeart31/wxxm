@@ -3,35 +3,13 @@
 > **只放活任务与最近完成的任务**。完成任务细节进 `docs/journal/`，超 30 条批量移入 `docs/archive/todo/`。
 > 规则：编号一经分配**不得复用、不得重排**；每个任务必须有 **依赖 / 涉及文件 / 验收标准**，缺一项不得开工。
 > 状态机：`⬜待办` → `🔵进行中(Owner)` → `✅完成(日期 证据)` / `⏸阻塞(原因)` / `🚫取消(原因)` / `❓待决策(问题)`
-> 规模预算 ≤ 250 行。最后更新：2026-11-09（**P6 四轮：T-P620~T-P630 全部完成**；报告 `docs/test/2026-11-09-p6-round4-report.md`）。
+> 规模预算 ≤ 250 行。最后更新：2026-11-10（**第二轮：业务流程闭环 + 双模型 + 全站 UX**；报告 `docs/ui-overhaul/ROUND-2-REPORT.md`）。
 
 ---
 
-## P0 · 项目考古与治理基线（本轮，已收尾）
+## P0 · 项目考古与治理基线（已全部完成，表格归档）
 
-| ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
-|---|---|---|---|---|---|
-| T-P001 | 环境与仓库基线核实 | — | `docs/audit/00-environment-baseline.md` | 命令可复现；Git 状态、工具链、端口全部落表 | ✅完成(2026-10-27 本轮命令) |
-| T-P002 | 参考仓库后端考古 | T-P001 | `docs/audit/01-backend-audit.md` | 启动/认证/分层/状态机/判定/报告均有 `文件:行号` | ✅完成(540 行，含 Mermaid 调用链) |
-| T-P003 | 前端考古 | T-P001 | `docs/audit/02-frontend-audit.md` | 路由/请求/令牌/组件/页面映射 + 技术债 | ✅完成(735 行) |
-| T-P004 | 数据库与测试考古 | T-P001 | `docs/audit/03-data-and-test-audit.md` | 28 表地图 + 迁移幂等审查 + 27 类/261 项核对 | ✅完成(2026-10-27 复跑编译) |
-| T-P005 | 知识模块 / RAG 链路考古 | T-P001 | `docs/audit/04-knowledge-module-audit.md` | 模型接入/SSE/护栏/检索/降级逐项有证据 | ✅完成(明确"词法检索非向量") |
-| T-P006 | 记忆与交接体系审计 | T-P001 | `docs/audit/05-memory-system-audit.md` | 10 项缺陷 + 根因 + 新体系设计 | ✅完成 |
-| T-P007 | 复用与迁移矩阵 | T-P002~P005 | `docs/design/01-reuse-matrix.md` | ≥ 20 个模块，每项含原路径/评级/理由/风险/验证 | ✅完成 |
-| T-P008 | 目标业务模型草案 | T-P002,T-P007 | `docs/design/02-domain-model.md` | 角色矩阵/8 态状态机/实体/规则边界/异常分支 | ✅完成 |
-| T-P009 | 分阶段路线图 | T-P007,T-P008 | `docs/design/03-roadmap.md` | P0~P8 各含目标/依赖/验收/风险/回退 | ✅完成 |
-| T-P010 | 知识助手 / RAG / 双模型方案 | T-P005 | `docs/design/04-knowledge-assistant-plan.md` | 分层架构/选型候选/评测口径/风险清单 | ✅完成 |
-| T-P011 | 现代 UI 与 Three.js 方案 | T-P003 | `docs/design/05-ui-3d-plan.md` | 设计令牌/关键页面/3D 场景与预算/迁移代价 | ✅完成 |
-| T-P012 | 小程序接入规划 | T-P003,T-P010 | `docs/design/06-miniprogram-plan.md` | 端到端架构/登录/权限/页面范围/前置条件 | ✅完成 |
-| T-P013 | 记忆体系落地 | T-P006 | `STATUS.md` `TODO.md` `HANDOFF.md` `DECISIONS.md` `.workbuddy-ai/memory/INDEX.md` `docs/journal/` `docs/knowledge/` `.agents/skills/` | 每个职责唯一权威；规模不超预算；链接可解析 | ✅完成(2026-10-27 `bash scripts/preflight.sh`) |
-| T-P014 | README 与分支提交 | T-P013 | `README.md`、分支 docs/p0-archaeology | README 含快速开始；提交不含 `_reference/`；**不 push** | ✅完成(2026-10-27 本地提交) |
-| T-P015 | 第一轮完成报告 | T-P001~P014 | `docs/audit/06-round-1-report.md` | 交叉核对 §3 解释所有文档冲突；含下一轮入口 | ✅完成 |
-| T-P017 | 第二轮独立架构评审 | T-P015 | `docs/review/01-architecture-review-r2.md` | 13 条判决；每条含代码/官方文档证据；给出替代方案与回退 | ✅完成(2026-10-27) |
-| T-P018 | 按评审修订方案 | T-P017 | `docs/design/02-domain-model.md`、`03`、`04`、`05`、`06` | 业务模型 v2（四边表/售后事件/报价版本/配件台账）；A/B/C 分层；UI/3D/小程序修正 | ✅完成(2026-10-27) |
-| T-P019 | 命名迁移：自有标识去 `ai` | 用户指示 | `AGENTS.md §14`、`docs/design/04-knowledge-assistant-plan.md`、全量引用 | 产品名去"AI 驱动"；9 处引用更新；例外清单明确 | ✅完成(2026-10-27) |
-| T-P016 | **环境与运行基线就绪**：JDK 17+ 可用 / MySQL 8 可用 / 库 `wxxm` 已建 / 端口 8081·5174 已定 | 用户操作 | 本机环境（非仓库文件） | `mvn -o test` 可跑；`information_schema.SCHEMATA` 有 `wxxm`（utf8mb4）；8081/5174 空闲 | ✅完成(2026-10-27 JDK21 编译+261 单测通过；`wxxm` 库已建；`ADR-0017/0018`) |
-
----
+> `T-P001`~`T-P012` 全部 ✅；逐条验收证据见 `docs/archive/todo/p0-completed.md`。
 
 ## P1 · 领域建模与工程骨架（下一轮起点）
 
@@ -226,6 +204,23 @@
 | T-P634 | 全站回归、技能盘点与交付记录 | T-P631~633 | `docs/design/ui-revamp/`、`docs/journal/`、三件套 | build/lint/test 实测；关键页多分辨率截图；记录未做视频/真实 GLB 等边界 | ✅完成(2026-11-10 67/67 单测、build、类型检查；真实 e2e 阻塞登记) |
 
 ---
+
+
+## ROUND-2 · 业务流程闭环 + 双模型 + 全站 UX（2026-11-10）
+
+| ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
+|---|---|---|---|---|---|
+| T-P701 | 操作能力模型（服务端下发） | T-P214 | `OrderCapabilityPlanner`、`OrderDetailVO` | 主操作唯一、阻断有原因、终态无动作；10 条单测 | ✅完成(2026-11-10 `OrderCapabilityPlannerTest` 10/10) |
+| T-P702 | 工单工作台重构（8 分区 + 单主操作 + 助手侧栏） | T-P701 | `OrderDetailView.vue` | 分区合并；操作后就地刷新；AI 侧栏不丢对话 | ✅完成(2026-11-10 `vue-tsc`/`vite build`) |
+| T-P703 | AI Provider 在线配置（加密密钥 + 热更新） | — | `V19`、`SecretVault`、`AiProviderService`、`Reloadable*` | 保存即生效、响应不含 Key、并发 409 | ✅完成(2026-11-10 `AiProviderConfigIT` 6/6) |
+| T-P704 | 助手双模型切换控件 | T-P703 | `ModelSwitch.vue`、`AssistantConversationTab.vue` | 真实调用两种 Provider；不可用不可选；上下文保留 | ✅完成(2026-11-10 `AiProviderLiveIT` 3/3) |
+| T-P705 | 3D 部件 ↔ 工单关联 | — | `V20`、`OrderFaultPartService`、`Device3DPanel.vue` | 标记落库、幂等、需诊断权限、详情可见 | ✅完成(2026-11-10 `OrderFaultPartIT` 4/4) |
+| T-P706 | 3D 工作台增强（搜索/状态/工具栏/阶段轴/详情） | T-P705 | `Device3DPanel.vue` | 八项工具栏可用；搜索命中故障词；模型性质如实标注 | ✅完成(2026-11-10 构建通过；截图未跑) |
+| T-P707 | 系统管理首页三段式 + 系统配置重构 | — | `AdminOverviewView.vue`、`AdminSystemView.vue`、`/admin/system/home` | 删 5 导航卡与运维文案；三段均可点处理 | ✅完成(2026-11-10) |
+| T-P708 | 全站说明文案清理 | — | 12 个页面/组件 | 开发者词汇清零；保留必要操作提示 | ✅完成(2026-11-10 清单见报告 §4) |
+| T-P709 | 全路由截图 + axe 复跑 | T-P702 | `frontend/scripts/*` | 5 档分辨率、0 横向溢出、0 严重违规 | ⬜待办(需先起完整实例) |
+| T-P710 | DeepSeek 真实生成验证 | T-P703 | `AiProviderLiveIT` | 有效 Key 下的端到端问答 | ⏸阻塞(本机无有效 Key) |
+| T-P711 | 部件维护状态（拆卸/维修/更换） | T-P705 | 新映射表 + 新 ADR | 结构部件与库存配件可映射 | ❓待决策(需先定映射口径) |
 
 ## 依赖图（简版）
 

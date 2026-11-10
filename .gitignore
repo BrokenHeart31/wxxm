@@ -12,6 +12,12 @@ _reference/
 .vscode/
 *.code-workspace
 
+# ============ 服务端密钥（绝不允许入库）============
+# `SecretVault` 首次启动会生成主密钥文件；它与库内密文是一对，泄露等于泄露全部 API Key。
+data/
+*.key
+!db/seed/**/*.key
+
 # ============ 后端 ============
 backend/target/
 backend/*.log

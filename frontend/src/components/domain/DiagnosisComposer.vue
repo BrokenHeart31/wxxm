@@ -363,7 +363,7 @@ async function submit(): Promise<void> {
           <li :class="{ ok: !stageBlocked }">工单阶段允许追加诊断（当前 S{{ statusCode }}）</li>
         </ul>
         <p class="muted">
-          提交后：诊断版本只追加不改写；实质性变更会**同事务作废**当前已发送/已确认报价；
+          提交后会生成新的诊断版本，历史版本保留；实质性变更会作废当前报价；
           本操作不会自动判定保修、不会改库存、不会推进质检。
         </p>
         <div v-if="lastResult" class="composer__result" role="status">

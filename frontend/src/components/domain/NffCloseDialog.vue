@@ -90,7 +90,7 @@ async function submit(): Promise<void> {
       },
       newIdempotencyKey()
     );
-    ui.pushToast("success", "NFF 已结案", "工单进入待交付（S60）；报价作废与预留释放同事务完成。");
+    ui.pushToast("success", "已结案", "工单进入待交付，报价与配件预留已同步处理。");
     emit("submitted");
     emit("close");
   } catch (ex) {
@@ -112,7 +112,7 @@ function close(): void {
   <AppModal
     :open="open"
     title="NFF 异常结案"
-    description="NFF = 无法修复。结案不收费、不质检，但必须有主管审批与故障证据；缺任一条都会在服务端被拒。"
+    description="按「未发现故障」结案：不收费、不质检，但必须有主管审批与故障证据。"
     size="md"
     :close-on-backdrop="false"
     @close="close"
@@ -137,7 +137,7 @@ function close(): void {
       </dl>
 
       <p class="nff__note">
-        未在此列出的两项前置（本单无已耗配件/未结预留、报价已作废）由服务端在提交时校验；
+        若本单已使用配件或报价仍未作废，提交时会被拒绝并说明原因；
         失败会返回 `4104` / `4105` 并写明原因，页面不会显示成功。
       </p>
 

@@ -240,7 +240,7 @@ onMounted(load);
       <AppModal
         :open="!!editing"
         :title="editing ? `编辑授权 · ${editing.name}（${editing.code}）` : '编辑授权'"
-        description="勾选目标权限集 → 预览服务端差异 → 填写原因并提交。提交后角色代次 +1，旧令牌立即失效。"
+        description="勾选目标权限集，预览变更，填写原因后提交。提交后相关账号需要重新登录。"
         size="lg"
         :close-on-backdrop="false"
         @close="closeEdit"
@@ -268,7 +268,7 @@ onMounted(load);
           </div>
 
           <div v-if="preview" class="diff" role="status">
-            <p class="diff__title">服务端差异预览</p>
+            <p class="diff__title">变更预览</p>
             <p v-if="preview.added.length === 0 && preview.removed.length === 0" class="muted">没有变化。</p>
             <p v-if="preview.added.length" class="diff__line">
               <span class="diff__tag diff__tag--add">新增</span>

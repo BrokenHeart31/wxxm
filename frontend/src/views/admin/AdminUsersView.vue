@@ -318,7 +318,7 @@ onMounted(async () => {
     <PageHeader
       title="员工账户"
       eyebrow="系统管理"
-      description="创建账号、分配角色与网点、启用/停用、重置口令。所有写操作都会记入操作审计；口令只以 BCrypt 落库，任何接口都不会回显。"
+      description="创建账号、分配角色与网点、启用/停用、重置口令。所有改动都会留痕，口令不会以任何形式回显。"
     />
 
     <FilterBar label="员工筛选" :busy="loading" @submit="search">
