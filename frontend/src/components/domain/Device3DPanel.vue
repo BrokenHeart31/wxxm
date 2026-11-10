@@ -11,7 +11,6 @@
  * <p>**降级**：WebGL 不可用或上下文丢失时，显示可读的部件清单与提示，不留下空白画布。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { RouterLink } from "vue-router";
 import { PART_INDEX, partInfo, resolveDeviceKind } from "@/three/catalog3d";
 import type { DeviceKind } from "@/three/types";
 import type { DeviceScene, ScreenPoint } from "@/three/DeviceScene";
@@ -29,9 +28,27 @@ const props = withDefaults(
     orderId?: number | null;
     /** 紧凑模式：用于列表页弹窗，降低视口高度。 */
     compact?: boolean;
+    /** 工单当前状态（只用于"这一步是否该看结构图"的提示，不参与任何判定）。 */
+    orderStatus?: number | null;
+    /** 当前诊断结论原文（用于标注"本单诊断提及"，关键词匹配，不是结论）。 */
+    diagnosisResult?: string | null;
+    /** 本单已标记的故障部件 id（服务端真相，双向同步）。 */
+    faultParts?: string[];
   }>(),
-  { brand: "", model: "", deviceType: null, orderId: null, compact: false }
+  {
+    brand: "", model: "", deviceType: null, orderId: null, compact: false,
+    orderStatus: null, diagnosisResult: null, faultParts: () => []
+  }
 );
+
+const emit = defineEmits<{
+  /** 请求把部件要点送进诊断草稿（父组件负责切分区与预填）。 */
+  draft: [payload: { source: string; text: string; componentIds: string[] }];
+  /** 请求打开助手并预填问题。 */
+  assist: [question: string];
+  /** 标记 / 取消标记故障部件（父组件负责调接口，结果由 `faultParts` 回传）。 */
+  toggleFaultPart: [payload: { partId: string; partName: string; deviceKind: string }];
+}>();
 
 const ui = useUiStore();
 const auth = useAuthStore();
@@ -72,11 +89,102 @@ const stageLabels: Record<number, string> = {
   4: "细节与接口"
 };
 
+/* ------------------------------ 部件树：搜索与状态 ------------------------------ */
+
+const search = ref("");
+const faultSet = computed(() => new Set(props.faultParts ?? []));
+const markedParts = computed(() => parts.value.filter((part) => faultSet.value.has(part.id)));
+const isFiltering = computed(() => search.value.trim().length > 0);
+
+/** 命中搜索的部件 id（名称 + 语义标签 + 常见故障一起搜，技师怎么说都能找到）。 */
+const matchedIds = computed(() => {
+  const keyword = search.value.trim().toLowerCase();
+  if (!keyword) {
+    return null;
+  }
+  const out = new Set<string>();
+  for (const part of parts.value) {
+    const info = partInfo(part.id);
+    const haystack = [part.name, info?.summary, info?.role, ...(info?.faults ?? []), ...(info?.tags ?? [])]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    if (haystack.includes(keyword)) {
+      out.add(part.id);
+    }
+  }
+  return out;
+});
+
+/** 可见部件（按搜索过滤；不重建结构，只隐藏行）。 */
+function visibleParts(stage: number): typeof parts.value {
+  const list = stages.value[stage] ?? [];
+  if (!matchedIds.value) {
+    return list;
+  }
+  return list.filter((part) => matchedIds.value?.has(part.id));
+}
+
+const visibleCount = computed(() =>
+  [1, 2, 3, 4].reduce((sum, stage) => sum + visibleParts(stage).length, 0)
+);
+
+/**
+ * 本单诊断是否"提及"该部件（关键词匹配）。
+ *
+ * <p>刻意只做"提及"标注，不叫"故障判定"：诊断结论是技师写的文字，
+ * 系统只能看出有没有出现这个词，看不出是不是在说这个部件坏了。
+ */
+function mentionedInDiagnosis(partId: string): boolean {
+  const text = props.diagnosisResult;
+  if (!text) {
+    return false;
+  }
+  const info = partInfo(partId);
+  if (!info) {
+    return false;
+  }
+  const haystack = text.toLowerCase();
+  return [info.name, ...(info.tags ?? [])].some((token) => token && haystack.includes(token.toLowerCase()));
+}
+
+/** 部件状态标记（只用真实数据：已标记故障 / 诊断提及 / 已隐藏）。 */
+function partMarks(partId: string): string[] {
+  const marks: string[] = [];
+  if (faultSet.value.has(partId)) {
+    marks.push("故障");
+  }
+  if (mentionedInDiagnosis(partId)) {
+    marks.push("诊断提及");
+  }
+  if (hidden.value.has(partId)) {
+    marks.push("已隐藏");
+  }
+  return marks;
+}
+
 /** 视口内只保留 3 个关键热点，避免"贴满标签"挡住模型。 */
 const hotspotIds = computed(() => parts.value.slice(0, 3).map((part) => part.id));
 
 const deviceLabel = computed(() => `${props.brand} ${props.model}`.trim() || "未登记设备");
-const isDemo = computed(() => true);
+
+/**
+ * 模型性质（必须如实标注，不能把示意结构说成精确机型）。
+ *
+ * <p>本项目没有厂商授权的拆机数据，因此这里只有"教学示意模型"一种。
+ * 保留三个枚举位是因为将来接入通用设备族或精确机型模型时，页面文案必须跟着变——
+ * 现在就把"当前是哪种"写清楚，比事后补一句免责声明更可靠。
+ */
+const MODEL_KINDS = {
+  SCHEMATIC: {
+    code: "SCHEMATIC",
+    label: "教学示意模型",
+    detail: "按通用结构搭建的拆解示意，用于讲解部件位置与拆装顺序；不代表任何厂商机型的精确尺寸、螺丝规格或拆机顺序。"
+  },
+  FAMILY: { code: "FAMILY", label: "通用设备族模型", detail: "同类设备共享的结构模型。" },
+  EXACT: { code: "EXACT", label: "精确机型模型", detail: "按该机型实测尺寸建模。" }
+} as const;
+const modelKind = computed(() => MODEL_KINDS.SCHEMATIC);
 
 function hasWebGL(): boolean {
   try {
@@ -215,17 +323,112 @@ function toggleVisibility(partId: string): void {
   scene.value?.setPartVisible(partId, !next.has(partId));
 }
 
+/* ------------------------------ 工具栏动作 ------------------------------ */
+
+/** 前视 / 后视（对比"外壳装回后"与"内部朝向"用）。 */
+function viewFrom(preset: "front" | "back"): void {
+  scene.value?.resetView(preset);
+}
+
+/** 显示全部：一次清掉隐藏与隔离，回到"完整设备"状态。 */
+function showAll(): void {
+  const ids = new Set(hidden.value);
+  hidden.value = new Set();
+  for (const partId of ids) {
+    scene.value?.setPartVisible(partId, true);
+  }
+  isolated.value = false;
+  scene.value?.isolate(null);
+  ui.pushToast("info", "已显示全部部件", "隐藏与隔离开关已复位。");
+}
+
+const viewerEl = ref<HTMLElement | null>(null);
+
+/**
+ * 全屏：浏览器原生 Fullscreen API。
+ *
+ * <p>不用自定义"伪全屏"遮罩：伪全屏拿不到真全屏的键盘行为与 ESC 退出，
+ * 在演示与投屏时反而更难用。
+ */
+async function toggleFullscreen(): Promise<void> {
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+      return;
+    }
+    await viewerEl.value?.requestFullscreen();
+  } catch {
+    ui.pushToast("info", "无法进入全屏", "当前浏览器或窗口模式不允许全屏。");
+  }
+}
+
+/** 拆解进度按"四段"跳转（比拖滑块更容易精确到某个阶段）。 */
+function jumpStage(stage: number): void {
+  const value = Math.min(1, Math.max(0, (stage - 0.001) / 4));
+  setExplode(value);
+}
+
+const currentStage = computed(() => {
+  if (explode.value <= 0.001) return 0;
+  return Math.min(4, Math.max(1, Math.ceil(explode.value * 4)));
+});
+
+/* ------------------------------ 业务联动 ------------------------------ */
+
+/** 标记 / 取消标记故障部件（父组件调接口后回传 `faultParts`）。 */
+function toggleFault(partId: string): void {
+  if (!props.orderId) {
+    ui.pushToast("info", "未关联工单", "从工单内打开设备结构才能标记故障部件。");
+    return;
+  }
+  if (!auth.hasPerm("diagnosis:write")) {
+    ui.pushToast("info", "没有诊断录入权限", "标记故障部件属于记录故障位置，需要诊断录入权限。");
+    return;
+  }
+  const info = partInfo(partId);
+  emit("toggleFaultPart", {
+    partId,
+    partName: info?.name ?? partId,
+    deviceKind: kind.value
+  });
+}
+
+/** 把当前部件的要点带进诊断草稿（只预填，不提交）。 */
+function draftFromSelected(): void {
+  const info = selected.value;
+  if (!info) {
+    return;
+  }
+  const text = [
+    `故障部件：${info.name}`,
+    `结构作用：${info.role}`,
+    `常见表现：${info.faults.join(" / ")}`,
+    "待确认："
+  ].join("\n");
+  emit("draft", { source: "3d-part", text, componentIds: [info.id] });
+}
+
+/** 带着部件上下文去问助手（不自动发送）。 */
+function askAssistant(): void {
+  const info = selected.value;
+  if (!info) {
+    return;
+  }
+  emit("assist", `设备：${deviceLabel.value}。故障部件：${info.name}。常见表现：${info.faults.join("、")}。请给出排查顺序与拆检注意。`);
+}
+
 const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 </script>
 
 <template>
-  <section class="viewer" :class="{ 'viewer--compact': compact }" aria-label="设备三维结构">
+  <section ref="viewerEl" class="viewer" :class="{ 'viewer--compact': compact }" aria-label="设备三维结构">
     <header class="viewer__head">
       <div class="viewer__title">
-        <p class="eyebrow"><span class="viewer__tick" aria-hidden="true" />DEVICE STRUCTURE · 3D</p>
+        <p class="eyebrow"><span class="viewer__tick" aria-hidden="true" />设备结构 · 3D</p>
         <h2>设备结构拆解</h2>
         <p class="viewer__sub">
-          {{ deviceLabel }} · 拖拽旋转、滚轮缩放，点击部件查看维修要点。
+          {{ deviceLabel }}
+          <template v-if="markedParts.length"> · 已标记 {{ markedParts.length }} 个故障部件</template>
           <span v-if="orderId" class="viewer__order">关联工单 #{{ orderId }}</span>
         </p>
       </div>
@@ -243,28 +446,51 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             {{ item.label }}
           </button>
         </div>
-        <span class="viewer__badge" :title="isDemo ? '通用结构示意模型，不代表厂商拆机数据' : ''">
-          示意模型
-        </span>
+        <span class="viewer__badge" :title="modelKind.detail">{{ modelKind.label }}</span>
       </div>
     </header>
 
     <div class="viewer__grid">
       <!-- 部件清单 -->
       <aside class="parts" aria-label="部件清单">
-        <p class="parts__hint">按拆解阶段分组</p>
+        <div class="parts__search">
+          <label class="visually-hidden" for="part-search">搜索部件</label>
+          <input
+            id="part-search"
+            v-model="search"
+            type="search"
+            placeholder="搜索部件或故障现象，如「花屏」"
+            autocomplete="off"
+          />
+          <span v-if="isFiltering" class="parts__count">{{ visibleCount }} / {{ parts.length }}</span>
+        </div>
+        <p v-if="markedParts.length" class="parts__faults">
+          <span class="parts__faults-label">本单故障</span>
+          <button
+            v-for="part in markedParts"
+            :key="part.id"
+            type="button"
+            class="parts__fault-chip"
+            @click="choose(part.id)"
+          >{{ part.name }}</button>
+        </p>
         <div v-for="stage in [1, 2, 3, 4]" :key="stage" class="parts__group">
           <p class="parts__stage"><span>{{ stage }}</span>{{ stageLabels[stage] }}</p>
           <div class="parts__list">
             <div
-              v-for="part in stages[stage]"
+              v-for="part in visibleParts(stage)"
               :key="part.id"
               class="parts__row"
-              :class="{ 'is-active': selectedId === part.id, 'is-hidden': hidden.has(part.id) }"
+              :class="{
+                'is-active': selectedId === part.id,
+                'is-hidden': hidden.has(part.id),
+                'is-fault': faultSet.has(part.id)
+              }"
             >
               <button type="button" class="parts__pick" @click="choose(part.id)">
                 <span class="parts__dot" aria-hidden="true" />
                 <span class="parts__name">{{ part.name }}</span>
+                <span v-for="mark in partMarks(part.id)" :key="mark" class="parts__mark" :data-mark="mark">{{ mark }}</span>
               </button>
               <button
                 type="button"
@@ -277,7 +503,11 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
               </button>
             </div>
           </div>
+          <p v-if="isFiltering && visibleParts(stage).length === 0" class="parts__none">本组无匹配部件</p>
         </div>
+        <p v-if="isFiltering && visibleCount === 0" class="parts__none">
+          没有匹配的部件。试试「屏幕」「电池」「充电」这类词。
+        </p>
       </aside>
 
       <!-- 3D 视口 -->
@@ -322,6 +552,12 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           <button type="button" class="tool" title="重置视角" aria-label="重置视角" @click="resetView">
             <AppIcon name="refresh" :size="15" />
           </button>
+          <button type="button" class="tool" title="前视图" aria-label="前视图" @click="viewFrom('front')">
+            <AppIcon name="monitor" :size="15" />
+          </button>
+          <button type="button" class="tool" title="后视图" aria-label="后视图" @click="viewFrom('back')">
+            <AppIcon name="layers" :size="15" />
+          </button>
           <button
             type="button"
             class="tool"
@@ -355,13 +591,32 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           >
             <AppIcon name="target" :size="15" />
           </button>
+          <button type="button" class="tool" title="显示全部" aria-label="显示全部部件" @click="showAll">
+            <AppIcon name="grid" :size="15" />
+          </button>
+          <button type="button" class="tool" title="全屏" aria-label="全屏" @click="toggleFullscreen">
+            <AppIcon name="expand" :size="15" />
+          </button>
         </div>
 
         <div class="stage__dock" v-if="!failed">
+          <div class="dock__stages" role="group" aria-label="拆解阶段">
+            <button
+              v-for="stage in [1, 2, 3, 4]"
+              :key="stage"
+              type="button"
+              class="dock__stage"
+              :class="{ 'is-on': currentStage >= stage }"
+              :aria-pressed="currentStage >= stage"
+              @click="jumpStage(stage)"
+            >
+              <span class="dock__stage-no">{{ stage }}</span>{{ stageLabels[stage] }}
+            </button>
+          </div>
           <div class="dock__row">
             <button type="button" class="dock__btn" @click="toggleExplode">
               <AppIcon :name="explode > 0.5 ? 'layers' : 'expand'" :size="15" />
-              {{ explode > 0.5 ? "合拢" : "分解" }}
+              {{ explode > 0.5 ? "还原" : "拆解" }}
             </button>
             <div class="dock__slider">
               <label class="visually-hidden" for="explode-range">拆解进度</label>
@@ -372,12 +627,13 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
                 max="100"
                 step="1"
                 :value="Math.round(explode * 100)"
+                :aria-valuetext="`${explodeLabel}（第 ${currentStage} 阶段）`"
                 @input="setExplode(Number(($event.target as HTMLInputElement).value) / 100)"
               />
               <span class="dock__value mono">{{ explodeLabel }}</span>
             </div>
           </div>
-          <p class="dock__hint">拆解按“外壳 → 模组 → 板级 → 细节”四段展开；逆向拖动即还原。</p>
+          <p class="dock__hint">按"外壳 → 模组 → 板级 → 细节"四段展开，点阶段可直接跳到该层。</p>
         </div>
       </div>
 
@@ -388,36 +644,67 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             <p class="info__stage">{{ selectedEntry ? stageLabels[selectedEntry.stage] : "" }}</p>
             <h3>{{ selected.name }}</h3>
             <p class="info__summary">{{ selected.summary }}</p>
+            <p v-if="faultSet.has(selected.id)" class="info__flag">已标记为本单故障部件</p>
           </div>
 
           <div class="info__block">
-            <h4>结构作用</h4>
+            <h4>结构说明</h4>
             <p>{{ selected.role }}</p>
           </div>
 
           <div class="info__block">
-            <h4>常见故障表现</h4>
+            <h4>常见故障</h4>
             <ul class="info__tags">
               <li v-for="fault in selected.faults" :key="fault">{{ fault }}</li>
             </ul>
           </div>
 
+          <div class="info__block">
+            <h4>诊断记录</h4>
+            <p v-if="mentionedInDiagnosis(selected.id)" class="info__hit">
+              本单诊断结论里出现了该部件的名称或关键词（仅文字匹配，结论仍以诊断为准）。
+            </p>
+            <p v-else class="info__muted">本单诊断结论未提及该部件。</p>
+          </div>
+
           <div class="info__block info__block--warn">
-            <h4>拆检注意</h4>
+            <h4>维修注意</h4>
             <ul class="info__list">
               <li v-for="item in selected.cautions" :key="item">{{ item }}</li>
             </ul>
           </div>
 
           <div class="info__block">
-            <h4>常关联配件</h4>
+            <h4>相关配件</h4>
             <p class="info__parts">{{ selected.relatedParts.join(" · ") }}</p>
           </div>
 
+          <div class="info__block">
+            <h4>当前工单</h4>
+            <p v-if="faultSet.has(selected.id)" class="info__hit">
+              已记录为故障位置，诊断、质检与交付会读到这条记录。
+            </p>
+            <p v-else class="info__muted">尚未记录为本单故障部件。</p>
+            <button
+              type="button"
+              class="info__mark"
+              :class="{ 'is-on': faultSet.has(selected.id) }"
+              @click="toggleFault(selected.id)"
+            >
+              {{ faultSet.has(selected.id) ? "取消故障标记" : "标记为故障部件" }}
+            </button>
+          </div>
+
+          <div class="info__block">
+            <h4>历史维修</h4>
+            <p class="info__muted">
+              同一设备的历史维修与质保记录在「售后」分区按设备查询，本页不重复展示。
+            </p>
+          </div>
+
           <div class="info__actions">
-            <RouterLink v-if="auth.hasPerm('kb:read')" class="info__link" to="/knowledge">
-              <AppIcon name="knowledge" :size="14" /> 去知识库检索
-            </RouterLink>
+            <button type="button" class="info__link" @click="draftFromSelected">生成诊断草稿</button>
+            <button type="button" class="info__link" @click="askAssistant">问助手</button>
             <span class="info__tags-line">{{ selected.tags.slice(0, 4).join(" / ") }}</span>
           </div>
         </template>
@@ -431,11 +718,10 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           <dl class="info__facts">
             <div><dt>当前形态</dt><dd>{{ KINDS.find((item) => item.value === kind)?.label }}</dd></div>
             <div><dt>可拆解部件</dt><dd class="mono">{{ parts.length }}</dd></div>
-            <div><dt>模型性质</dt><dd>通用结构示意</dd></div>
+            <div><dt>已标记故障</dt><dd class="mono">{{ markedParts.length }}</dd></div>
+            <div><dt>模型性质</dt><dd>{{ modelKind.label }}</dd></div>
           </dl>
-          <p class="info__note">
-            模型用于讲解拆装顺序与部件关联，不代表任何厂商机型的精确尺寸、螺丝规格或拆机顺序。
-          </p>
+          <p class="info__note">{{ modelKind.detail }}</p>
         </template>
       </aside>
     </div>
@@ -507,12 +793,108 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   overflow-y: auto;
   max-height: 640px;
 }
+.parts__search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-2) var(--space-3);
+}
+.parts__search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  border: var(--border-default);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+}
+.parts__search input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.parts__count { color: var(--color-text-tertiary); font-size: 10px; white-space: nowrap; }
+.parts__faults {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 var(--space-2) var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--color-danger-border, #f0c2c2);
+  border-radius: var(--radius-xs);
+  background: var(--color-danger-soft, #fdf1f1);
+}
+.parts__faults-label { color: var(--color-danger, #d64545); font-size: 10px; }
+.parts__fault-chip {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  color: var(--color-danger, #d64545);
+  font-size: 10px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.parts__row.is-fault .parts__name { color: var(--color-danger, #d64545); }
+.parts__mark {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--color-surface-sunken);
+  color: var(--color-text-tertiary);
+  font-size: 9px;
+  white-space: nowrap;
+}
+.parts__mark[data-mark="故障"] { background: var(--color-danger-soft, #fdf1f1); color: var(--color-danger, #d64545); }
+.parts__mark[data-mark="诊断提及"] { background: var(--color-info-soft, #eef4fb); color: var(--color-info, #2b6cb0); }
+.parts__none { padding: 2px var(--space-2) 6px; color: var(--color-text-tertiary); font-size: 10px; }
+.dock__stages { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.dock__stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: transparent;
+  color: #93a9aa;
+  font-size: 10px;
+  cursor: pointer;
+}
+.dock__stage.is-on { border-color: rgba(120, 220, 210, 0.5); color: #d7f5f1; }
+.dock__stage-no {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 9px;
+}
+.info__flag {
+  margin-top: 6px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--color-danger-soft, #fdf1f1);
+  color: var(--color-danger, #d64545);
+  font-size: 10px;
+  display: inline-block;
+}
+.info__hit { color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.6; }
+.info__muted { color: var(--color-text-tertiary); font-size: var(--text-xs); line-height: 1.6; }
+.info__mark {
+  margin-top: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-danger-border, #f0c2c2);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface);
+  color: var(--color-danger, #d64545);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.info__mark.is-on { border-color: var(--color-border-strong); color: var(--color-text-secondary); }
 .parts__hint {
   padding: 0 var(--space-2) var(--space-2);
   color: var(--color-text-tertiary);
   font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.08em;text-transform: uppercase;
 }
 .parts__group + .parts__group { margin-top: var(--space-4); }
 .parts__stage {

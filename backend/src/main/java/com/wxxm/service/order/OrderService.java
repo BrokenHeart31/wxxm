@@ -25,7 +25,10 @@ import com.wxxm.mapper.AttachmentMapper;
 import com.wxxm.mapper.CustomerMapper;
 import com.wxxm.mapper.DeviceMapper;
 import com.wxxm.mapper.DiagnosisRevisionMapper;
+import com.wxxm.mapper.OrderFaultPartMapper;
 import com.wxxm.mapper.OrderStatusLogMapper;
+import com.wxxm.mapper.PartLedgerMapper;
+import com.wxxm.mapper.PartUsageMapper;
 import com.wxxm.mapper.QcCheckMapper;
 import com.wxxm.mapper.QuoteVersionMapper;
 import com.wxxm.mapper.RepairOrderMapper;
@@ -42,6 +45,8 @@ import com.wxxm.vo.AttachmentVO;
 import com.wxxm.vo.AfterSalesCaseRow;
 import com.wxxm.vo.CreateOrderResponse;
 import com.wxxm.vo.DiagnosisItem;
+import com.wxxm.vo.FaultPartVO;
+import com.wxxm.vo.OrderCapabilityVO;
 import com.wxxm.vo.OrderDetailVO;
 import com.wxxm.vo.OrderListItem;
 import com.wxxm.vo.OrderListRow;
@@ -114,6 +119,9 @@ public class OrderService {
     private final ApprovalRecordMapper approvalRecordMapper;
     private final AttachmentService attachmentService;
     private final StaffDirectory staffDirectory;
+    private final PartLedgerMapper partLedgerMapper;
+    private final PartUsageMapper partUsageMapper;
+    private final OrderFaultPartMapper faultPartMapper;
 
     public OrderService(RepairOrderMapper repairOrderMapper,
                         OrderStatusLogMapper orderStatusLogMapper,
@@ -133,7 +141,10 @@ public class OrderService {
                         DeviceMapper deviceMapper,
                         ApprovalRecordMapper approvalRecordMapper,
                         AttachmentService attachmentService,
-                        StaffDirectory staffDirectory) {
+                        StaffDirectory staffDirectory,
+                        PartLedgerMapper partLedgerMapper,
+                        PartUsageMapper partUsageMapper,
+                        OrderFaultPartMapper faultPartMapper) {
         this.repairOrderMapper = repairOrderMapper;
         this.orderStatusLogMapper = orderStatusLogMapper;
         this.logWriter = logWriter;
@@ -153,6 +164,9 @@ public class OrderService {
         this.approvalRecordMapper = approvalRecordMapper;
         this.attachmentService = attachmentService;
         this.staffDirectory = staffDirectory;
+        this.partLedgerMapper = partLedgerMapper;
+        this.partUsageMapper = partUsageMapper;
+        this.faultPartMapper = faultPartMapper;
     }
 
     // ================================================================== 建单
@@ -564,8 +578,62 @@ public class OrderService {
             // `repair_order.nff` 只在 NFF_CLOSE 落库时置 1，因此不能用它判断"本单是否 NFF 流程"；
             // `biz_type=1` 的通过审批本身即信号：`ApprovalService` 只允许在"最新诊断=NFF 且 S30"时创建。
             vo.nffApproval = toNffApproval(approvalRecordMapper.findLatestApproved(1, order.id));
+            vo.capability = capabilityOf(order, status, vo, principal);
+            vo.faultParts = faultPartMapper.findByOrder(order.id).stream()
+                    .map(row -> new FaultPartVO(row.getPartId(), row.getPartName(), row.getDeviceKind(),
+                            row.getNote(), row.getCreatedBy(), TimeFormats.iso(row.getCreatedAt())))
+                    .toList();
         }
         return vo;
+    }
+
+    /**
+     * 生成操作能力计划（`ROUND-2` / 七）。
+     *
+     * <p>全部事实都从**本次详情已经查到的数据**里取，只有"未结预留 / 已耗配件"两项必须补查
+     * （它们是台账聚合，无法从详情行推导）。不为了一次展示多打十几次查询。
+     *
+     * @param order     工单行
+     * @param status    当前状态（可空）
+     * @param vo        已装配的详情（诊断 / 质检 / 附件 / 审批已就绪）
+     * @param principal 已认证主体（权限码来自令牌，不查库）
+     * @return 计划；主体为空时返回空计划（不抛异常）
+     */
+    private OrderCapabilityVO capabilityOf(RepairOrder order, OrderStatus status, OrderDetailVO vo,
+                                           AuthPrincipal principal) {
+        OrderCapabilityPlanner.Facts facts = new OrderCapabilityPlanner.Facts();
+        facts.status = status == null ? OrderStatus.RECEIVED : status;
+        facts.quoteStatus = order.quoteStatus == null ? 0 : order.quoteStatus;
+        facts.nff = order.nff == null ? 0 : order.nff;
+        facts.hasDiagnosis = vo.currentDiagnosis != null;
+        facts.diagnosisResult = vo.currentDiagnosis == null ? null : vo.currentDiagnosis.result;
+        facts.qcRequired = vo.currentDiagnosis == null ? null : vo.currentDiagnosis.qcRequired;
+        facts.warrantyPending = order.warrantyStatus == null || order.warrantyStatus == 0;
+        facts.hasDeviceSn = vo.device != null && vo.device.sn != null && !vo.device.sn.isBlank();
+        facts.receivable = receivableOf(order);
+        facts.paid = order.paidAmount;
+        facts.hasSignature = vo.attachments != null
+                && vo.attachments.stream().anyMatch(item -> item.bizType == 3);
+        facts.hasNffApproval = vo.nffApproval != null;
+        facts.evidenceCount = order.currentDiagnosisRevisionId == null ? 0
+                : (int) attachmentMapper.countEvidence(order.currentDiagnosisRevisionId);
+
+        if (!vo.qcRounds.isEmpty()) {
+            OrderDetailVO.QcRoundView latest = vo.qcRounds.get(vo.qcRounds.size() - 1);
+            facts.latestQcCheckId = latest.qcCheckId == 0 ? null : latest.qcCheckId;
+            facts.latestQcResult = latest.result;
+            if (facts.latestQcCheckId != null) {
+                facts.latestQcHasFailedItem = qcCheckMapper.countFailedItems(facts.latestQcCheckId) > 0;
+                facts.latestQcHasPendingItem = qcCheckMapper.countPendingItems(facts.latestQcCheckId) > 0;
+            }
+        }
+
+        facts.hasOutstandingReservation = !partLedgerMapper.findOutstanding(order.id).isEmpty();
+        facts.hasConsumedPart = partUsageMapper.listByOrder(order.id).stream()
+                .anyMatch(row -> row.consumedQty != null && row.consumedQty.signum() > 0);
+
+        Set<String> perms = principal == null || principal.perms() == null ? Set.of() : principal.perms();
+        return OrderCapabilityPlanner.plan(facts, perms);
     }
 
     /**

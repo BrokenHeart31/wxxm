@@ -170,10 +170,55 @@ export interface OrderDetail {
   reports: ReportRefView[];
   allowedActions: string[];
   blockedSince: string | null;
+  /**
+   * 操作能力计划（`ROUND-2` / 七）：由服务端给出「当前阶段 + 主操作 + 每个动作可不可执行及原因」。
+   *
+   * <p>前端**必须**据此渲染按钮，不得自行用「状态码 + 本地权限表」再猜一遍：
+   * 两套判断迟早会分叉，表现为"按钮能点但一点就报错"或"明明能做却看不到入口"。
+   * 客户视图 / 财务视图为 null（它们没有业务动作权限）。
+   */
+  capability: OrderCapability | null;
   /** 本单可见附件（`ADR-0061` 只读补口）；客户视图为空数组。 */
   attachments: AttachmentItem[];
   /** NFF 通过审批；无则 null（客户视图恒为 null）。 */
   nffApproval: NffApprovalView | null;
+  /** 本单已标记的故障部件（`ROUND-2` / 2.1）；客户视图与财务视图为空数组。 */
+  faultParts: FaultPartView[];
+}
+
+/** 故障部件（结构部件 ↔ 工单）。 */
+export interface FaultPartView {
+  partId: string;
+  partName: string;
+  deviceKind: string;
+  note: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+/** 单个动作的可执行性投影（与服务端 `ActionCapabilityVO` 同形）。 */
+export interface ActionCapability {
+  code: string;
+  label: string;
+  permission: string;
+  allowed: boolean;
+  permitted: boolean;
+  enabled: boolean;
+  /** PRIMARY 唯一主操作 / SECONDARY 常用辅助 / EXCEPTION 异常分支。 */
+  prominence: "PRIMARY" | "SECONDARY" | "EXCEPTION";
+  requireReason: boolean;
+  blockers: string[];
+  successHint: string | null;
+  riskHint: string | null;
+  roleHint: string | null;
+}
+
+/** 工单当前阶段的完整操作计划。 */
+export interface OrderCapability {
+  stageLabel: string;
+  stageHint: string;
+  primaryAction: string | null;
+  actions: ActionCapability[];
 }
 
 /** 附件元数据（出网视图不含 storageKey；下载只走 id）。 */

@@ -16,6 +16,7 @@ import AppIcon from "@/components/ui/AppIcon.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import ErrorState from "@/components/ui/ErrorState.vue";
 import AssistantAnswerCard from "@/components/domain/AssistantAnswerCard.vue";
+import ModelSwitch from "@/components/domain/ModelSwitch.vue";
 
 /**
  * 多轮对话（P5 二轮 / `ADR-0075`）。
@@ -104,7 +105,9 @@ async function loadOptions() {
   try {
     const options = await assistantApi.options();
     modes.value = options.allowedModes.length ? options.allowedModes : ["LOCAL_ONLY"];
-    selectedMode.value = options.defaultMode;
+    // 新会话默认模式：优先云端（已配置时），否则本地。服务端与页面同源，不各自猜。
+    const preferred = options.newConversationMode ?? options.defaultMode;
+    selectedMode.value = modes.value.includes(preferred) ? preferred : modes.value[0];
   } catch {
     // 选项失败不阻断对话（后端仍会用部署默认值）
   }
@@ -214,10 +217,10 @@ function classifyError(ex: unknown) {
       error.value = "请求过于频繁，请稍等片刻再发送。";
     } else if (ex.code === 4704) {
       errorKind.value = "budget";
-      error.value = "云端预算已用尽，当前模式无法生成；可切换到本地模式或联系管理员。";
+      error.value = "云端预算已用尽，当前模式无法生成；可切换到本地模型继续。";
     } else if (ex.code === 4703) {
       errorKind.value = "unavailable";
-      error.value = "云端生成通道不可用（未授权或未配置），请改用本地模式。";
+      error.value = "云端模型当前不可用（未配置或未启用），请改用本地模型。";
     } else if (ex.httpStatus === 503) {
       errorKind.value = ex.code === 4702 ? "timeout" : "unavailable";
       error.value = ex.code === 4702 ? "生成超时，请稍后重试。" : "生成服务当前不可用，请稍后重试。";
@@ -230,6 +233,18 @@ function classifyError(ex: unknown) {
   } else {
     error.value = errorMessage(ex);
   }
+}
+
+/**
+ * 主动切换到本地模型（云端不可用时的明确出口）。
+ *
+ * <p>切换只改下一次请求的 Provider，**不清空对话历史**——上下文继续可用，
+ * 只是由另一个模型接着答。这是"不静默替换"的另一半：替换必须由用户按下按钮。
+ */
+function switchToLocal() {
+  selectedMode.value = "LOCAL_ONLY";
+  error.value = null;
+  errorKind.value = null;
 }
 
 async function send() {
@@ -451,6 +466,11 @@ onMounted(async () => {
       </aside>
 
       <section class="chat__main" aria-label="对话内容">
+        <!-- 模型来源切换：始终可见，不藏在设置里（ROUND-2 / 3.1） -->
+        <div class="chat__switch">
+          <ModelSwitch v-model="selectedMode" :disabled="sending" />
+        </div>
+
         <EmptyState
           v-if="!active"
           icon="wrench"
@@ -516,7 +536,10 @@ onMounted(async () => {
             已取消生成。你的问题已保存，可稍后重试。
           </p>
           <ErrorState v-if="error" :message="error" @retry="send" />
-          <p v-if="errorKind === 'budget'" class="chat__hint">提示：切换为「仅本地」可避免云端预算限制。</p>
+          <p v-if="errorKind === 'budget' || errorKind === 'unavailable'" class="chat__hint">
+            可以改问本地模型继续：
+            <button type="button" class="chat__inline-link" @click="switchToLocal">切换到本地模型</button>
+          </p>
 
           <div class="chat__composer">
             <label class="chat__label" for="chat-question">继续追问（Ctrl+Enter 发送）</label>
@@ -531,14 +554,6 @@ onMounted(async () => {
               @keydown.ctrl.enter.prevent="send"
             />
             <div class="chat__actions">
-              <label v-if="modes.length > 1" class="chat__mode">
-                模型
-                <select v-model="selectedMode" :disabled="sending">
-                  <option v-for="mode in modes" :key="mode" :value="mode">
-                    {{ mode === "LOCAL_ONLY" ? "仅本地" : mode === "CLOUD_ONLY" ? "仅云端" : "自动" }}
-                  </option>
-                </select>
-              </label>
               <span v-if="active.status === 'CLOSED'" class="chat__hint">对话已关闭，不能继续追问。</span>
               <AppButton v-else icon="wrench" :loading="sending" :disabled="!canSend" @click="send">
                 发送
@@ -586,6 +601,8 @@ onMounted(async () => {
 .chat__title { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text); }
 .chat__sub { color: var(--color-text-tertiary); font-size: 10px; margin-top: 2px; }
 .chat__hint { color: var(--color-text-tertiary); font-size: var(--text-xs); }
+.chat__switch { padding: var(--space-3) var(--space-4); border: var(--border-default); border-radius: var(--radius-sm); background: var(--color-surface); }
+.chat__inline-link { border: none; background: none; padding: 0; color: var(--color-primary); font-size: var(--text-xs); cursor: pointer; text-decoration: underline; }
 .chat__more { text-align: center; }
 .chat__more-btn { border: none; background: transparent; color: var(--color-primary); font-size: var(--text-xs); cursor: pointer; }
 .chat__messages { display: flex; flex-direction: column; gap: var(--space-3); }

@@ -89,6 +89,26 @@ public class ModelRouter {
     }
 
     /**
+     * **新会话**的推荐默认模式（`ROUND-2` / 三 / 3.5）。
+     *
+     * <p>规则：云端已就绪且部署允许 → 云端；否则本地。这与"页面默认选中 DeepSeek"同源，
+     * 但不改变服务端对显式请求的解释（`decide` / `resolveRequested` 完全不变）：
+     * 它只用于告诉前端"打开助手时该选哪个"，以及解释"为什么这个选项不可用"。
+     *
+     * @return 推荐模式（必在 {@link #allowedModes()} 内）
+     */
+    public RoutingMode newConversationDefault() {
+        Set<RoutingMode> allowed = allowedModes();
+        if (registry.cloudReady() && allowed.contains(RoutingMode.CLOUD_ONLY)) {
+            return RoutingMode.CLOUD_ONLY;
+        }
+        if (allowed.contains(RoutingMode.LOCAL_ONLY)) {
+            return RoutingMode.LOCAL_ONLY;
+        }
+        return defaultMode();
+    }
+
+    /**
      * 解析并校验请求的模式（只做白名单，不碰任何数据闸门）。
      *
      * <p>用于"检索之前就要 400"的场景：模式不合法属于参数错误，

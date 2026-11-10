@@ -49,6 +49,16 @@ public class OrderDetailVO {
     public List<QcRoundView> qcRounds;
     public List<ReportRefView> reports;
     public List<String> allowedActions;
+    /**
+     * 当前阶段的操作能力计划（`ROUND-2` / 七）：状态 + 权限 + 前置条件 + 主/次操作。
+     *
+     * <p>与 {@link #allowedActions} 并存的原因：后者是**状态机口径**的纯枚举列表（历史契约，
+     * 有单测钉死），前者是**面向页面渲染**的投影（含权限与阻断原因）。两者不得互相替代：
+     * 删掉 `allowedActions` 会破坏既有契约，只留它则前端只能继续自己猜权限与前置。
+     *
+     * <p>客户视图与财务视图为 {@code null}（它们没有业务动作权限）。
+     */
+    public OrderCapabilityVO capability;
     /** 阻塞原因说明（客户视图置 null）。 */
     public String blockedSince;
 
@@ -163,6 +173,14 @@ public class OrderDetailVO {
 
     /** 附件列表（按上传顺序；`CUSTOMER` 视图不返回）。 */
     public List<AttachmentView> attachments;
+
+    /**
+     * 本单已标记的故障部件（`ROUND-2` / 2.1；`V20`）。
+     *
+     * <p>与 3D 结构面板的 `partId` 同源，因此"设备结构"分区可以直接把已标记的部件高亮出来，
+     * 诊断与交付也读同一份清单。客户视图与财务视图为空数组。
+     */
+    public List<FaultPartVO> faultParts;
 
     /** NFF 通过审批；无则 `null`（`CUSTOMER` 视图不返回）。 */
     public ApprovalView nffApproval;

@@ -4,10 +4,12 @@ import com.wxxm.common.R;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.dto.AssistantAnalyzeRequest;
 import com.wxxm.security.AuthPrincipal;
+import com.wxxm.service.ai.AiProviderService;
 import com.wxxm.service.assistant.RepairAssistantService;
 import com.wxxm.service.model.ModelRouter;
 import com.wxxm.service.model.RoutingMode;
 import com.wxxm.vo.AssistantAnalyzeVO;
+import com.wxxm.vo.ai.AiModelSwitchVO;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,10 +41,13 @@ public class AssistantController {
 
     private final RepairAssistantService assistantService;
     private final ModelRouter router;
+    private final AiProviderService aiProviderService;
 
-    public AssistantController(RepairAssistantService assistantService, ModelRouter router) {
+    public AssistantController(RepairAssistantService assistantService, ModelRouter router,
+                               AiProviderService aiProviderService) {
         this.assistantService = assistantService;
         this.router = router;
+        this.aiProviderService = aiProviderService;
     }
 
     /**
@@ -85,8 +90,23 @@ public class AssistantController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("allowedModes", modes);
         data.put("defaultMode", router.defaultMode().name());
+        data.put("newConversationMode", router.newConversationDefault().name());
         data.put("cloudFallbackEnabled", router.cloudFallbackEnabled());
         return R.ok(data);
+    }
+
+    /**
+     * 可切换的模型来源（`ROUND-2` / 三 / 3.1）。
+     *
+     * <p>这是助手窗口顶部那个双选控件的唯一数据源：每个来源的在线状态、当前模型、
+     * 是否可选，都由服务端判定。**不含服务地址与密钥**——技师不需要知道这些。
+     *
+     * @return 切换视图
+     */
+    @GetMapping("/models")
+    @PreAuthorize("hasAuthority('assistant:use')")
+    public R<AiModelSwitchVO> models() {
+        return R.ok(aiProviderService.switchView());
     }
 
     private static void validateQuestion(String question) {

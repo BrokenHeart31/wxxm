@@ -69,8 +69,35 @@ export const orderApi = {
       body,
       idempotencyKey
     });
+  },
+  /** 本单故障部件（`ROUND-2` / 2.1）。 */
+  faultParts(orderId: number): Promise<FaultPartItem[]> {
+    return request<FaultPartItem[]>(`/orders/${orderId}/fault-parts`);
+  },
+  /** 标记故障部件（幂等，返回最新清单）。 */
+  markFaultPart(
+    orderId: number,
+    body: { partId: string; partName: string; deviceKind: string; note?: string | null }
+  ): Promise<FaultPartItem[]> {
+    return request<FaultPartItem[]>(`/orders/${orderId}/fault-parts`, { method: "POST", body });
+  },
+  /** 取消标记（幂等）。 */
+  unmarkFaultPart(orderId: number, partId: string): Promise<FaultPartItem[]> {
+    return request<FaultPartItem[]>(`/orders/${orderId}/fault-parts/${encodeURIComponent(partId)}`, {
+      method: "DELETE"
+    });
   }
 };
+
+/** 故障部件（结构部件 ↔ 工单）。 */
+export interface FaultPartItem {
+  partId: string;
+  partName: string;
+  deviceKind: string;
+  note: string | null;
+  createdBy: string;
+  createdAt: string;
+}
 
 export interface PartQuery extends Query {
   current?: number;

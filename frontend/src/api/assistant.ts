@@ -249,6 +249,33 @@ export interface AssistantAskInput {
   mode?: AssistantRoutingMode;
 }
 
+/** 模型来源状态（服务端探测结论，前端不自行推断）。 */
+export type AssistantModelStatus = "ONLINE" | "OFFLINE" | "UNCONFIGURED" | "DISABLED";
+
+/**
+ * 一个可切换的模型来源（`ROUND-2` / 三）。
+ *
+ * <p>刻意不含 baseUrl / keyHint：技师只需要知道"选哪个、能不能用"。
+ */
+export interface AssistantModelOption {
+  code: string;
+  label: string;
+  kind: "LOCAL" | "CLOUD";
+  model: string | null;
+  models: string[];
+  selectable: boolean;
+  status: AssistantModelStatus;
+  statusLabel: string;
+  detail: string | null;
+  cloud: boolean;
+}
+
+/** 助手窗口顶部的模型切换视图。 */
+export interface AssistantModelSwitch {
+  options: AssistantModelOption[];
+  defaultCode: string;
+}
+
 export const assistantApi = {
   /** 一次性分析（不进入对话，不可采纳）。 */
   analyze(orderId: number, input: AssistantAskInput = {}) {
@@ -260,9 +287,21 @@ export const assistantApi = {
 
   /** 当前部署开放的路由模式。 */
   options() {
-    return request<{ allowedModes: AssistantRoutingMode[]; defaultMode: AssistantRoutingMode; cloudFallbackEnabled: boolean }>(
-      "/assistant/options"
-    );
+    return request<{
+      allowedModes: AssistantRoutingMode[];
+      defaultMode: AssistantRoutingMode;
+      newConversationMode?: AssistantRoutingMode;
+      cloudFallbackEnabled: boolean;
+    }>("/assistant/options");
+  },
+
+  /**
+   * 可切换的模型来源（本地 / 云端）。
+   *
+   * <p>服务端判定每个来源的在线状态与可选性；前端只负责渲染，不猜。
+   */
+  models() {
+    return request<AssistantModelSwitch>("/assistant/models");
   },
 
   createConversation(orderId: number, title?: string) {
