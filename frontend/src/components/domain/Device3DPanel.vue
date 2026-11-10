@@ -16,6 +16,7 @@ import { PART_INDEX, partInfo, resolveDeviceKind } from "@/three/catalog3d";
 import type { DeviceKind } from "@/three/types";
 import type { DeviceScene, ScreenPoint } from "@/three/DeviceScene";
 import { isLowPowerDevice } from "@/motion/gsap";
+import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppIcon from "@/components/ui/AppIcon.vue";
@@ -33,6 +34,7 @@ const props = withDefaults(
 );
 
 const ui = useUiStore();
+const auth = useAuthStore();
 const host = ref<HTMLElement | null>(null);
 const scene = ref<DeviceScene | null>(null);
 const kind = ref<DeviceKind>(resolveDeviceKind(props.deviceType, `${props.brand} ${props.model}`));
@@ -138,6 +140,17 @@ onBeforeUnmount(() => {
   scene.value?.dispose();
   scene.value = null;
 });
+
+watch(
+  () => [props.deviceType, props.brand, props.model] as const,
+  () => {
+    // 设备档案数据异步到达 / 筛选变化时，3D 形态必须跟随标题，而不是停在旧机型。
+    const resolved = resolveDeviceKind(props.deviceType, `${props.brand} ${props.model}`);
+    if (resolved !== kind.value) {
+      kind.value = resolved;
+    }
+  }
+);
 
 watch(kind, (value) => {
   selectedId.value = null;
@@ -273,8 +286,11 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 
         <div v-if="loading" class="stage__loading" role="status">
           <span class="stage__spinner" aria-hidden="true" />
-          <p>构建结构模型…</p>
-          <span class="model-progress"><span class="model-progress__bar" style="width: 62%" /></span>
+          <p>正在构建结构模型…</p>
+          <span class="model-progress" aria-hidden="true">
+            <span class="model-progress__bar model-progress__bar--indeterminate" />
+          </span>
+          <p class="stage__loading-note">不显示虚构百分比；模型就绪即进入交互。</p>
         </div>
 
         <div v-if="failed" class="stage__fallback" role="alert">
@@ -302,7 +318,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           </button>
         </template>
 
-        <div class="stage__toolbar">
+        <div class="stage__toolbar" v-if="!failed">
           <button type="button" class="tool" title="重置视角" aria-label="重置视角" @click="resetView">
             <AppIcon name="refresh" :size="15" />
           </button>
@@ -341,7 +357,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           </button>
         </div>
 
-        <div class="stage__dock">
+        <div class="stage__dock" v-if="!failed">
           <div class="dock__row">
             <button type="button" class="dock__btn" @click="toggleExplode">
               <AppIcon :name="explode > 0.5 ? 'layers' : 'expand'" :size="15" />
@@ -399,7 +415,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           </div>
 
           <div class="info__actions">
-            <RouterLink class="info__link" to="/knowledge">
+            <RouterLink v-if="auth.hasPerm('kb:read')" class="info__link" to="/knowledge">
               <AppIcon name="knowledge" :size="14" /> 去知识库检索
             </RouterLink>
             <span class="info__tags-line">{{ selected.tags.slice(0, 4).join(" / ") }}</span>
@@ -599,6 +615,12 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   border-top-color: var(--jade-400);
   border-radius: 50%;
   animation: wxxm-spin 720ms linear infinite;
+}
+.stage__loading-note {
+  margin-top: 2px;
+  color: #7f9596;
+  font-size: 10px;
+  letter-spacing: 0.04em;
 }
 .stage__fallback {
   position: absolute;

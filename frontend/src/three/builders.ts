@@ -477,13 +477,27 @@ function buildPhone(): DeviceBuild {
 /* -------------------------------------------------------------------------- */
 function buildTablet(): DeviceBuild {
   const build = buildPhone();
-  // 平板 = 放大 + 增补四扬声器 + 键盘触点；复用手机装配，避免第四份重复代码。
+  // 平板 = 放大 + 增补四扬声器；复用手机装配，避免第四份重复代码。
   build.root.scale.set(2.28, 1.62, 1.7);
   build.root.position.y = 0;
 
-  const extra = new THREE.Group();
-  extra.name = "tablet-extra";
-  build.parts.set("tablet-speakers", extra);
+  // 四扬声器是真实网格（可渲染、可拾取、可聚焦），不再留“幽灵部件”。
+  const extras = markPart(
+    new THREE.Group(),
+    { id: "tablet-speakers", name: "四扬声器（示意）", explode: [0, -6.5, 2.5], stage: 4 }
+  );
+  for (const [x, y] of [
+    [-2.9, 6.0],
+    [2.9, 6.0],
+    [-2.9, -6.0],
+    [2.9, -6.0]
+  ] as const) {
+    const grille = box(0.8, 0.5, 0.14, kit.plastic);
+    grille.position.set(x, y, 0.38);
+    extras.add(grille);
+  }
+  build.root.add(extras);
+  build.parts.set("tablet-speakers", extras);
   return { root: build.root, parts: build.parts, size: { x: 16.4, y: 24.6, z: 2.4 } };
 }
 

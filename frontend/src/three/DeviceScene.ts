@@ -72,6 +72,13 @@ export class DeviceScene {
   private shadowPlane: THREE.Mesh | null = null;
   private isOrtho = false;
   private orthoCamera: THREE.OrthographicCamera;
+  private contextLost = false;
+  private cameraTweens: Array<{ kill: () => void }> = [];
+
+  /** 渲染、拾取、聚焦、投影必须同用一个相机：正交模式不能继续用透视相机做射线。 */
+  private get activeCamera(): THREE.PerspectiveCamera | THREE.OrthographicCamera {
+    return this.isOrtho ? this.orthoCamera : this.camera;
+  }
 
   constructor(container: HTMLElement, kind: DeviceKind, lowPower: boolean, callbacks: DeviceSceneCallbacks = {}) {
     this.container = container;
@@ -223,6 +230,7 @@ export class DeviceScene {
     this.scene.add(this.shadowPlane);
 
     this.frameModel(true);
+    this.resize();
     this.applyExplode();
     this.callbacks.onReady?.();
     this.callbacks.onProgress?.(1);
@@ -231,6 +239,9 @@ export class DeviceScene {
   private partMaterials: THREE.Material[] = [];
 
   private clearModel(): void {
+    this.explodeTween?.kill();
+    this.explodeTween = null;
+    this.killCameraTweens();
     this.modelRoot.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         child.geometry.dispose();
@@ -290,7 +301,9 @@ export class DeviceScene {
 
     if (!immediate) {
       const gsap = ensureGsap();
-      gsap.to(this.controls.target, { x: target.x, y: target.y, z: target.z, duration: 0.6, ease: "power2.out" });
+      this.cameraTweens.push(
+        gsap.to(this.controls.target, { x: target.x, y: target.y, z: target.z, duration: 0.6, ease: "power2.out" })
+      );
     }
     this.controls.update();
   }
@@ -314,31 +327,7 @@ export class DeviceScene {
     const target = center.clone();
     target.y = Math.max(center.y * 0.55, center.y - size.y * 0.1);
     const destination = target.clone().add(dir.multiplyScalar(distance));
-
-    const gsap = ensureGsap();
-    if (prefersReducedMotion()) {
-      this.controls.target.copy(target);
-      this.camera.position.copy(destination);
-      this.controls.update();
-      return;
-    }
-    gsap.to(this.camera.position, {
-      x: destination.x,
-      y: destination.y,
-      z: destination.z,
-      duration: 0.75,
-      ease: "power3.inOut"
-    });
-    gsap.to(this.controls.target, {
-      x: target.x,
-      y: target.y,
-      z: target.z,
-      duration: 0.75,
-      ease: "power3.inOut",
-      onUpdate: () => {
-        this.controls.update();
-      }
-    });
+    this.applyCamera(target, destination);
   }
 
   focus(partId: string): void {
@@ -347,37 +336,61 @@ export class DeviceScene {
       return;
     }
     const box = new THREE.Box3().setFromObject(part);
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z, 2.2);
-    const distance = (maxDim / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2))) * 2.6;
+    // 空部件 / 未挂到场景的部件不得产生 NaN 相机坐标。
+    if (!box.isEmpty() && Number.isFinite(box.min.x + box.max.x + box.min.y + box.max.y + box.min.z + box.max.z)) {
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 2.2);
+      const distance = (maxDim / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2))) * 2.6;
+      const direction = this.activeCamera.position.clone().sub(this.controls.target).normalize();
+      const destination = center.clone().add(direction.multiplyScalar(distance));
+      this.applyCamera(center, destination);
+    }
+  }
 
-    const direction = this.camera.position.clone().sub(this.controls.target).normalize();
-    const destination = center.clone().add(direction.multiplyScalar(distance));
+  /** 统一相机运动：透视移动 position，正交移动 position + zoom；tween 全部登记可回收。 */
+  private applyCamera(target: THREE.Vector3, destination: THREE.Vector3): void {
     const gsap = ensureGsap();
+    const active = this.activeCamera;
     if (prefersReducedMotion()) {
-      this.controls.target.copy(center);
-      this.camera.position.copy(destination);
+      this.killCameraTweens();
+      this.controls.target.copy(target);
+      active.position.copy(destination);
+      if (this.isOrtho) {
+        this.orthoCamera.zoom = 1;
+        this.orthoCamera.updateProjectionMatrix();
+      }
       this.controls.update();
       return;
     }
-    gsap.to(this.camera.position, {
-      x: destination.x,
-      y: destination.y,
-      z: destination.z,
-      duration: 0.7,
-      ease: "power3.inOut"
-    });
-    gsap.to(this.controls.target, {
-      x: center.x,
-      y: center.y,
-      z: center.z,
-      duration: 0.7,
-      ease: "power3.inOut",
-      onUpdate: () => {
-        this.controls.update();
-      }
-    });
+    this.cameraTweens.push(
+      gsap.to(active.position, {
+        x: destination.x,
+        y: destination.y,
+        z: destination.z,
+        duration: 0.7,
+        ease: "power3.inOut"
+      })
+    );
+    this.cameraTweens.push(
+      gsap.to(this.controls.target, {
+        x: target.x,
+        y: target.y,
+        z: target.z,
+        duration: 0.7,
+        ease: "power3.inOut",
+        onUpdate: () => {
+          this.controls.update();
+        }
+      })
+    );
+  }
+
+  private killCameraTweens(): void {
+    for (const tween of this.cameraTweens) {
+      tween.kill();
+    }
+    this.cameraTweens = [];
   }
 
   /* ----------------------------- 拆解 ----------------------------- */
@@ -503,7 +516,7 @@ export class DeviceScene {
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
       -((event.clientY - rect.top) / rect.height) * 2 + 1
     );
-    this.raycaster.setFromCamera(this.pointer, this.camera);
+    this.raycaster.setFromCamera(this.pointer, this.activeCamera);
     const hits = this.raycaster.intersectObject(this.modelRoot, true);
     for (const hit of hits) {
       let node: THREE.Object3D | null = hit.object;
@@ -520,10 +533,14 @@ export class DeviceScene {
 
   private onContextLost = (event: Event): void => {
     event.preventDefault();
-    this.callbacks.onError?.("图形上下文丢失，已切换到结构示意图模式。");
+    this.contextLost = true;
+    this.controls.autoRotate = false;
+    this.callbacks.onError?.("图形上下文丢失，已暂停 3D 渲染；下方部件清单仍可查看。");
   };
 
   private onContextRestored = (): void => {
+    this.contextLost = false;
+    this.resize();
     this.callbacks.onError?.("");
   };
 
@@ -534,12 +551,12 @@ export class DeviceScene {
       return;
     }
     this.frameId = requestAnimationFrame(this.loop);
-    if (!this.visible || document.hidden) {
+    if (!this.visible || document.hidden || this.contextLost) {
       return;
     }
     const delta = this.clock.getDelta();
     this.controls.update(delta);
-    this.renderer.render(this.scene, this.isOrtho ? this.orthoCamera : this.camera);
+    this.renderer.render(this.scene, this.activeCamera);
 
     const now = performance.now();
     if (this.callbacks.onFrame && now - this.lastFrameEmit > 64) {
@@ -554,7 +571,7 @@ export class DeviceScene {
       return result;
     }
     const rect = this.renderer.domElement.getBoundingClientRect();
-    const camera = this.isOrtho ? this.orthoCamera : this.camera;
+    const camera = this.activeCamera;
     const point = new THREE.Vector3();
     this.build.parts.forEach((object, id) => {
       if (!object.visible) {
@@ -581,7 +598,13 @@ export class DeviceScene {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    const halfH = Math.max(8, this.controls.target.distanceTo(this.camera.position) * 0.42);
+    // 正交取景按“模型真实包围盒”计算，而不是沿用透视相机距离；
+    // 否则切换设备后（尤其平板放大装配）画面会突然缩成很小一块。
+    let halfH = Math.max(8, this.controls.target.distanceTo(this.camera.position) * 0.42);
+    if (this.build) {
+      const size = new THREE.Box3().setFromObject(this.build.root).getSize(new THREE.Vector3());
+      halfH = Math.max(6, Math.max(size.y, size.x / (width / height)) * 0.68);
+    }
     this.orthoCamera.left = -halfH * (width / height);
     this.orthoCamera.right = halfH * (width / height);
     this.orthoCamera.top = halfH;
@@ -610,6 +633,10 @@ export class DeviceScene {
     if (this.currentKind === kind) {
       return;
     }
+    // 先停旧动画再换模型：避免旧 tween 继续改新模型的 explodeProgress / 相机。
+    this.explodeTween?.kill();
+    this.explodeTween = null;
+    this.killCameraTweens();
     this.currentKind = kind;
     this.callbacks.onProgress?.(0.15);
     this.load(kind);
@@ -627,6 +654,7 @@ export class DeviceScene {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
     this.explodeTween?.kill();
+    this.killCameraTweens();
     this.resizeObserver?.disconnect();
     this.intersectionObserver?.disconnect();
     const canvas = this.renderer.domElement;
