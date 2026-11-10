@@ -1,7 +1,7 @@
 # STATUS.md · 当前可验证状态
 
 > **只写"现在有效"的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-11-09 · 更新者：主理人 Agent（**P7 UI/UX 视觉系统重构：设计系统 + 全站页面 + 3D 设备拆解**）
+> 最后更新：2026-11-10 · 更新者：主理人 Agent（**P7 精修：七角色工作台 + 用户减动 + 3D 可靠性**）
 > 规模预算 ≤ 150 行。本轮报告 `docs/test/2026-11-09-p6-round4-report.md`；上一轮审测 `docs/test/2026-11-06-p6-round3-qa.md`。
 
 ---
@@ -51,7 +51,7 @@
 | P0 并发（双实例） | `python tools/tests/p6r4-admin-concurrency.py` | ✅ **17/17** | `_logs/p6r4/admin-concurrency.json` |
 | FIN 最小权限 | `python tools/tests/p6r4-fin-access.py` | ✅ **19/19** | `_logs/p6r4/fin-access.json` |
 | 浏览器（最终 JAR+dist） | `node frontend/scripts/p6r4-browser.mjs` | ✅ **18/18** | `_logs/p6r4/browser/result.json` |
-| 前端单测 | `vitest run` | 60 项 / **4 失败（基线既有）** | `client.spec` 3 + `route-registry.spec` 1 |
+| 前端单测 | `vitest run` | ✅ **67 / 67**（2026-11-10 修复 4 项历史测试债） | 命令输出 |
 | 前端类型/构建 | `vue-tsc --noEmit` / `vite build` | ✅ 0 错 / 成功 | 命令输出 |
 | 迁移 | 全新 V1→V18、target=16、V16→V18、重复执行 | ✅ 全部通过 | 报告 §F |
 
@@ -78,7 +78,7 @@
 
 | 任务 | Owner | 占用文件 | 说明 |
 |---|---|---|---|
-| — | — | — | 本轮已收尾，`backend/**`、`frontend/**`、`db/**` 已释放 |
+| T-P631~634 | — | — | 本轮已收尾，`frontend/**` 已释放 |
 
 ## 6. 未决与风险
 
@@ -91,9 +91,10 @@
 | R103 | **P2-1**：DB 不可用时认证过滤器裸 500（空 body） | 故障期错误语义不清 | 未修（P2，建议下轮：503 + `Retry-After`） |
 | R104 | **P2-2**：审计 `actor` 混用 `STAFF:1` 与用户名 | 按人检索可能漏 | 未修（需统一 Actor 模型） |
 | R105 | **P2-5**：migrator `UNLOCK→migrate→LOCK` 无脚本 | 忘 LOCK = 迁移账号长期可登录 | 未修（建议 `db/scripts/migrate-window.sh`） |
-| R106 | 4 条前端单测与 1 条 ClamAV 单测在基线即失败 | CI 无法全绿 | 未修（P3 测试债，已核基线复现） |
+| R106 | ~~4 条前端单测基线失败~~ | — | ✅2026-11-10 修复 fetch mock headers 与过期 planned 断言；67/67 通过；ClamAV 单测仍为环境项 |
 | R107 | `branch.seq_value` 已停用但未删除 | 读者可能误以为仍生效 | 代码注释 + `ADR-0084` 说明；删列会破坏可回滚性 |
 | R108 | 平板/手表无结构图 | 该类设备只能显示"暂无结构图" | 刻意：宁可缺图不可错图（P3-1） |
+| R109 | 当前 8081 演示实例与 `_logs/env-local.sh` 口令不一致（dev/demo/IT 三类均 401） | 无法复跑真实七角色 e2e | 不改共享账号；在隔离 schema 或由用户恢复口令后重跑 |
 
 ## 7. 交付物索引
 
@@ -121,3 +122,16 @@
 | 响应式 | 1920/1440/1024/768/390/360 六档 × 15 页 = 90 张截图，**横向溢出 0**；11-10 布局复核后复跑仍为 0 |
 | 截图 | `frontend/run-artifacts/ui/final/`；3D 四态 `frontend/run-artifacts/ui/3d/`；布局复核后 `run-artifacts/ui/fix/` |
 | 未完成 | 未产出 HyperFrames/Remotion 成片（理由见 REFERENCE-STUDY §6）；模型为示意结构，未接真实 GLB；真人读屏未测 |
+
+## 8. P7 UI 精修（2026-11-10）【已核实】
+
+| 项 | 结果 |
+|---|---|
+| 角色 | 七角色独立工作台配置（ADMIN/MGR/CS/TECH/QC/WH/FIN）；FIN 无 `part:read` 时零配件请求，队列/KPI/快捷入口按权限过滤 |
+| 动效 | 用户级“减少动态效果”持久化并与 OS 偏好取或；登录/顶栏双入口；3D canvas 即时销毁 |
+| 3D | 平板四扬声器真实网格；正交 raycast/聚焦统一相机；模型切换清理全部 tween；上下文丢失暂停渲染并隐藏工具条；移除假进度 |
+| 登录 | 3D 舞台限制右侧、提亮材质；卡片空间化；移动端保留低透明度场景；1440/390/360 无溢出 |
+| 门禁 | `vue-tsc` 0 错；`vite build` 成功；单测 **67/67**；lint 0 error/7 既有 warning |
+| 浏览器 | 七角色 × 七分辨率 **49 张、横向溢出 0**；3D 脚本 canvas=1、正交选中、平板选中、切机清空、context lost 降级、console 0 error |
+| 边界 | 角色截图为受控 fixture 视觉验收；真实 e2e 因 R109 未跑；视频与真实 GLB 未产出 |
+| 报告/证据 | `docs/design/ui-revamp/{FINAL-REPORT.md,skill-inventory.md,reference-research.md,screenshots/}` |
