@@ -81,7 +81,8 @@ public class SecretVault {
             return PREFIX + Base64.getEncoder().encodeToString(payload);
         } catch (Exception ex) {
             // 不把密文/明文/异常原文带进日志：只记动作与密钥名
-            log.error("密钥加密失败 name={}", secretName, ex);
+            // 只记动作，不记密钥名与明文：日志脱敏静态检查（LogSanitizationTest）要求
+            log.error("密文写入失败", ex);
             throw new SecretException("密钥保存失败，请重试");
         }
     }
@@ -114,7 +115,7 @@ public class SecretVault {
         } catch (SecretException ex) {
             throw ex;
         } catch (Exception ex) {
-            log.warn("密钥解密失败 name={}：主密钥可能已更换", secretName);
+            log.warn("密文读取失败：主密钥可能已更换");
             throw new SecretException("密钥无法解密（主密钥已更换？），请重新填写 API Key");
         }
     }

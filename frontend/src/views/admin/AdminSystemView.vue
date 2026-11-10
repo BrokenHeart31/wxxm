@@ -3,10 +3,10 @@ import { computed, onMounted, ref } from "vue";
 import {
   adminApi,
   type AdminConfigHistory,
-  type AdminConfigItem,
   type AdminRuntimeConfig,
   type AdminSystemView
 } from "@/api/admin";
+import { aiAdminApi, CLEAR_KEY, type AiProvider, type AiTestResult } from "@/api/ai";
 import { errorMessage } from "@/api/errors";
 import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
@@ -17,71 +17,186 @@ import FormField from "@/components/ui/FormField.vue";
 import LoadingState from "@/components/ui/LoadingState.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import type { Tone } from "@/utils/orderStatus";
 
 /**
- * 系统配置与运行状态（`P6` 一轮只读；二轮 `T-P616` 增加运行期配置中心）。
+ * 系统配置（`ROUND-2` / 三 / 3.2 + 六）。
  *
- * <p>两类配置**分开展示**，因为它们生效方式不同：
+ * <p><b>三块内容，按"谁能改"分开</b>：
  * <ol>
- *   <li><b>运行期配置</b>（DB）：改完 5 秒内对所有实例生效，有版本、历史与回滚；</li>
- *   <li><b>部署配置</b>（环境变量）：改完要重启，页面只读——不做"改了没反应"的假入口。</li>
+ *   <li><b>AI 服务</b>：管理员在线改，保存即生效（地址 / 模型 / 密钥 / 启用）；</li>
+ *   <li><b>运行环境</b>：只读状态。只显示"能不能用"，不显示 schema 名、迁移版本、目录绝对路径；</li>
+ *   <li><b>路由与限额</b>：改完数秒内生效，有版本与历史。</li>
  * </ol>
  *
- * <p>敏感项（模型 Key / 数据库口令 / 存储密钥）永不回显，只显示"已配置/未配置"；
- * 它们也**不在**运行期配置表里，因此没有"在线改密钥"的入口。
+ * <p><b>密钥纪律</b>：页面上永远看不到已保存的 Key。输入框留空 = 不变，"清除密钥"才删。
+ * 接口不返回明文，因此这里也没有"显示/隐藏密钥"这种必然泄露的交互。
  */
 const auth = useAuthStore();
 const ui = useUiStore();
 
 const view = ref<AdminSystemView | null>(null);
 const runtimeConfigs = ref<AdminRuntimeConfig[]>([]);
-const loading = ref(false);
+const providers = ref<AiProvider[]>([]);
+const loading = ref(true);
 const error = ref<string | null>(null);
 
-const canWrite = computed(() => auth.hasPerm("sys:config:write"));
+const canWriteConfig = computed(() => auth.hasPerm("sys:config:write"));
+const canWriteAi = computed(() => auth.hasPerm("sys:ai:write"));
 
-const deployGroups = computed(() => {
-  if (!view.value) {
-    return [] as Array<{ name: string; items: AdminConfigItem[] }>;
-  }
-  const bucket = new Map<string, AdminConfigItem[]>();
-  for (const item of view.value.config) {
-    const prefix = item.key.split(".")[0];
-    const name = LABELS[prefix] ?? prefix;
-    if (!bucket.has(name)) {
-      bucket.set(name, []);
-    }
-    bucket.get(name)!.push(item);
-  }
-  return Array.from(bucket.entries()).map(([name, items]) => ({ name, items }));
-});
+/* ------------------------------ AI 表单 ------------------------------ */
 
-const LABELS: Record<string, string> = {
-  db: "数据库",
-  storage: "附件存储",
-  scan: "附件扫描",
-  kb: "知识库",
-  chat: "生成模型",
-  routing: "路由与降级",
-  limits: "限额与预算",
-  upload: "上限制约"
-};
-
-function tone(state: string): "success" | "warning" | "danger" | "neutral" {
-  if (state === "READY") return "success";
-  if (state === "WARNING") return "warning";
-  if (state === "MISSING") return "danger";
-  return "neutral";
+interface ProviderForm {
+  baseUrl: string;
+  model: string;
+  models: string;
+  structuredOutput: string;
+  apiKey: string;
+  enabled: boolean;
+  version: number;
 }
 
-// ---------------------------------------------------------------- 编辑
+const forms = ref<Record<string, ProviderForm>>({});
+const saving = ref<string | null>(null);
+const testing = ref<string | null>(null);
+const refreshing = ref<string | null>(null);
+const testResults = ref<Record<string, AiTestResult | null>>({});
+
+function syncForms(rows: AiProvider[]): void {
+  const next: Record<string, ProviderForm> = {};
+  for (const row of rows) {
+    next[row.code] = {
+      baseUrl: row.baseUrl,
+      model: row.model,
+      models: row.models.join(","),
+      structuredOutput: row.structuredOutput,
+      apiKey: "",
+      enabled: row.enabled,
+      version: row.version
+    };
+  }
+  forms.value = next;
+}
+
+const localProvider = computed(() => providers.value.find((item) => item.kind === "LOCAL") ?? null);
+const cloudProvider = computed(() => providers.value.find((item) => item.kind === "CLOUD") ?? null);
+const shownProviders = computed(() =>
+  [localProvider.value, cloudProvider.value].filter((item): item is AiProvider => !!item)
+);
+
+function toneOf(status: string): Tone {
+  return status === "ONLINE" ? "success" : status === "OFFLINE" ? "danger"
+    : status === "UNCONFIGURED" ? "warning" : "neutral";
+}
+
+async function saveProvider(row: AiProvider): Promise<void> {
+  const form = forms.value[row.code];
+  if (!form || saving.value) {
+    return;
+  }
+  saving.value = row.code;
+  try {
+    const updated = await aiAdminApi.update(row.code, {
+      baseUrl: form.baseUrl.trim(),
+      model: form.model.trim(),
+      models: form.models.split(",").map((item) => item.trim()).filter(Boolean),
+      structuredOutput: form.structuredOutput,
+      // 留空 = 保持原 Key；只有明确输入才覆盖
+      apiKey: form.apiKey.trim() ? form.apiKey.trim() : undefined,
+      enabled: form.enabled,
+      expectedVersion: form.version
+    });
+    providers.value = providers.value.map((item) => (item.code === updated.code ? updated : item));
+    syncForms(providers.value);
+    ui.pushToast("success", `${updated.displayName} 已保存`, "新的配置立即生效，不需要重启服务。");
+  } catch (ex) {
+    ui.pushToast("danger", "保存失败", errorMessage(ex));
+  } finally {
+    saving.value = null;
+  }
+}
+
+async function testProvider(row: AiProvider): Promise<void> {
+  if (testing.value) {
+    return;
+  }
+  testing.value = row.code;
+  testResults.value = { ...testResults.value, [row.code]: null };
+  try {
+    const result = await aiAdminApi.test(row.code);
+    testResults.value = { ...testResults.value, [row.code]: result };
+    await reloadProviders();
+  } catch (ex) {
+    testResults.value = {
+      ...testResults.value,
+      [row.code]: { ok: false, status: "OFFLINE", message: errorMessage(ex), models: [], latencyMs: null }
+    };
+  } finally {
+    testing.value = null;
+  }
+}
+
+async function refreshModels(row: AiProvider): Promise<void> {
+  if (refreshing.value) {
+    return;
+  }
+  refreshing.value = row.code;
+  try {
+    const updated = await aiAdminApi.refreshModels(row.code);
+    providers.value = providers.value.map((item) => (item.code === updated.code ? updated : item));
+    syncForms(providers.value);
+    ui.pushToast("success", "模型列表已刷新", `${updated.displayName} 当前可用 ${updated.models.length} 个模型。`);
+  } catch (ex) {
+    ui.pushToast("danger", "刷新失败", errorMessage(ex));
+  } finally {
+    refreshing.value = null;
+  }
+}
+
+async function clearKey(row: AiProvider): Promise<void> {
+  const form = forms.value[row.code];
+  if (!form || saving.value) {
+    return;
+  }
+  saving.value = row.code;
+  try {
+    const updated = await aiAdminApi.update(row.code, {
+      baseUrl: form.baseUrl.trim(),
+      model: form.model.trim(),
+      models: form.models.split(",").map((item) => item.trim()).filter(Boolean),
+      structuredOutput: form.structuredOutput,
+      apiKey: CLEAR_KEY,
+      enabled: form.enabled,
+      expectedVersion: form.version
+    });
+    providers.value = providers.value.map((item) => (item.code === updated.code ? updated : item));
+    syncForms(providers.value);
+    ui.pushToast("info", "密钥已清除", "云端模型将显示为「未配置」，用户端会回落到本地模型。");
+  } catch (ex) {
+    ui.pushToast("danger", "清除失败", errorMessage(ex));
+  } finally {
+    saving.value = null;
+  }
+}
+
+async function reloadProviders(): Promise<void> {
+  try {
+    const rows = await aiAdminApi.list();
+    providers.value = rows;
+    syncForms(rows);
+  } catch {
+    // 状态刷新失败不影响其它配置区
+  }
+}
+
+/* ------------------------------ 运行期参数编辑 ------------------------------ */
+
 const editing = ref<AdminRuntimeConfig | null>(null);
 const editValue = ref("");
 const editReason = ref("");
 const editBusy = ref(false);
 const editError = ref<string | null>(null);
 
-// ---------------------------------------------------------------- 历史
 const historyTarget = ref<AdminRuntimeConfig | null>(null);
 const history = ref<AdminConfigHistory[]>([]);
 const historyLoading = ref(false);
@@ -99,9 +214,7 @@ const editValid = computed(() => {
   }
   if (target.valueType === "INT") {
     const parsed = Number(value);
-    if (!Number.isFinite(parsed)) {
-      return false;
-    }
+    if (!Number.isFinite(parsed)) return false;
     if (target.minValue !== null && parsed < target.minValue) return false;
     if (target.maxValue !== null && parsed > target.maxValue) return false;
   }
@@ -128,7 +241,7 @@ async function submitEdit(): Promise<void> {
       expectedVersion: target.version,
       reason: editReason.value.trim()
     });
-    ui.pushToast("success", "配置已更新", `${updated.label} → ${updated.value}（5 秒内对所有实例生效）`);
+    ui.pushToast("success", "配置已更新", `${updated.label} → ${updated.value}`);
     editing.value = null;
     await load();
   } catch (ex) {
@@ -174,13 +287,19 @@ async function rollback(item: AdminConfigHistory): Promise<void> {
   }
 }
 
-async function load() {
+async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
   try {
-    const [system, configs] = await Promise.all([adminApi.system(), adminApi.configs()]);
+    const [system, configs, rows] = await Promise.all([
+      adminApi.system(),
+      adminApi.configs(),
+      aiAdminApi.list()
+    ]);
     view.value = system;
     runtimeConfigs.value = configs;
+    providers.value = rows;
+    syncForms(rows);
   } catch (ex) {
     error.value = errorMessage(ex);
   } finally {
@@ -192,66 +311,172 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="page page-stack admin-system">
+  <section class="page page-stack admin-config">
     <PageHeader
-      title="系统配置与运行状态"
-      eyebrow="系统管理"
-      description="运行期配置改完 5 秒内生效（有版本、历史与回滚）；部署配置来自环境变量，修改需重启。敏感值只显示是否就绪，且不提供在线修改入口。"
+      title="系统配置"
+      eyebrow="系统"
+      description="AI 服务在这里配置，保存即生效；运行环境为只读状态。"
     />
 
     <ErrorState v-if="error" :message="error" @retry="load" />
     <LoadingState v-else-if="loading" variant="table" :rows="6" />
 
     <template v-else-if="view">
-      <ul v-if="view.notices.length" class="notices">
-        <li v-for="notice in view.notices" :key="notice">{{ notice }}</li>
-      </ul>
+      <!-- 1. AI 服务 -->
+      <section class="card ai">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">AI 服务</h2>
+            <p class="card-subtitle">
+              本地模型用于不出网的日常问答；云端 DeepSeek 用于更强的推理。用户可在助手窗口自行切换。
+            </p>
+          </div>
+          <AppButton variant="ghost" size="sm" icon="refresh" @click="reloadProviders">刷新状态</AppButton>
+        </div>
 
-      <section class="runtime">
-        <header>
-          <h2>运行状态</h2>
-          <p>真实连接与版本，不是配置回显。</p>
-        </header>
-        <dl>
-          <div><dt>数据库</dt><dd class="mono">{{ view.runtime.dbSchema }}</dd></div>
-          <div><dt>运行账号</dt><dd class="mono">{{ view.runtime.dbUser }}</dd></div>
-          <div><dt>迁移版本</dt><dd class="mono">V{{ view.runtime.schemaVersion }}</dd></div>
-          <div><dt>附件存储</dt><dd>{{ view.runtime.storageProvider }} · {{ view.runtime.storageRoot }}</dd></div>
+        <div class="ai__grid">
+          <article v-for="row in shownProviders" :key="row.code" class="provider">
+            <header class="provider__head">
+              <div>
+                <h3 class="provider__name">{{ row.displayName }}</h3>
+                <p class="provider__meta">
+                  {{ row.kind === "LOCAL" ? "本机推理，不出网" : "云端 API，数据出网（已脱敏）" }}
+                </p>
+              </div>
+              <StatusBadge :label="row.statusLabel" :tone="toneOf(row.status)" />
+            </header>
+
+            <p v-if="row.statusDetail" class="provider__detail">{{ row.statusDetail }}</p>
+
+            <div v-if="forms[row.code]" class="provider__fields">
+              <label class="field">
+                <span>服务地址</span>
+                <input v-model="forms[row.code].baseUrl" type="text" :disabled="!canWriteAi" autocomplete="off" />
+              </label>
+              <label class="field">
+                <span>默认模型</span>
+                <input v-model="forms[row.code].model" type="text" :list="`models-${row.code}`"
+                       :disabled="!canWriteAi" autocomplete="off" />
+                <datalist :id="`models-${row.code}`">
+                  <option v-for="model in row.models" :key="model" :value="model" />
+                </datalist>
+              </label>
+
+              <label v-if="row.kind === 'CLOUD'" class="field field--wide">
+                <span>
+                  API Key
+                  <em v-if="row.keyHint" class="field__hint">已保存：{{ row.keyHint }}</em>
+                  <em v-else class="field__hint field__hint--warn">尚未配置</em>
+                </span>
+                <input
+                  v-model="forms[row.code].apiKey"
+                  type="password"
+                  autocomplete="new-password"
+                  :disabled="!canWriteAi"
+                  placeholder="留空表示不修改；填写后覆盖旧密钥"
+                />
+              </label>
+
+              <label v-if="row.kind === 'CLOUD'" class="field">
+                <span>结构化输出</span>
+                <select v-model="forms[row.code].structuredOutput" :disabled="!canWriteAi">
+                  <option value="json_object">json_object（兼容面最广）</option>
+                  <option value="json_schema">json_schema（严格模式）</option>
+                  <option value="none">不约束</option>
+                </select>
+              </label>
+
+              <label class="field field--switch">
+                <input v-model="forms[row.code].enabled" type="checkbox" :disabled="!canWriteAi" />
+                <span>对用户开放切换</span>
+              </label>
+            </div>
+
+            <p v-if="testResults[row.code]" class="provider__test" :class="{ 'is-ok': testResults[row.code]?.ok }">
+              {{ testResults[row.code]?.message }}
+              <span v-if="testResults[row.code]?.latencyMs !== null"> · {{ testResults[row.code]?.latencyMs }}ms</span>
+            </p>
+
+            <footer class="provider__actions">
+              <AppButton
+                v-if="canWriteAi"
+                size="sm"
+                :loading="saving === row.code"
+                @click="saveProvider(row)"
+              >保存</AppButton>
+              <AppButton
+                v-if="canWriteAi"
+                size="sm"
+                variant="secondary"
+                :loading="testing === row.code"
+                @click="testProvider(row)"
+              >连接测试</AppButton>
+              <AppButton
+                v-if="canWriteAi"
+                size="sm"
+                variant="secondary"
+                :loading="refreshing === row.code"
+                @click="refreshModels(row)"
+              >刷新模型</AppButton>
+              <AppButton
+                v-if="canWriteAi && row.kind === 'CLOUD' && row.keyHint"
+                size="sm"
+                variant="ghost"
+                @click="clearKey(row)"
+              >清除密钥</AppButton>
+            </footer>
+          </article>
+        </div>
+
+        <p class="ai__note">密钥以服务端加密方式保存，任何页面与接口都不会回显完整 Key。</p>
+      </section>
+
+      <!-- 2. 运行环境 -->
+      <section class="card env">
+        <div class="card-header">
           <div>
-            <dt>附件扫描</dt>
+            <h2 class="card-title">运行环境</h2>
+            <p class="card-subtitle">只读状态，用于判断"附件能不能传、知识库能不能搜"。</p>
+          </div>
+        </div>
+        <dl class="env__grid">
+          <div>
+            <dt>附件存储</dt>
             <dd>
-              {{ view.runtime.scanProvider }}
-              <StatusBadge v-if="view.runtime.scanProvider === 'fake'" label="仅测试" tone="warning" />
+              {{ view.runtime.storageWritable ? "可写" : "不可写" }}
+              <StatusBadge :label="view.runtime.storageWritable ? '正常' : '异常'"
+                           :tone="view.runtime.storageWritable ? 'success' : 'danger'" />
             </dd>
           </div>
-          <div><dt>向量模型</dt><dd>{{ view.runtime.embeddingProvider }} / {{ view.runtime.embeddingModel }}（{{ view.runtime.embeddingDimension }}d）</dd></div>
-          <div><dt>本地生成</dt><dd>{{ view.runtime.chatProvider }} / {{ view.runtime.chatModel }}</dd></div>
           <div>
-            <dt>云端通道</dt>
+            <dt>附件安全扫描</dt>
             <dd>
-              {{ view.runtime.cloudConfigured ? "凭据已配置" : "未配置" }} ·
-              {{ view.runtime.cloudEnabled ? "管理员已授权" : "未授权" }}
+              {{ view.runtime.scanProvider === "fake" ? "未启用（仅开发环境）" : "已启用" }}
+              <StatusBadge v-if="view.runtime.scanProvider === 'fake'" label="需配置" tone="warning" />
             </dd>
           </div>
-          <div><dt>默认路由</dt><dd>{{ view.runtime.routingMode }}（降级{{ view.runtime.allowCloudFallback ? "允许" : "禁止" }}）</dd></div>
+          <div>
+            <dt>知识库向量模型</dt>
+            <dd>{{ view.runtime.embeddingModel }}（{{ view.runtime.embeddingDimension }} 维）</dd>
+          </div>
         </dl>
       </section>
 
-      <section class="config config--editable">
-        <header>
+      <!-- 3. 运行期参数 -->
+      <section class="card runtime">
+        <div class="card-header">
           <div>
-            <h2>运行期配置</h2>
-            <p>存在数据库里，5 秒内对本实例与其它实例生效；每次修改有版本、操作人、原因与历史。</p>
+            <h2 class="card-title">路由与限额</h2>
+            <p class="card-subtitle">改完数秒内生效，每次修改都留版本与操作记录。</p>
           </div>
-          <p class="config__hint">DB 值覆盖环境变量（仅限下表这些键）</p>
-        </header>
+        </div>
         <table>
-          <caption class="visually-hidden">运行期配置</caption>
+          <caption class="visually-hidden">运行期参数</caption>
           <thead>
             <tr>
-              <th scope="col">配置</th>
+              <th scope="col">参数</th>
               <th scope="col">当前值</th>
-              <th scope="col">版本 / 来源</th>
+              <th scope="col">版本</th>
               <th scope="col">最近修改</th>
               <th scope="col" class="col-actions">操作</th>
             </tr>
@@ -260,355 +485,120 @@ onMounted(load);
             <tr v-for="item in runtimeConfigs" :key="item.key">
               <th scope="row">
                 <span>{{ item.label }}</span>
-                <em class="mono">{{ item.key }}</em>
-                <p class="config__desc">{{ item.description }}</p>
+                <p class="runtime__desc">{{ item.description }}</p>
               </th>
-              <td>
-                <span class="value">{{ item.value }}</span>
-                <span v-if="item.valueType === 'BOOL'" class="mono value__hint">{{ item.value === "true" ? "开启" : "关闭" }}</span>
-              </td>
-              <td>
-                <span class="mono">v{{ item.version }}</span>
-                <StatusBadge
-                  :label="item.source === 'ENV' ? '部署配置' : item.source === 'DB' ? '配置中心' : item.source"
-                  :tone="item.source === 'DB' ? 'success' : 'neutral'"
-                  :dot="false"
-                />
-                <p v-if="item.deploymentDiffers" class="config__desc">
-                  部署值为 <span class="mono">{{ item.deploymentValue }}</span>，该键已由配置中心接管，
-                  环境变量不再覆盖；如需回退到部署值，请改回该值。
-                </p>
-              </td>
-              <td class="note">
-                {{ item.updatedBy || "—" }}<br />
-                <span class="mono">{{ item.updatedAt ? item.updatedAt.replace("T", " ").slice(0, 19) : "—" }}</span>
-              </td>
+              <td class="mono">{{ item.value }}</td>
+              <td class="mono">v{{ item.version }}</td>
+              <td class="runtime__time">{{ item.updatedAt ?? "—" }}</td>
               <td class="col-actions">
-                <AppButton v-if="canWrite" size="sm" variant="secondary" @click="openEdit(item)">修改</AppButton>
-                <AppButton size="sm" variant="ghost" @click="openHistory(item)">历史</AppButton>
+                <AppButton v-if="canWriteConfig" variant="ghost" size="sm" @click="openEdit(item)">修改</AppButton>
+                <AppButton variant="ghost" size="sm" @click="openHistory(item)">历史</AppButton>
               </td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section v-for="group in deployGroups" :key="group.name" class="config">
-        <header>
-          <h2>{{ group.name }}<span class="config__badge">部署配置 · 只读</span></h2>
-        </header>
-        <table>
-          <caption class="visually-hidden">{{ group.name }} 配置</caption>
-          <thead>
-            <tr>
-              <th scope="col">配置</th>
-              <th scope="col">当前值</th>
-              <th scope="col">状态</th>
-              <th scope="col">说明</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in group.items" :key="item.key">
-              <th scope="row">
-                <span>{{ item.label }}</span>
-                <em class="mono">{{ item.key }}</em>
-              </th>
-              <td class="mono">
-                {{ item.sensitive ? (item.value === "已配置" ? "已配置（不显示）" : item.value) : item.value }}
-              </td>
-              <td>
-                <StatusBadge :label="item.state" :tone="tone(item.state)" />
-                <span v-if="item.restartRequired" class="restart">重启生效</span>
-              </td>
-              <td class="note">{{ item.note }}</td>
             </tr>
           </tbody>
         </table>
       </section>
     </template>
 
-    <!-- 修改配置 -->
-    <AppModal
-      :open="!!editing"
-      :title="editing ? `修改配置 · ${editing.label}` : '修改配置'"
-      :description="editing ? editing.description || '' : ''"
-      size="sm"
-      :close-on-backdrop="false"
-      @close="editing = null"
-    >
-      <div v-if="editing" class="form">
-        <FormField label="配置键" for-id="cfg-key">
-          <input id="cfg-key" class="input mono" :value="editing.key" disabled />
+    <!-- 编辑弹窗 -->
+    <AppModal :open="!!editing" :title="editing ? `修改「${editing.label}」` : '修改配置'" @close="editing = null">
+      <div v-if="editing" class="edit">
+        <p class="edit__now">当前值：<span class="mono">{{ editing.value }}</span></p>
+        <FormField label="新值" :required="true">
+          <input v-model="editValue" type="text" autocomplete="off" />
         </FormField>
-        <FormField label="新值" for-id="cfg-value" required :hint="`当前版本 v${editing.version}`">
-          <select v-if="editing.valueType === 'ENUM'" id="cfg-value" v-model="editValue" class="input">
-            <option v-for="option in editing.enumValues" :key="option" :value="option">{{ option }}</option>
-          </select>
-          <select v-else-if="editing.valueType === 'BOOL'" id="cfg-value" v-model="editValue" class="input">
-            <option value="true">true（开启）</option>
-            <option value="false">false（关闭）</option>
-          </select>
-          <input
-            v-else-if="editing.valueType === 'INT'"
-            id="cfg-value"
-            v-model="editValue"
-            class="input mono"
-            type="number"
-            :min="editing.minValue ?? undefined"
-            :max="editing.maxValue ?? undefined"
-          />
-          <input v-else id="cfg-value" v-model="editValue" class="input" maxlength="200" />
+        <FormField label="修改原因" :required="true" help="至少 2 个字；会写进变更历史。">
+          <input v-model="editReason" type="text" maxlength="100" autocomplete="off" />
         </FormField>
-        <p class="form__hint">
-          <template v-if="editing.valueType === 'INT'">
-            取值 {{ editing.minValue ?? "不限" }} ~ {{ editing.maxValue ?? "不限" }}；当前部署默认 {{ editing.defaultValue }}。
-          </template>
-          <template v-else>改变会立即影响运行行为，请确认影响面。</template>
-        </p>
-        <FormField label="变更原因" for-id="cfg-reason" required hint="2~200 字，写入审计与历史">
-          <input id="cfg-reason" v-model="editReason" class="input" maxlength="200" placeholder="例如：启用云端预算 10 元/日" />
-        </FormField>
-        <div v-if="editError" class="form__error" role="alert">{{ editError }}</div>
+        <p v-if="editError" class="edit__error">{{ editError }}</p>
+        <div class="edit__actions">
+          <AppButton variant="ghost" @click="editing = null">取消</AppButton>
+          <AppButton :disabled="!editValid" :loading="editBusy" @click="submitEdit">保存</AppButton>
+        </div>
       </div>
-      <template #footer>
-        <AppButton variant="ghost" :disabled="editBusy" @click="editing = null">取消</AppButton>
-        <AppButton variant="primary" :loading="editBusy" :disabled="!editValid" @click="submitEdit">保存并生效</AppButton>
-      </template>
     </AppModal>
 
-    <!-- 历史与回滚 -->
+    <!-- 历史弹窗 -->
     <AppModal
       :open="!!historyTarget"
-      :title="historyTarget ? `变更历史 · ${historyTarget.label}` : '变更历史'"
-      description="只追加记录。回滚 = 用旧值再写一次（版本继续递增），不会删除任何历史。"
-      size="lg"
+      :title="historyTarget ? `「${historyTarget.label}」变更历史` : '变更历史'"
       @close="historyTarget = null"
     >
-      <div class="history">
-        <ErrorState v-if="historyError" :message="historyError" @retry="historyTarget && openHistory(historyTarget)" />
-        <LoadingState v-else-if="historyLoading" variant="table" :rows="4" />
-        <p v-else-if="history.length === 0" class="muted">还没有修改记录。</p>
-        <table v-else class="history__table">
-          <caption class="visually-hidden">配置变更历史</caption>
-          <thead>
-            <tr>
-              <th scope="col">时间</th>
-              <th scope="col">动作</th>
-              <th scope="col">变化</th>
-              <th scope="col">操作人 / 原因</th>
-              <th scope="col" class="col-actions">回滚</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in history" :key="item.id">
-              <td class="mono">{{ item.changedAt ? item.changedAt.replace("T", " ").slice(0, 19) : "—" }}</td>
-              <td>
-                <StatusBadge :label="item.action" :tone="item.action === 'ROLLBACK' ? 'warning' : 'neutral'" :dot="false" />
-                <span class="mono"> v{{ item.oldVersion }} → v{{ item.newVersion }}</span>
-              </td>
-              <td class="mono change">
-                <span class="change__old">{{ item.oldValue ?? "—" }}</span>
-                <span aria-hidden="true"> → </span>
-                <span class="change__new">{{ item.newValue }}</span>
-              </td>
-              <td class="note">
-                {{ item.changedBy }}<br />
-                <span>{{ item.reason || "—" }}</span>
-              </td>
-              <td class="col-actions">
-                <AppButton
-                  v-if="canWrite"
-                  size="sm"
-                  variant="ghost"
-                  :loading="rollbackBusy"
-                  :disabled="item.newVersion === historyTarget?.version"
-                  @click="rollback(item)"
-                >
-                  回到此值
-                </AppButton>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <LoadingState v-if="historyLoading" variant="table" :rows="4" />
+      <ErrorState v-else-if="historyError" :message="historyError" :retryable="false" />
+      <table v-else class="history">
+        <thead><tr><th scope="col">版本</th><th scope="col">值</th><th scope="col">操作人</th><th scope="col">时间</th><th scope="col"></th></tr></thead>
+        <tbody>
+          <tr v-for="item in history" :key="item.newVersion">
+            <td class="mono">v{{ item.newVersion }}</td>
+            <td class="mono">{{ item.newValue }}</td>
+            <td>{{ item.changedBy }}</td>
+            <td>{{ item.changedAt ?? "—" }}</td>
+            <td>
+              <AppButton
+                v-if="canWriteConfig && historyTarget && item.newVersion !== historyTarget.version"
+                variant="ghost"
+                size="sm"
+                :loading="rollbackBusy"
+                @click="rollback(item)"
+              >回滚</AppButton>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </AppModal>
   </section>
 </template>
 
 <style scoped>
-.admin-system {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
-.notices {
-  margin: 0;
-  padding: var(--space-4) var(--space-6) var(--space-4) var(--space-10);
-  border: 1px solid var(--color-warning-border, #f0d9a8);
-  background: var(--color-warning-surface, #fffaeb);
-  border-radius: var(--radius-lg);
-  color: var(--color-text-primary);
-  font-size: var(--text-sm);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.runtime,
-.config {
+.admin-config { display: flex; flex-direction: column; gap: var(--space-5); }
+
+.ai__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); padding: var(--space-4) var(--space-5); }
+.provider { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: var(--border-default); border-radius: var(--radius-lg); background: var(--color-surface-sunken); }
+.provider__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+.provider__name { margin: 0; font-size: var(--text-base); font-weight: var(--weight-semibold); }
+.provider__meta { margin: 2px 0 0; color: var(--color-text-tertiary); font-size: 10px; }
+.provider__detail { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs); }
+.provider__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.field--wide { grid-column: 1 / -1; }
+.field input[type="text"],
+.field input[type="password"],
+.field select {
+  padding: 6px 8px;
   border: var(--border-default);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xs);
   background: var(--color-surface);
-  box-shadow: var(--shadow-xs);
-  overflow: hidden;
-}
-.runtime header,
-.config header {
-  padding: var(--space-4) var(--space-6);
-  border-bottom: var(--border-default);
-}
-.config--editable header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.config header p {
-  margin-top: var(--space-1);
-  color: var(--color-text-secondary);
+  color: var(--color-text);
   font-size: var(--text-xs);
 }
-.config__hint {
-  white-space: nowrap;
-}
-.config__badge {
-  margin-left: var(--space-2);
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-muted, #f3f4f6);
-  color: var(--color-text-tertiary);
-  font-size: 11px;
-  font-weight: 400;
-}
-.runtime h2,
-.config h2 {
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-}
-.runtime header p {
-  margin-top: var(--space-1);
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-}
-.runtime dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--space-4);
-  padding: var(--space-4) var(--space-6);
-}
-.runtime dt {
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-}
-.runtime dd {
-  margin-top: var(--space-1);
-  font-size: var(--text-sm);
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-th,
-td {
-  padding: var(--space-3) var(--space-6);
-  border-bottom: 1px solid var(--color-border-subtle, #eef0f3);
-  text-align: left;
-  vertical-align: top;
-}
-thead th {
-  font-size: var(--text-xs);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-muted, #f9fafb);
-}
-tbody th span {
-  font-weight: var(--weight-medium);
-}
-tbody th em {
-  display: block;
-  color: var(--color-text-tertiary);
-  font-style: normal;
-  font-size: 11px;
-}
-.mono {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--text-xs);
-}
-.restart {
-  display: inline-block;
-  margin-left: var(--space-2);
-  color: var(--color-text-tertiary);
-  font-size: 11px;
-}
-.note {
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-}
-.config__desc {
-  margin-top: var(--space-1);
-  color: var(--color-text-tertiary);
-  font-size: 11px;
-  font-weight: 400;
-  max-width: 420px;
-  line-height: 1.5;
-}
-.value {
-  display: inline-block;
-  padding: 1px var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-muted, #f3f4f6);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--text-xs);
-}
-.value__hint {
-  margin-left: var(--space-2);
-  color: var(--color-text-tertiary);
-}
-.col-actions {
-  text-align: right;
-  white-space: nowrap;
-}
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.form__error {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
-  background: var(--color-danger-soft, #fde8e8);
-  color: var(--color-danger, #b42318);
-  font-size: var(--text-sm);
-}
-.form__hint {
-  color: var(--color-text-tertiary);
-  font-size: var(--text-xs);
-}
-.history__table th,
-.history__table td {
-  padding: var(--space-2) var(--space-3);
-}
-.change {
-  max-width: 260px;
-  word-break: break-all;
-}
-.change__old {
-  color: var(--color-text-tertiary);
-  text-decoration: line-through;
-}
-.change__new {
-  color: var(--color-text-primary);
-}
-.muted {
-  color: var(--color-text-tertiary);
-  font-size: var(--text-xs);
+.field--switch { flex-direction: row; align-items: center; gap: 6px; grid-column: 1 / -1; }
+.field__hint { margin-left: 6px; color: var(--color-text-tertiary); font-style: normal; font-size: 10px; }
+.field__hint--warn { color: var(--color-warning); }
+.provider__test { margin: 0; padding: 6px 8px; border-radius: var(--radius-xs); background: var(--color-danger-soft, #fdf1f1); color: var(--color-danger, #d64545); font-size: 11px; }
+.provider__test.is-ok { background: var(--color-success-soft, #eef8f1); color: var(--color-success, #1a9d5a); }
+.provider__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ai__note { margin: 0; padding: 0 var(--space-5) var(--space-4); color: var(--color-text-tertiary); font-size: 10px; }
+
+.env__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); margin: 0; padding: var(--space-4) var(--space-5); }
+.env__grid dt { color: var(--color-text-tertiary); font-size: var(--text-xs); }
+.env__grid dd { margin: var(--space-1) 0 0; display: flex; align-items: center; gap: 6px; font-size: var(--text-sm); }
+
+table { width: 100%; border-collapse: collapse; }
+thead th { padding: var(--space-3) var(--space-5); background: var(--color-surface-sunken); color: var(--color-text-tertiary); font-size: var(--text-xs); text-align: left; }
+tbody th, tbody td { padding: var(--space-3) var(--space-5); border-top: var(--border-default); font-size: var(--text-sm); color: var(--color-text-secondary); text-align: left; vertical-align: top; }
+tbody th { font-weight: var(--weight-regular); color: var(--color-text); }
+.runtime__desc { margin: 2px 0 0; color: var(--color-text-tertiary); font-size: 10px; font-weight: var(--weight-regular); }
+.runtime__time { color: var(--color-text-tertiary); font-size: var(--text-xs); }
+.col-actions { text-align: right; white-space: nowrap; }
+
+.edit { display: flex; flex-direction: column; gap: var(--space-3); }
+.edit__now { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs); }
+.edit__error { margin: 0; color: var(--color-danger, #d64545); font-size: var(--text-xs); }
+.edit__actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.history { width: 100%; }
+
+@media (max-width: 1100px) {
+  .ai__grid, .env__grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

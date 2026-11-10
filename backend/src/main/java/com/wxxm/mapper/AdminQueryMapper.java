@@ -304,6 +304,84 @@ public interface AdminQueryMapper {
     @Select("SELECT COUNT(*) FROM assistant_conversation")
     long countConversations();
 
+    // ---------------------------------------------------------------- 系统管理首页（ROUND-2 / 2.2）
+
+    /** 今日新建工单数（按业务日）。 */
+    @Select("SELECT COUNT(*) FROM repair_order WHERE created_at >= CURRENT_DATE()")
+    long countOrdersToday();
+
+    /** 当前网点今日新建工单数。 */
+    @Select("""
+            SELECT COUNT(*) FROM repair_order
+             WHERE branch_id = #{branchId} AND created_at >= CURRENT_DATE()
+            """)
+    long countOrdersTodayOfBranch(@Param("branchId") Long branchId);
+
+    /** 未结束工单数（状态不在 70/80）。 */
+    @Select("SELECT COUNT(*) FROM repair_order WHERE status NOT IN (70, 80)")
+    long countOpenOrders();
+
+    /** 已阻塞且未结束的工单数（需要人处理）。 */
+    @Select("""
+            SELECT COUNT(*) FROM repair_order
+             WHERE status NOT IN (70, 80)
+               AND blocked_reason IS NOT NULL AND blocked_reason <> ''
+            """)
+    long countBlockedOrders();
+
+    /** 各状态工单数（首页"需要关注"用真实分布，不编趋势）。 */
+    @Select("""
+            SELECT status AS status, COUNT(*) AS total
+              FROM repair_order
+             WHERE status NOT IN (70, 80)
+             GROUP BY status
+            """)
+    List<Map<String, Object>> countOpenOrdersByStatus();
+
+    /** 网点业务量：今日单量 + 未结束单量（按网点）。 */
+    @Select("""
+            SELECT b.name AS branch_name,
+                   SUM(CASE WHEN o.created_at >= CURRENT_DATE() THEN 1 ELSE 0 END) AS today_orders,
+                   SUM(CASE WHEN o.status NOT IN (70, 80) THEN 1 ELSE 0 END) AS open_orders
+              FROM branch b
+              LEFT JOIN repair_order o ON o.branch_id = b.id
+             WHERE b.status = 1
+             GROUP BY b.id, b.name
+             ORDER BY today_orders DESC, open_orders DESC
+            """)
+    List<Map<String, Object>> findBranchLoad();
+
+    /** 近期人员变更（只取账户类审计，按时间倒序）。 */
+    @Select("""
+            SELECT actor AS actor, action AS action, target AS target, occurred_at AS occurred_at
+              FROM sys_audit_log
+             WHERE action LIKE 'sys.user.%' OR action LIKE 'sys.role.assign%'
+             ORDER BY occurred_at DESC
+             LIMIT #{limit}
+            """)
+    List<Map<String, Object>> findRecentStaffChanges(@Param("limit") int limit);
+
+    /** 待裁决保修结论的诊断数（S20 之后仍为 PENDING）。 */
+    @Select("""
+            SELECT COUNT(*) FROM repair_order
+             WHERE status IN (20, 30) AND (warranty_status = 0 OR warranty_status IS NULL)
+            """)
+    long countPendingWarranty();
+
+    @Select("""
+            SELECT COUNT(*) FROM repair_order WHERE status = 50
+            """)
+    long countQcPending();
+
+    @Select("""
+            SELECT COUNT(*) FROM repair_order WHERE status = 60
+            """)
+    long countReadyToDeliver();
+
+    /** 当前用户所属网点名称。 */
+    @Select("SELECT name FROM branch WHERE id = #{branchId}")
+    String findBranchName(@Param("branchId") Long branchId);
+
     /** 网点内员工的角色分布（网点页用）。 */
     @Select("""
             SELECT u.branch_id AS branch_id, r.code AS role_code, COUNT(*) AS staff_count

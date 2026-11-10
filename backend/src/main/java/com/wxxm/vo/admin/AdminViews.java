@@ -236,4 +236,56 @@ public final class AdminViews {
     /** 系统配置页（6.5）：运行状态 + 配置项 + 明示"哪些改了要重启"。 */
     public record SystemView(Runtime runtime, List<ConfigItem> config, List<String> notices) {
     }
+
+    // ================================================================ 系统管理首页（ROUND-2 / 2.2）
+
+    /**
+     * 系统管理首页。
+     *
+     * <p>三段式：核心状态 / 业务管理概况 / 系统健康。**只放能指导动作的信息**：
+     * 每个数字都能点进对应页面，每条健康状态都能说清"正常还是异常、去哪里处理"。
+     *
+     * @param core   核心状态（4 项，不再多）
+     * @param manage 待处理事项与近期变化（按真实计数生成，无数据时为空数组）
+     * @param health 系统健康（数据库 / 存储 / 本地 AI / 云端 AI / 知识库）
+     */
+    public record Home(Core core, List<ManageItem> manage, List<HealthItem> health) {
+    }
+
+    /**
+     * 核心状态。
+     *
+     * @param staffActive 在册启用员工数
+     * @param branchName  当前账号所属网点（无归属时为空）
+     * @param ordersToday 本网点今日新建工单
+     * @param exceptions  已阻塞且未结束的工单（真正需要人处理的）
+     */
+    public record Core(int staffActive, String branchName, long ordersToday, long exceptions) {
+    }
+
+    /**
+     * 一条管理事项。
+     *
+     * @param title       事项名（用户可读）
+     * @param detail      一句话现状（含真实数字）
+     * @param tone        `info` / `warning` / `danger` / `neutral`
+     * @param route       点进去的页面（前端路由）；空表示不可点
+     * @param actionLabel 按钮文案；空表示不显示按钮
+     */
+    public record ManageItem(String title, String detail, String tone, String route, String actionLabel) {
+    }
+
+    /**
+     * 一条健康状态。
+     *
+     * @param key         `db` / `storage` / `ai-local` / `ai-cloud` / `kb`
+     * @param label       显示名
+     * @param status      `ONLINE` / `OFFLINE` / `UNCONFIGURED` / `DISABLED`
+     * @param statusLabel 中文状态（在线 / 异常 / 未配置 / 已停用）
+     * @param detail      一句说明（不说内部地址与密钥）
+     * @param route       去哪里配置
+     */
+    public record HealthItem(String key, String label, String status, String statusLabel, String detail,
+                             String route) {
+    }
 }

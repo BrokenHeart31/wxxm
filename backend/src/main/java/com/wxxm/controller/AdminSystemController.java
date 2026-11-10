@@ -1,9 +1,11 @@
 package com.wxxm.controller;
 
 import com.wxxm.common.R;
+import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.admin.AdminSystemService;
 import com.wxxm.vo.admin.AdminViews;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,6 +30,18 @@ public class AdminSystemController {
     @PreAuthorize("hasAuthority('sys:config:read')")
     public R<AdminViews.Overview> overview() {
         return R.ok(service.overview());
+    }
+
+    /**
+     * 系统管理首页（`ROUND-2` / 2.2）：核心状态 + 管理事项 + 系统健康。
+     *
+     * @param principal 当前管理员（取所属网点）
+     * @return 首页数据
+     */
+    @GetMapping("/home")
+    @PreAuthorize("hasAuthority('sys:config:read')")
+    public R<AdminViews.Home> home(@AuthenticationPrincipal AuthPrincipal principal) {
+        return R.ok(service.home(principal));
     }
 
     @GetMapping("/status")

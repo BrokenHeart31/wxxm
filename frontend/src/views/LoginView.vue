@@ -238,38 +238,8 @@ async function submit(): Promise<void> {
           <span class="login__headline-accent">维修与质保都可追溯</span>
         </h1>
         <p class="login__lead intro intro--4">
-          从报修受理、故障诊断、报价确认，到维修、质检、交付与质保追溯——
-          工单状态、配件流水和报告快照在同一条审计链上。
+          受理、检测、报价、维修、质检、交付与质保追溯在同一条工单上完成。
         </p>
-
-        <ul class="login__points intro intro--5">
-          <li>
-            <span class="login__point-icon"><AppIcon name="shield" :size="16" /></span>
-            <span><strong>八态状态机</strong><em>正向 / 退回 / 回退 / 召回四类白名单</em></span>
-          </li>
-          <li>
-            <span class="login__point-icon"><AppIcon name="package" :size="16" /></span>
-            <span><strong>配件台账</strong><em>预留 · 消耗 · 退回 · 释放，全程可核</em></span>
-          </li>
-          <li>
-            <span class="login__point-icon"><AppIcon name="file" :size="16" /></span>
-            <span><strong>报告快照</strong><em>签发即不可变，交付后可回溯</em></span>
-          </li>
-        </ul>
-
-        <div class="login__flow intro intro--6" aria-label="业务链路">
-          <template v-for="(step, index) in ['受理', '诊断', '报价', '维修', '质检', '交付']" :key="step">
-            <span class="login__flow-step">
-              <em class="mono">0{{ index + 1 }}</em>{{ step }}
-            </span>
-            <span v-if="index < 5" class="login__flow-line" aria-hidden="true" />
-          </template>
-        </div>
-
-        <div class="login__device-hint intro intro--6">
-          <span class="login__device-dot" aria-hidden="true" />
-          <span>3D 设备结构 · 笔记本 / 平板 / 手机</span>
-        </div>
       </section>
 
       <main id="main-content" class="login__panel" aria-labelledby="login-title">
@@ -277,7 +247,7 @@ async function submit(): Promise<void> {
           <header class="login__header">
             <p class="eyebrow login__eyebrow">WXXM · 维修台</p>
             <h2 id="login-title" class="login__title">登录工作台</h2>
-            <p class="login__subtitle">使用内部员工账号。客户侧入口规划在微信小程序。</p>
+            <p class="login__subtitle">使用员工账号登录。</p>
           </header>
 
           <div v-if="sessionNotice" class="login__notice" role="status">
@@ -312,7 +282,7 @@ async function submit(): Promise<void> {
                   :type="showPassword ? 'text' : 'password'"
                   name="password"
                   autocomplete="current-password"
-                  placeholder="输入本地置备的口令"
+                  placeholder="请输入登录口令"
                 />
                 <button
                   type="button"
@@ -331,15 +301,8 @@ async function submit(): Promise<void> {
             </AppButton>
           </form>
 
-          <p class="login__hint">
-            内部员工账号 · 口令只由部署环境置备，仓库与页面均不保存。
-          </p>
         </div>
 
-        <p class="login__footnote intro intro--6">
-          <AppIcon name="shield" :size="12" />
-          令牌仅存于会话存储，离开标签页即失效
-        </p>
       </main>
     </div>
 
@@ -349,7 +312,7 @@ async function submit(): Promise<void> {
     <footer class="login__footer">
       <span>© 2026 WXXM · 数码设备售后维修与质保追溯平台</span>
       <span class="login__footer-sep" aria-hidden="true" />
-      <span>本页不展示任何口令；演示账号由本地环境变量置备</span>
+      <span>内部系统 · 请使用分配的账号登录</span>
     </footer>
   </div>
 </template>

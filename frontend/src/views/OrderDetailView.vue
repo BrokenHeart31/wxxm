@@ -626,6 +626,20 @@ watch(orderId, () => void load());
               @submitted="onDiagnosisSubmitted"
               @refresh="refreshDetail"
             />
+            <!--
+              结构图检索放在「诊断与维修」而不是「设备结构」：
+              它是**诊断工具**（选部件 → 检索资料 → 生成草稿），
+              和 3D 拆解视图放在同一屏会变成两张结构图并列，反而更难用。
+            -->
+            <DeviceRepairPanel
+              :order-id="orderId"
+              :device="detail.device"
+              :can-read="canReadKnowledge"
+              :can-assist="canAssist"
+              :can-diagnose="canDiagnose"
+              @draft="onDeviceDraft"
+              @assist="onDeviceAssist"
+            />
           </section>
 
           <!-- 设备结构 -->

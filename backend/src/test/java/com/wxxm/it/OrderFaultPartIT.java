@@ -1,0 +1,149 @@
+package com.wxxm.it;
+
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 工单故障部件 + 操作能力计划（`ROUND-2` / 2.1 + 七）。
+ *
+ * <p>要证明的不是"接口能通"，而是三件业务事实：
+ * <ol>
+ *   <li>3D 部件标记**真的落库**，刷新详情还在，且同一部件不会出现两条（幂等）；</li>
+ *   <li>没有诊断录入权限的人**标记不了**（403），不是靠前端藏按钮；</li>
+ *   <li>工单详情下发的操作计划里，**主操作唯一**，且不可执行的动作带人话原因。</li>
+ * </ol>
+ */
+class OrderFaultPartIT extends AbstractOrderItSupport {
+
+    private static final long TECH = 9_880_001L;
+    private static final long CS = 9_880_002L;
+    private static final long ORDER = 9_880_101L;
+
+    private long prepare() throws Exception {
+        createUser(TECH, "it_fp_tech", BRANCH_MAIN, "TECH");
+        createUser(CS, "it_fp_cs", BRANCH_MAIN, "CS");
+        long customerId = 9_880_201L;
+        createCustomer(customerId, "IT 故障部件客户", "13988000001");
+        long deviceId = 9_880_301L;
+        createDevice(deviceId, customerId, "IT-FP-SN-0001", null, null, null);
+        // S20：诊断中，技师可以标记故障部件
+        return createOrder(ORDER, customerId, deviceId, BRANCH_MAIN, 20, 0, null, 0);
+    }
+
+    @Test
+    @DisplayName("标记故障部件：落库、幂等、写进工单详情")
+    void markAndListFaultParts() throws Exception {
+        long orderId = prepare();
+        String techToken = login("it_fp_tech");
+
+        mvc.perform(post("/orders/" + orderId + "/fault-parts")
+                        .header("Authorization", "Bearer " + techToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"partId":"display","partName":"屏幕总成","deviceKind":"PHONE","note":"右上角花屏"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].partId").value("display"))
+                .andExpect(jsonPath("$.data[0].partName").value("屏幕总成"));
+
+        // 重复标记：不报错、不产生第二行
+        mvc.perform(post("/orders/" + orderId + "/fault-parts")
+                        .header("Authorization", "Bearer " + techToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"partId":"display","partName":"屏幕总成","deviceKind":"PHONE"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1));
+
+        Integer rows = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM order_fault_part WHERE order_id = ?", Integer.class, orderId);
+        assertThat(rows).isEqualTo(1);
+
+        // 详情里能看到（3D 面板据此高亮）
+        mvc.perform(get("/orders/" + orderId).header("Authorization", "Bearer " + techToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.faultParts[0].partId").value("display"));
+    }
+
+    @Test
+    @DisplayName("没有诊断权限的岗位不能标记（403，不是静默失败）")
+    void requiresDiagnosisPermission() throws Exception {
+        long orderId = prepare();
+        String csToken = login("it_fp_cs");
+
+        mvc.perform(post("/orders/" + orderId + "/fault-parts")
+                        .header("Authorization", "Bearer " + csToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"partId":"battery","partName":"电池","deviceKind":"PHONE"}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("取消标记后清单为空")
+    void unmark() throws Exception {
+        long orderId = prepare();
+        String techToken = login("it_fp_tech");
+        mvc.perform(post("/orders/" + orderId + "/fault-parts")
+                        .header("Authorization", "Bearer " + techToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"partId":"battery","partName":"电池","deviceKind":"PHONE"}
+                                """))
+                .andExpect(status().isOk());
+
+        mvc.perform(delete("/orders/" + orderId + "/fault-parts/battery")
+                        .header("Authorization", "Bearer " + techToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("操作计划：受理阶段主操作是「开始检测」，无权限岗位不可执行")
+    void capabilityPlanInDetail() throws Exception {
+        createUser(TECH, "it_fp_tech", BRANCH_MAIN, "TECH");
+        createUser(CS, "it_fp_cs", BRANCH_MAIN, "CS");
+        long customerId = 9_880_202L;
+        createCustomer(customerId, "IT 能力计划客户", "13988000002");
+        long deviceId = 9_880_302L;
+        createDevice(deviceId, customerId, "IT-FP-SN-0002", null, null, null);
+        // S10 已受理：主操作应当是「开始检测」
+        long orderId = createOrder(9_880_102L, customerId, deviceId, BRANCH_MAIN, 10, 0, null, 0);
+        String techToken = login("it_fp_tech");
+
+        MvcResult result = mvc.perform(get("/orders/" + orderId).header("Authorization", "Bearer " + techToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.capability.stageLabel").value("受理"))
+                .andReturn();
+
+        String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String primary = JsonPath.read(body, "$.data.capability.primaryAction");
+        assertThat(primary).isEqualTo("START_DIAGNOSIS");
+
+        // 无诊断权限的岗位：同一张单，主操作不可执行（permitted=false）
+        String csToken = login("it_fp_cs");
+        MvcResult csResult = mvc.perform(get("/orders/" + orderId).header("Authorization", "Bearer " + csToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        String csBody = csResult.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        // 过滤器返回数组，取第一条（同一 code 在闭集里只会出现一次）
+        java.util.List<Boolean> permitted = JsonPath.read(csBody,
+                "$.data.capability.actions[?(@.code=='START_DIAGNOSIS')].permitted");
+        assertThat(permitted).containsExactly(false);
+    }
+}

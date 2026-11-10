@@ -149,6 +149,37 @@ export interface AdminOverview {
   assistantConversations: number;
 }
 
+/** 系统管理首页（`ROUND-2` / 2.2）。 */
+export interface AdminHomeCore {
+  staffActive: number;
+  branchName: string | null;
+  ordersToday: number;
+  exceptions: number;
+}
+
+export interface AdminManageItem {
+  title: string;
+  detail: string;
+  tone: "info" | "warning" | "danger" | "neutral";
+  route: string | null;
+  actionLabel: string | null;
+}
+
+export interface AdminHealthItem {
+  key: string;
+  label: string;
+  status: "ONLINE" | "OFFLINE" | "UNCONFIGURED" | "DISABLED";
+  statusLabel: string;
+  detail: string | null;
+  route: string | null;
+}
+
+export interface AdminHome {
+  core: AdminHomeCore;
+  manage: AdminManageItem[];
+  health: AdminHealthItem[];
+}
+
 export interface AdminRuntime {
   dbSchema: string;
   dbUser: string;
@@ -319,6 +350,10 @@ export const adminApi = {
 
   overview(): Promise<AdminOverview> {
     return request<AdminOverview>("/admin/system/overview");
+  },
+  /** 系统管理首页（核心状态 / 管理事项 / 系统健康）。 */
+  home(): Promise<AdminHome> {
+    return request<AdminHome>("/admin/system/home");
   },
   system(): Promise<AdminSystemView> {
     return request<AdminSystemView>("/admin/system/status");

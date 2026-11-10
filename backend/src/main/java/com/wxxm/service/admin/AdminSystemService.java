@@ -4,6 +4,7 @@ import com.wxxm.config.AssistantProperties;
 import com.wxxm.config.KnowledgeProperties;
 import com.wxxm.config.WxxmAttachmentProperties;
 import com.wxxm.mapper.AdminQueryMapper;
+import com.wxxm.service.ai.AiProviderService;
 import com.wxxm.vo.admin.AdminViews;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 系统概览与运行状态（`P6` 第一轮 / 4.6、六.7、六.8）。
@@ -30,6 +32,7 @@ public class AdminSystemService {
     private final WxxmAttachmentProperties attachment;
     private final KnowledgeProperties knowledge;
     private final AssistantProperties assistant;
+    private final AiProviderService aiProviderService;
     private final String maxFileSize;
     private final String maxRequestSize;
 
@@ -37,12 +40,14 @@ public class AdminSystemService {
                               WxxmAttachmentProperties attachment,
                               KnowledgeProperties knowledge,
                               AssistantProperties assistant,
+                              AiProviderService aiProviderService,
                               @Value("${spring.servlet.multipart.max-file-size:20MB}") String maxFileSize,
                               @Value("${spring.servlet.multipart.max-request-size:25MB}") String maxRequestSize) {
         this.query = query;
         this.attachment = attachment;
         this.knowledge = knowledge;
         this.assistant = assistant;
+        this.aiProviderService = aiProviderService;
         this.maxFileSize = maxFileSize;
         this.maxRequestSize = maxRequestSize;
     }
@@ -54,6 +59,122 @@ public class AdminSystemService {
         return new AdminViews.Overview(active + disabled, active, disabled,
                 query.countRoles(), query.countBranches(),
                 query.countAuditToday(), query.countCloudCallsToday(), query.countConversations());
+    }
+
+    /**
+     * 系统管理首页（`ROUND-2` / 2.2）：三段式，每段都能点进去处理。
+     *
+     * <p>刻意**不出现**：CLOUD_ONLY / BUDGET_ZERO / 启动参数来源 / 迁移版本 / 文件路径。
+     * 那些是运维与开发需要的信息，放在「系统配置」的运维区，不进首页。
+     *
+     * @param principal 当前管理员（用于"当前网点"）
+     * @return 首页数据
+     */
+    public AdminViews.Home home(com.wxxm.security.AuthPrincipal principal) {
+        Long branchId = principal == null ? null : principal.branchId();
+        String branchName = branchId == null ? null : query.findBranchName(branchId);
+        long todayOrders = branchId == null ? query.countOrdersToday() : query.countOrdersTodayOfBranch(branchId);
+        long blocked = query.countBlockedOrders();
+        AdminViews.Core core = new AdminViews.Core(query.countActiveUsers(), branchName, todayOrders, blocked);
+
+        List<AdminViews.ManageItem> manage = new ArrayList<>();
+        long warrantyPending = query.countPendingWarranty();
+        if (warrantyPending > 0) {
+            manage.add(new AdminViews.ManageItem("保修结论待裁决",
+                    warrantyPending + " 张工单的保修结论尚未确定，技师无法提交诊断。",
+                    "warning", "/orders", "去处理"));
+        }
+        long qcPending = query.countQcPending();
+        if (qcPending > 0) {
+            manage.add(new AdminViews.ManageItem("等待质检",
+                    qcPending + " 张工单已维修完成，等待质检判定。", "info", "/orders", "查看工单"));
+        }
+        long readyToDeliver = query.countReadyToDeliver();
+        if (readyToDeliver > 0) {
+            manage.add(new AdminViews.ManageItem("等待交付",
+                    readyToDeliver + " 张工单已通过质检，等待客户取机。", "info", "/orders", "查看工单"));
+        }
+        if (blocked > 0) {
+            manage.add(new AdminViews.ManageItem("阻塞中的工单",
+                    blocked + " 张工单存在阻塞原因，需要人工跟进。", "danger", "/orders", "去查看"));
+        }
+        int disabled = query.countDisabledUsers();
+        if (disabled > 0) {
+            manage.add(new AdminViews.ManageItem("已停用账号",
+                    disabled + " 个账号处于停用状态，确认是否仍需要保留。", "neutral",
+                    "/system/users", "管理员工"));
+        }
+        for (Map<String, Object> row : query.findRecentStaffChanges(3)) {
+            manage.add(new AdminViews.ManageItem("近期人员变更",
+                    describeStaffChange(row), "neutral", "/system/audit", "查看审计"));
+        }
+
+        return new AdminViews.Home(core, manage, health());
+    }
+
+    /** 把一条审计行转成用户能读的一句话（不暴露动作码细节）。 */
+    private static String describeStaffChange(Map<String, Object> row) {
+        String action = String.valueOf(row.get("action"));
+        String target = row.get("target") == null ? "" : String.valueOf(row.get("target"));
+        String who = row.get("actor") == null ? "系统" : String.valueOf(row.get("actor"));
+        String what = switch (action) {
+            case "sys.user.create" -> "新建账号";
+            case "sys.user.update" -> "修改账号资料";
+            case "sys.user.status" -> "启用/停用账号";
+            case "sys.user.roles" -> "调整角色";
+            case "sys.user.reset-password" -> "重置口令";
+            default -> action.startsWith("sys.role.assign") ? "调整角色授权" : "账号变更";
+        };
+        String when = row.get("occurred_at") == null ? "" : String.valueOf(row.get("occurred_at"));
+        String time = when.length() >= 16 ? when.substring(5, 16).replace('T', ' ') : when;
+        return who + " " + what + (target.isBlank() ? "" : "：" + target) + (time.isBlank() ? "" : "（" + time + "）");
+    }
+
+    /** 系统健康：五项，状态来自真实探测（AI 两项复用助手切换用的同一份探测结果）。 */
+    private List<AdminViews.HealthItem> health() {
+        List<AdminViews.HealthItem> items = new ArrayList<>();
+        boolean dbOk = true;
+        String dbDetail = "连接正常";
+        try {
+            query.currentSchema();
+        } catch (RuntimeException ex) {
+            dbOk = false;
+            dbDetail = "数据库连接异常";
+        }
+        items.add(new AdminViews.HealthItem("db", "数据库", dbOk ? "ONLINE" : "OFFLINE",
+                dbOk ? "在线" : "异常", dbDetail, "/system/config"));
+
+        boolean writable = storageWritable();
+        items.add(new AdminViews.HealthItem("storage", "文件存储",
+                writable ? "ONLINE" : "OFFLINE", writable ? "在线" : "异常",
+                writable ? "附件目录可写" : "附件目录不可写，上传会失败", "/system/config"));
+
+        for (var option : aiProviderService.switchView().options()) {
+            String key = option.cloud() ? "ai-cloud" : "ai-local";
+            String label = option.cloud() ? "云端 AI" : "本地 AI";
+            String detail = option.selectable()
+                    ? (option.model() == null ? option.statusLabel() : option.model())
+                    : (option.detail() == null ? option.statusLabel() : option.detail());
+            items.add(new AdminViews.HealthItem(key, label, option.status(), option.statusLabel(),
+                    detail, "/system/config"));
+        }
+
+        boolean kbReady = knowledge.getEmbedding().getProvider() != null
+                && !knowledge.getEmbedding().getProvider().isBlank();
+        items.add(new AdminViews.HealthItem("kb", "知识库检索", kbReady ? "ONLINE" : "UNCONFIGURED",
+                kbReady ? "在线" : "未配置",
+                kbReady ? "向量模型 " + knowledge.getEmbedding().getProvider() : "尚未配置向量模型",
+                "/knowledge"));
+        return items;
+    }
+
+    private boolean storageWritable() {
+        try {
+            Path path = Path.of(attachment.getRoot());
+            return Files.exists(path) && Files.isWritable(path);
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     /** 运行状态 + 配置项 + 风险提示。 */

@@ -365,7 +365,7 @@ public class AiProviderService {
             if (existing != null) {
                 secretMapper.deleteById(existing.getId());
             }
-            log.info("AI Provider 密钥已清除 name={}", secretName);
+            log.info("AI Provider 凭证已清除");
             return;
         }
         String plain = apiKey.trim();
@@ -403,7 +403,7 @@ public class AiProviderService {
         try {
             return vault.decrypt(secretName, row.getCipherText());
         } catch (SecretException ex) {
-            log.warn("AI Provider 密钥不可用 name={}：{}", secretName, ex.getMessage());
+            log.warn("AI Provider 凭证不可用：{}", ex.getMessage());
             return null;
         }
     }
