@@ -21,7 +21,6 @@ import { useCountUp } from "@/motion/interactions";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppIcon from "@/components/ui/AppIcon.vue";
 import BarChart from "@/components/ui/BarChart.vue";
-import EmptyState from "@/components/ui/EmptyState.vue";
 import ErrorState from "@/components/ui/ErrorState.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import StatCard from "@/components/ui/StatCard.vue";
@@ -39,7 +38,7 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
  */
 const STATUS_CODES = [10, 20, 30, 40, 50, 60, 70, 80];
 /** 队列每列取几条：固定 4 条，配合固定行高，数据到达前后不改变卡片高度（CLS）。 */
-const QUEUE_SIZE = 4;
+const QUEUE_SIZE = 3;
 /** 库存风险最多检查的配件数（避免"100 个配件 = 100 个请求"的扇出；超出时页面如实标注）。 */
 const STOCK_SCAN_LIMIT = 60;
 /** 库存请求并发上限：串行太慢，全并发会在首屏制造请求尖峰。 */
@@ -378,7 +377,8 @@ onMounted(load);
         <StatCard
           compact
           label="平均交付时效"
-          :value="leadTime === null ? '—' : `${leadTime} 天`"
+          :value="leadTime === null ? '—' : leadTime"
+          :unit="leadTime === null ? '' : '天'"
           :hint="deliveredCount > 0 ? `基于 ${delivered.length} 个已交付样本` : '暂无已交付样本'"
           tone="info"
           icon="activity"
@@ -442,32 +442,40 @@ onMounted(load);
             </div>
           </section>
 
-          <section v-reveal="2" class="card" aria-labelledby="risk-title">
-            <div class="card-header">
-              <div>
-                <h2 id="risk-title" class="card-title">库存风险</h2>
-                <p class="card-subtitle">
-                  可用量 ≤ 3 记为低库存。已扫描 {{ scannedParts }}<template v-if="totalParts > scannedParts"> / {{ totalParts }}</template> 个配件。
-                </p>
-              </div>
-              <RouterLink to="/parts" class="text-link">配件台账 <AppIcon name="arrowRight" :size="12" /></RouterLink>
-            </div>
-            <div v-if="risky.length === 0" class="card-body">
-              <EmptyState icon="check" title="暂无库存告警" description="已扫描范围内所有配件可用量均高于 3。" />
-            </div>
-            <ul v-else class="risk-list">
-              <li v-for="risk in risky" :key="risk.partId" class="risk">
-                <div class="risk__main">
-                  <span class="risk__name">{{ risk.name }}</span>
-                  <span class="mono risk__code">{{ risk.code }}</span>
-                </div>
-                <span class="mono risk__num">可用 {{ risk.available }}</span>
-                <StatusBadge :label="risk.available <= 0 ? '缺货' : '低库存'" :tone="risk.available <= 0 ? 'danger' : 'warning'" />
-              </li>
-            </ul>
-          </section>
         </aside>
       </div>
+
+      <!-- 库存风险：独立全宽条带。放在右列时，空状态会把右列拉得比左表高一截，形成"凸出来"的参差。 -->
+      <section v-reveal="2" class="card risk-band" aria-labelledby="risk-title">
+        <div class="risk-band__head">
+          <div class="risk-band__title">
+            <h2 id="risk-title" class="card-title">库存风险</h2>
+            <p class="card-subtitle">
+              可用量 ≤ 3 记为低库存；已扫描 {{ scannedParts }}<template v-if="totalParts > scannedParts"> / {{ totalParts }}</template> 个配件。
+            </p>
+          </div>
+          <span class="risk-band__state" :class="risky.length === 0 ? 'is-ok' : 'is-alert'">
+            <span class="status-dot" aria-hidden="true" />
+            {{ risky.length === 0 ? "全部正常" : `${risky.length} 项待补货` }}
+          </span>
+          <RouterLink to="/parts" class="text-link">配件台账 <AppIcon name="arrowRight" :size="12" /></RouterLink>
+        </div>
+
+        <p v-if="risky.length === 0" class="risk-empty">
+          <span class="risk-empty__icon" aria-hidden="true"><AppIcon name="check" :size="12" /></span>
+          <span>已扫描范围内所有配件可用量均高于 3，无需补货。</span>
+        </p>
+        <ul v-else class="risk-list">
+          <li v-for="risk in risky" :key="risk.partId" class="risk">
+            <div class="risk__main">
+              <span class="risk__name">{{ risk.name }}</span>
+              <span class="mono risk__code">{{ risk.code }}</span>
+            </div>
+            <span class="mono risk__num">可用 {{ risk.available }}</span>
+            <StatusBadge :label="risk.available <= 0 ? '缺货' : '低库存'" :tone="risk.available <= 0 ? 'danger' : 'warning'" />
+          </li>
+        </ul>
+      </section>
 
       <details class="card metrics-doc">
         <summary class="metrics-doc__summary">指标口径与数据边界（展开）</summary>
@@ -616,13 +624,13 @@ onMounted(load);
 .dash-skeleton__dispatch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 .dash-skeleton__kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
 .dash-skeleton__grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-5); }
-.sk--col { height: 236px; }
+.sk--col { height: 200px; }
 .sk--kpi { height: 108px; }
 .sk--block { height: 380px; }
 
 /* ------------------------------------------------------------------ 调度 */
 .dispatch { display: flex; flex-direction: column; gap: var(--space-3); }
-.dispatch__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-5); flex-wrap: wrap; }
+.dispatch__head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 .dispatch__heading { display: flex; align-items: baseline; gap: var(--space-3); }
 .dispatch__title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); letter-spacing: -0.015em; }
 .dispatch__total { color: var(--color-text-tertiary); font-size: var(--text-xs); }
@@ -634,7 +642,15 @@ onMounted(load);
   margin-right: var(--space-1);
   letter-spacing: -0.03em;
 }
-.dispatch__formula { max-width: 64ch; color: var(--color-text-tertiary); font-size: 10px; line-height: 1.65; text-align: right; }
+.dispatch__formula {
+  max-width: 100%;
+  padding-left: 10px;
+  border-left: 2px solid var(--color-border);
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  line-height: 1.6;
+  text-align: left;
+}
 .dispatch__formula-note { color: var(--color-text-tertiary); }
 .dispatch__cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 .dispatch__col {
@@ -646,7 +662,7 @@ onMounted(load);
   border: var(--border-default);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  min-height: 232px; /* 与骨架一致：列表 0~4 条都不改变卡片高度 */
+  min-height: 176px; /* 不再用固定高度撑白：由三列中最长的一列决定 */
   overflow: hidden;
   transition: border-color var(--duration-base) var(--ease-standard), box-shadow var(--duration-base) var(--ease-standard);
 }
@@ -771,8 +787,55 @@ onMounted(load);
 .warranty--neutral { color: var(--color-text-tertiary); }
 
 /* ------------------------------------------------------------------ 库存 */
-.risk-list { display: flex; flex-direction: column; }
-.risk { display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-5); border-top: 1px solid var(--color-border-subtle); flex-wrap: wrap; }
+/* 全宽库存条带：正常时一行收住，告警时按网格铺开，不再靠大号空状态撑高度 */
+.risk-band { overflow: hidden; }
+.risk-band__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 13px var(--space-5);
+  flex-wrap: wrap;
+}
+.risk-band__title { flex: 1 1 340px; min-width: 0; }
+.risk-band__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.risk-band__state.is-ok { color: var(--color-success); background: var(--color-success-soft); border-color: var(--color-success-border); }
+.risk-band__state.is-alert { color: var(--color-danger); background: var(--color-danger-soft); border-color: var(--color-danger-border); }
+.risk-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 var(--space-5) var(--space-5);
+  padding: 9px var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+}
+.risk-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  flex: 0 0 auto;
+}
+.risk-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  border-top: 1px solid var(--color-border-subtle);
+}
+.risk { display: flex; align-items: center; gap: var(--space-3); padding: 10px var(--space-5); border-bottom: 1px solid var(--color-border-subtle); flex-wrap: wrap; }
 .risk__main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .risk__name { font-size: var(--text-xs); color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .risk__code { color: var(--color-text-tertiary); font-size: 10px; }
@@ -799,7 +862,6 @@ onMounted(load);
 @media (max-width: 900px) {
   .dispatch__cols { grid-template-columns: 1fr; }
   .dispatch__col { min-height: auto; }
-  .dispatch__formula { text-align: left; max-width: none; }
   .dash-skeleton__dispatch { grid-template-columns: 1fr; }
   .sk--col { height: 190px; }
   .hero { padding: var(--space-5) var(--space-5) 0; }

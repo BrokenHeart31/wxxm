@@ -42,6 +42,12 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 
 const roles = ref<AdminRoleView[]>([]);
+
+/** 角色列展示中文名；后端新增角色未及时补充名称时回退代码，不隐藏信息。 */
+function roleName(code: string): string {
+  return roles.value.find((role) => role.code === code)?.name ?? code;
+}
+
 const branches = ref<AdminBranchView[]>([]);
 
 const filters = reactive({
@@ -308,7 +314,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="admin-users">
+  <section class="page page-stack admin-users">
     <PageHeader
       title="员工账户"
       eyebrow="系统管理"
@@ -367,7 +373,7 @@ onMounted(async () => {
         </td>
         <td>{{ user.realName || "—" }}</td>
         <td>
-          <span v-for="code in user.roles" :key="code" class="pill">{{ code }}</span>
+          <span v-for="code in user.roles" :key="code" class="pill" :title="code">{{ roleName(code) }}</span>
           <span v-if="user.roles.length === 0" class="muted">未分配</span>
         </td>
         <td>{{ user.branchName }}</td>

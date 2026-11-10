@@ -161,7 +161,7 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="admin-roles">
+  <section class="page page-stack admin-roles">
     <PageHeader
       title="角色与权限"
       eyebrow="系统管理"

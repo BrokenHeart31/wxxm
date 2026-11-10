@@ -190,7 +190,7 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="admin-branches">
+  <section class="page page-stack admin-branches">
     <PageHeader
       title="网点管理"
       eyebrow="系统管理"

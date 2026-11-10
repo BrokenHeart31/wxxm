@@ -6,12 +6,14 @@ withDefaults(
     label: string;
     value: string | number;
     hint?: string;
+    /** 单位后缀：小字号渲染，避免"2 天"把数字撑得比同排其它指标宽。 */
+    unit?: string;
     icon?: string;
     tone?: "neutral" | "primary" | "warning" | "danger" | "success" | "info";
     /** 紧凑版：用于"一屏内并排 6 个"的场景（高度固定，避免数据到达时跳变）。 */
     compact?: boolean;
   }>(),
-  { hint: "", icon: "", tone: "neutral", compact: false }
+  { hint: "", unit: "", icon: "", tone: "neutral", compact: false }
 );
 </script>
 
@@ -24,6 +26,7 @@ withDefaults(
     </div>
     <p class="stat__value">
       <span class="stat__num">{{ value }}</span>
+      <span v-if="unit" class="stat__unit">{{ unit }}</span>
     </p>
     <p v-if="hint" class="stat__hint">{{ hint }}</p>
     <slot />
@@ -105,6 +108,12 @@ withDefaults(
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
+.stat__unit {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0;
+}
 .stat__hint {
   margin-top: var(--space-2);
   color: var(--color-text-tertiary);
@@ -113,5 +122,11 @@ withDefaults(
 }
 .stat--compact { padding: var(--space-4); }
 .stat--compact .stat__num { font-size: 24px; }
-.stat--compact .stat__hint { margin-top: var(--space-1); }
+.stat--compact .stat__unit {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0;
+}
+.stat__hint { margin-top: var(--space-1); }
 </style>

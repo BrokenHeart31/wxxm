@@ -236,7 +236,7 @@ onMounted(load);
   <div class="page">
     <PageHeader
       title="知识库"
-      description="维修手册、故障案例、SOP 与政策的可检索知识；检索结果仅作参考，不作保修/报价/质检结论。"
+      description="维修手册、故障案例与 SOP 的可检索知识；结果仅作参考，不构成判定。"
     >
       <template #actions>
         <AppButton v-if="canManage" variant="primary" @click="openImport">导入文档</AppButton>
@@ -337,7 +337,7 @@ onMounted(load);
       :error="error"
       :empty="!loading && !error && rows.length === 0"
       :empty-title="hasFilters ? '没有匹配的知识文档' : '还没有知识文档'"
-      empty-description="导入维修手册、SOP 或脱敏案例后，系统会解析、分块并建立向量索引。"
+      empty-description="导入维修手册或脱敏案例后，系统会解析并建立索引。"
       :skeleton-rows="size"
       caption="知识文档列表"
       @retry="load"

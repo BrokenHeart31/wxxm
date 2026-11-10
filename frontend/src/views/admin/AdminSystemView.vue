@@ -192,7 +192,7 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="admin-system">
+  <section class="page page-stack admin-system">
     <PageHeader
       title="系统配置与运行状态"
       eyebrow="系统管理"

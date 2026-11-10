@@ -189,7 +189,7 @@ watch(
 
 <template>
   <div class="page page-stack">
-    <PageHeader eyebrow="业务" title="维修工单" description="按状态、单号、设备序列号与创建时间筛选。列表排序固定为创建时间倒序，排序参数不被接受。">
+    <PageHeader eyebrow="业务" title="维修工单" description="按状态、单号、设备序列号与创建时间筛选；固定按创建时间倒序。">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 单</span>
         <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>

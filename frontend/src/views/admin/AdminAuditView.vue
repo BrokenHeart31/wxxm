@@ -99,7 +99,7 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="admin-audit">
+  <section class="page page-stack admin-audit">
     <PageHeader
       title="操作审计"
       eyebrow="系统管理"

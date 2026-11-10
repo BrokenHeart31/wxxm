@@ -118,6 +118,6 @@
 | 构建 | `vue-tsc --noEmit` 0 错；`vite build` 成功；three/gsap 动态 import（`builders` 517KB 仅在 3D 场景加载） |
 | 浏览器 | Dashboard 数据口径 **4/4**；axe **12/12（违规 0）**；keyboard + a11y-tree **16/17**（唯一失败：附件上传因 ClamAV 未装返回 503，环境项） |
 | 全量 e2e | **49 passed / 31 failed**：30 项根因为 ClamAV 未安装（fail-closed 503）与 Playwright 产物清理守卫；1 项为附件 live region（同上） |
-| 响应式 | 1920/1440/1024/768/390/360 六档 × 15 页 = 90 张截图，**横向溢出 0** |
-| 截图 | `frontend/run-artifacts/ui/final/`；3D 四态 `frontend/run-artifacts/ui/3d/` |
+| 响应式 | 1920/1440/1024/768/390/360 六档 × 15 页 = 90 张截图，**横向溢出 0**；11-10 布局复核后复跑仍为 0 |
+| 截图 | `frontend/run-artifacts/ui/final/`；3D 四态 `frontend/run-artifacts/ui/3d/`；布局复核后 `run-artifacts/ui/fix/` |
 | 未完成 | 未产出 HyperFrames/Remotion 成片（理由见 REFERENCE-STUDY §6）；模型为示意结构，未接真实 GLB；真人读屏未测 |

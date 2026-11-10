@@ -37,6 +37,38 @@ async function scan(
   for (const selector of exclude) {
     builder = builder.exclude(selector);
   }
+  // 等首屏揭示动画结束再扫描：opacity 过渡中的文字会被 axe 判成"对比度不足"（瞬时态，不是真实缺陷）。
+  // 只等当前视口内的元素，避免等待首屏外的元素（它们本就保持初态）。
+  await page
+    .waitForFunction(() => {
+      const inView = (el: Element): boolean => {
+        const rect = el.getBoundingClientRect();
+        return rect.top < window.innerHeight && rect.bottom > 0;
+      };
+      return [...document.querySelectorAll("[data-reveal]")].every(
+        (el) => !inView(el) || getComputedStyle(el).opacity === "1"
+      );
+    }, undefined, { timeout: 4000 })
+    .catch(() => {
+      // 动画未在 4s 内完成：继续扫描（宁可记录，也不静默跳过）
+    });
+
+  // 等首屏揭示动画结束再扫描：opacity 过渡中的文字会被 axe 判成"对比度不足"（瞬时态，不是真实缺陷）。
+  // 只等当前视口内的元素，避免等待首屏外的元素（它们本就保持初态）。
+  await page
+    .waitForFunction(() => {
+      const inView = (el: Element): boolean => {
+        const rect = el.getBoundingClientRect();
+        return rect.top < window.innerHeight && rect.bottom > 0;
+      };
+      return [...document.querySelectorAll("[data-reveal]")].every(
+        (el) => !inView(el) || getComputedStyle(el).opacity === "1"
+      );
+    }, undefined, { timeout: 4000 })
+    .catch(() => {
+      // 动画未在 4s 内完成：继续扫描（宁可记录，也不静默跳过）
+    });
+
   const results = await builder.analyze();
   // 护栏：axe 必须在页面上真的跑过规则。若 passes 与 inapplicable 都是 0，
   // 说明注入失败或选择器把整页排除掉了 —— 此时"0 违规"是假绿，必须失败。

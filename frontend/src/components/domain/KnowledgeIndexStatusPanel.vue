@@ -206,7 +206,9 @@ defineExpose({ load });
 .status__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); flex-wrap: wrap; }
 .status__title { margin: 0 0 var(--space-1); font-size: var(--text-md); }
 .status__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-.status__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); }
+.status__grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }
+@media (max-width: 1180px) { .status__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .status__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .metric { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
 .metric--warn { border-color: var(--color-warning-border); background: var(--color-warning-soft); }
 .metric__label { color: var(--color-text-tertiary); font-size: var(--text-xs); }

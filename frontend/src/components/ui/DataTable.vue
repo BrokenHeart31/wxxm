@@ -47,7 +47,7 @@ defineEmits<{ retry: [] }>();
 
     <LoadingState v-if="loading" variant="table" :rows="skeletonRows" />
     <ErrorState v-else-if="error" :message="error" @retry="$emit('retry')" />
-    <EmptyState v-else-if="empty" :title="emptyTitle" :description="emptyDescription">
+    <EmptyState v-else-if="empty" compact :title="emptyTitle" :description="emptyDescription">
       <slot name="empty-action" />
     </EmptyState>
     <!-- 可聚焦的滚动区域：窄屏下表格会横向溢出，键盘用户需要能直接滚动它（WCAG 2.1.1） -->

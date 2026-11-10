@@ -45,11 +45,11 @@ onMounted(load);
 </script>
 
 <template>
-  <section class="admin-overview">
+  <section class="page page-stack admin-overview">
     <PageHeader
       title="系统管理"
-      eyebrow="P6"
-      description="账户、角色、网点、审计与运行状态。这里的数字全部来自数据库实时计数，不是缓存或估算。"
+      eyebrow="系统 · Admin"
+      description="账户、角色、网点与审计的实时计数。"
     />
 
     <ErrorState v-if="error" :message="error" @retry="load" />
@@ -87,7 +87,7 @@ onMounted(load);
 }
 .counts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--space-4);
   margin: 0;
 }
@@ -114,19 +114,41 @@ onMounted(load);
 }
 .notices {
   margin: 0;
-  padding: var(--space-4) var(--space-6) var(--space-4) var(--space-10);
-  border: 1px solid var(--color-warning-border, #f0d9a8);
-  background: var(--color-warning-surface, #fffaeb);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--color-warning-border);
+  background: var(--color-warning-soft);
   border-radius: var(--radius-lg);
+  color: var(--color-text-secondary);
   font-size: var(--text-sm);
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
+.notices li { position: relative; padding-left: 14px; line-height: 1.6; }
+.notices li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-warning);
+}
 .entries {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-4);
+}
+@media (max-width: 1180px) {
+  .counts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .entries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .counts, .entries { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 5 个入口在 2 列里最后一张单独一行会显得掉队：让它通栏收尾 */
+  .entries .entry:last-child { grid-column: 1 / -1; }
 }
 .entry {
   display: flex;
@@ -146,7 +168,7 @@ onMounted(load);
 .entry strong {
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
-  color: var(--color-text-primary);
+  color: var(--color-text);
 }
 .entry span {
   color: var(--color-text-secondary);
