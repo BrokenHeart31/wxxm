@@ -4,7 +4,7 @@ import { RouterLink, useRoute } from "vue-router";
 import { orderApi, reportApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { ActionCapability, OrderDetail, QuoteVersion, ReportRefView, TimelineItem } from "@/api/types";
-import { actionMeta, statusMeta, type ActionMeta } from "@/utils/orderStatus";
+import { actionMeta, stageTabs, statusMeta, type ActionMeta } from "@/utils/orderStatus";
 import { formatDate, formatDateTime, formatMoney, qcResultLabel, quoteStatusLabel, reportStatusLabel, warrantyLabel } from "@/utils/format";
 import { newIdempotencyKey } from "@/utils/ids";
 import { useAuthStore } from "@/stores/auth";
@@ -101,6 +101,14 @@ const secondaryActions = computed<ActionCapability[]>(() =>
 );
 
 const blockedCount = computed(() => secondaryActions.value.filter((item) => !item.enabled).length);
+
+/** 「还没有报价」时该去哪儿：不能再写死"去报价与配件"，那个分区在检测完成前根本不存在。 */
+const quoteEmptyHint = computed(() => {
+  const code = detail.value?.statusCode ?? 0;
+  if (code === 10 || code === 20) return "先完成检测并提交诊断结论，之后才会进入报价环节。";
+  if (code === 70 || code === 80) return "这张工单没有产生报价。";
+  return "在「报价与配件」中生成报价并发送给客户确认。";
+});
 
 const canReadKnowledge = computed(() => auth.hasPerm("kb:read"));
 const canAssist = computed(() => auth.hasPerm("assistant:use"));
@@ -207,8 +215,24 @@ const tabs = computed(() => {
     { key: "attachments", label: "附件" },
     { key: "aftersales", label: "售后" }
   ];
-  return all;
+  const code = detail.value?.statusCode;
+  const allowed = stageTabs(code);
+  if (!allowed) {
+    return all;
+  }
+  return all.filter((item) => allowed.includes(item.key));
 });
+
+// 阶段推进后原分区可能已不适用（例如报价确认后"诊断与维修"消失）：自动回到第一个可用分区，
+// 而不是把用户留在一个已经不该存在的面板上。
+watch(
+  () => tabs.value.map((item) => item.key).join(","),
+  () => {
+    if (!tabs.value.some((item) => item.key === tab.value)) {
+      tab.value = tabs.value[0]?.key ?? "overview";
+    }
+  }
+);
 
 const signatureAttachments = computed(() =>
   (detail.value?.attachments ?? []).filter((item) => item.bizType === 3)
@@ -268,7 +292,11 @@ function openAction(item: ActionCapability): void {
     nffOpen.value = true;
     return;
   }
-  selectedAction.value = { ...meta, label: item.label };
+  selectedAction.value = {
+    ...meta,
+    label: item.label,
+    hint: { success: item.successHint, risk: item.riskHint, role: item.roleHint }
+  };
   actionOpen.value = true;
 }
 
@@ -499,6 +527,10 @@ watch(orderId, () => void load());
       <section class="card stage" aria-label="工单进度">
         <OrderStatusStepper :current="detail.statusCode" />
         <p class="stage__hint">{{ capability?.stageHint ?? statusMeta(detail.statusCode).help }}</p>
+        <p v-if="isTerminal" class="stage__done">
+          <template v-if="detail.statusCode === 70">后续再出问题，请到「售后」发起售后单，不要在这张单上继续操作。</template>
+          <template v-else>客户重新送修时请新建一张工单；这张单只作为记录保留。</template>
+        </p>
         <p v-if="detail.blockedReason" class="stage__blocked">
           阻塞：{{ detail.blockedReason }}<template v-if="detail.blockedSince">（自 {{ formatDateTime(detail.blockedSince) }}）</template>
         </p>
@@ -565,7 +597,7 @@ watch(orderId, () => void load());
                 </dl>
               </div>
               <div v-else class="card-body">
-                <EmptyState icon="file" title="尚未生成报价" description="检测结论提交后，在「报价与配件」中生成并发送给客户。" />
+                <EmptyState icon="file" title="尚未生成报价" :description="quoteEmptyHint" />
               </div>
             </section>
 
@@ -987,6 +1019,16 @@ watch(orderId, () => void load());
 .stage { padding: var(--space-4) var(--space-6); }
 .stage__hint { margin: var(--space-2) 0 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
 .stage__blocked { margin: var(--space-2) 0 0; color: var(--color-warning); font-size: var(--text-xs); }
+/* 终态说明：不是"禁用"，而是"结束了，接下来该去哪儿" */
+.stage__done {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--color-primary);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
 
 .workspace__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .workspace__body--split { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); }

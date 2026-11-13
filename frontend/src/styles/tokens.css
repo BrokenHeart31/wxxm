@@ -135,6 +135,30 @@
   --texture-grid: linear-gradient(rgba(10, 139, 118, 0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgba(10, 139, 118, 0.05) 1px, transparent 1px);
 
+  /* ---------- Bento 表面（卡片统一皮肤，见 styles/bento.css） --------------
+     这套令牌把 React Bits <MagicBento /> 的视觉语言收敛成"每张卡片都能用"的几条：
+     表面渐变 + 顶部 1px 高光 + 柔和大阴影 + 一圈跟指针走的辉光。
+     辉光色用 "r, g, b" 三元组，才能在 rgba() 里做 alpha 相乘（calc）。
+     ---------------------------------------------------------------------- */
+  --bento-surface: linear-gradient(180deg, #ffffff 0%, #fafcfc 100%);
+  --bento-highlight: rgba(255, 255, 255, 0.92);
+  --bento-shadow: 0 1px 1px rgba(15, 26, 27, 0.03), 0 18px 40px -34px rgba(15, 26, 27, 0.35);
+  --bento-shadow-hover: 0 1px 1px rgba(15, 26, 27, 0.04), 0 26px 54px -30px rgba(15, 26, 27, 0.3);
+  --bento-radius: var(--radius-lg);
+  --bento-glow-rgb: 18, 183, 155;
+  --bento-glow-alpha: 0.62;
+  --bento-glow-size: 260px;
+  --bento-spot-size: 320px;
+  --bento-spot-alpha: 0.055;
+
+  /* 状态 → 辉光（浅色纸面用较高的明度，深色场景再提亮） */
+  --bento-glow-primary: 16, 170, 143;
+  --bento-glow-warning: 214, 148, 39;
+  --bento-glow-danger: 204, 66, 52;
+  --bento-glow-success: 20, 150, 92;
+  --bento-glow-info: 58, 122, 214;
+  --bento-glow-neutral: 110, 128, 130;
+
   /* ---------- 字体 ---------- */
   --font-sans: "Inter", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
@@ -296,6 +320,20 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
   --shadow-md: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
   --shadow-lg: 0 30px 70px -30px rgba(0, 0, 0, 0.85);
+  /* Bento 表面在墨面下换一套取值：白 6% 渐变当"材质"，辉光提亮到玉石 400 */
+  --bento-surface: linear-gradient(180deg, rgba(255, 255, 255, 0.058) 0%, rgba(255, 255, 255, 0.022) 100%);
+  --bento-highlight: rgba(255, 255, 255, 0.1);
+  --bento-shadow: 0 2px 2px rgba(0, 0, 0, 0.2), 0 26px 56px -30px rgba(0, 0, 0, 0.85);
+  --bento-shadow-hover: 0 2px 2px rgba(0, 0, 0, 0.24), 0 34px 70px -30px rgba(0, 0, 0, 0.9);
+  --bento-glow-rgb: 47, 208, 178;
+  --bento-glow-alpha: 1;
+  --bento-spot-alpha: 0.075;
+  --bento-glow-primary: 47, 208, 178;
+  --bento-glow-warning: 236, 176, 74;
+  --bento-glow-danger: 244, 108, 92;
+  --bento-glow-success: 74, 210, 148;
+  --bento-glow-info: 110, 168, 255;
+  --bento-glow-neutral: 163, 182, 182;
   --focus-ring: var(--focus-ring-scene);
   background: var(--scene-bg);
   color: var(--scene-text);

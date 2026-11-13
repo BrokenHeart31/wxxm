@@ -2,6 +2,8 @@ import phoneFrontUrl from "@/assets/device-graph/phone-front-v1.svg?url";
 import phoneInnerUrl from "@/assets/device-graph/phone-inner-v1.svg?url";
 import laptopTopUrl from "@/assets/device-graph/laptop-top-v1.svg?url";
 import laptopInnerUrl from "@/assets/device-graph/laptop-inner-v1.svg?url";
+import tabletFrontUrl from "@/assets/device-graph/tablet-front-v1.svg?url";
+import tabletInnerUrl from "@/assets/device-graph/tablet-inner-v1.svg?url";
 import type { DeviceGraphMatch, DeviceModelFamily, DeviceType } from "./types";
 
 /**
@@ -16,6 +18,164 @@ import type { DeviceGraphMatch, DeviceModelFamily, DeviceType } from "./types";
  * 因此**不存在"图片缩放了但热点没跟上"的问题**（不是 CSS 绝对定位叠在 `<img>` 上）。
  */
 export const DEVICE_FAMILIES: DeviceModelFamily[] = [
+  {
+    modelFamily: "TABLET-GENERIC",
+    deviceType: "TABLET",
+    label: "平板电脑 · 通用结构",
+    modelPatterns: [
+      "ipad", "tablet", "平板", "matepad", "mate pad", "magicpad", "honor pad",
+      "mi pad", "mipad", "redmi pad", "galaxy tab", "tab s", "tab a", "surface pro", "surface go", "yoga tab"
+    ],
+    // 刻意留空：平板品牌（Apple/华为/小米/三星…）同时也做手机与笔记本，
+    // 用品牌兜底会把 iPhone 认成平板。平板只按型号关键词命中（ipad/pad/tab/平板…）。
+    brandPatterns: [],
+    matchNote: "按机型名称命中的平板结构族（屏幕/电池/主板/四扬声器/充电接口布局通用）。主营机型默认走这一族。",
+    views: [
+      {
+        viewId: "TABLET_FRONT",
+        label: "正面",
+        resourceId: "tablet-front",
+        resourceVersion: "v1",
+        viewBox: "0 0 640 480",
+        caption: "正面视图：显示模组、前置摄像头、侧边按键、四扬声器与充电接口。",
+        components: [
+          {
+            id: "display",
+            name: "屏幕总成",
+            description: "液晶/OLED 面板、触摸层与玻璃盖板贴合为一体，通过排线连到主板。故障表现为亮线、花屏、触控漂移、局部不亮。",
+            knowledgeTags: ["屏幕", "平板屏幕", "花屏", "亮线", "触控失灵", "背光", "屏线"],
+            faultCategories: ["DISPLAY", "TOUCH"],
+            viewId: "TABLET_FRONT",
+            hotspots: [
+              { id: "tablet-panel", points: "60,76 580,76 580,404 60,404", labelAt: { x: 320, y: 240 } }
+            ]
+          },
+          {
+            id: "front-camera",
+            name: "前置摄像头",
+            description: "上边框内的前置摄像头与环境光传感器。故障表现为视频通话黑屏、画面发白、自动亮度失灵。",
+            knowledgeTags: ["前置摄像头", "视频", "黑屏", "自动亮度", "传感器"],
+            faultCategories: ["CAMERA"],
+            viewId: "TABLET_FRONT",
+            hotspots: [
+              { id: "tablet-front-cam", points: "306,54 336,54 336,80 306,80", labelAt: { x: 321, y: 44 } }
+            ]
+          },
+          {
+            id: "buttons",
+            name: "侧边按键",
+            description: "电源键与音量键，通过侧边排线接入主板。故障表现为按键无回弹、连击、无法唤醒。",
+            knowledgeTags: ["电源键", "音量键", "按键失灵", "无法开机"],
+            faultCategories: ["INPUT", "POWER"],
+            viewId: "TABLET_FRONT",
+            hotspots: [
+              { id: "tablet-power", points: "586,146 600,146 600,200 586,200", labelAt: { x: 610, y: 173 } },
+              { id: "tablet-volume", points: "586,204 600,204 600,278 586,278", labelAt: { x: 610, y: 241 } }
+            ]
+          },
+          {
+            id: "speaker",
+            name: "扬声器开孔",
+            description: "底边四组扬声器开孔，内部对应四个发声单元。故障表现为单侧无声、破音、外放闷。",
+            knowledgeTags: ["扬声器", "外放", "无声", "破音"],
+            faultCategories: ["AUDIO"],
+            viewId: "TABLET_FRONT",
+            hotspots: [
+              { id: "tablet-speaker-grille", points: "188,392 452,392 452,416 188,416", labelAt: { x: 320, y: 428 } }
+            ]
+          },
+          {
+            id: "charging-port",
+            name: "充电接口",
+            description: "USB-C 接口，承担充电与数据传输。故障表现为插不紧、只能一个方向充、充电时断时续。",
+            knowledgeTags: ["充电", "不充电", "USB-C", "接口松动", "尾插"],
+            faultCategories: ["CHARGING", "POWER"],
+            viewId: "TABLET_FRONT",
+            hotspots: [
+              { id: "tablet-usb", points: "296,404 344,404 344,426 296,426", labelAt: { x: 320, y: 440 } }
+            ]
+          }
+        ]
+      },
+      {
+        viewId: "TABLET_INNER",
+        label: "内部结构",
+        resourceId: "tablet-inner",
+        resourceVersion: "v1",
+        viewBox: "0 0 640 480",
+        caption: "内部视图（后盖已移除）：电池、主板、后置摄像头、四扬声器音腔与充电排线。",
+        components: [
+          {
+            id: "chassis-middle",
+            name: "中框后盖",
+            description: "一体式金属中框，承载屏幕与主板并参与散热。变形会导致屏幕受力发黄、进水后腐蚀。",
+            knowledgeTags: ["中框", "后盖", "变形", "进水", "散热"],
+            faultCategories: ["THERMAL"],
+            viewId: "TABLET_INNER",
+            hotspots: [
+              { id: "tablet-frame", points: "58,64 582,64 582,86 58,86", labelAt: { x: 150, y: 56 } }
+            ]
+          },
+          {
+            id: "battery",
+            name: "电池",
+            description: "双电芯锂聚合物电池，通过排线接主板。故障表现为续航骤降、充不满、鼓包顶起屏幕。",
+            knowledgeTags: ["电池", "续航", "耗电快", "鼓包", "充不满"],
+            faultCategories: ["POWER"],
+            viewId: "TABLET_INNER",
+            hotspots: [
+              { id: "tablet-battery", points: "72,128 372,128 372,364 72,364", labelAt: { x: 222, y: 246 } }
+            ]
+          },
+          {
+            id: "mainboard",
+            name: "主板",
+            description: "集成 SoC、内存、存储与电源管理。故障表现为不开机、反复重启、发热异常、无 Wi-Fi。",
+            knowledgeTags: ["主板", "不开机", "重启", "发热", "Wi-Fi", "不充电"],
+            faultCategories: ["POWER", "NETWORK", "STORAGE"],
+            viewId: "TABLET_INNER",
+            hotspots: [
+              { id: "tablet-board", points: "392,86 564,86 564,290 392,290", labelAt: { x: 478, y: 188 } }
+            ]
+          },
+          {
+            id: "rear-camera",
+            name: "后置摄像头",
+            description: "后置摄像头模组，含镜头与防抖结构。故障表现为拍照模糊、对焦失败、镜头内有灰。",
+            knowledgeTags: ["后置摄像头", "拍照模糊", "对焦", "镜头进灰"],
+            faultCategories: ["CAMERA"],
+            viewId: "TABLET_INNER",
+            hotspots: [
+              { id: "tablet-rear-cam", points: "470,308 562,308 562,394 470,394", labelAt: { x: 516, y: 404 } }
+            ]
+          },
+          {
+            id: "tablet-speakers",
+            name: "四扬声器音腔",
+            description: "左右各两组发声单元与音腔。故障表现为单侧无声、外放破音、通话对方听不到。",
+            knowledgeTags: ["扬声器", "音腔", "无声", "破音", "通话"],
+            faultCategories: ["AUDIO"],
+            viewId: "TABLET_INNER",
+            hotspots: [
+              { id: "tablet-spk-left", points: "66,382 266,382 266,404 66,404", labelAt: { x: 166, y: 372 } },
+              { id: "tablet-spk-right", points: "374,382 574,382 574,404 374,404", labelAt: { x: 474, y: 372 } }
+            ]
+          },
+          {
+            id: "charging-port",
+            name: "充电接口排线",
+            description: "USB-C 尾插与排线，可单独更换。故障表现为不充电、接触不良、数据传输中断。",
+            knowledgeTags: ["充电", "尾插", "不充电", "接触不良"],
+            faultCategories: ["CHARGING"],
+            viewId: "TABLET_INNER",
+            hotspots: [
+              { id: "tablet-tail", points: "296,394 356,394 356,420 296,420", labelAt: { x: 326, y: 434 } }
+            ]
+          }
+        ]
+      }
+    ]
+  },
   {
     modelFamily: "PHONE-GENERIC",
     deviceType: "PHONE",
@@ -365,7 +525,9 @@ export const DEVICE_RESOURCES: Record<string, string> = {
   "phone-front": phoneFrontUrl,
   "phone-inner": phoneInnerUrl,
   "laptop-top": laptopTopUrl,
-  "laptop-inner": laptopInnerUrl
+  "laptop-inner": laptopInnerUrl,
+  "tablet-front": tabletFrontUrl,
+  "tablet-inner": tabletInnerUrl
 };
 
 /** 把品牌/型号归一成可匹配的小写串（保留中文，去掉多余分隔符）。 */
@@ -384,7 +546,7 @@ export function normalizeModelText(brand: string | null | undefined, model: stri
  * <p>`TABLET` / `WEARABLE` 是**明确不支持**的类型：它们必须能被识别出来，
  * 才能给出"暂无结构图"而不是"按品牌猜一个手机图"。
  */
-export type InferredDeviceType = DeviceType | "TABLET" | "WEARABLE" | "UNKNOWN";
+export type InferredDeviceType = DeviceType | "WEARABLE" | "UNKNOWN";
 
 /**
  * 类型关键词（小写、包含即命中）。
@@ -429,7 +591,7 @@ function normalizeDeclaredType(value: string | null | undefined): DeviceType | n
     return null;
   }
   const text = value.trim().toUpperCase();
-  if (text === "PHONE" || text === "LAPTOP") {
+  if (text === "PHONE" || text === "LAPTOP" || text === "TABLET") {
     return text;
   }
   return null;
@@ -505,8 +667,8 @@ export function matchDeviceFamily(
   declaredType?: string | null
 ): DeviceGraphMatch | null {
   const type = inferDeviceType(brand, model, declaredType);
-  if (type !== "PHONE" && type !== "LAPTOP") {
-    // 平板/手表/未知：宁可显示"暂无结构图"，也不能跨类型借用别的图。
+  if (type !== "PHONE" && type !== "LAPTOP" && type !== "TABLET") {
+    // 手表/未知：宁可显示"暂无结构图"，也不能跨类型借用别的图。
     return null;
   }
   const text = normalizeModelText(brand, model);
@@ -543,7 +705,7 @@ export function describeDeviceGraphGap(
   const type = inferDeviceType(brand, model);
   switch (type) {
     case "TABLET":
-      return { type, reason: "识别为平板电脑：当前只覆盖智能手机与笔记本电脑，平板结构图尚未提供。" };
+      return { type, reason: "识别为平板电脑，但型号不在已收录的结构族片段里（可在结构目录补充型号关键词）。" };
     case "WEARABLE":
       return { type, reason: "识别为手表/手环：当前未提供可穿戴设备的结构图。" };
     case "UNKNOWN":

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="平板电脑正视图：屏幕、前置摄像头、侧边按键、扬声器与充电接口">
+  <defs>
+    <linearGradient id="tf-frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5a636d"/>
+      <stop offset="0.42" stop-color="#333a42"/>
+      <stop offset="1" stop-color="#191d23"/>
+    </linearGradient>
+    <linearGradient id="tf-screen" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#0f1b2a"/>
+      <stop offset="0.55" stop-color="#0a1220"/>
+      <stop offset="1" stop-color="#0c1826"/>
+    </linearGradient>
+    <linearGradient id="tf-glare" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.02"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="tf-shadow" x="-20%" y="-10%" width="140%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#0b1220" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <rect width="640" height="480" fill="#f5f6f8"/>
+  <ellipse cx="320" cy="452" rx="240" ry="8" fill="#0b1220" opacity="0.07"/>
+
+  <!-- 一体式金属中框 -->
+  <rect x="46" y="56" width="548" height="368" rx="26" fill="url(#tf-frame)"
+        stroke="#10141a" stroke-width="1.5" filter="url(#tf-shadow)"/>
+  <rect x="54" y="64" width="532" height="352" rx="20" fill="#0a0d12"/>
+
+  <!-- 显示模组（贴合式面板 + 玻璃盖板） -->
+  <rect x="60" y="76" width="520" height="328" rx="12" fill="url(#tf-screen)" stroke="#1d2733" stroke-width="1"/>
+  <rect x="60" y="76" width="520" height="328" rx="12" fill="url(#tf-glare)"/>
+
+  <!-- 屏幕内容示意：只表达"面板点亮后的亮度分布"，不是业务数据 -->
+  <g opacity="0.15" fill="#8fb6ff">
+    <rect x="82" y="100" width="150" height="12" rx="6"/>
+    <rect x="82" y="124" width="230" height="7" rx="3.5"/>
+    <rect x="82" y="138" width="196" height="7" rx="3.5"/>
+    <rect x="82" y="168" width="196" height="96" rx="10"/>
+    <rect x="292" y="168" width="118" height="96" rx="10"/>
+    <rect x="82" y="282" width="328" height="96" rx="10"/>
+  </g>
+  <g opacity="0.26" stroke="#7ea6d8" stroke-width="1" fill="none">
+    <rect x="66" y="82" width="508" height="316" rx="9"/>
+  </g>
+
+  <!-- 前置摄像头（横屏居中，位于上边框内） -->
+  <circle cx="320" cy="66" r="4.6" fill="#04060a"/>
+  <circle cx="320" cy="66" r="2.1" fill="#16283c" stroke="#2b4660" stroke-width="0.7"/>
+  <circle cx="318.6" cy="65" r="0.8" fill="#3d6f9e" opacity="0.85"/>
+
+  <!-- 环境光传感器 -->
+  <circle cx="292" cy="66" r="2" fill="#0d1622" stroke="#242c36" stroke-width="0.6"/>
+
+  <!-- 侧边按键：右侧电源键 + 音量键 -->
+  <rect x="592" y="150" width="6" height="46" rx="3" fill="#3d444d"/>
+  <rect x="592" y="206" width="6" height="30" rx="3" fill="#3d444d"/>
+  <rect x="592" y="244" width="6" height="30" rx="3" fill="#3d444d"/>
+
+  <!-- 底部四扬声器开孔 -->
+  <g fill="#0a0d11" stroke="#39414b" stroke-width="0.8">
+    <rect x="196" y="398" width="20" height="6" rx="3"/>
+    <rect x="224" y="398" width="20" height="6" rx="3"/>
+    <rect x="396" y="398" width="20" height="6" rx="3"/>
+    <rect x="424" y="398" width="20" height="6" rx="3"/>
+  </g>
+
+  <!-- 充电接口（USB-C） -->
+  <rect x="302" y="410" width="36" height="7" rx="3.5" fill="#0a0d11" stroke="#3a424c" stroke-width="0.8"/>
+
+  <!-- 磁吸触点（键盘/手写笔生态的一部分，只作结构标注） -->
+  <g fill="#4a525c" opacity="0.85">
+    <rect x="150" y="414" width="10" height="3" rx="1.5"/>
+    <rect x="170" y="414" width="10" height="3" rx="1.5"/>
+  </g>
+
+  <!-- 天线注塑条 -->
+  <g stroke="#5b636d" stroke-width="1.4" opacity="0.5">
+    <path d="M46 128h8"/><path d="M46 352h8"/>
+    <path d="M586 128h8"/><path d="M586 352h8"/>
+  </g>
+</svg>

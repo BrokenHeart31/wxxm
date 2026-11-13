@@ -221,6 +221,10 @@
 | T-P709 | 全路由截图 + axe 复跑 | T-P702 | `frontend/scripts/*` | 5 档分辨率、0 横向溢出、0 严重违规 | ⬜待办(需先起完整实例) |
 | T-P710 | DeepSeek 真实生成验证 | T-P703 | `AiProviderLiveIT` | 有效 Key 下的端到端问答 | ⏸阻塞(本机无有效 Key) |
 | T-P711 | 部件维护状态（拆卸/维修/更换） | T-P705 | 新映射表 + 新 ADR | 结构部件与库存配件可映射 | ❓待决策(需先定映射口径) |
+| T-P712 | UI 第三轮：按钮轨道光 / 弹性列表 / 助手输入条 | T-P702；T-P704 | 新增 `StarBorder.vue`、`AnimatedList.vue`、`PromptBar.vue`；改造 `AppButton.vue`、`CommandPalette.vue`、`AssistantConversationTab.vue`、`RepairAssistantPanel.vue` | 全站按钮统一带轨道光且静止不跑帧；命令面板/对话列表用弹簧选中框；助手输入条支持模型选择/指令模板/发送-停止形变 | ✅完成(2026-11-12 `vue-tsc`/`eslint`/`vitest 67`/`vite build` + 截图核对) |
+| T-P713 | 登录页背景改为熔融金属（`MoltenMetal`） | T-P712 | 新增 `ui/MoltenMetal.vue`；改造 `views/LoginView.vue`；`three/HeroScene.ts` 退出登录路由 | 背景可见但不压标题/卡片；WebGL2 不可用静默降级；站内"减少动效"与 OS 偏好均冻结；移动端不过曝 | ✅完成(2026-11-12 构建通过 + 桌面/移动/减弱动效四态截图，0 console error) |
+| T-P714 | UI 第四轮：Bento 卡片表面（MagicBento 移植） | T-P712 | 新增 `motion/bentoEngine.ts`、`directives/bento.ts`、`styles/bento.css`、`tests/unit/bento.spec.ts`；改造 `styles/{tokens,base}.css`、`main.ts`、`StatCard.vue`、`DashboardView.vue`、`admin/AdminOverviewView.vue` | 一屏 N 卡共享单 rAF，指针离开即停帧；减少动效零图层；卸载全还原；e2e 依赖的类名与结构不变 | ✅完成(2026-11-12 `vue-tsc`/`eslint` 0 error/`vitest 71`/`vite build` + axe 0 违规 + 三档截图) |
+| T-P715 | 业务闭环修复：阶段收敛 / 建单与导入 / 撤销报错 / 平板结构 | T-P714 | 改造 `OrdersView`、`OrderDetailView`、`OrderActionDrawer`、`Device3DPanel`、`utils/orderStatus.ts`、`api/endpoints.ts`、`device-graph/*`、`three/catalog3d.ts`；新增 `OrderCreateDrawer.vue`、`OrderImportDrawer.vue`、两张平板结构 SVG | 撤销/拒修可提交；已受理不出现报价与质检分区；3D 形态不可人工切换；建单与 CSV 导入可用；开发者文案清零 | ✅完成(2026-11-12 `vue-tsc`/`eslint` 0 error/`vitest 82`/`vite build` + 真实后端联调截图) |
 
 ## 依赖图（简版）
 

@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from "vue";
 import { orderApi } from "@/api/endpoints";
 import { ApiError, NetworkError, errorMessage } from "@/api/errors";
 import type { OrderDetail } from "@/api/types";
-import type { ActionMeta } from "@/utils/orderStatus";
+import { buildActionPayload, type ActionMeta } from "@/utils/orderStatus";
 import { newIdempotencyKey, newRequestId } from "@/utils/ids";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppDrawer from "@/components/ui/AppDrawer.vue";
@@ -62,7 +62,9 @@ function reset(): void {
         textValues[field.name] = order.currentQuoteSummary?.snapshotHash ?? "";
         break;
       case "cancelReasonCode":
-        textValues[field.name] = "3";
+        // 刻意不给默认值：撤销是破坏性操作，原因必须由操作人当场选定。
+        // 预填一个"客户拒绝维修"会把"没想清楚"变成一条写进流水的事实。
+        textValues[field.name] = "";
         break;
       default:
         textValues[field.name] = "";
@@ -88,9 +90,9 @@ const confirmMessage = computed(() => {
     return "确认报价后订单进入维修中，报价内容将被冻结且不可修改。请确认客户已同意当前报价与金额。";
   }
   if (meta.code === "ROLLBACK_STEP") {
-    return "回退会改变工单状态，并可能作废当前报价、释放配件预留。该操作会写入状态流水，必须填写原因。";
+    return "回退会改变工单状态，并可能作废当前报价、释放已预留的配件。请填写回退原因，方便后续追溯。";
   }
-  return `确定要执行「${meta.label}」吗？操作会写入状态流水并可能改变库存预留。`;
+  return `确定要执行「${meta.label}」吗？执行后工单状态会更新，并记入处理记录。`;
 });
 
 function validate(): boolean {
@@ -127,25 +129,7 @@ function validate(): boolean {
 }
 
 function buildPayload(): Record<string, unknown> {
-  const meta = props.action;
-  const payload: Record<string, unknown> = {};
-  if (!meta) return payload;
-  for (const field of meta.fields) {
-    if (field.kind === "checkbox") {
-      if (boolValues[field.name] === true) payload[field.name] = true;
-      continue;
-    }
-    const value = (textValues[field.name] ?? "").trim();
-    if (value === "") {
-      continue;
-    }
-    if (field.kind === "number") {
-      payload[field.name] = Number(value);
-    } else {
-      payload[field.name] = value;
-    }
-  }
-  return payload;
+  return buildActionPayload(props.action, textValues, boolValues);
 }
 
 function requestSubmit(): void {
@@ -208,7 +192,7 @@ function refreshOrder(): void {
 </script>
 
 <template>
-  <AppDrawer :open="open" :title="title" description="动作会写入 order_status_log，并与库存/报价副作用同事务提交。" @close="emit('close')">
+  <AppDrawer :open="open" :title="title" description="确认后立即生效，并记入这张工单的处理记录。" @close="emit('close')">
     <div v-if="!action" class="drawer-empty">未选择动作</div>
     <form v-else class="action-form" @submit.prevent="requestSubmit">
       <div v-if="error" class="form-error" role="alert">
@@ -216,9 +200,9 @@ function refreshOrder(): void {
         <AppButton v-if="stale" variant="link" size="sm" @click="refreshOrder">刷新订单</AppButton>
       </div>
 
-      <p v-if="action.fields.length === 0" class="no-fields">
-        该动作无额外参数。执行前后端会再次校验状态、权限与业务前置。
-      </p>
+      <p v-if="action.hint?.risk" class="risk-note">{{ action.hint.risk }}</p>
+
+      <p v-if="action.fields.length === 0" class="no-fields">这一步不需要填写内容，直接点「执行」即可。</p>
 
       <FormField
         v-for="field in action.fields"
@@ -266,9 +250,7 @@ function refreshOrder(): void {
         />
       </FormField>
 
-      <p class="permission-note">
-        所需权限：<code>{{ action.permission }}</code>。前端只按权限显示按钮，后端仍做最终授权。
-      </p>
+      <p v-if="action.hint?.role" class="role-note">通常由{{ action.hint.role }}操作；没有权限时按钮不会出现。</p>
     </form>
 
     <template #footer>
@@ -324,6 +306,17 @@ function refreshOrder(): void {
 .control--textarea { resize: vertical; line-height: 1.6; }
 .control--readonly { background: var(--color-surface-sunken); color: var(--color-text-tertiary); font-family: var(--font-mono); font-size: var(--text-xs); }
 .checkbox { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
-.permission-note { color: var(--color-text-tertiary); font-size: var(--text-xs); }
-.permission-note code { background: var(--color-surface-sunken); color: var(--color-text-secondary); padding: 1px 4px; border-radius: var(--radius-xs); }
+/* 风险提示：说清"这一步之后不能反悔的地方"，而不是罗列权限码 */
+.risk-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warning-border);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-soft);
+  color: var(--color-warning-strong);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.role-note { margin: 0; color: var(--color-text-tertiary); font-size: var(--text-xs); line-height: 1.5; }
 </style>

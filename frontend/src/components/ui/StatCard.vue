@@ -41,10 +41,10 @@ withDefaults(
   flex-direction: column;
   min-width: 0;
   padding: var(--space-5) var(--space-5) var(--space-4);
-  background: var(--color-surface);
+  background: var(--bento-surface);
   border: var(--border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
+  border-radius: var(--bento-radius);
+  box-shadow: var(--bento-shadow);
   overflow: hidden;
   transition: transform var(--duration-base) var(--ease-standard),
     box-shadow var(--duration-base) var(--ease-standard),
@@ -52,7 +52,7 @@ withDefaults(
 }
 .stat:hover {
   transform: translateY(-1px);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--bento-shadow-hover);
   border-color: var(--color-border-strong);
 }
 /* 顶部细轨：以状态色标出"这一格属于哪类指标"，比整张卡片染色更克制 */

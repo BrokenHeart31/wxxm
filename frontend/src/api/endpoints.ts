@@ -45,8 +45,44 @@ export interface OrderQuery extends Query {
   branchId?: number;
 }
 
+/** 建单请求体（字段与后端 `CREATE_ALLOWED` 一一对应，多一个字段就是 400）。 */
+export interface CreateOrderPayload {
+  /** 已存在客户，与 `customer` 二选一。 */
+  customerId?: number;
+  customer?: { name: string; phone: string };
+  device: {
+    brand: string;
+    model: string;
+    sn: string;
+    purchaseDate?: string;
+    purchaseChannel?: string;
+    warrantyMonths?: number;
+  };
+  faultDesc: string;
+  requestId: string;
+}
+
+export interface CreateOrderResult {
+  orderId: number;
+  orderNo: string;
+  statusLabel: string;
+  statusDisplayName: string;
+  statusCode: number;
+  version: number;
+  allowedActions: string[];
+}
+
 /** 工单。 */
 export const orderApi = {
+  /**
+   * 建单（`POST /orders`）。
+   *
+   * <p>客户二选一：`customerId`（已有客户）或 `customer{name,phone}`（现场新客户，
+   * 后端按手机号去重后创建）。设备必填，`sn` 命中活跃设备时会校验是否属于同一客户。
+   */
+  create(body: CreateOrderPayload, idempotencyKey: string): Promise<CreateOrderResult> {
+    return request<CreateOrderResult>("/orders", { method: "POST", body, idempotencyKey });
+  },
   list(query: OrderQuery): Promise<PageResult<OrderListItem>> {
     return request<PageResult<OrderListItem>>("/orders", { query });
   },

@@ -10,7 +10,13 @@
  * 新增部件只能追加。`resourceVersion` 变化表示图形资源变了，但 ID 语义不变。
  */
 
-export type DeviceType = "PHONE" | "LAPTOP";
+/**
+ * 设备形态。
+ *
+ * <p>本项目的主营业务是**平板维修**，所以 `TABLET` 是一等公民，不是"顺便支持"；
+ * 手机与笔记本保留，是因为门店会接到零星这类机器，但它们的结构图排在平板之后。
+ */
+export type DeviceType = "TABLET" | "PHONE" | "LAPTOP";
 
 /** 热点形状：一律用多边形表达（矩形是四点多边形），保证缩放时与底图同一坐标系。 */
 export interface Hotspot {

@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { errorMessage } from "@/api/errors";
 import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import { prefersReducedMotion } from "@/motion/gsap";
-import type { HeroScene } from "@/three/HeroScene";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppIcon from "@/components/ui/AppIcon.vue";
 import FormField from "@/components/ui/FormField.vue";
+import MoltenMetal from "@/components/ui/MoltenMetal.vue";
 
 const auth = useAuthStore();
 const ui = useUiStore();
@@ -20,11 +20,18 @@ const password = ref("");
 const showPassword = ref(false);
 const error = ref<string | null>(null);
 const submitting = ref(false);
-const sceneHost = ref<HTMLElement | null>(null);
 const introDone = ref(true);
 const canReplay = ref(false);
-let hero: HeroScene | null = null;
-let heroBooting = false;
+/** 重播时换 key，让熔融背景重新"点火"（intro 从核心向外扩散）。 */
+const metalKey = ref(0);
+
+/**
+ * 背景配色：从接近背景色的暗玉 → 主色 → 高光玉，核心白热。
+ * 低端接近 #050b0c，让大部分面积沉下去，只有热丝发亮——这才是"背景"而不是"壁纸"。
+ */
+const METAL_COLORS = ["#083a34", "#0d8f78", "#3fe0c0"];
+const METAL_CORE = "#f4fffc";
+
 let introTimer: number | null = null;
 
 const canSubmit = computed(() => username.value.trim().length > 0 && password.value.length > 0 && !submitting.value);
@@ -37,7 +44,6 @@ watch(
       introDone.value = true;
       canReplay.value = true;
     }
-    void nextTick(() => void syncHero());
   }
 );
 
@@ -113,49 +119,21 @@ function skipIntro(): void {
 function replay(): void {
   clearIntroTimer();
   introDone.value = false;
+  metalKey.value += 1;
   introTimer = window.setTimeout(() => {
     introDone.value = true;
   }, 80);
-}
-
-/** 3D 主视觉的启动/停止统一走这里：用户开关或 OS 偏好都会生效。 */
-async function syncHero(): Promise<void> {
-  if (prefersReducedMotion()) {
-    hero?.dispose();
-    hero = null;
-    return;
-  }
-  if (hero || heroBooting || !sceneHost.value) {
-    return;
-  }
-  heroBooting = true;
-  try {
-    const { HeroScene: Scene } = await import("@/three/HeroScene");
-    if (!sceneHost.value || prefersReducedMotion()) {
-      return;
-    }
-    hero = new Scene(sceneHost.value);
-  } catch {
-    // WebGL 不可用：深色渐变背景本身仍是完整视觉，不阻断登录
-    hero = null;
-  } finally {
-    heroBooting = false;
-  }
 }
 
 onMounted(() => {
   playIntro();
   if (prefersReducedMotion()) {
     introDone.value = true;
-    return;
   }
-  void nextTick(() => void syncHero());
 });
 
 onBeforeUnmount(() => {
   clearIntroTimer();
-  hero?.dispose();
-  hero = null;
 });
 
 async function submit(): Promise<void> {
@@ -172,7 +150,6 @@ async function submit(): Promise<void> {
       // 忽略
     }
     ui.pushToast("success", "登录成功", `欢迎回来，${auth.displayName}`);
-    void hero?.playExit();
     const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "/";
     await router.replace(redirect.startsWith("/") ? redirect : "/");
   } catch (ex) {
@@ -186,7 +163,25 @@ async function submit(): Promise<void> {
 
 <template>
   <div class="login scene--ink" :class="{ 'is-ready': introDone }">
-    <div ref="sceneHost" class="login__scene" aria-hidden="true" />
+    <MoltenMetal
+      :key="metalKey"
+      class="login__metal"
+      :colors="METAL_COLORS"
+      :core-color="METAL_CORE"
+      :speed="0.24"
+      :scale="4"
+      :detail="4"
+      :glow="1.65"
+      :thickness="1.37"
+      :swirl="1.5"
+      :turbulence="0.24"
+      :haze="1"
+      :brightness="1.3"
+      :grain="0.03"
+      :opacity="1"
+      :dpr="1.6"
+      :paused="ui.reducedMotion"
+    />
     <div class="login__veil" aria-hidden="true" />
     <div class="login__grain" aria-hidden="true" />
     <div class="login__scan" aria-hidden="true" />
@@ -330,26 +325,50 @@ async function submit(): Promise<void> {
   isolation: isolate;
 }
 
-/* 3D 主视觉：只占右侧产品舞台，避免整块深色模型压住标题 */
-.login__scene {
+/* 熔融金属背景：铺满整页，右侧最亮、向左与四角衰减，避免压住标题与卡片 */
+.login .login__metal {
   position: absolute;
-  inset: 2% -4% 2% 42%;
+  inset: -14% -8% -12% -8%;
+  width: auto;
+  height: auto;
   z-index: -3;
-  opacity: 1;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 100%);
+  opacity: 0.95;
+  -webkit-mask-image: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.4) 10%,
+    #000 30%,
+    #000 74%,
+    rgba(0, 0, 0, 0.5) 90%,
+    transparent 99%
+  );
+  mask-image: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.4) 10%,
+    #000 30%,
+    #000 74%,
+    rgba(0, 0, 0, 0.5) 90%,
+    transparent 99%
+  );
 }
-.login__scene :deep(canvas) { display: block; width: 100% !important; height: 100% !important; }
 
-/* 左侧压暗保证标题对比，右侧把空间让给设备 */
+/* 左侧压暗保证标题对比，右侧把空间让给金属流。
+   注意：radial 必须显式淡到 transparent——CSS 径向渐变超出最后一站会把该颜色铺满全屏。 */
 .login__veil {
   position: absolute;
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(90% 90% at 82% 44%, rgba(47, 208, 178, 0.13), transparent 58%),
-    radial-gradient(70% 80% at 12% 18%, rgba(6, 20, 21, 0.28), rgba(4, 10, 11, 0.92) 70%),
-    linear-gradient(100deg, rgba(4, 10, 11, 0.94) 0%, rgba(4, 10, 11, 0.68) 42%, rgba(4, 10, 11, 0.12) 100%);
+    linear-gradient(180deg, rgba(4, 10, 11, 0.62) 0%, rgba(4, 10, 11, 0) 18%),
+    radial-gradient(110% 95% at 4% 10%, rgba(4, 10, 11, 0.9) 0%, rgba(4, 10, 11, 0.62) 34%, rgba(4, 10, 11, 0) 66%),
+    linear-gradient(
+      100deg,
+      rgba(4, 10, 11, 0.88) 0%,
+      rgba(4, 10, 11, 0.5) 36%,
+      rgba(4, 10, 11, 0.04) 70%,
+      rgba(4, 10, 11, 0) 100%
+    );
 }
 .login__grain {
   position: absolute;
@@ -641,22 +660,15 @@ async function submit(): Promise<void> {
   .login__layout { grid-template-columns: 1fr; gap: 28px; }
   .login__story { display: none; }
   .login__panel { min-height: auto; }
-  .login__scene { inset: -10% -20% auto -20%; height: 82%; opacity: 0.5; }
-  .login__veil { background: radial-gradient(120% 100% at 50% 0%, rgba(12, 30, 30, 0.6), rgba(4, 10, 11, 0.94) 60%); }
+  .login .login__metal { inset: -18% -24%; opacity: 0.68; }
+  .login__veil { background: radial-gradient(120% 100% at 50% 0%, rgba(12, 30, 30, 0.5), rgba(4, 10, 11, 0.9) 64%); }
   .login__card { margin: 0 auto; }
 }
 @media (max-width: 640px) {
   .login__top { padding: var(--space-5) var(--space-4); }
   .login__edition { display: none; }
   .login__layout { padding: var(--space-5) var(--space-4) var(--space-7); align-items: center; justify-content: center; }
-  .login__scene {
-    display: block;
-    inset: 10% -32% auto -32%;
-    height: 46%;
-    opacity: 0.34;
-    -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 92%);
-    mask-image: linear-gradient(180deg, #000 0%, transparent 92%);
-  }
+  .login .login__metal { inset: -10% -34%; opacity: 0.52; }
   .login__card { padding: 22px 18px 18px; border-radius: var(--radius-xl); }
   .login__title { font-size: var(--text-xl); }
   .login__skip { bottom: 54px; right: 12px; }

@@ -2,10 +2,10 @@
 import { ref, watch } from "vue";
 import { assistantApi, type AssistantAnalysis } from "@/api/assistant";
 import { ApiError, errorMessage } from "@/api/errors";
-import AppButton from "@/components/ui/AppButton.vue";
 import AppIcon from "@/components/ui/AppIcon.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import ErrorState from "@/components/ui/ErrorState.vue";
+import PromptBar from "@/components/ui/PromptBar.vue";
 import AssistantAnswerCard from "@/components/domain/AssistantAnswerCard.vue";
 import AssistantConversationTab from "@/components/domain/AssistantConversationTab.vue";
 import KnowledgeAssistantPanel from "@/components/domain/KnowledgeAssistantPanel.vue";
@@ -62,16 +62,24 @@ const errorKind = ref<"unavailable" | "timeout" | null>(null);
 /** 本会话的一次性分析历史（最新在上；不持久化）。 */
 const history = ref<AssistantAnalysis[]>([]);
 
-async function analyze() {
+/** `/` 命令只做提示词模板（纯文本插入），后端协议不变。 */
+const PROMPT_COMMANDS = [
+  { key: "steps", name: "/排查步骤", description: "按顺序列出可执行的检查步骤" },
+  { key: "causes", name: "/可能原因", description: "按可能性排序故障原因" },
+  { key: "safety", name: "/安全注意", description: "拆装前的断电与防静电要求" }
+];
+
+async function analyze(text?: string) {
   if (!props.canAssist || loading.value) {
     return;
   }
+  const content = (typeof text === "string" ? text : question.value).trim();
   loading.value = true;
   error.value = null;
   errorKind.value = null;
   try {
     const analysis = await assistantApi.analyze(props.orderId, {
-      question: question.value.trim() || undefined
+      question: content || undefined
     });
     history.value.unshift(analysis);
     question.value = "";
@@ -154,25 +162,21 @@ async function analyze() {
 
     <div v-else-if="subTab === 'assist'" role="tabpanel" aria-labelledby="assist-tab-analyze" class="assist__body">
       <div class="assist__ask">
-        <label class="assist__label" for="assist-question">要分析的问题（留空则按工单故障背景分析）</label>
-        <div class="assist__ask-row">
-          <textarea
-            id="assist-question"
-            v-model="question"
-            class="assist__input"
-            rows="2"
-            maxlength="500"
-            placeholder="例如：屏幕出现彩色竖线该怎么排查？"
-            @keydown.ctrl.enter.prevent="analyze"
-          />
-          <div class="assist__ask-actions">
-            <AppButton icon="wrench" :loading="loading" @click="analyze">生成分析</AppButton>
-          </div>
-        </div>
-        <p class="assist__hint">
-          本地生成模型速度有限，单次分析可能需要 30~90 秒；生成期间可继续操作页面其他分区。
-          一次性分析不保存历史，也不能采纳为草稿。
-        </p>
+        <PromptBar
+          v-model="question"
+          placeholder="要分析的问题（留空则按工单故障背景分析）"
+          :commands="PROMPT_COMMANDS"
+          :busy="loading"
+          :stoppable="false"
+          allow-empty
+          :width="'100%'"
+          :radius="14"
+          :max-rows="5"
+          input-id="assist-question"
+          aria-label="要分析的问题"
+          hint="本地模型单次分析可能需要 30~90 秒；一次性分析不保存历史，也不能采纳为草稿。"
+          @send="analyze"
+        />
       </div>
 
       <p v-if="loading" class="assist__status assist__status--busy" role="status">
@@ -208,20 +212,9 @@ async function analyze() {
 .assist__tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 .assist__body { display: flex; flex-direction: column; gap: var(--space-4); }
 .assist__ask { display: flex; flex-direction: column; gap: var(--space-2); }
-.assist__label { color: var(--color-text-tertiary); font-size: var(--text-xs); }
-.assist__ask-row { display: flex; gap: var(--space-3); align-items: stretch; }
-.assist__input { flex: 1; min-width: 0; resize: vertical; padding: var(--space-3); border: var(--border-default); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font: inherit; font-size: var(--text-sm); line-height: 1.6; }
-.assist__input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
-.assist__ask-actions { display: flex; flex-direction: column; gap: var(--space-2); justify-content: center; }
-.assist__hint { color: var(--color-text-tertiary); font-size: 10px; line-height: 1.6; }
 .assist__status { display: flex; align-items: center; gap: 6px; padding: var(--space-3); border-radius: var(--radius-sm); font-size: var(--text-sm); }
 .assist__status--busy { border-left: 3px solid var(--color-primary-soft-border); background: var(--color-primary-soft); color: var(--color-primary); }
 .assist__nested { display: flex; flex-direction: column; gap: var(--space-4); }
 /* 内嵌的检索面板去掉自身卡片边框（避免卡中卡的重复边框） */
 .assist__nested :deep(.card.kb) { border: none; padding: 0; }
-
-@media (max-width: 720px) {
-  .assist__ask-row { flex-direction: column; }
-  .assist__ask-actions { flex-direction: row; }
-}
 </style>

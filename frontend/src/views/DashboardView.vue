@@ -129,14 +129,14 @@ const pipeline = computed(() =>
 const dispatchFormula = computed(() => {
   if (activeRole.value === "ADMIN" || activeRole.value === "MGR") {
     return [
-      `调度口径＝待确认 ${waitingQuote.value} ＋ 待质检 ${waitingQc.value} ＋ 待交付 ${ready.value}；`,
-      `「待处理 ${pending.value}」＝诊断中 ${diagnosing.value} ＋ 待确认 ${waitingQuote.value} ＋ 待质检 ${waitingQc.value}。`,
-      "两个口径的成员不同，数字不相等是正常的，不是漏算。"
+      `这里共 ${waitingQuote.value + waitingQc.value + ready.value} 单：待确认 ${waitingQuote.value}、待质检 ${waitingQc.value}、待交付 ${ready.value}。`,
+      `而上面的「待处理 ${pending.value}」算的是诊断中 ${diagnosing.value} ＋ 待确认 ${waitingQuote.value} ＋ 待质检 ${waitingQc.value}。`,
+      "两处统计的不是同一批单，数字不相等是正常的，不是漏单。"
     ];
   }
   return [
-    `${roleSpec.value.queues.map((spec) => `${spec.label} ${countOf(counts.value, spec.code)}`).join(" ＋ ")}；`,
-    "队列为当前数据范围内的最近样本，不表示个人归属。"
+    `${roleSpec.value.queues.map((spec) => `${spec.label} ${countOf(counts.value, spec.code)} 单`).join("，")}。`,
+    "统计范围是你有权查看的全部工单，不是只算你名下的单。"
   ];
 });
 
@@ -148,56 +148,56 @@ const kpis = computed<StatMetric[]>(() => {
   const common = { compact: true } as const;
   if (activeRole.value === "ADMIN" || activeRole.value === "MGR") {
     return [
-      { ...common, label: "全部工单", value: total.value, hint: "八态合计（逐态 COUNT）", tone: "neutral", icon: "orders" },
-      { ...common, label: "待处理", value: pending.value, hint: "诊断中 + 待确认 + 待质检", tone: "warning", icon: "clock" },
+      { ...common, label: "全部工单", value: total.value, hint: "全部状态的工单合计", tone: "neutral", icon: "orders" },
+      { ...common, label: "待处理", value: pending.value, hint: "诊断中、待确认、待质检的单", tone: "warning", icon: "clock" },
       { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
-      { ...common, label: "待交付", value: ready.value, hint: "质检通过或 NFF 结案", tone: "success", icon: "package" },
+      { ...common, label: "待交付", value: ready.value, hint: "质检已通过，等客户取机", tone: "success", icon: "package" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
-      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用量 ≤ 3 或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用少于 3 件或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
     ];
   }
   if (activeRole.value === "CS") {
     return [
-      { ...common, label: "全部工单", value: total.value, hint: "当前数据范围内", tone: "neutral", icon: "orders" },
+      { ...common, label: "全部工单", value: total.value, hint: "你能看到的全部工单", tone: "neutral", icon: "orders" },
       { ...common, label: "待受理", value: received.value, hint: "刚报修，尚未分派", tone: "primary", icon: "plus" },
       { ...common, label: "待客户确认", value: waitingQuote.value, hint: "报价等待客户回复", tone: "warning", icon: "clock" },
       { ...common, label: "待交付", value: ready.value, hint: "可通知客户取机", tone: "success", icon: "package" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
-      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用量 ≤ 3 或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用少于 3 件或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
     ];
   }
   if (activeRole.value === "TECH") {
     return [
-      { ...common, label: "全部工单", value: total.value, hint: "当前数据范围内", tone: "neutral", icon: "orders" },
+      { ...common, label: "全部工单", value: total.value, hint: "你能看到的全部工单", tone: "neutral", icon: "orders" },
       { ...common, label: "诊断中", value: diagnosing.value, hint: "等待诊断结论", tone: "info", icon: "search" },
       { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
       { ...common, label: "待质检", value: waitingQc.value, hint: "维修完成后等待质检", tone: "warning", icon: "check" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
-      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用量 ≤ 3 或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用少于 3 件或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
     ];
   }
   if (activeRole.value === "QC") {
     return [
-      { ...common, label: "全部工单", value: total.value, hint: "当前数据范围内", tone: "neutral", icon: "orders" },
+      { ...common, label: "全部工单", value: total.value, hint: "你能看到的全部工单", tone: "neutral", icon: "orders" },
       { ...common, label: "待质检", value: waitingQc.value, hint: "等待质检结论", tone: "primary", icon: "check" },
       { ...common, label: "待交付", value: ready.value, hint: "质检通过后可交付", tone: "info", icon: "package" },
-      { ...common, label: "已交付", value: deliveredCount.value, hint: "绝对终态，不可回退", tone: "success", icon: "shield" },
+      { ...common, label: "已交付", value: deliveredCount.value, hint: "已交付，状态不能再变", tone: "success", icon: "shield" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
-      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用量 ≤ 3 或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用少于 3 件或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
     ];
   }
   if (activeRole.value === "WH") {
     return [
       { ...common, label: "已扫描配件", value: scannedParts.value, hint: totalParts.value > scannedParts.value ? `共 ${totalParts.value} 个配件` : "全部配件", tone: "neutral", icon: "box" },
-      { ...common, label: "库存告警", value: risky.value.length, hint: "低库存 + 缺货（不含未初始化）", tone: risky.value.length > 0 ? "danger" : "success", icon: "alert" },
-      { ...common, label: "未初始化库存", value: uninitializedStock.value, hint: "未录入台账，不能判为缺货", tone: uninitializedStock.value > 0 ? "warning" : "neutral", icon: "info" },
-      { ...common, label: "维修中", value: repairing.value, hint: "业务背景，不推断用料", tone: "info", icon: "wrench" },
-      { ...common, label: "待质检", value: waitingQc.value, hint: "业务背景", tone: "warning", icon: "check" },
-      { ...common, label: "待交付", value: ready.value, hint: "业务背景", tone: "success", icon: "package" }
+      { ...common, label: "库存告警", value: risky.value.length, hint: "低库存或已缺货", tone: risky.value.length > 0 ? "danger" : "success", icon: "alert" },
+      { ...common, label: "未初始化库存", value: uninitializedStock.value, hint: "还没建库存台账", tone: uninitializedStock.value > 0 ? "warning" : "neutral", icon: "info" },
+      { ...common, label: "维修中", value: repairing.value, hint: "仅作参考，不代表用料", tone: "info", icon: "wrench" },
+      { ...common, label: "待质检", value: waitingQc.value, hint: "仅作参考，不代表用料", tone: "warning", icon: "check" },
+      { ...common, label: "待交付", value: ready.value, hint: "仅作参考，不代表用料", tone: "success", icon: "package" }
     ];
   }
   return [
-    { ...common, label: "全部工单", value: total.value, hint: "当前数据范围内", tone: "neutral", icon: "orders" },
+    { ...common, label: "全部工单", value: total.value, hint: "你能看到的全部工单", tone: "neutral", icon: "orders" },
     { ...common, label: "待客户确认", value: waitingQuote.value, hint: "报价等待客户回复", tone: "warning", icon: "clock" },
     { ...common, label: "待交付", value: ready.value, hint: "交付前应收核对", tone: "info", icon: "package" },
     { ...common, label: "已交付", value: deliveredCount.value, hint: "金额明细在工单详情", tone: "success", icon: "shield" },
@@ -319,8 +319,9 @@ onMounted(load);
 
 <template>
   <div class="page page-stack dash">
-    <!-- 首屏叙事区：深色场景 + 真实调度焦点。不引入任何估算指标。 -->
-    <section class="hero scene--ink" aria-label="运营态势">
+    <!-- 首屏叙事区：深色场景 + 真实调度焦点。不引入任何估算指标。
+         表面用 Bento 语言：指针靠近时边缘发亮、内部有跟随光标的一团柔光。 -->
+    <section v-bento class="hero scene--ink" aria-label="运营态势">
       <div class="ambient" aria-hidden="true">
         <span class="ambient__orb ambient__orb--jade hero__orb hero__orb--1" />
         <span class="ambient__orb ambient__orb--blue hero__orb hero__orb--2" />
@@ -351,7 +352,7 @@ onMounted(load);
             <div class="hero__stat">
               <span class="hero__stat-label">全部工单</span>
               <strong class="hero__stat-value mono">{{ heroTotal }}</strong>
-              <span class="hero__stat-hint">八态合计（逐态 COUNT）</span>
+              <span class="hero__stat-hint">所有状态的工单合计</span>
             </div>
             <div class="hero__divider" aria-hidden="true" />
             <div class="hero__stat">
@@ -362,7 +363,7 @@ onMounted(load);
           </div>
         </div>
 
-        <aside class="focus" aria-label="最久等待工单">
+        <aside v-bento class="focus" aria-label="最久等待工单">
           <p class="focus__eyebrow"><span class="dot" aria-hidden="true" />队列焦点 · 较久等待</p>
           <template v-if="focusOrder">
             <RouterLink :to="`/orders/${focusOrder.orderId}`" class="focus__body">
@@ -428,6 +429,7 @@ onMounted(load);
           <article
             v-for="spec in roleSpec.queues"
             :key="spec.code"
+            v-bento
             class="dispatch__col"
             :class="`dispatch__col--${spec.tone}`"
           >
@@ -465,6 +467,7 @@ onMounted(load);
         <StatCard
           v-for="metric in kpis"
           :key="metric.label"
+          v-bento
           compact
           :label="metric.label"
           :value="metric.value"
@@ -476,7 +479,7 @@ onMounted(load);
       </section>
 
       <div class="dash-grid">
-        <section v-reveal class="card dash-grid__recent" aria-labelledby="recent-title">
+        <section v-reveal v-bento class="card dash-grid__recent" aria-labelledby="recent-title">
           <div class="card-header">
             <div>
               <h2 id="recent-title" class="card-title">最近工单</h2>
@@ -519,7 +522,7 @@ onMounted(load);
         </section>
 
         <aside class="dash-grid__side">
-          <section v-reveal="1" class="card" aria-labelledby="status-title">
+          <section v-reveal="1" v-bento class="card" aria-labelledby="status-title">
             <div class="card-header">
               <div>
                 <h2 id="status-title" class="card-title">工单状态分布</h2>
@@ -535,7 +538,7 @@ onMounted(load);
       </div>
 
       <!-- 库存风险：独立全宽条带。放在右列时，空状态会把右列拉得比左表高一截，形成"凸出来"的参差。 -->
-      <section v-if="canReadParts" v-reveal="2" class="card risk-band" aria-labelledby="risk-title">
+      <section v-if="canReadParts" v-reveal="2" v-bento class="card risk-band" aria-labelledby="risk-title">
         <div class="risk-band__head">
           <div class="risk-band__title">
             <h2 id="risk-title" class="card-title">库存风险</h2>
@@ -577,41 +580,17 @@ onMounted(load);
           </li>
         </ul>
       </section>
-
-      <details class="card metrics-doc">
-        <summary class="metrics-doc__summary">指标口径与数据边界（展开）</summary>
-        <dl class="definitions">
-          <div>
-            <dt>全部工单 / 待处理</dt>
-            <dd><code>GET /api/orders?status=…&amp;size=1</code> 的 <code>total</code> 逐态求和；待处理 = 20 + 30 + 50。</dd>
-          </div>
-          <div>
-            <dt>待处理调度</dt>
-            <dd>待确认（30）+ 待质检（50）+ 待交付（60）。<strong>不含诊断中（20）</strong>，因此与「待处理」不相等。</dd>
-          </div>
-          <div>
-            <dt>交付时效</dt>
-            <dd>已交付工单的 <code>deliveredAt − createdAt</code> 自然日均值；无样本显示「—」，不写 0。</dd>
-          </div>
-          <div>
-            <dt>库存风险</dt>
-            <dd>可用量 ≤ 3 记为低库存，≤ 0 记为缺货；每次最多检查 {{ STOCK_SCAN_LIMIT }} 个常用配件。</dd>
-          </div>
-          <div>
-            <dt>金额展示</dt>
-            <dd>列表页不展示金额（避免让人误以为是同一口径）；应收/实收只在工单详情与交付弹窗出现。</dd>
-          </div>
-          <div>
-            <dt>边界</dt>
-            <dd>后端暂无 <code>/stat/overview</code> 聚合端点，本页按现有接口并行聚合并如实标注；不构造假数据。</dd>
-          </div>
-        </dl>
-      </details>
     </template>
   </div>
 </template>
 
 <style scoped>
+/* ------------------------------------------------------------------ 表面
+   Bento 语言只在本页放大圆角：卡片 18px、首屏 24px，与 MagicBento 的 20px 同量级；
+   全站 `.card` 仍按 14px，避免数据页突然"变圆"。
+   ---------------------------------------------------------------------- */
+.dash { --bento-radius: var(--radius-xl); }
+
 /* ------------------------------------------------------------------ 首屏 */
 .hero {
   position: relative;
@@ -622,6 +601,10 @@ onMounted(load);
   padding: var(--space-6) var(--space-7) 0;
   color: var(--scene-text);
   box-shadow: 0 30px 70px -40px rgba(4, 12, 12, 0.9);
+  /* 面积越大，光斑要越大：否则边缘光在首屏上只剩一个亮点 */
+  --bento-glow-size: 460px;
+  --bento-spot-size: 560px;
+  --bento-spot-alpha: 0.09;
 }
 .hero__orb--1 { width: 520px; height: 520px; left: -10%; top: -50%; }
 .hero__orb--2 { width: 420px; height: 420px; right: 6%; top: -30%; animation-duration: 24s; }
@@ -690,9 +673,13 @@ onMounted(load);
   padding: 16px 18px 14px;
   border-radius: var(--radius-lg);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(10px);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.028));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 40px -30px rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(12px);
+  /* 首屏里的焦点块用玉石光，和整块面板的辉光同色，层次靠明度而不是换色 */
+  --bento-glow-rgb: 111, 227, 203;
+  --bento-glow-alpha: 0.9;
+  --bento-spot-alpha: 0.1;
 }
 .focus__eyebrow {
   display: flex;
@@ -787,13 +774,15 @@ onMounted(load);
   gap: var(--space-2);
   padding: var(--space-4) var(--space-4) var(--space-3);
   border: var(--border-default);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  border-radius: var(--bento-radius);
+  background: var(--bento-surface);
+  box-shadow: var(--bento-shadow);
   min-height: 176px; /* 不再用固定高度撑白：由三列中最长的一列决定 */
   overflow: hidden;
-  transition: border-color var(--duration-base) var(--ease-standard), box-shadow var(--duration-base) var(--ease-standard);
+  transition: border-color var(--duration-base) var(--ease-standard),
+    box-shadow var(--duration-base) var(--ease-standard);
 }
-.dispatch__col:hover { border-color: var(--color-border-strong); box-shadow: var(--shadow-md); }
+.dispatch__col:hover { border-color: var(--color-border-strong); box-shadow: var(--bento-shadow-hover); }
 .dispatch__col::before {
   content: "";
   position: absolute;
@@ -987,15 +976,6 @@ onMounted(load);
 .risk__code { color: var(--color-text-tertiary); font-size: 10px; }
 .risk__num { color: var(--color-text-secondary); font-size: var(--text-xs); }
 
-/* ------------------------------------------------------------------ 口径折叠 */
-.metrics-doc { padding: var(--space-3) var(--space-5); }
-.metrics-doc__summary { cursor: pointer; color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: var(--weight-medium); }
-.metrics-doc__summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-xs); }
-.definitions { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4); margin: var(--space-4) 0 0; }
-.definitions dt { color: var(--color-text-tertiary); font-size: 10px; }
-.definitions dd { margin: var(--space-1) 0 0; color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.7; }
-.definitions code { background: var(--color-surface-sunken); color: var(--color-text-secondary); padding: 1px 4px; border-radius: var(--radius-xs); font-size: 10px; }
-
 /* ------------------------------------------------------------------ 响应式 */
 @media (max-width: 1280px) {
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1003,7 +983,8 @@ onMounted(load);
   .dash-grid { grid-template-columns: 1fr; }
   .dash-skeleton__grid { grid-template-columns: 1fr; }
   .hero__inner { grid-template-columns: 1fr; align-items: start; }
-  .focus { max-width: 520px; }
+  /* 单列时不再限宽：限宽会在右侧留出一大片空白，看起来像没加载完 */
+  .focus { max-width: none; }
 }
 @media (max-width: 900px) {
   .dispatch__cols { grid-template-columns: 1fr; }

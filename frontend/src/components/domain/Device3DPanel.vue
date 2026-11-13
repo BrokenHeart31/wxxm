@@ -67,10 +67,12 @@ const projection = ref<Record<string, ScreenPoint>>({});
 const hidden = ref<Set<string>>(new Set());
 
 const KINDS: { value: DeviceKind; label: string }[] = [
-  { value: "LAPTOP", label: "笔记本" },
   { value: "TABLET", label: "平板" },
+  { value: "LAPTOP", label: "笔记本" },
   { value: "PHONE", label: "手机" }
 ];
+/** 形态由型号自动识别，不再给人工切换：切错会把错误的 device_kind 写进故障部件记录。 */
+const kindLabel = computed(() => KINDS.find((item) => item.value === kind.value)?.label ?? "平板");
 
 const parts = computed(() => PART_INDEX[kind.value]);
 const selected = computed(() => (selectedId.value ? partInfo(selectedId.value) : null));
@@ -433,19 +435,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
         </p>
       </div>
       <div class="viewer__switches">
-        <div class="segmented" role="group" aria-label="设备类型">
-          <button
-            v-for="item in KINDS"
-            :key="item.value"
-            type="button"
-            class="segmented__item"
-            :aria-pressed="kind === item.value"
-            :class="{ 'is-active': kind === item.value }"
-            @click="kind = item.value"
-          >
-            {{ item.label }}
-          </button>
-        </div>
+        <span class="viewer__kind">按型号识别：{{ kindLabel }}</span>
         <span class="viewer__badge" :title="modelKind.detail">{{ modelKind.label }}</span>
       </div>
     </header>
@@ -716,7 +706,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             <p>在模型上点击，或从左侧清单选择。部件说明包含结构作用、常见故障与拆检注意，不构成故障判定。</p>
           </div>
           <dl class="info__facts">
-            <div><dt>当前形态</dt><dd>{{ KINDS.find((item) => item.value === kind)?.label }}</dd></div>
+            <div><dt>当前形态</dt><dd>{{ kindLabel }}</dd></div>
             <div><dt>可拆解部件</dt><dd class="mono">{{ parts.length }}</dd></div>
             <div><dt>已标记故障</dt><dd class="mono">{{ markedParts.length }}</dd></div>
             <div><dt>模型性质</dt><dd>{{ modelKind.label }}</dd></div>
@@ -769,6 +759,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   font-size: 10px;
 }
 .viewer__switches { display: flex; align-items: center; gap: var(--space-3); }
+.viewer__kind { color: var(--color-text-secondary); font-size: var(--text-xs); white-space: nowrap; }
 .viewer__badge {
   padding: 3px 8px;
   border: 1px dashed var(--color-border-strong);

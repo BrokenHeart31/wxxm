@@ -137,14 +137,15 @@ code {
 .section__hint { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 
 /* -----------------------------------------------------------------------------
-   卡片：细线 + 极轻阴影；hover 才提升。数据区不叠玻璃与重阴影。
+   卡片：Bento 表面（渐变 + 顶部高光 + 柔阴影 + 1px 细边）。
+   指针跟随的辉光属于交互层，由 `v-bento` 按需挂载；没有 JS 时这里就是完整外观。
    -------------------------------------------------------------------------- */
 .card {
   position: relative;
-  background: var(--color-surface);
+  background: var(--bento-surface);
   border: var(--border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
+  border-radius: var(--bento-radius);
+  box-shadow: var(--bento-shadow);
   min-width: 0;
 }
 

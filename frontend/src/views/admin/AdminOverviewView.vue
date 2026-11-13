@@ -68,22 +68,22 @@ onMounted(load);
     <template v-else-if="home">
       <!-- A. 核心状态 -->
       <section class="core" aria-label="核心状态">
-        <div class="core__item">
+        <div v-bento class="core__item">
           <span class="core__label">在册员工</span>
           <strong class="core__value">{{ home.core.staffActive }}</strong>
           <span class="core__hint">启用中的账号</span>
         </div>
-        <div class="core__item">
+        <div v-bento class="core__item">
           <span class="core__label">当前网点</span>
           <strong class="core__value core__value--text">{{ home.core.branchName ?? "全部网点" }}</strong>
           <span class="core__hint">数据权限范围</span>
         </div>
-        <div class="core__item">
+        <div v-bento class="core__item">
           <span class="core__label">今日工单</span>
           <strong class="core__value">{{ home.core.ordersToday }}</strong>
           <span class="core__hint">本网点今日新建</span>
         </div>
-        <div class="core__item" :class="{ 'core__item--alert': home.core.exceptions > 0 }">
+        <div v-bento class="core__item" :class="{ 'core__item--alert': home.core.exceptions > 0 }">
           <span class="core__label">待处理异常</span>
           <strong class="core__value">{{ home.core.exceptions }}</strong>
           <span class="core__hint">阻塞且未结束</span>
@@ -91,7 +91,7 @@ onMounted(load);
       </section>
 
       <!-- B. 业务管理概况 -->
-      <section class="card manage" aria-label="业务管理概况">
+      <section v-bento class="card manage" aria-label="业务管理概况">
         <div class="card-header">
           <div>
             <h2 class="card-title">业务管理概况</h2>
@@ -122,7 +122,7 @@ onMounted(load);
       </section>
 
       <!-- C. 系统健康 -->
-      <section class="card health" aria-label="系统健康">
+      <section v-bento class="card health" aria-label="系统健康">
         <div class="card-header">
           <div>
             <h2 class="card-title">系统健康</h2>
@@ -152,7 +152,7 @@ onMounted(load);
 </template>
 
 <style scoped>
-.admin-home { display: flex; flex-direction: column; gap: var(--space-5); }
+.admin-home { display: flex; flex-direction: column; gap: var(--space-5); --bento-radius: var(--radius-xl); }
 
 .core {
   display: grid;
@@ -165,10 +165,14 @@ onMounted(load);
   gap: 2px;
   padding: var(--space-4) var(--space-5);
   border: var(--border-default);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+  background: var(--bento-surface);
+  box-shadow: var(--bento-shadow);
 }
-.core__item--alert { border-color: var(--color-danger-border, #f0c2c2); }
+.core__item--alert {
+  border-color: var(--color-danger-border, #f0c2c2);
+  --bento-glow-rgb: var(--bento-glow-danger);
+}
 .core__label { color: var(--color-text-secondary); font-size: var(--text-xs); }
 .core__value { font-size: 30px; font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; line-height: 1.2; }
 .core__value--text { font-size: var(--text-lg); }

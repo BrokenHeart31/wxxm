@@ -28,10 +28,11 @@ describe("设备类型优先匹配", () => {
     expect(match?.matchedOn).toContain("品牌");
   });
 
-  it("iPad 不命中任何结构图（不再被 apple 兜底成手机）", () => {
-    expect(matchDeviceFamily("Apple", "iPad Pro 12.9")).toBeNull();
+  it("iPad 命中平板族，不会被 apple 兜底成手机", () => {
+    const match = matchDeviceFamily("Apple", "iPad Pro 12.9");
+    expect(match?.family.modelFamily).toBe("TABLET-GENERIC");
+    expect(match?.family.deviceType).toBe("TABLET");
     expect(inferDeviceType("Apple", "iPad Pro 12.9")).toBe("TABLET");
-    expect(describeDeviceGraphGap("Apple", "iPad Pro 12.9").reason).toContain("平板");
   });
 
   it("Apple Watch 不命中任何结构图", () => {
@@ -40,14 +41,15 @@ describe("设备类型优先匹配", () => {
     expect(describeDeviceGraphGap("Apple", "Watch Series 9").reason).toContain("手表");
   });
 
-  it("Android 平板不命中（品牌片段不得跨类型）", () => {
+  it("Android 平板同样命中平板族（品牌不得跨类型）", () => {
     for (const [brand, model] of [
       ["Xiaomi", "Xiaomi Pad 6"],
       ["小米", "小米平板 6 Pro"],
       ["HUAWEI", "MatePad 11"],
       ["Samsung", "Galaxy Tab S9"]
     ] as const) {
-      expect(matchDeviceFamily(brand, model), `${brand} ${model}`).toBeNull();
+      const match = matchDeviceFamily(brand, model);
+      expect(match?.family.modelFamily, `${brand} ${model}`).toBe("TABLET-GENERIC");
       expect(inferDeviceType(brand, model), `${brand} ${model}`).toBe("TABLET");
     }
   });

@@ -14,6 +14,7 @@ import { useRouter } from "vue-router";
 import { navItems } from "@/router/routes";
 import { useAuthStore } from "@/stores/auth";
 import AppIcon from "@/components/ui/AppIcon.vue";
+import AnimatedList, { type AnimatedListItem } from "@/components/ui/AnimatedList.vue";
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -73,6 +74,11 @@ const filtered = computed(() => {
 watch(filtered, () => {
   active.value = 0;
 });
+
+/** AnimatedList 只吃「图标 + 标题 + 右侧说明」，把业务字段映射过去，选中后仍回查原对象。 */
+const listItems = computed<AnimatedListItem[]>(() =>
+  filtered.value.map((item) => ({ id: item.id, icon: item.icon, title: item.label, meta: item.hint }))
+);
 
 function openPalette(): void {
   if (open.value) {
@@ -166,23 +172,28 @@ defineExpose({ open: openPalette, close: closePalette });
 
           <div class="palette__body">
             <p class="palette__group-title">{{ query ? "匹配结果" : "可前往" }}</p>
-            <ul class="palette__list" role="listbox" aria-label="命令列表">
-              <li
-                v-for="(item, index) in filtered"
-                :key="item.id"
-                role="option"
-                :aria-selected="index === active"
-                class="palette__item"
-                :class="{ 'is-active': index === active }"
-                @mouseenter="active = index"
-                @click="choose(item)"
-              >
-                <span class="palette__icon"><AppIcon :name="item.icon" :size="16" /></span>
-                <span class="palette__label">{{ item.label }}</span>
-                <span class="palette__hint">{{ item.hint }}</span>
-                <AppIcon v-if="index === active" name="arrowRight" :size="14" class="palette__go" />
-              </li>
-            </ul>
+            <AnimatedList
+              :items="listItems"
+              :selected-index="active"
+              :enable-keyboard="false"
+              :focusable="false"
+              :frame="false"
+              :width="'100%'"
+              :max-height="'min(52vh, 420px)'"
+              :radius="9"
+              :gap="2"
+              :show-gradients="filtered.length > 6"
+              aria-label="命令列表"
+              @update:selected-index="active = $event"
+              @select="(_item, index) => choose(filtered[index])"
+            >
+              <template #item="{ item, index }">
+                <span class="palette__icon"><AppIcon :name="item.icon ?? 'dot'" :size="15" /></span>
+                <span class="palette__label">{{ item.title }}</span>
+                <span class="palette__hint">{{ item.meta }}</span>
+                <AppIcon v-if="index === active" name="arrowRight" :size="13" class="palette__go" />
+              </template>
+            </AnimatedList>
             <p v-if="filtered.length === 0" class="palette__empty">没有匹配的页面。试试“工单”“设备”“知识库”。</p>
           </div>
 
@@ -236,7 +247,7 @@ defineExpose({ open: openPalette, close: closePalette });
   font-size: var(--text-md);
 }
 .palette__input::placeholder { color: var(--color-text-disabled); }
-.palette__body { padding: var(--space-3); max-height: min(52vh, 420px); overflow-y: auto; }
+.palette__body { padding: var(--space-3); }
 .palette__group-title {
   padding: var(--space-2) var(--space-3);
   color: var(--color-text-tertiary);
@@ -245,19 +256,6 @@ defineExpose({ open: openPalette, close: closePalette });
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
-.palette__list { display: flex; flex-direction: column; gap: 2px; }
-.palette__item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 9px var(--space-3);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  color: var(--color-text-secondary);
-  transition: background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-}
-.palette__item.is-active { background: var(--color-primary-soft); color: var(--color-text); }
 .palette__icon {
   display: grid;
   place-items: center;
@@ -268,7 +266,7 @@ defineExpose({ open: openPalette, close: closePalette });
   color: var(--color-text-secondary);
   flex: 0 0 auto;
 }
-.palette__item.is-active .palette__icon { background: var(--color-surface); color: var(--color-primary); }
+.palette :deep(.animated-list__item[data-selected]) .palette__icon { background: var(--color-surface); color: var(--color-primary); }
 .palette__label { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text); }
 .palette__hint { margin-left: auto; color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .palette__go { color: var(--color-primary); }

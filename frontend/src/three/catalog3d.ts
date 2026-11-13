@@ -354,24 +354,33 @@ export function partInfo(partId: string): PartInfo | undefined {
   return PART_INFO[partId];
 }
 
-/** 从设备类型 + 型号文本推断 3D 形态；识别不了时按手机处理并如实提示。 */
+/**
+ * 从设备类型 + 型号文本推断 3D 形态。
+ *
+ * <p>识别不了时按**平板**处理：本项目主营平板维修，落到手机的默认值会让技师
+ * 在"明明送来的是平板"的单子上看到一台手机，比"暂时不确定"更容易误导。
+ * 面板上会如实标注"按型号识别"，不假装精确。
+ */
 export function resolveDeviceKind(deviceType?: string | null, model?: string | null): DeviceKind {
   const type = (deviceType ?? "").toUpperCase();
-  if (type.includes("LAPTOP") || type.includes("NOTEBOOK")) {
-    return "LAPTOP";
-  }
   if (type.includes("TABLET") || type.includes("PAD")) {
     return "TABLET";
+  }
+  if (type.includes("LAPTOP") || type.includes("NOTEBOOK")) {
+    return "LAPTOP";
   }
   if (type.includes("PHONE") || type.includes("MOBILE")) {
     return "PHONE";
   }
   const text = (model ?? "").toLowerCase();
+  if (/ipad|tablet|平板|matepad|tab s|tab a|surface pro|surface go|mi pad|小米平板/.test(text)) {
+    return "TABLET";
+  }
   if (/macbook|thinkpad|notebook|laptop|笔记本|book pro|book air/.test(text)) {
     return "LAPTOP";
   }
-  if (/ipad|pad|tablet|平板/.test(text)) {
-    return "TABLET";
+  if (/iphone|galaxy s|pixel|redmi|手机/.test(text)) {
+    return "PHONE";
   }
-  return "PHONE";
+  return "TABLET";
 }

@@ -8,6 +8,7 @@ import {
   type AssistantAnalysis,
   type AssistantConversation,
   type AssistantMessage,
+  type AssistantModelOption,
   type AssistantRoutingMode
 } from "@/api/assistant";
 import { ApiError, errorMessage } from "@/api/errors";
@@ -15,6 +16,8 @@ import AppButton from "@/components/ui/AppButton.vue";
 import AppIcon from "@/components/ui/AppIcon.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import ErrorState from "@/components/ui/ErrorState.vue";
+import AnimatedList, { type AnimatedListItem } from "@/components/ui/AnimatedList.vue";
+import PromptBar from "@/components/ui/PromptBar.vue";
 import AssistantAnswerCard from "@/components/domain/AssistantAnswerCard.vue";
 import ModelSwitch from "@/components/domain/ModelSwitch.vue";
 
@@ -76,8 +79,71 @@ const adoptError = ref<string | null>(null);
 
 const modes = ref<AssistantRoutingMode[]>(["LOCAL_ONLY"]);
 const selectedMode = ref<AssistantRoutingMode>("LOCAL_ONLY");
+/** 模型来源探测结果（由 ModelSwitch 上报，避免同一份状态请求两次）。 */
+const modelOptions = ref<AssistantModelOption[]>([]);
 
 const canSend = computed(() => props.canAssist && !sending.value && active.value?.status === "OPEN");
+
+function modeOf(option: AssistantModelOption): AssistantRoutingMode {
+  return option.cloud ? "CLOUD_ONLY" : "LOCAL_ONLY";
+}
+
+/** 输入条里的模型选择：只列服务端真实探测到的来源，不可用的置灰并显示原因。 */
+const promptModels = computed(() =>
+  modelOptions.value.map((option) => ({
+    key: modeOf(option),
+    name: option.cloud ? "DeepSeek API" : "本地模型",
+    tag: option.statusLabel,
+    disabled: !option.selectable
+  }))
+);
+
+/** `/` 命令只做提示词模板（纯文本插入），不改后端协议。 */
+const PROMPT_COMMANDS = [
+  { key: "steps", name: "/排查步骤", description: "按顺序列出可执行的检查步骤" },
+  { key: "causes", name: "/可能原因", description: "按可能性排序故障原因" },
+  { key: "verify", name: "/验证方法", description: "修完后如何确认已排除" }
+];
+
+const conversationItems = computed<AnimatedListItem[]>(() =>
+  conversations.value.map((conversation) => ({
+    id: conversation.id,
+    title: conversation.title || `对话 #${conversation.id}`,
+    description: `${conversation.statusLabel} · ${conversation.messageCount} 条${
+      conversation.ownerName ? ` · ${conversation.mine ? "我" : conversation.ownerName}` : ""
+    }`
+  }))
+);
+
+const activeConversationIndex = computed(() =>
+  conversations.value.findIndex((conversation) => conversation.id === active.value?.id)
+);
+
+function onConversationSelect(_item: AnimatedListItem, index: number): void {
+  openConversationAt(index);
+}
+
+/**
+ * 键盘上下移动即加载：这个列表的"选中"有副作用（拉消息），
+ * 所以不能像命令面板那样只改高亮不动数据——否则会出现"看起来选中了但内容没变"。
+ */
+function onConversationFocus(index: number): void {
+  openConversationAt(index);
+}
+
+function openConversationAt(index: number): void {
+  const conversation = conversations.value[index];
+  if (!conversation || conversation.id === active.value?.id) {
+    return;
+  }
+  void selectConversation(conversation);
+}
+
+function onModelPick(key: string): void {
+  if (key === "LOCAL_ONLY" || key === "CLOUD_ONLY" || key === "AUTO") {
+    selectedMode.value = key;
+  }
+}
 
 function adoptionKey(messageId: number, kind: string, index: number): string {
   return `${messageId}:${kind}:${index}`;
@@ -247,11 +313,11 @@ function switchToLocal() {
   errorKind.value = null;
 }
 
-async function send() {
+async function send(textOverride?: string) {
   if (!canSend.value || !active.value) {
     return;
   }
-  const text = question.value.trim();
+  const text = (textOverride ?? question.value).trim();
   sending.value = true;
   error.value = null;
   errorKind.value = null;
@@ -446,29 +512,26 @@ onMounted(async () => {
         </div>
         <p v-if="loadingList" class="chat__hint">加载中…</p>
         <p v-else-if="conversations.length === 0" class="chat__hint">还没有对话，点「新建」开始。</p>
-        <ul v-else class="chat__list">
-          <li v-for="conversation in conversations" :key="conversation.id">
-            <button
-              type="button"
-              class="chat__item"
-              :class="{ 'chat__item--active': active?.id === conversation.id }"
-              :aria-current="active?.id === conversation.id ? 'true' : undefined"
-              @click="selectConversation(conversation)"
-            >
-              <span class="chat__item-title">{{ conversation.title || `对话 #${conversation.id}` }}</span>
-              <span class="chat__item-meta">
-                {{ conversation.statusLabel }} · {{ conversation.messageCount }} 条
-                <template v-if="conversation.ownerName"> · {{ conversation.mine ? "我" : conversation.ownerName }}</template>
-              </span>
-            </button>
-          </li>
-        </ul>
+        <AnimatedList
+          v-else
+          :items="conversationItems"
+          :selected-index="activeConversationIndex"
+          :select-on-hover="false"
+          :width="'100%'"
+          :max-height="340"
+          :radius="8"
+          :gap="3"
+          :show-gradients="conversations.length > 6"
+          aria-label="对话列表"
+          @update:selected-index="onConversationFocus"
+          @select="onConversationSelect"
+        />
       </aside>
 
       <section class="chat__main" aria-label="对话内容">
         <!-- 模型来源切换：始终可见，不藏在设置里（ROUND-2 / 3.1） -->
         <div class="chat__switch">
-          <ModelSwitch v-model="selectedMode" :disabled="sending" />
+          <ModelSwitch v-model="selectedMode" :disabled="sending" @loaded="modelOptions = $event" />
         </div>
 
         <EmptyState
@@ -542,23 +605,25 @@ onMounted(async () => {
           </p>
 
           <div class="chat__composer">
-            <label class="chat__label" for="chat-question">继续追问（Ctrl+Enter 发送）</label>
-            <textarea
-              id="chat-question"
+            <PromptBar
               v-model="question"
-              class="chat__input"
-              rows="2"
-              maxlength="500"
+              :placeholder="active.status === 'CLOSED' ? '对话已关闭' : '继续追问：现象、机型、已经做过的检查…'"
+              :commands="PROMPT_COMMANDS"
+              :models="promptModels"
+              :default-model="selectedMode"
+              :busy="sending"
               :disabled="!canSend"
-              placeholder="例如：上一轮说的排线座在什么位置？"
-              @keydown.ctrl.enter.prevent="send"
+              :width="'100%'"
+              :radius="14"
+              :max-rows="5"
+              input-id="chat-question"
+              aria-label="继续追问"
+              hint="Enter 发送 · Shift+Enter 换行 · 助手建议需技师确认，不会自动改工单状态、质保或报价"
+              @send="(text) => send(text)"
+              @stop="cancel"
+              @update:model="onModelPick"
             />
-            <div class="chat__actions">
-              <span v-if="active.status === 'CLOSED'" class="chat__hint">对话已关闭，不能继续追问。</span>
-              <AppButton v-else icon="wrench" :loading="sending" :disabled="!canSend" @click="send">
-                发送
-              </AppButton>
-            </div>
+            <p v-if="active.status === 'CLOSED'" class="chat__hint">对话已关闭，不能继续追问。</p>
           </div>
         </template>
       </section>
@@ -590,12 +655,6 @@ onMounted(async () => {
 .chat__side { border: var(--border-default); border-radius: var(--radius-sm); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); background: var(--color-surface); }
 .chat__side-head { display: flex; align-items: center; justify-content: space-between; color: var(--color-text-secondary); font-size: var(--text-xs); font-weight: var(--weight-medium); }
 .chat__new { display: inline-flex; align-items: center; gap: 3px; border: none; background: transparent; color: var(--color-primary); font-size: var(--text-xs); cursor: pointer; }
-.chat__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.chat__item { width: 100%; text-align: left; border: 1px solid transparent; border-radius: var(--radius-xs); background: transparent; padding: var(--space-2); cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
-.chat__item:hover { background: var(--color-surface-sunken); }
-.chat__item--active { border-color: var(--color-primary-soft-border); background: var(--color-primary-soft); }
-.chat__item-title { color: var(--color-text); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat__item-meta { color: var(--color-text-tertiary); font-size: 10px; }
 .chat__main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .chat__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
 .chat__title { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text); }
@@ -617,12 +676,6 @@ onMounted(async () => {
 .chat__cancel { align-self: flex-start; border: none; background: transparent; color: var(--color-danger); font-size: var(--text-xs); cursor: pointer; }
 .chat__cancelled { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .chat__composer { border-top: var(--border-default); padding-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
-.chat__label { color: var(--color-text-tertiary); font-size: var(--text-xs); }
-.chat__input { resize: vertical; padding: var(--space-3); border: var(--border-default); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font: inherit; font-size: var(--text-sm); line-height: 1.6; }
-.chat__input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
-.chat__actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); }
-.chat__mode { display: flex; align-items: center; gap: 4px; color: var(--color-text-tertiary); font-size: var(--text-xs); }
-.chat__mode select { border: var(--border-default); border-radius: var(--radius-xs); background: var(--color-surface); color: var(--color-text); font-size: var(--text-xs); padding: 2px 4px; }
 .adopt-confirm { position: fixed; right: var(--space-5); bottom: var(--space-5); z-index: var(--z-modal, 40); width: min(420px, calc(100vw - 32px)); border: var(--border-default); border-radius: var(--radius-sm); padding: var(--space-4); background: var(--color-surface); box-shadow: var(--shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.16)); display: flex; flex-direction: column; gap: var(--space-2); }
 .adopt-confirm h4 { font-size: var(--text-sm); color: var(--color-text); }
 .adopt-confirm__text { color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.6; }

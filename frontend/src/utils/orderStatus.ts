@@ -27,6 +27,34 @@ export function statusMeta(code: number): StatusMeta {
   return ORDER_STATUS[code] ?? { code, label: `状态 ${code}`, tone: "neutral", help: "未知状态" };
 }
 
+/**
+ * 每个阶段允许出现的详情页分区（**只列这个阶段真的能做的事**）。
+ *
+ * <p>放在这里而不是页面里，是为了能被单测逐阶段钉死：受理阶段出现"报价与配件"，
+ * 点进去就是一片空面板加一个建不了报价的按钮——用户会以为流程断了。
+ *
+ * <p>口径与后端边表一致：10/20 还没有报价，30/40 还没有质检，50/60 还没有交付，
+ * 70 已交付只留查看与售后，80 已取消只剩记录。
+ */
+export const STAGE_TABS: Record<number, string[]> = {
+  10: ["overview", "work", "device", "timeline", "attachments"],
+  20: ["overview", "work", "device", "timeline", "attachments"],
+  30: ["overview", "work", "device", "quote", "timeline", "attachments"],
+  40: ["overview", "work", "device", "quote", "timeline", "attachments"],
+  50: ["overview", "work", "device", "quote", "quality", "timeline", "attachments"],
+  60: ["overview", "device", "quote", "quality", "timeline", "attachments"],
+  70: ["overview", "device", "quality", "timeline", "attachments", "aftersales"],
+  80: ["overview", "timeline", "attachments"]
+};
+
+/** 某状态下应显示的分区 key；未知状态返回 null（调用方按"全部显示"降级）。 */
+export function stageTabs(statusCode: number | null | undefined): string[] | null {
+  if (statusCode == null) {
+    return null;
+  }
+  return STAGE_TABS[statusCode] ?? null;
+}
+
 export interface ActionField {
   name: string;
   label: string;
@@ -34,6 +62,14 @@ export interface ActionField {
   required: boolean;
   placeholder?: string;
   help?: string;
+  /**
+   * 选项值是数字码（如取消原因码 `1~5`）。
+   *
+   * <p>下拉框的 `value` 天生是字符串，但后端 `JsonBody.intOrNull` 只接受 **JSON 数字节点**，
+   * 发 `"3"` 会被判成"必须是整数"。这个标记就是让提交前把它转回数字——不写它，
+   * 撤销/拒修会在最后一步莫名其妙地失败。
+   */
+  numeric?: boolean;
   options?: Array<{ value: string; label: string }>;
 }
 
@@ -48,6 +84,17 @@ export interface ActionMeta {
   fields: ActionField[];
   unsupportedReason?: string;
   /**
+   * 服务端给出的可读解释（来自能力计划）：这一步做完会怎样、有什么风险、通常谁来做。
+   *
+   * <p>抽屉里显示这三句，而不是"所需权限：diagnosis:write"这类实现细节——
+   * 权限码是给开发看的，操作的人只关心"我能不能点、点了会发生什么"。
+   */
+  hint?: {
+    success?: string | null;
+    risk?: string | null;
+    role?: string | null;
+  };
+  /**
    * 非通用抽屉承载的动作：`deliver` / `nff` 使用专用弹窗。
    *
    * <p>理由不是"抽屉不好看"，而是这两条动作的载荷无法从纯文本字段可靠构造：
@@ -57,12 +104,13 @@ export interface ActionMeta {
   dialog?: "deliver" | "nff";
 }
 
+/** 撤销原因码（1~5，与后端 `payload.cancelReasonCode` 同口径；提交时按 `numeric` 转数字）。 */
 const CANCEL_REASONS = [
-  { value: "1", label: "1 客户主动取消" },
-  { value: "2", label: "2 重复报修" },
-  { value: "3", label: "3 客户拒绝维修" },
-  { value: "4", label: "4 无法联系客户" },
-  { value: "5", label: "5 其他" }
+  { value: "1", label: "客户主动取消" },
+  { value: "2", label: "重复报修" },
+  { value: "3", label: "客户拒绝维修" },
+  { value: "4", label: "联系不上客户" },
+  { value: "5", label: "其他原因" }
 ];
 
 export const ACTION_META: Record<string, ActionMeta> = {
@@ -136,7 +184,7 @@ export const ACTION_META: Record<string, ActionMeta> = {
     confirm: true,
     fields: [
       { name: "reason", label: "拒修原因", kind: "textarea", required: true },
-      { name: "cancelReasonCode", label: "取消原因码", kind: "select", required: true, options: CANCEL_REASONS }
+      { name: "cancelReasonCode", label: "取消原因", kind: "select", required: true, numeric: true, options: CANCEL_REASONS }
     ]
   },
   CANCEL_EARLY: {
@@ -147,7 +195,7 @@ export const ACTION_META: Record<string, ActionMeta> = {
     confirm: true,
     fields: [
       { name: "reason", label: "撤单原因", kind: "textarea", required: true },
-      { name: "cancelReasonCode", label: "取消原因码", kind: "select", required: true, options: CANCEL_REASONS },
+      { name: "cancelReasonCode", label: "取消原因", kind: "select", required: true, numeric: true, options: CANCEL_REASONS },
       { name: "secondConfirm", label: "已二次确认撤单", kind: "checkbox", required: true }
     ]
   },
@@ -159,7 +207,7 @@ export const ACTION_META: Record<string, ActionMeta> = {
     confirm: true,
     fields: [
       { name: "reason", label: "撤单原因", kind: "textarea", required: true },
-      { name: "cancelReasonCode", label: "取消原因码", kind: "select", required: true, options: CANCEL_REASONS }
+      { name: "cancelReasonCode", label: "取消原因", kind: "select", required: true, numeric: true, options: CANCEL_REASONS }
     ]
   },
   PASS_QC: {
@@ -204,4 +252,43 @@ export const ACTION_META: Record<string, ActionMeta> = {
 
 export function actionMeta(code: string): ActionMeta | null {
   return ACTION_META[code] ?? null;
+}
+
+/**
+ * 把抽屉里的表单值组装成 `payload`（纯函数，可单测）。
+ *
+ * <p>唯一的"陷阱"是下拉框：`<select>` 的 value 天生是字符串，而数字码字段
+ * （如 `cancelReasonCode`）后端只认 JSON 数字。把这一步抽出来，是因为它错了
+ * 会表现成"提交后在最后一步报必须填整数"，从界面上完全看不出原因。
+ */
+export function buildActionPayload(
+  meta: ActionMeta | null,
+  text: Record<string, string>,
+  bools: Record<string, boolean>
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  if (!meta) {
+    return payload;
+  }
+  for (const field of meta.fields) {
+    if (field.kind === "checkbox") {
+      if (bools[field.name] === true) {
+        payload[field.name] = true;
+      }
+      continue;
+    }
+    const value = (text[field.name] ?? "").trim();
+    if (value === "") {
+      continue;
+    }
+    if (field.kind === "number") {
+      payload[field.name] = Number(value);
+    } else if (field.numeric) {
+      const parsed = Number(value);
+      payload[field.name] = Number.isFinite(parsed) ? parsed : value;
+    } else {
+      payload[field.name] = value;
+    }
+  }
+  return payload;
 }

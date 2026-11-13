@@ -6,6 +6,7 @@ import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { OrderListItem } from "@/api/types";
 import { formatDate, formatDateTime, warrantyLabel } from "@/utils/format";
 import { ORDER_STATUS_LIST, statusMeta } from "@/utils/orderStatus";
+import { useAuthStore } from "@/stores/auth";
 import AppButton from "@/components/ui/AppButton.vue";
 import DataTable, { type TableColumn } from "@/components/ui/DataTable.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
@@ -14,9 +15,16 @@ import FormField from "@/components/ui/FormField.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
 import PaginationBar from "@/components/ui/PaginationBar.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
+import OrderCreateDrawer from "@/components/domain/OrderCreateDrawer.vue";
+import OrderImportDrawer from "@/components/domain/OrderImportDrawer.vue";
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
+
+const canCreate = computed(() => auth.hasPerm("order:create"));
+const createOpen = ref(false);
+const importOpen = ref(false);
 
 const columns: TableColumn[] = [
   { key: "orderNo", label: "工单号", width: "170px" },
@@ -189,12 +197,19 @@ watch(
 
 <template>
   <div class="page page-stack">
-    <PageHeader eyebrow="业务" title="维修工单" description="按状态、单号、设备序列号与创建时间筛选；固定按创建时间倒序。">
+    <PageHeader eyebrow="业务" title="维修工单" description="接受理、检测、报价、维修、质检到交付的全流程登记；固定按创建时间倒序。">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 单</span>
+        <template v-if="canCreate">
+          <AppButton variant="secondary" icon="upload" @click="importOpen = true">导入</AppButton>
+          <AppButton variant="primary" icon="plus" @click="createOpen = true">新建维修单</AppButton>
+        </template>
         <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>
       </template>
     </PageHeader>
+
+    <OrderCreateDrawer :open="createOpen" :can-create="canCreate" @close="createOpen = false" @created="load" />
+    <OrderImportDrawer :open="importOpen" :can-create="canCreate" @close="importOpen = false" @imported="load" />
 
     <FilterBar label="工单筛选" @submit="applyFilters">
       <div class="status-filter">

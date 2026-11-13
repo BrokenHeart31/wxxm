@@ -1,6 +1,22 @@
 <script setup lang="ts">
+/**
+ * 主按钮。
+ *
+ * <p><b>本轮变化</b>：底座换成 `StarBorder`——边框上有一颗沿轮廓匀速跑的光点，
+ * 悬停时从指针落点起亮、点击时向两侧扩散一圈。底色/尺寸/语义仍由本组件负责，
+ * 因此全站既有调用无需改动即可获得新交互。
+ *
+ * <p><b>为什么 `link` 不用</b>：文字链接没有"边框"，画一圈光会变成噪声；
+ * 且链接需要保持行内排版与下划线语义。
+ *
+ * <p><b>性能</b>：默认 `hover="reveal"`，不悬停就完全不跑帧；数据页几十个按钮同时静止。
+ */
 import { computed } from "vue";
 import AppIcon from "./AppIcon.vue";
+import StarBorder from "./StarBorder.vue";
+
+/** 两个根（有光 / 无光的链接）必须显式转发 attrs，否则 @click、class、aria 会静默丢失。 */
+defineOptions({ inheritAttrs: false });
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "link";
 type Size = "sm" | "md" | "lg";
@@ -16,6 +32,10 @@ const props = withDefaults(
     /** 图标放在文字右侧（用于“下一步/进入”类动作）。 */
     iconRight?: boolean;
     block?: boolean;
+    /** 关掉轨道光（极少用：仅当父级 overflow 会裁掉辉光且不希望有任何外溢时）。 */
+    star?: boolean;
+    /** 轨道光行为：默认悬停才亮；`lap` 为常亮巡航。 */
+    starHover?: "reveal" | "lap" | "brighten" | "none";
   }>(),
   {
     variant: "secondary",
@@ -25,15 +45,75 @@ const props = withDefaults(
     loading: false,
     icon: "",
     iconRight: false,
-    block: false
+    block: false,
+    star: true,
+    starHover: "reveal"
   }
 );
 
-const classes = computed(() => [`btn btn--${props.variant} btn--${props.size}`, { "btn--block": props.block }]);
+const classes = computed(() => [
+  "btn",
+  `btn--${props.variant}`,
+  `btn--${props.size}`,
+  { "btn--block": props.block, "btn--starred": props.star && props.variant !== "link" }
+]);
+
+/** 每个 variant 的轨道光配色：亮面按钮用深色光，暗面按钮用浅色光，保证对比度。 */
+const starPalette = computed(() => {
+  switch (props.variant) {
+    case "primary":
+      return { color: "#c4fff2", trail: "#49e6c8", track: "rgba(255, 255, 255, 0.2)", theme: "dark" as const, glow: 0.72 };
+    case "danger":
+      return { color: "#ffe1dc", trail: "#ffa79b", track: "rgba(255, 255, 255, 0.22)", theme: "dark" as const, glow: 0.62 };
+    case "ghost":
+      return { color: "#0a9b83", trail: "#6fe3cb", track: "rgba(6, 106, 89, 0.16)", theme: "light" as const, glow: 0.38 };
+    default:
+      return { color: "#0a9b83", trail: "#0a7f6b", track: "rgba(6, 106, 89, 0.22)", theme: "light" as const, glow: 0.44 };
+  }
+});
+
+const radius = computed(() => (props.size === "lg" ? 14 : 10));
+const starOn = computed(() => props.star && props.variant !== "link" && !props.disabled);
 </script>
 
 <template>
-  <button :type="type" :class="classes" :disabled="disabled || loading" :aria-busy="loading || undefined">
+  <StarBorder
+    v-if="variant !== 'link'"
+    v-bind="$attrs"
+    as="button"
+    :type="type"
+    :class="classes"
+    :disabled="disabled || loading"
+    :aria-busy="loading || undefined"
+    :color="starPalette.color"
+    :trail-color="starPalette.trail"
+    :border-color="starPalette.track"
+    :theme="starPalette.theme"
+    :glow="starPalette.glow"
+    :radius="radius"
+    :hover="starOn ? starHover : 'reveal'"
+    :inert="!starOn"
+    :click-pulse="starOn"
+    :duration="4.2"
+    :trail-length="0.34"
+    :stars="1"
+    :thickness="1.1"
+    :sparkle="variant === 'primary'"
+  >
+    <span v-if="loading" class="btn__spinner" aria-hidden="true" />
+    <AppIcon v-else-if="icon && !iconRight" :name="icon" :size="size === 'sm' ? 14 : 16" />
+    <span class="btn__label"><slot /></span>
+    <AppIcon v-if="icon && iconRight && !loading" :name="icon" :size="size === 'sm' ? 14 : 16" class="btn__trail" />
+  </StarBorder>
+
+  <button
+    v-else
+    v-bind="$attrs"
+    :type="type"
+    :class="classes"
+    :disabled="disabled || loading"
+    :aria-busy="loading || undefined"
+  >
     <span v-if="loading" class="btn__spinner" aria-hidden="true" />
     <AppIcon v-else-if="icon && !iconRight" :name="icon" :size="size === 'sm' ? 14 : 16" />
     <span class="btn__label"><slot /></span>
@@ -58,7 +138,6 @@ const classes = computed(() => [`btn btn--${props.variant} btn--${props.size}`, 
   line-height: 1;
   white-space: nowrap;
   text-decoration: none;
-  overflow: hidden;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     border-color var(--duration-fast) var(--ease-standard),
@@ -76,7 +155,7 @@ const classes = computed(() => [`btn btn--${props.variant} btn--${props.size}`, 
 .btn--lg { height: var(--control-height-lg); padding: 0 var(--space-6); font-size: var(--text-base); border-radius: var(--radius-lg); }
 .btn--block { width: 100%; }
 
-/* 主按钮：实色保证对比度，顶部高光 + 玉色外发光给材质感 */
+/* 主按钮：实色保证对比度；光点负责"活"，不再用扫光（扫光会溢出到卡片外） */
 .btn--primary {
   background: var(--color-primary);
   color: var(--color-primary-contrast);
@@ -85,17 +164,12 @@ const classes = computed(() => [`btn btn--${props.variant} btn--${props.size}`, 
     0 1px 2px rgba(4, 40, 34, 0.28),
     0 10px 24px -14px rgba(8, 128, 109, 0.9);
 }
-.btn--primary::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--gradient-sheen);
-  transform: translateX(-130%);
-  transition: transform 620ms var(--ease-emphasized);
-  pointer-events: none;
+.btn--primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 12px 30px -14px rgba(8, 128, 109, 0.95);
 }
-.btn--primary:hover:not(:disabled) { background: var(--color-primary-hover); }
-.btn--primary:hover:not(:disabled)::after { transform: translateX(130%); }
 .btn--primary:active:not(:disabled) { background: var(--color-primary-active); }
 
 .btn--secondary {
@@ -125,7 +199,6 @@ const classes = computed(() => [`btn btn--${props.variant} btn--${props.size}`, 
   padding: 0;
   border-radius: 0;
   color: var(--color-primary);
-  overflow: visible;
 }
 .btn--link:hover:not(:disabled) { color: var(--color-primary-hover); text-decoration: underline; }
 
@@ -141,7 +214,7 @@ const classes = computed(() => [`btn btn--${props.variant} btn--${props.size}`, 
 @keyframes btn-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn--primary::after { display: none; }
   .btn__spinner { animation-duration: 1.4s; }
+  .btn__trail { transition: none; }
 }
 </style>

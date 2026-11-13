@@ -1,0 +1,131 @@
+/* =============================================================================
+   Bento 表面层（移植自 React Bits <MagicBento /> 的视觉语言）
+   -----------------------------------------------------------------------------
+   分两半，边界必须清楚：
+     · 静态半 —— `.bento` / `.bento__light` 的底色与高光：纯 CSS，没有 JS 也成立；
+     · 交互半 —— 由 `v-bento` 写入的 `--bs-*` 变量：没有 JS 时这些变量取默认值（alpha=0），
+       图层存在但完全透明，不会留下"半个效果"。
+   颜色一律走 `--bento-glow-rgb`（"r, g, b"），因此换色调不需要碰 JS。
+   ============================================================================= */
+
+.bento {
+  position: relative;
+  /* 负 z-index 图层要落在"卡片背景之上、内容之下"，必须先建立层叠上下文 */
+  isolation: isolate;
+}
+
+.bento__light,
+.bento__ring {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* ------------------------------- 内部聚光 ---------------------------------
+   顶部 1px 高光 + 跟随光标的一团柔光。两者同一层，避免再加一个 DOM 节点。
+   ---------------------------------------------------------------------- */
+.bento__light {
+  box-shadow: inset 0 1px 0 var(--bento-highlight);
+  background: radial-gradient(
+    var(--bento-spot-size) circle at var(--bs-x, -9999px) var(--bs-y, -9999px),
+    rgba(var(--bento-glow-rgb), calc(var(--bento-spot-alpha) * var(--bs-hot, 0))) 0%,
+    rgba(var(--bento-glow-rgb), calc(var(--bento-spot-alpha) * var(--bs-hot, 0) * 0.74)) 22%,
+    rgba(var(--bento-glow-rgb), calc(var(--bento-spot-alpha) * var(--bs-hot, 0) * 0.4)) 46%,
+    rgba(var(--bento-glow-rgb), calc(var(--bento-spot-alpha) * var(--bs-hot, 0) * 0.12)) 72%,
+    rgba(var(--bento-glow-rgb), 0) 100%
+  );
+}
+
+/* ------------------------------- 边缘光 + 涟漪 -----------------------------
+   用 mask 把整块渐变裁成 1px 边圈：光标附近的边发亮，点击时一圈光沿边扩散。
+   两个径向渐变叠在同一层，靠 `mask-composite: exclude` 抠掉中间。
+   ---------------------------------------------------------------------- */
+.bento__ring {
+  box-sizing: border-box;
+  padding: 1px;
+  background:
+    radial-gradient(
+      var(--bento-glow-size) circle at var(--bs-x, -9999px) var(--bs-y, -9999px),
+      rgba(var(--bento-glow-rgb), calc(var(--bento-glow-alpha) * var(--bs-near, 0))) 0%,
+      rgba(var(--bento-glow-rgb), calc(var(--bento-glow-alpha) * var(--bs-near, 0) * 0.86)) 18%,
+      rgba(var(--bento-glow-rgb), calc(var(--bento-glow-alpha) * var(--bs-near, 0) * 0.52)) 40%,
+      rgba(var(--bento-glow-rgb), calc(var(--bento-glow-alpha) * var(--bs-near, 0) * 0.2)) 66%,
+      rgba(var(--bento-glow-rgb), 0) 100%
+    ),
+    radial-gradient(
+      circle at var(--bs-wx, -9999px) var(--bs-wy, -9999px),
+      rgba(var(--bento-glow-rgb), 0) calc(var(--bs-wr, 0px) - 104px),
+      rgba(var(--bento-glow-rgb), calc(var(--bento-glow-alpha) * var(--bs-wa, 0) * 0.14)) calc(var(--bs-wr, 0px) - 56px),
+      rgba(var(--bento-glow-rgb), calc(var(--bento-glow-alpha) * var(--bs-wa, 0) * 0.52)) calc(var(--bs-wr, 0px) - 22px),
+      rgba(var(--bento-glow-rgb), calc(var(--bento-glow-alpha) * var(--bs-wa, 0))) calc(var(--bs-wr, 0px) - 2px),
+      rgba(var(--bento-glow-rgb), 0) var(--bs-wr, 0px)
+    );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* 不支持 mask-composite 的引擎：整块渐变会变成一片雾。宁可不要光，也不要脏。
+   用 `@supports not` 显式关掉，而不是指望浏览器忽略未知属性。 */
+@supports not ((mask-composite: exclude) or (-webkit-mask-composite: xor)) {
+  .bento__ring {
+    display: none;
+  }
+}
+
+/* ------------------------------- 色调映射 --------------------------------
+   全局状态类 → 辉光色，集中放一处，避免每个页面重抄一遍三元组。
+   组件若需要特殊色调（如深色首屏），在自己的 scoped 样式里覆盖 `--bento-glow-rgb` 即可。
+   ---------------------------------------------------------------------- */
+.stat--primary,
+.dispatch__col--primary {
+  --bento-glow-rgb: var(--bento-glow-primary);
+}
+.stat--warning,
+.dispatch__col--warning {
+  --bento-glow-rgb: var(--bento-glow-warning);
+}
+.stat--danger,
+.dispatch__col--danger {
+  --bento-glow-rgb: var(--bento-glow-danger);
+}
+.stat--success,
+.dispatch__col--success {
+  --bento-glow-rgb: var(--bento-glow-success);
+}
+.stat--info,
+.dispatch__col--info {
+  --bento-glow-rgb: var(--bento-glow-info);
+}
+.stat--neutral,
+.dispatch__col--neutral {
+  --bento-glow-rgb: var(--bento-glow-neutral);
+}
+
+/* 触摸设备没有"悬停"，把聚光整体收掉，只留静态表面 */
+@media (hover: none) {
+  .bento__light {
+    background: none;
+  }
+}
+
+/* 减少动效：连图层都不显示（JS 侧也不会挂载，这里是双保险） */
+@media (prefers-reduced-motion: reduce) {
+  .bento__light,
+  .bento__ring {
+    display: none;
+  }
+}
+
+/* 站内「减少动效」开关是运行时切换的：媒体查询管不到，必须显式跟随 <html> 上的标记 */
+html[data-reduced-motion="true"] .bento__light,
+html[data-reduced-motion="true"] .bento__ring {
+  display: none;
+}

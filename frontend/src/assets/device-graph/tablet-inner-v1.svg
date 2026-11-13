@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="平板电脑内部结构：电池、主板、后置摄像头、四扬声器、充电接口与屏幕排线">
+  <defs>
+    <linearGradient id="ti-shell" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#484f58"/>
+      <stop offset="0.5" stop-color="#2b3138"/>
+      <stop offset="1" stop-color="#181c22"/>
+    </linearGradient>
+    <linearGradient id="ti-battery" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b4450"/>
+      <stop offset="1" stop-color="#232a33"/>
+    </linearGradient>
+    <linearGradient id="ti-board" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1c4a3f"/>
+      <stop offset="1" stop-color="#123329"/>
+    </linearGradient>
+    <filter id="ti-shadow" x="-20%" y="-10%" width="140%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#0b1220" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <rect width="640" height="480" fill="#f5f6f8"/>
+  <ellipse cx="320" cy="452" rx="240" ry="8" fill="#0b1220" opacity="0.07"/>
+
+  <!-- 中框（后盖已移除） -->
+  <rect x="46" y="56" width="548" height="368" rx="26" fill="url(#ti-shell)"
+        stroke="#10141a" stroke-width="1.5" filter="url(#ti-shadow)"/>
+  <rect x="58" y="68" width="524" height="344" rx="20" fill="#12161b"/>
+
+  <!-- 屏幕排线（上边缘，沿主板方向走） -->
+  <path d="M150 92 H300 V120" stroke="#c08a3e" stroke-width="6" fill="none" stroke-linejoin="round" opacity="0.85"/>
+  <rect x="286" y="112" width="34" height="18" rx="3" fill="#8a6428"/>
+
+  <!-- 电池（左右双电芯） -->
+  <rect x="72" y="128" width="300" height="236" rx="14" fill="url(#ti-battery)" stroke="#111820" stroke-width="1.4"/>
+  <g stroke="#4d5765" stroke-width="1" opacity="0.7">
+    <path d="M84 150h276"/><path d="M84 342h276"/>
+  </g>
+  <rect x="222" y="222" width="6" height="48" rx="3" fill="#4d5765" opacity="0.8"/>
+  <path d="M120 236 h60" stroke="#5c6773" stroke-width="3" opacity="0.5"/>
+
+  <!-- 主板（右侧竖置） -->
+  <rect x="392" y="86" width="172" height="204" rx="10" fill="url(#ti-board)" stroke="#0d211b" stroke-width="1.4"/>
+  <g fill="#2f6b57" opacity="0.9">
+    <rect x="406" y="100" width="46" height="34" rx="4"/>
+    <rect x="464" y="100" width="34" height="22" rx="3"/>
+    <rect x="508" y="100" width="42" height="30" rx="4"/>
+    <rect x="406" y="150" width="70" height="26" rx="3"/>
+    <rect x="490" y="150" width="60" height="40" rx="4"/>
+    <rect x="406" y="196" width="38" height="38" rx="4"/>
+    <rect x="456" y="200" width="52" height="20" rx="3"/>
+    <rect x="520" y="212" width="30" height="34" rx="4"/>
+  </g>
+  <g fill="#0f2b23" opacity="0.9">
+    <rect x="410" y="248" width="120" height="30" rx="4"/>
+  </g>
+  <!-- 屏蔽罩 -->
+  <rect x="500" y="150" width="50" height="40" rx="4" fill="#9aa4b0" opacity="0.28"/>
+
+  <!-- 后置摄像头模组 -->
+  <rect x="470" y="308" width="92" height="86" rx="12" fill="#1b2027" stroke="#0f1319" stroke-width="1.2"/>
+  <circle cx="500" cy="336" r="15" fill="#0a0f16" stroke="#3a4655" stroke-width="1.2"/>
+  <circle cx="500" cy="336" r="7.5" fill="#12253a" stroke="#39597c" stroke-width="0.9"/>
+  <circle cx="532" cy="366" r="9" fill="#0a0f16" stroke="#3a4655" stroke-width="1"/>
+  <circle cx="532" cy="366" r="4" fill="#12253a" stroke="#39597c" stroke-width="0.8"/>
+  <circle cx="536" cy="320" r="4" fill="#2a3340"/>
+
+  <!-- 四扬声器音腔（左右各两组） -->
+  <g>
+    <rect x="66" y="382" width="96" height="22" rx="8" fill="#242b34" stroke="#0f141a" stroke-width="1"/>
+    <rect x="170" y="382" width="96" height="22" rx="8" fill="#242b34" stroke="#0f141a" stroke-width="1"/>
+    <rect x="374" y="382" width="96" height="22" rx="8" fill="#242b34" stroke="#0f141a" stroke-width="1"/>
+    <rect x="478" y="382" width="96" height="22" rx="8" fill="#242b34" stroke="#0f141a" stroke-width="1"/>
+  </g>
+
+  <!-- 充电接口排线（下边缘居中） -->
+  <rect x="296" y="396" width="60" height="16" rx="4" fill="#8a6428" opacity="0.9"/>
+  <rect x="304" y="404" width="44" height="8" rx="4" fill="#0a0d11" stroke="#3a424c" stroke-width="0.8"/>
+  <path d="M296 404 H250" stroke="#c08a3e" stroke-width="3" opacity="0.45"/>
+
+  <!-- 螺丝位（拆机参考点，不改语义） -->
+  <g fill="#5f6a77" opacity="0.55">
+    <circle cx="76" cy="86" r="4"/><circle cx="564" cy="86" r="4"/>
+    <circle cx="76" cy="394" r="4"/><circle cx="564" cy="394" r="4"/>
+  </g>
+</svg>
