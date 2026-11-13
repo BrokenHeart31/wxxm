@@ -1,8 +1,8 @@
 # STATUS.md · 当前可验证状态
 
 > **只写"现在有效"的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-11-12 · 更新者：主理人 Agent（**业务闭环修复：阶段收敛 / 建单与导入 / 撤销报错 / 平板结构**）
-> 上一轮正式报告 `docs/ui-overhaul/ROUND-2-REPORT.md`；本轮过程见 `docs/journal/2026-11-12-main-agent-business-flow-fix.md`。
+> 最后更新：2026-11-13 · 更新者：主理人 Agent（**Round-3：资产清理 / R115 行锁 / 平板 3D 重建**）
+> 本轮正式报告 `docs/maintenance/ROUND-3-REPORT.md`（含未执行项与原因）。
 
 ---
 
@@ -122,9 +122,12 @@
 | R112 | 全路由截图与 axe 未在本轮执行 | 视觉回归缺证据 | `T-P709` 待办 |
 | R113 | DeepSeek 真实生成未验证 | 输出质量无证据 | `T-P710` 阻塞：本机无有效 Key |
 | R114 | **前端 dev server 不可用**：`node_modules` 顶层链接大面积缺失（27 项 vs `.pnpm` 371 包），`esbuild` 无法解析，Vite 依赖预构建阻塞所有请求 | 无法用 HMR 开发，只能用 `vite preview` 跑构建产物 | 2026-11-12 本地启动实测；恢复需 `pnpm install --frozen-lockfile`（本机暂无 pnpm），见 `docs/journal/2026-11-12-main-agent-local-run.md`。**2026-11-12 16:20 复验**：在 5175 上用 `npx vite --port 5175` 起 dev server 正常（登录/列表/详情/抽屉均可交互），此前 5174 失败的直接原因是端口被 `vite preview` 占用，建议用 5175 复现后再判定是否仍需重装依赖 |
-| R115 | **同一设备重复建单未拦截**：`POST /orders` 没有"该设备是否已有未结束工单"的前置 | 同一台平板可能同时挂两张在修单，库存与责任口径会被拆散 | 属业务规则，应由后端判定（前端拦是提示不是边界）。需单独 ADR + IT，本轮未做，禁止用前端 hack 冒充已解决 |
+| R115 | 同一设备重复建单 | — | **已关闭（ADR-0090）**：建单事务内 `SELECT device ... FOR UPDATE` 再查活动工单，409 + 4202 + `ACTIVE_ORDER_EXISTS`；生成列+唯一索引作为目标态挂账（历史 2 处冲突需 owner 决策） |
 | R116 | `order_fault_part.device_kind` 历史数据可能已含人工切错的值（3D 面板曾允许手动切换形态） | 故障部件与设备形态对不上 | 本轮只堵住新增（删除切换）；历史值需按 `repair_order.device` 型号重新推断后订正，未做 |
-| R117 | 后端错误文案仍是技术口径（`payload.xxx 必填`、`CANCEL_EARLY 要求 payload.secondConfirm=true`） | 极端路径下用户看到字段名 | 正常 UI 路径不会触发；改文案会牵动 `M-ACT-*` 断言，留作独立任务 |
+| R117 | 后端错误文案仍是技术口径（`payload.xxx 必填`） | 极端路径下用户看到字段名 | 正常 UI 路径不会触发；改文案会牵动 `M-ACT-*` 断言，留作独立任务 |
+| R118 | **R115 双实例并发实测未执行**：本地 `wxxm_test` 停在 V18（缺 `ai_provider`/`sys_config`），两实例启动即失败；`db/scripts/migrate.sh` 读取被安全策略拦截 | 行锁的并发正确性目前只有论证与单测，缺实测证据 | 需 owner 执行一次迁移后按 `ROUND-3-REPORT.md §5.1` 跑双实例 |
+| R119 | 手机 / 笔记本 3D 仍是旧装配；平板虽重建但仍为程序化示意结构，非 CAD/GLB | 与"真实设备结构"的预期有差距 | 本机无外网与 Blender；接入点与授权登记规范已就绪（`resource/README.md`） |
+| R120 | `device.sn` 区分大小写 | `abc`/`ABC` 会是两台设备 | 涉及存量归一，需单独 ADR |
 
 ## 7. 交付物索引
 
