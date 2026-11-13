@@ -92,3 +92,18 @@ frontend/run-artifacts/
 
 # T-P305 备份产物（含数据与附件，禁止入库）
 _backup/
+
+# ============ Playwright / Lighthouse 解包产物（Round-3 补充）============
+# trace 解包后每轮上万个小文件（_logs/ 整体已忽略，这里兜住被拷到别处的散件）
+*.trace
+*.network
+trace.zip
+frontend/lighthouse-report/
+frontend/.lighthouseci/
+
+# ============ 3D 模型中间件（Round-3 补充）============
+# Blender/FreeCAD 的临时导出与自动备份：可重新生成，不入库
+resource/models/**/*.blend1
+resource/models/**/*.FCStd1
+resource/models/**/*.tmp
+resource/models/**/.cache/
