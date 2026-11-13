@@ -48,6 +48,24 @@ public interface RepairOrderMapper {
     RepairOrder findById(@Param("id") Long id);
 
     /**
+     * 查这台设备当前**未结束**的工单（`ADR-0090` / `R115`）。
+     *
+     * <p>"未结束" = 状态不在终态（70 已交付 / 80 已取消）。调用方必须**先**用
+     * {@link com.wxxm.mapper.DeviceMapper#lockActiveById} 锁住设备行，否则这条查询不构成并发保证。
+     *
+     * @param deviceId 设备 id
+     * @return 活动工单；没有返回 null（多于一张也只返回最早的一张，用于给出可读提示）
+     */
+    @Select("""
+            SELECT """ + COLUMNS + """
+            FROM repair_order
+            WHERE device_id = #{deviceId} AND status NOT IN (70, 80)
+            ORDER BY id ASC
+            LIMIT 1
+            """)
+    RepairOrder findActiveByDeviceId(@Param("deviceId") Long deviceId);
+
+    /**
      * 建单 INSERT（`status=10`、`version=0`、`quote_status=0`、`warranty_status=0`、`nff=0` 由实体显式赋值）。
      *
      * @param order 聚合根

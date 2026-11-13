@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { masterDataApi, orderApi, type CreateOrderPayload } from "@/api/endpoints";
-import { errorMessage } from "@/api/errors";
+import { ApiError, errorMessage } from "@/api/errors";
 import type { CustomerItem } from "@/api/types";
 import { useUiStore } from "@/stores/ui";
 import { newIdempotencyKey, newRequestId } from "@/utils/ids";
@@ -54,6 +54,14 @@ const errors = reactive<Record<string, string>>({});
 const submitError = ref<string | null>(null);
 const submitting = ref(false);
 
+/**
+ * 「同一设备已有未结束工单」的冲突（后端 `data.reason=ACTIVE_ORDER_EXISTS`，ADR-0090）。
+ *
+ * <p>这不是普通错误：用户不该重试，该去处理那张已经存在的单。
+ * 所以单独存下来，在表单里给一个能直接点过去的入口，而不是把中文错误丢在红框里。
+ */
+const activeOrderConflict = ref<{ orderId: number; orderNo: string; statusLabel: string } | null>(null);
+
 const BRANDS = ["Apple 苹果", "华为 HUAWEI", "小米 Xiaomi", "荣耀 HONOR", "联想 Lenovo", "三星 SAMSUNG", "微软 Microsoft", "OPPO", "vivo", "其他"];
 
 const canSubmit = computed(() => {
@@ -64,6 +72,7 @@ const canSubmit = computed(() => {
 function clearErrors(): void {
   for (const key of Object.keys(errors)) delete errors[key];
   submitError.value = null;
+  activeOrderConflict.value = null;
 }
 
 watch(
@@ -186,6 +195,7 @@ async function submit(): Promise<void> {
   if (!validate()) return;
   submitting.value = true;
   submitError.value = null;
+  activeOrderConflict.value = null;
   try {
     const created = await orderApi.create(buildPayload(), newIdempotencyKey());
     ui.pushToast("success", "维修单已创建", `${created.orderNo} 已进入「${created.statusLabel}」，可以开始检测了。`);
@@ -193,10 +203,26 @@ async function submit(): Promise<void> {
     emit("close");
     void router.push(`/orders/${created.orderId}`);
   } catch (ex) {
+    if (ex instanceof ApiError && ex.reason === "ACTIVE_ORDER_EXISTS" && ex.data) {
+      const data = ex.data as Record<string, unknown>;
+      activeOrderConflict.value = {
+        orderId: Number(data.orderId),
+        orderNo: String(data.orderNo ?? ""),
+        statusLabel: String(data.statusLabel ?? "")
+      };
+      return;
+    }
     submitError.value = errorMessage(ex);
   } finally {
     submitting.value = false;
   }
+}
+
+function openActiveOrder(): void {
+  const conflict = activeOrderConflict.value;
+  if (!conflict) return;
+  emit("close");
+  void router.push(`/orders/${conflict.orderId}`);
 }
 </script>
 
@@ -300,6 +326,16 @@ async function submit(): Promise<void> {
       </section>
 
       <p v-if="submitError" class="form-error" role="alert">{{ submitError }}</p>
+
+      <div v-if="activeOrderConflict" class="conflict" role="alert">
+        <p class="conflict__title">这台设备还有一张没结束的工单</p>
+        <p class="conflict__body">
+          <strong class="mono">{{ activeOrderConflict.orderNo }}</strong>
+          （{{ activeOrderConflict.statusLabel }}）还没处理完。同一台设备同时只能有一张在修的工单，
+          请先把那张处理完或撤销，再回来建单。
+        </p>
+        <AppButton variant="secondary" size="sm" @click="openActiveOrder">去看那张工单</AppButton>
+      </div>
     </form>
 
     <template #footer>
@@ -400,6 +436,20 @@ async function submit(): Promise<void> {
   color: var(--color-warning-strong);
   font-size: var(--text-sm);
 }
+/* 冲突不是错误：给的是"下一步去哪儿"，所以用信息色而不是红色 */
+.conflict {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-warning-border);
+  border-left: 3px solid var(--color-warning);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-soft);
+}
+.conflict__title { margin: 0; color: var(--color-warning-strong); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
+.conflict__body { margin: 0; color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.7; }
 @media (max-width: 640px) {
   .grid2, .grid3 { grid-template-columns: 1fr; }
 }

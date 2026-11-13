@@ -2,6 +2,7 @@ package com.wxxm.common.handler;
 
 import com.wxxm.common.ApiCode;
 import com.wxxm.common.R;
+import com.wxxm.common.exception.ActiveOrderExistsException;
 import com.wxxm.common.exception.AssistantBudgetExceededException;
 import com.wxxm.common.exception.AssistantCloudUnavailableException;
 import com.wxxm.common.exception.AssistantModelTimeoutException;
@@ -177,6 +178,18 @@ public class GlobalExceptionHandler {
     /** 并发冲突：409。 */
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<R<Object>> handleConflict(ConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
+                .body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
+    }
+
+    /**
+     * 同一设备已有未结束工单：**409** + `4202` + `data.reason=ACTIVE_ORDER_EXISTS`（`ADR-0090`）。
+     *
+     * <p>与 4106（版本过期）刻意分开：4106 的处置是"刷新后重试"，这里的处置是
+     * "去处理那张已存在的单"——把两者混成同一个码，前端只能给出错误的下一步。
+     */
+    @ExceptionHandler(ActiveOrderExistsException.class)
+    public ResponseEntity<R<Object>> handleActiveOrder(ActiveOrderExistsException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
                 .body(R.error(ex.getCode(), ex.getMessage(), ex.getData()));
     }

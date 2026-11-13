@@ -292,9 +292,8 @@
 - **Status**: Accepted · **Date**: 2026-11-09 · **Decision**: 3D 设备结构用 `three@0.181`（MIT），镜头/拆解/计数的编排用 `gsap@3.13`（标准版，未用 Club 插件）；两者均**动态 import**，只在登录页、设备结构分区、Dashboard 首屏加载；`prefers-reduced-motion` 与低性能设备降级，WebGL 不可用时回退 2D 结构图。**排除**: 用图片序列冒充 3D（业务要求真实拾取与拆解）、引入 R3F（主项目非 React）、为动画引入 UI 框架（现有自研组件已够用）。
 
 # 第二十四轮：业务流程闭环 + 双模型 + 全站 UX（2026-11-10）
-## ADR-0089 · 密钥加密落库 + Provider 可热更新 + 操作能力模型
-- **Status**: Accepted · **Date**: 2026-11-10 · 实施：`V19`/`V20`、`SecretVault`、`AiProviderService`、`Reloadable*ChatProvider`、`OrderCapabilityPlanner`。
-- **Context**: 用户要求"助手窗口真实切换本地/DeepSeek，并在页面配置 Key"。原架构云端凭据只来自环境变量、启动时装配，"在线配置"只能二选一：要么假（改了不生效），要么把 Key 交给前端（不可接受）。前端同时一直用"状态码 + 本地权限表"猜按钮，与服务端判定迟早分叉。
-- **Decision**: ① `sys_secret`（AES-256-GCM、AAD 绑定密钥名、**只写不读**、接口只回掩码）+ `ai_provider`（不含密文），主密钥来自环境变量或本机密钥文件、永不入库；② Provider 改**可热更新外壳**，配置写完即重建底层实现，协议实现仍复用既有 `OpenAiCompatible`/`Ollama`，**不建第二套调用系统**；③ 云端配置**在线优先、部署兜底**，都没有即未配置（绝不静默改本地）；④ 服务端下发操作能力计划（纯函数：当前阶段 + 唯一主操作 + 每条阻断原因），前端只渲染不判断；⑤ 3D 部件与工单关联落库（`order_fault_part`），标记属诊断权限。
-- **Consequences**: 页面配 Key 即生效、无需重启；任何响应都读不回密钥；切模型不影响 RAG embedding 与既有索引；不会出现"能点但一点就报错"。代价：多一张密钥表与 DB/ENV 两条装配路径，必须保持 `probe` 与 `cloudRuntime` 口径一致（已由 IT 钉死）。
-- **排除**: Key 存 `sys_config`（其服务层对密钥键有硬拒绝，塞进去等于拆掉既有边界）；Key 下发前端直连（泄露且无法做服务端脱敏/预算闸门）；仅环境变量（无法"页面配置即生效"）；前端继续自行判断按钮可用性。
+## ADR-0089 · 密钥加密落库 + Provider 可热更新 + 操作能力模型（**已落地，正文归档** `docs/archive/decisions/implemented-0089.md`）
+- **Status**: Accepted · **Date**: 2026-11-10 · 实施：`V19`/`V20`、`SecretVault`、`AiProviderService`、`Reloadable*ChatProvider`、`OrderCapabilityPlanner`；密钥只写不读、Provider 热更新、能力计划由服务端下发。
+
+## ADR-0090 · 同一设备只允许一张未结束工单：设备行锁 + 事务内断言（**已落地，正文归档** `docs/decisions/ADR-0090-active-order-uniqueness.md`）
+- **Status**: Accepted · **Date**: 2026-11-13 · 关闭 `R115`：建单事务内 `SELECT device ... FOR UPDATE` 再查活动工单，冲突返回 409 + `4202` + `reason=ACTIVE_ORDER_EXISTS`；生成列+唯一索引作为目标态挂账（历史库已有 2 处冲突，不能自动改数据）。

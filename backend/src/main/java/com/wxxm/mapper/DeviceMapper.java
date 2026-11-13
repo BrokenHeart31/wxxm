@@ -42,6 +42,21 @@ public interface DeviceMapper {
     Device findActiveById(@Param("id") Long id);
 
     /**
+     * 对设备行加**悲观写锁**，用于串行化"同一设备并发建单"（`ADR-0090` / `R115`）。
+     *
+     * <p>为什么必须锁设备行、而不是先 `SELECT COUNT(*)` 再插入：两个并发请求都能查到
+     * "没有活动工单"，然后同时插入成功。设备行是这两个请求**唯一必然相同**的加锁对象，
+     * 拿到 `FOR UPDATE` 之后，第二个请求会阻塞到第一个提交，再查就能看到刚插入的工单。
+     *
+     * <p>锁随建单事务一起释放（提交或回滚），不额外引入锁表或分布式锁。
+     *
+     * @param id 设备 id
+     * @return 设备（仅用于确认行存在并持有锁）；不存在返回 null
+     */
+    @Select("SELECT " + COLUMNS + " FROM device WHERE id = #{id} AND deleted_at IS NULL FOR UPDATE")
+    Device lockActiveById(@Param("id") Long id);
+
+    /**
      * 新建设备（`sn` 撞 `uk_device_sn` 时抛 `1062`，由上层事务内重查一次再决定复用）。
      *
      * @param device 设备（`customerId`/`brand`/`model`/`sn` 必填）
