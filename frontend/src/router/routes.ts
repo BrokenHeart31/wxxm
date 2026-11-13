@@ -14,6 +14,8 @@ export interface RouteMetaShape {
   hideInNav?: boolean;
   /** 计划中模块：页面显式显示"未开放"而不是伪造数据。 */
   planned?: boolean;
+  /** 免登录（仅开发期实验页使用；生产构建不注册）。 */
+  public?: boolean;
   breadcrumb?: string;
 }
 
@@ -29,6 +31,18 @@ export const routes: RouteRecordRaw[] = [
     component: () => import("@/views/LoginView.vue"),
     meta: { title: "登录", hideInNav: true, perms: [] } satisfies RouteMetaShape
   },
+
+  // 设备模型实验台（Round-3 Phase 7）：只在开发期注册，不进生产包，不接业务数据。
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: "/lab/models",
+          name: "device-model-lab",
+          component: () => import("@/views/DeviceModelLab.vue"),
+          meta: { title: "设备模型实验台", hideInNav: true, perms: [], public: true } satisfies RouteMetaShape
+        } as RouteRecordRaw
+      ]
+    : []),
   {
     path: "/",
     component: AppShell,

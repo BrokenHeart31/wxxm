@@ -643,6 +643,24 @@ export class DeviceScene {
     this.callbacks.onProgress?.(1);
   }
 
+  /** 模型规模统计（实验台用）：网格数 / 三角面数，用来判断"到底是结构模型还是几个盒子"。 */
+  getMeshStats(): { meshes: number; triangles: number } {
+    let meshes = 0;
+    let triangles = 0;
+    this.modelRoot.traverse((node) => {
+      const mesh = node as THREE.Mesh;
+      if (!mesh.isMesh) {
+        return;
+      }
+      meshes += 1;
+      const geometry = mesh.geometry as THREE.BufferGeometry;
+      const index = geometry.getIndex();
+      const position = geometry.getAttribute("position");
+      triangles += index ? index.count / 3 : position ? position.count / 3 : 0;
+    });
+    return { meshes, triangles: Math.round(triangles) };
+  }
+
   getKind(): DeviceKind {
     return this.currentKind;
   }

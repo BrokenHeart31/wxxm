@@ -22,6 +22,12 @@ router.beforeEach(async (to) => {
   const auth = useAuthStore();
   const hasToken = !!getTokens();
 
+  // 设备模型实验台：只在开发期存在，不接业务数据，因此不需要登录态。
+  // 生产构建里这条路由不会注册（见 routes.ts 的 import.meta.env.DEV 判断）。
+  if (to.meta.public === true) {
+    return true;
+  }
+
   if (to.name === "login") {
     if (hasToken) {
       const ok = await auth.bootstrap();

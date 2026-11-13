@@ -1,0 +1,177 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { DEVICE_BUILDERS } from "@/three/builders";
+import { PART_INDEX } from "@/three/catalog3d";
+import type { DeviceKind } from "@/three/types";
+
+/**
+ * 设备模型实验台（Round-3 Phase 7）。
+ *
+ * <p>**为什么单独做一个页面**：模型质量要能脱离工单业务被单独审视——如果只在工单详情里看，
+ * 会分不清"模型不像"和"数据不对"。这里只做一件事：把三种形态的装配体摆出来，
+ * 能转、能缩放、能拆、能按部件高亮，并显示部件数与多边形数（质量是量出来的，不是看出来的）。
+ *
+ * <p>**只用开发期路由**：`routes.ts` 里用 `import.meta.env.DEV` 注册，生产构建不会打进包。
+ * 它不读后端、不需要登录，因此不会成为新的越权面。
+ */
+const host = ref<HTMLElement | null>(null);
+interface LabScene {
+  setKind: (k: DeviceKind) => void;
+  setExplode: (v: number, animate?: boolean) => void;
+  select: (id: string | null) => void;
+  focus: (id: string) => void;
+  dispose: () => void;
+  getMeshStats: () => { meshes: number; triangles: number };
+}
+const scene = shallowRef<LabScene | null>(null);
+
+const kind = ref<DeviceKind>("TABLET");
+const explode = ref(0);
+const selected = ref<string | null>(null);
+const error = ref<string | null>(null);
+const stats = ref<{ meshes: number; triangles: number; parts: number }>({ meshes: 0, triangles: 0, parts: 0 });
+
+const KINDS: { value: DeviceKind; label: string }[] = [
+  { value: "TABLET", label: "平板" },
+  { value: "PHONE", label: "手机" },
+  { value: "LAPTOP", label: "笔记本" }
+];
+
+const parts = computed(() => PART_INDEX[kind.value]);
+const builderNote = computed(() => DEVICE_BUILDERS[kind.value].note);
+
+function countGeometry(): void {
+  const current = scene.value;
+  if (!current) return;
+  const measured = current.getMeshStats();
+  stats.value = { meshes: measured.meshes, triangles: measured.triangles, parts: parts.value.length };
+}
+
+async function mountScene(): Promise<void> {
+  if (!host.value) return;
+  try {
+    const { DeviceScene } = await import("@/three/DeviceScene");
+    scene.value = new DeviceScene(host.value, kind.value, false, {
+      onSelect: (id: string | null) => {
+        selected.value = id;
+      }
+    }) as unknown as LabScene;
+    // 等首帧构建完成后统计一次（构建是异步加载 builder 的）
+    window.setTimeout(() => countGeometry(), 900);
+  } catch (ex) {
+    error.value = ex instanceof Error ? ex.message : "WebGL 初始化失败";
+  }
+}
+
+function switchKind(next: DeviceKind): void {
+  kind.value = next;
+  selected.value = null;
+  scene.value?.setKind(next);
+  requestAnimationFrame(() => countGeometry());
+}
+
+function onExplode(value: number): void {
+  explode.value = value;
+  scene.value?.setExplode(value, false);
+}
+
+function pick(partId: string): void {
+  selected.value = partId;
+  scene.value?.select(partId);
+  scene.value?.focus(partId);
+}
+
+onMounted(() => {
+  void mountScene();
+});
+
+onBeforeUnmount(() => {
+  scene.value?.dispose();
+  scene.value = null;
+});
+</script>
+
+<template>
+  <div class="lab">
+    <header class="lab__head">
+      <div>
+        <p class="lab__eyebrow">Round-3 · 设备模型实验台</p>
+        <h1 class="lab__title">装配体自检</h1>
+        <p class="lab__note">{{ builderNote }}</p>
+      </div>
+      <div class="lab__stats">
+        <span>部件 <strong>{{ stats.parts }}</strong></span>
+        <span>网格 <strong>{{ stats.meshes }}</strong></span>
+        <span>三角面 <strong>{{ stats.triangles.toLocaleString() }}</strong></span>
+      </div>
+    </header>
+
+    <div class="lab__body">
+      <div class="lab__stage">
+        <div ref="host" class="lab__canvas" />
+        <p v-if="error" class="lab__error" role="alert">{{ error }}</p>
+        <div class="lab__hud">
+          <div class="segmented">
+            <button
+              v-for="item in KINDS"
+              :key="item.value"
+              type="button"
+              class="segmented__item"
+              :class="{ 'is-active': kind === item.value }"
+              @click="switchKind(item.value)"
+            >{{ item.label }}</button>
+          </div>
+          <label class="lab__slider">
+            拆解
+            <input type="range" min="0" max="1" step="0.01" :value="explode" @input="onExplode(Number(($event.target as HTMLInputElement).value))" />
+            <span class="mono">{{ Math.round(explode * 100) }}%</span>
+          </label>
+        </div>
+      </div>
+
+      <aside class="lab__parts">
+        <h2>部件树</h2>
+        <ul>
+          <li v-for="part in parts" :key="part.id">
+            <button type="button" :class="{ 'is-on': selected === part.id }" @click="pick(part.id)">
+              <span class="lab__part-name">{{ part.name }}</span>
+              <span class="lab__part-stage">阶段 {{ part.stage }}</span>
+            </button>
+          </li>
+        </ul>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.lab { display: flex; flex-direction: column; min-height: 100vh; background: var(--color-bg); }
+.lab__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-6); flex-wrap: wrap; padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--color-border-subtle); }
+.lab__eyebrow { margin: 0; color: var(--color-text-tertiary); font-size: var(--text-xs); letter-spacing: 0.08em; text-transform: uppercase; }
+.lab__title { margin: 2px 0 0; font-size: var(--text-2xl); }
+.lab__note { margin: var(--space-2) 0 0; color: var(--color-text-secondary); font-size: var(--text-sm); }
+.lab__stats { display: flex; gap: var(--space-5); color: var(--color-text-tertiary); font-size: var(--text-xs); }
+.lab__stats strong { color: var(--color-text); font-size: var(--text-md); }
+.lab__body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--space-4); padding: var(--space-4) var(--space-6) var(--space-6); min-height: 0; }
+.lab__stage { position: relative; min-height: 560px; border: var(--border-default); border-radius: var(--radius-lg); background: #0d1214; overflow: hidden; }
+.lab__canvas { position: absolute; inset: 0; }
+.lab__error { position: absolute; inset: auto 16px 16px 16px; margin: 0; padding: 10px 12px; border-radius: 8px; background: rgba(204, 66, 52, 0.9); color: #fff; font-size: var(--text-xs); }
+.lab__hud { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+.segmented { display: inline-flex; padding: 3px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.12); backdrop-filter: blur(6px); }
+.segmented__item { border: none; background: transparent; color: rgba(255, 255, 255, 0.72); padding: 5px 14px; border-radius: var(--radius-pill); font-size: var(--text-xs); cursor: pointer; }
+.segmented__item.is-active { background: #fff; color: #101617; }
+.lab__slider { display: inline-flex; align-items: center; gap: var(--space-2); padding: 6px 12px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.8); font-size: var(--text-xs); backdrop-filter: blur(6px); }
+.lab__slider input { width: 140px; }
+.lab__parts { border: var(--border-default); border-radius: var(--radius-lg); background: var(--color-surface); padding: var(--space-4); overflow: auto; }
+.lab__parts h2 { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.lab__parts ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.lab__parts button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; padding: 7px 9px; border: none; border-radius: var(--radius-sm); background: transparent; cursor: pointer; text-align: left; }
+.lab__parts button:hover { background: var(--color-surface-sunken); }
+.lab__parts button.is-on { background: var(--color-primary-soft); color: var(--color-primary); }
+.lab__part-name { font-size: var(--text-xs); }
+.lab__part-stage { color: var(--color-text-tertiary); font-size: 10px; }
+@media (max-width: 1100px) {
+  .lab__body { grid-template-columns: 1fr; }
+  .lab__stage { min-height: 440px; }
+}
+</style>

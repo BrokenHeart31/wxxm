@@ -476,29 +476,254 @@ function buildPhone(): DeviceBuild {
 /*                                   平板                                      */
 /* -------------------------------------------------------------------------- */
 function buildTablet(): DeviceBuild {
-  const build = buildPhone();
-  // 平板 = 放大 + 增补四扬声器；复用手机装配，避免第四份重复代码。
-  build.root.scale.set(2.28, 1.62, 1.7);
-  build.root.position.y = 0;
+  // 真实比例参考：11 英寸平板（247.6 × 178.5 × 6.1 mm）。场景单位按 cm 计。
+  const W = 17.85;
+  const H = 24.76;
+  const T = 0.61;
+  const root = new THREE.Group();
+  const parts = new Map<string, THREE.Object3D>();
 
-  // 四扬声器是真实网格（可渲染、可拾取、可聚焦），不再留“幽灵部件”。
-  const extras = markPart(
-    new THREE.Group(),
-    { id: "tablet-speakers", name: "四扬声器（示意）", explode: [0, -6.5, 2.5], stage: 4 }
-  );
-  for (const [x, y] of [
-    [-2.9, 6.0],
-    [2.9, 6.0],
-    [-2.9, -6.0],
-    [2.9, -6.0]
-  ] as const) {
-    const grille = box(0.8, 0.5, 0.14, kit.plastic);
-    grille.position.set(x, y, 0.38);
-    extras.add(grille);
+  /* ① 中框：一体式铝合金，带内腔与天线注塑条 ------------------------------- */
+  const chassis = markPart(new THREE.Group(), {
+    id: "chassis-middle",
+    name: "中框（一体式铝合金）",
+    explode: [0, 0, -3.4],
+    stage: 1
+  });
+  chassis.add(rounded(W, H, T, 0.55, kit.aluminum));
+  const cavity = rounded(W - 0.72, H - 0.72, T - 0.16, 0.42, kit.aluminumDark);
+  cavity.position.z = 0.02;
+  chassis.add(cavity);
+  // 天线注塑条：四角各一段，不是装饰，是平板金属机身留给信号的开口
+  for (const y of [H / 2 - 1.35, -H / 2 + 1.35]) {
+    for (const x of [-W / 2 + 1.9, W / 2 - 1.9]) {
+      const strip = box(0.34, 2.5, T + 0.015, kit.plastic);
+      strip.position.set(x, y, 0);
+      chassis.add(strip);
+    }
   }
-  build.root.add(extras);
-  build.parts.set("tablet-speakers", extras);
-  return { root: build.root, parts: build.parts, size: { x: 16.4, y: 24.6, z: 2.4 } };
+  // 侧边按键开口（凹槽感）：右侧长条电源键 + 音量键
+  for (const [y, h] of [[3.2, 2.6], [6.0, 1.3], [7.6, 1.3]] as const) {
+    const notch = box(0.06, h, T * 0.55, kit.rubber);
+    notch.position.set(W / 2 - 0.01, y, 0);
+    chassis.add(notch);
+  }
+  root.add(chassis);
+  parts.set("chassis-middle", chassis);
+
+  /* ② 后盖：与中框同材，轻微内缩形成分模线 --------------------------------- */
+  const backCover = markPart(new THREE.Group(), {
+    id: "back-cover",
+    name: "后盖",
+    explode: [0, 0, -6.2],
+    stage: 1
+  });
+  const backShell = rounded(W - 0.18, H - 0.18, 0.12, 0.5, kit.aluminumDark);
+  backShell.position.z = -T / 2 + 0.02;
+  backCover.add(backShell);
+  const brandPlate = box(2.2, 0.5, 0.02, kit.label);
+  brandPlate.position.set(0, -H / 2 + 2.2, -T / 2 - 0.045);
+  backCover.add(brandPlate);
+  root.add(backCover);
+  parts.set("back-cover", backCover);
+
+  /* ③ 屏幕总成：玻璃 / 触控 / 显示面板 / 遮光胶，四层不是一个盒子 ----------- */
+  const display = markPart(new THREE.Group(), {
+    id: "display",
+    name: "屏幕总成（玻璃 + 触控 + 面板）",
+    explode: [0, 0, 7.2],
+    stage: 1
+  });
+  const glass = rounded(W - 0.42, H - 0.42, 0.085, 0.46, kit.glass);
+  glass.position.z = T / 2 + 0.055;
+  display.add(glass);
+  const touch = rounded(W - 0.62, H - 0.62, 0.035, 0.44, kit.plastic);
+  touch.position.z = T / 2 + 0.005;
+  display.add(touch);
+  const lcd = box(W - 1.12, H - 1.12, 0.05, kit.screen);
+  lcd.position.z = T / 2 - 0.045;
+  display.add(lcd);
+  // 四周遮光胶：一圈深色薄框，让"屏幕不是贴纸"这件事看得出来
+  const gasket = rounded(W - 0.78, H - 0.78, 0.03, 0.46, kit.rubber);
+  gasket.position.z = T / 2 - 0.012;
+  display.add(gasket);
+  root.add(display);
+  parts.set("display", display);
+
+  /* ④ 主板：右置竖板，含 SoC / 内存 / 电源管理 / 屏蔽罩 / 连接座 -------------- */
+  const board = markPart(new THREE.Group(), {
+    id: "mainboard",
+    name: "主板",
+    explode: [5.4, 0, -1.8],
+    stage: 3
+  });
+  const pcbW = 4.6;
+  const pcbH = 13.4;
+  const pcb = box(pcbW, pcbH, 0.1, kit.pcb);
+  pcb.position.set(W / 2 - 3.1, 0.8, -0.1);
+  board.add(pcb);
+  // 主板缺口：真实主板不是整块矩形，用一块深色挖槽表现避让电池仓
+  const notch = box(1.5, 3.2, 0.12, kit.aluminumDark);
+  notch.position.set(W / 2 - 5.0, -4.2, -0.1);
+  board.add(notch);
+  const chips: Array<[number, number, number, number]> = [
+    [0, 4.2, 2.0, 2.0],   // SoC + 内存叠层
+    [0, 1.6, 1.6, 1.2],
+    [-1.3, -0.8, 0.9, 1.6],
+    [0.4, -2.6, 1.4, 1.0],
+    [0.6, 5.2, 1.2, 0.7]
+  ];
+  for (const [dx, dy, w, h] of chips) {
+    const chipMesh = box(w, h, 0.16, kit.chip);
+    chipMesh.position.set(W / 2 - 3.1 + dx, 0.8 + dy, 0.0);
+    board.add(chipMesh);
+  }
+  // 屏蔽罩：金属薄片盖住射频区
+  const shield = box(1.8, 2.6, 0.09, kit.aluminum);
+  shield.position.set(W / 2 - 3.0, 6.6, 0.06);
+  board.add(shield);
+  // 电池与屏幕连接座
+  for (const [x, y] of [[W / 2 - 4.6, 3.0], [W / 2 - 4.6, -1.2]] as const) {
+    const conn = box(0.7, 0.36, 0.14, kit.gold);
+    conn.position.set(x, y, 0.05);
+    board.add(conn);
+  }
+  root.add(board);
+  parts.set("mainboard", board);
+
+  /* ⑤ 电池：左右双电芯 + 包裹膜 + 标识 + 排线 ------------------------------- */
+  const battery = markPart(new THREE.Group(), {
+    id: "battery",
+    name: "电池（双电芯）",
+    explode: [-6.2, 0, -2.0],
+    stage: 3
+  });
+  for (const x of [-4.3, -0.5]) {
+    const cell = rounded(3.6, 9.4, 0.4, 0.16, kit.battery);
+    cell.position.set(x, -2.4, -0.16);
+    battery.add(cell);
+  }
+  const wrapper = box(8.2, 9.8, 0.06, kit.plastic);
+  wrapper.position.set(-2.4, -2.4, -0.36);
+  battery.add(wrapper);
+  const batteryLabel = box(3.0, 1.6, 0.02, kit.label);
+  batteryLabel.position.set(-2.4, -5.6, 0.055);
+  battery.add(batteryLabel);
+  // 电池排线：从电池上沿弯到主板连接座（真实维修最常见的断开点）
+  const flexCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.2, 2.6, -0.12),
+    new THREE.Vector3(1.6, 3.0, -0.12),
+    new THREE.Vector3(3.4, 2.8, -0.06),
+    new THREE.Vector3(4.2, 3.0, 0.02)
+  ]);
+  const batteryFlex = new THREE.Mesh(new THREE.TubeGeometry(flexCurve, 20, 0.045, 6, false), kit.copper);
+  batteryFlex.castShadow = true;
+  battery.add(batteryFlex);
+  root.add(battery);
+  parts.set("battery", battery);
+
+  /* ⑥ 后置摄像头：平台 + 双镜头 + 闪光灯 ----------------------------------- */
+  const camera = markPart(new THREE.Group(), {
+    id: "rear-camera",
+    name: "后置摄像头模组",
+    explode: [6.4, 0, -1.2],
+    stage: 2
+  });
+  const plateau = rounded(2.5, 2.9, 0.22, 0.22, kit.aluminumDark);
+  plateau.position.set(W / 2 - 2.9, 7.4, -T / 2 - 0.06);
+  camera.add(plateau);
+  for (const [dx, dy] of [[0, 0.55], [0, -0.55]] as const) {
+    const ring = cylinder(0.42, 0.12, kit.aluminum, 24);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(W / 2 - 2.9 + dx, 7.4 + dy, -T / 2 - 0.18);
+    camera.add(ring);
+    const lens = cylinder(0.3, 0.06, kit.glass, 24);
+    lens.rotation.x = Math.PI / 2;
+    lens.position.set(W / 2 - 2.9 + dx, 7.4 + dy, -T / 2 - 0.23);
+    camera.add(lens);
+  }
+  const flash = cylinder(0.12, 0.05, kit.gold, 12);
+  flash.rotation.x = Math.PI / 2;
+  flash.position.set(W / 2 - 4.0, 7.4, -T / 2 - 0.2);
+  camera.add(flash);
+  root.add(camera);
+  parts.set("rear-camera", camera);
+
+  /* ⑦ 前置摄像头 + 环境光传感器 -------------------------------------------- */
+  const front = markPart(new THREE.Group(), {
+    id: "front-camera",
+    name: "前置摄像头",
+    explode: [0, 0, 2.4],
+    stage: 4
+  });
+  const frontLens = cylinder(0.16, 0.05, kit.glass, 18);
+  frontLens.rotation.x = Math.PI / 2;
+  frontLens.position.set(0, H / 2 - 0.55, T / 2 + 0.03);
+  front.add(frontLens);
+  const lightSensor = cylinder(0.07, 0.04, kit.chip, 10);
+  lightSensor.rotation.x = Math.PI / 2;
+  lightSensor.position.set(-0.6, H / 2 - 0.55, T / 2 + 0.03);
+  front.add(lightSensor);
+  root.add(front);
+  parts.set("front-camera", front);
+
+  /* ⑧ 四扬声器：上下各两组开孔 + 音腔 ------------------------------- */
+  const speakers = markPart(new THREE.Group(), {
+    id: "tablet-speakers",
+    name: "四扬声器",
+    explode: [0, -5.6, 2.0],
+    stage: 4
+  });
+  for (const y of [H / 2 - 0.28, -H / 2 + 0.28]) {
+    for (const cx of [-5.4, -3.0, 3.0, 5.4]) {
+      const slot = rounded(1.5, 0.16, 0.05, 0.08, kit.rubber);
+      slot.position.set(cx, y, -0.02);
+      speakers.add(slot);
+      for (let i = -2; i <= 2; i++) {
+        const hole = box(0.06, 0.1, 0.02, kit.aluminumDark);
+        hole.position.set(cx + i * 0.26, y, 0.01);
+        speakers.add(hole);
+      }
+    }
+  }
+  // 音腔：靠边两组长条，是扬声器真正发声的体积
+  for (const [x, y] of [[-6.2, 8.4], [6.2, 8.4], [-6.2, -8.4], [6.2, -8.4]] as const) {
+    const chamber = rounded(1.1, 3.0, 0.28, 0.12, kit.fan);
+    chamber.position.set(x, y, -0.34);
+    speakers.add(chamber);
+  }
+  root.add(speakers);
+  parts.set("tablet-speakers", speakers);
+
+  /* ⑨ USB-C 尾插：外壳 + 舌片 + 针脚 + 排线 -------------------------------- */
+  const port = markPart(new THREE.Group(), {
+    id: "charging-port",
+    name: "充电接口（USB-C 尾插）",
+    explode: [0, -6.4, -1.2],
+    stage: 4
+  });
+  const portShell = rounded(1.64, 0.52, 0.34, 0.16, kit.aluminumDark);
+  portShell.position.set(0, -H / 2 + 0.14, -0.06);
+  port.add(portShell);
+  const tongue = box(1.16, 0.16, 0.2, kit.plastic);
+  tongue.position.set(0, -H / 2 + 0.14, -0.02);
+  port.add(tongue);
+  for (let i = 0; i < 12; i++) {
+    const pin = box(0.045, 0.05, 0.14, kit.gold);
+    pin.position.set(-0.46 + i * 0.084, -H / 2 + 0.3, -0.02);
+    port.add(pin);
+  }
+  const portFlex = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -H / 2 + 0.4, -0.08),
+    new THREE.Vector3(0.8, -H / 2 + 1.2, -0.12),
+    new THREE.Vector3(1.6, -H / 2 + 2.6, -0.1)
+  ]);
+  const pf = new THREE.Mesh(new THREE.TubeGeometry(portFlex, 16, 0.05, 6, false), kit.copper);
+  port.add(pf);
+  root.add(port);
+  parts.set("charging-port", port);
+
+  return { root, parts, size: { x: W, y: H, z: T + 0.6 } };
 }
 
 export const DEVICE_BUILDERS: Record<DeviceKind, DeviceBuilder> = {
@@ -517,7 +742,7 @@ export const DEVICE_BUILDERS: Record<DeviceKind, DeviceBuilder> = {
   TABLET: {
     kind: "TABLET",
     label: "平板电脑",
-    note: "通用结构示意模型：以手机结构为骨架放大，扬声器与电池比例不同。",
+    note: "通用结构示意模型：按 11 英寸平板真实比例独立装配（中框/四层屏幕/双电芯/右置主板/四扬声器/尾插），不是把手机放大。",
     build: buildTablet
   }
 };

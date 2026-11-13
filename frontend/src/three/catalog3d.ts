@@ -289,6 +289,16 @@ export const PART_INFO: Record<string, PartInfo> = {
     relatedParts: ["中框", "后盖", "密封胶"],
     tags: ["中框", "后盖", "密封", "变形"]
   },
+  "back-cover": {
+    id: "back-cover",
+    name: "后盖",
+    summary: "与中框同材的背板，多数机型用卡扣 + 胶固定，是拆机的第一步。",
+    role: "后盖本身很少单独损坏，但变形会顶到电池与主板，表现为后盖鼓起或按键手感异常。",
+    faults: ["后盖鼓起", "变形", "缝隙不均", "掉漆"],
+    cautions: ["加热分离时避开电池区域", "复装需重新打胶并保压"],
+    relatedParts: ["中框", "电池", "无线充电线圈"],
+    tags: ["后盖", "底壳", "拆机"]
+  },
   "tablet-speakers": {
     id: "tablet-speakers",
     name: "四扬声器系统",
@@ -341,7 +351,8 @@ export const PART_INDEX: Record<DeviceKind, PartIndexEntry[]> = {
   ],
   TABLET: [
     { id: "display", name: "屏幕总成", stage: 1 },
-    { id: "chassis-middle", name: "中框后盖", stage: 1 },
+    { id: "chassis-middle", name: "中框", stage: 1 },
+    { id: "back-cover", name: "后盖", stage: 1 },
     { id: "mainboard", name: "主板", stage: 3 },
     { id: "battery", name: "电池", stage: 3 },
     { id: "tablet-speakers", name: "四扬声器", stage: 4 },
