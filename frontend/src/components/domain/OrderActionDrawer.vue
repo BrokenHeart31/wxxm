@@ -129,7 +129,19 @@ function validate(): boolean {
 }
 
 function buildPayload(): Record<string, unknown> {
-  return buildActionPayload(props.action, textValues, boolValues);
+  const payload = buildActionPayload(props.action, textValues, boolValues);
+  // `PASS_QC` / `QC_RETURN` 的载荷必须带**本轮**质检记录 id（ADR-0059）：
+  // 抽屉表单里没有这个字段，只能从详情下发的 `qcRounds[]` 取最后一轮。
+  // 不补这一步时，点"质检通过"会被服务端判 400「payload.qcCheckId 必填」——
+  // Round-4 桌面端实测踩到（见 docs/qa/round-4/ROUND-4-REPORT 的 R121）。
+  if (props.action && (props.action.code === "PASS_QC" || props.action.code === "QC_RETURN")) {
+    const rounds = props.order?.qcRounds ?? [];
+    const latest = rounds.length > 0 ? rounds[rounds.length - 1] : null;
+    if (latest?.qcCheckId) {
+      payload.qcCheckId = latest.qcCheckId;
+    }
+  }
+  return payload;
 }
 
 function requestSubmit(): void {

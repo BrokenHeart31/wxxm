@@ -32,8 +32,11 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: "登录", hideInNav: true, perms: [] } satisfies RouteMetaShape
   },
 
-  // 设备模型实验台（Round-3 Phase 7）：只在开发期注册，不进生产包，不接业务数据。
-  ...(import.meta.env.DEV
+  // 设备模型实验台（Round-3 Phase 7）：**默认不进生产包**，只在两种情况下注册——
+  //   ① 开发服务器（import.meta.env.DEV）；
+  //   ② 显式以 VITE_ENABLE_MODEL_LAB=1 构建的"模型评审包"（Round-4 Phase 3 验收用）。
+  // 为什么不常驻：它不接业务数据、免登录，生产环境暴露等于给未授权访问开一个口子。
+  ...(import.meta.env.DEV || import.meta.env.VITE_ENABLE_MODEL_LAB === "1"
     ? [
         {
           path: "/lab/models",

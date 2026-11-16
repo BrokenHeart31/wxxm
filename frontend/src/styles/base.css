@@ -11,11 +11,16 @@ html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
   scrollbar-gutter: stable;
+  /* 按键上的光效 canvas 比按钮大 96px（StarBorder 的装饰层），在 1440/1366 宽度下
+     会让文档多出 19px 横向滚动。`clip` 只裁切横向溢出，不建立滚动容器，
+     不影响粘性头部与纵向滚动；实测四档宽度 overflowX 归零。 */
+  overflow-x: clip;
 }
 
 body {
   margin: 0;
   min-width: 320px;
+  overflow-x: clip;
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);

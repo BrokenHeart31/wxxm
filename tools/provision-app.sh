@@ -65,8 +65,14 @@ fi
 for s in "${SCHEMAS[@]}"; do
   ok=0
   for a in "${ALLOWED_SCHEMAS[@]}"; do [ "$s" = "$a" ] && ok=1; done
+  # 隔离库按前缀放行（与 db/scripts/provision-migrator.sh 及 db/scripts/migrate.sh 保持同一套白名单）：
+  # Round-4 双实例并发验收需要在一次性隔离库上跑应用账号，否则只能靠 root 旁路授权，
+  # 那会与"应用账号不得持有 DDL"的最小权限纪律冲突。
+  case "${s}" in
+    wxxm_it_*|wxxm_e2e_*) ok=1 ;;
+  esac
   if [ "$ok" -ne 1 ]; then
-    echo "[FAIL] 拒绝执行：schema '${s}' 不在白名单（禁止 lims / wxxm / mysql / sys / performance_schema）" >&2
+    echo "[FAIL] 拒绝执行：schema '${s}' 不在白名单（${ALLOWED_SCHEMAS[*]} / wxxm_it_* / wxxm_e2e_*；禁止 lims / wxxm / mysql / sys / performance_schema）" >&2
     exit 1
   fi
 done
