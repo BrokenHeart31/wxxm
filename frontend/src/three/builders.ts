@@ -65,409 +65,720 @@ function cylinder(radius: number, height: number, material: THREE.Material, segm
 /* -------------------------------------------------------------------------- */
 /*                                  笔记本                                     */
 /* -------------------------------------------------------------------------- */
+/**
+ * 14 英寸笔记本（场景单位按 cm：31.2 × 22.0 × 1.5）。
+ *
+ * <p>坐标约定（与平板一致）：X 宽、Y 深、Z 厚；`z = 0` 是键盘面，内部件都在 `z < 0` 的腔体里。
+ * 屏幕以**后缘铰链**为轴打开约 100°，不是一个平放的板。
+ *
+ * <p>结构分层：底壳（腔体/脚垫/进风/螺柱）→ 键盘（78 个独立键帽 + 背光）→ 触控板（玻璃/支架/排线）
+ * → 主板（CPU/GPU/供电/屏蔽罩/连接座）→ 散热（双热管 + 双鳍片 + 冷板）→ 双风扇（各 11 片叶）
+ * → 电池（4 芯 + BMS）→ 扬声器 → 接口 → 电源键 → 摄像头 → SSD → 内存 → 屏幕总成。
+ *
+ * <p>诚实边界：通用结构示意模型，不是任何厂商的拆机图；尺寸按公开的 14 寸机型比例估算。
+ */
 function buildLaptop(): DeviceBuild {
   const root = new THREE.Group();
   const parts = new Map<string, THREE.Object3D>();
 
-  const W = 32;
-  const D = 22;
+  const W = 31.2;
+  const D = 22.0;
+  const halfW = W / 2;
+  const halfD = D / 2;
+  const FLOOR = -1.22; // 底壳内表面
+  const DECK = 0; // 键盘面
 
-  /* ---- 底壳 ---- */
-  const bottom = markPart(
-    new THREE.Group(),
-    { id: "chassis-bottom", name: "底壳（D 面）", explode: [0, -11, 0], stage: 1 }
-  );
-  const bottomPlate = rounded(W, 0.5, D, 0.22, kit.aluminumDark);
-  bottomPlate.position.y = -1.05;
+  /* ---------------- 1. 底壳（腔体 + 脚垫 + 进风 + 螺柱） ---------------- */
+  const bottom = markPart(new THREE.Group(), {
+    id: "chassis-bottom",
+    name: "底壳（CNC 一体）",
+    explode: [0, 0, -9],
+    stage: 1
+  });
+  const bottomPlate = rounded(W, D, 0.16, 0.55, kit.aluminum);
+  bottomPlate.position.z = FLOOR - 0.08;
   bottom.add(bottomPlate);
-  // 侧壁：静止时包住内部件，拆解到 stage1 时随底壳下移而露出内部结构。
-  const shell = rounded(W - 0.5, 1.45, D - 0.5, 0.24, kit.aluminumDark);
-  shell.position.y = -0.24;
-  bottom.add(shell);
-  // 脚垫：细节但让模型"落地"
-  for (const [x, z] of [
-    [-12, -8],
-    [12, -8],
-    [-12, 8],
-    [12, 8]
-  ] as const) {
-    const foot = cylinder(0.7, 0.16, kit.rubber, 16);
-    foot.position.set(x, -1.38, z);
+  // 四周腔壁（前后左右各一条，围成托盘）
+  const wallH = 1.0;
+  const walls: Array<[number, number, number, number, number]> = [
+    [W - 0.2, 0.12, wallH, 0, halfD - 0.06],
+    [W - 0.2, 0.12, wallH, 0, -halfD + 0.06],
+    [0.12, D - 0.24, wallH, halfW - 0.06, 0],
+    [0.12, D - 0.24, wallH, -halfW + 0.06, 0]
+  ];
+  for (const [w, d, h, x, y] of walls) {
+    const wall = box(w, d, h, kit.aluminumDark);
+    wall.position.set(x, y, FLOOR + h / 2);
+    bottom.add(wall);
+  }
+  // 键盘面框（顶盖，中间镂空由键盘/触控板填充）
+  const deck = box(W - 0.24, D - 0.24, 0.08, kit.aluminum);
+  deck.position.set(0, 0, DECK - 0.04);
+  bottom.add(deck);
+  // 脚垫 4 个
+  for (const [x, y] of [[-halfW + 2.2, -halfD + 1.8], [halfW - 2.2, -halfD + 1.8], [-halfW + 2.2, halfD - 3.6], [halfW - 2.2, halfD - 3.6]] as const) {
+    const foot = cylinder(0.42, 0.16, kit.rubber, 20);
+    foot.rotation.x = Math.PI / 2;
+    foot.position.set(x, y, FLOOR - 0.2);
     bottom.add(foot);
+  }
+  // 进风格栅（左右两条）
+  for (let i = 0; i < 9; i++) {
+    for (const side of [-1, 1]) {
+      const slat = box(2.6, 0.5, 0.04, kit.rubber);
+      slat.position.set(side * 10.6, -7.2 + i * 0.62, FLOOR - 0.02);
+      bottom.add(slat);
+    }
+  }
+  // 螺柱 8 个
+  for (const [x, y] of [
+    [-halfW + 1.6, -halfD + 1.6], [halfW - 1.6, -halfD + 1.6],
+    [-halfW + 1.6, halfD - 1.6], [halfW - 1.6, halfD - 1.6],
+    [-6.5, -halfD + 1.6], [6.5, -halfD + 1.6], [-6.5, halfD - 1.6], [6.5, halfD - 1.6]
+  ] as const) {
+    const boss = cylinder(0.2, 0.85, kit.aluminumDark, 12);
+    boss.position.set(x, y, FLOOR + 0.42);
+    bottom.add(boss);
   }
   root.add(bottom);
   parts.set("chassis-bottom", bottom);
 
-  /* ---- 主板 ---- */
-  const board = markPart(
-    new THREE.Group(),
-    { id: "laptop-mainboard", name: "主板", explode: [0, 6.5, -1], stage: 3 }
-  );
-  const pcb = box(26, 0.18, 10.5, kit.pcb);
-  pcb.position.set(0, -0.55, -4.2);
+  /* ---------------- 2. 屏幕总成（铰链 + 盖板/面板/背光/边框/天线） ---------------- */
+  const lid = markPart(new THREE.Group(), {
+    id: "laptop-display",
+    name: "屏幕总成",
+    explode: [0, 0, 13],
+    stage: 1
+  });
+  const lidInner = new THREE.Group();
+  lidInner.position.set(0, -D * 0.465, 0); // 闭合时覆盖机身；铰链在 y=0
+  lid.add(lidInner);
+  const lidShell = rounded(W, D * 0.93, 0.14, 0.5, kit.aluminum);
+  lidShell.position.z = -0.09;
+  lidInner.add(lidShell);
+  const lidBezel = rounded(W - 0.5, D * 0.93 - 0.5, 0.08, 0.4, kit.plastic);
+  lidBezel.position.z = 0.0;
+  lidInner.add(lidBezel);
+  const lcd = box(W - 1.4, D * 0.93 - 1.5, 0.05, kit.screen);
+  lcd.position.z = 0.05;
+  lidInner.add(lcd);
+  const backlight = box(W - 1.4, D * 0.93 - 1.5, 0.03, kit.glass);
+  backlight.position.z = 0.01;
+  lidInner.add(backlight);
+  const lidGlass = rounded(W - 0.5, D * 0.93 - 0.5, 0.04, 0.4, kit.glass);
+  lidGlass.position.z = 0.1;
+  lidInner.add(lidGlass);
+  // 天线窗（顶部两条，位于屏幕上方边框）
+  for (const x of [-9, 9]) {
+    const ant = box(6, 0.4, 0.03, kit.rubber);
+    ant.position.set(x, D * 0.465 - 0.45, 0.12);
+    lidInner.add(ant);
+  }
+  // 铰链罩 ×2
+  for (const x of [-11, 11]) {
+    const cover = cylinder(0.4, 2.4, kit.aluminumDark, 16);
+    cover.rotation.z = Math.PI / 2;
+    cover.position.set(x, -0.2, -0.05);
+    lid.add(cover);
+  }
+  lid.position.set(0, halfD - 0.12, 0.06);
+  lid.rotation.x = -1.83; // 打开约 105°：屏幕立起并向后倾（本地 -Y 是用户侧）
+  root.add(lid);
+  parts.set("laptop-display", lid);
+
+  /* ---------------- 3. 键盘（78 个独立键帽 + 背光层） ---------------- */
+  const keyboard = markPart(new THREE.Group(), {
+    id: "keyboard",
+    name: "键盘（78 键）",
+    explode: [0, 0, 3.2],
+    stage: 2
+  });
+  const kbWell = box(26.6, 9.4, 0.06, kit.plastic);
+  kbWell.position.set(0, 4.4, DECK - 0.07);
+  keyboard.add(kbWell);
+  // 背光层做成深色底板：键帽之间露出的应是键盘底板，不是发光面
+  const kbBl = box(26.2, 9.0, 0.02, kit.rubber);
+  kbBl.position.set(0, 4.4, DECK + 0.01);
+  keyboard.add(kbBl);
+  const rowY = [8.2, 6.55, 4.9, 3.25, 1.6];
+  const rowKeyCount = [14, 14, 13, 12, 8];
+  for (let r = 0; r < rowY.length; r++) {
+    const count = rowKeyCount[r];
+    const keyW = 25.6 / count - 0.12;
+    for (let c = 0; c < count; c++) {
+      const isSpace = r === 4 && c >= 2 && c <= 5;
+      const w = isSpace ? keyW * 4 + 0.36 : keyW;
+      const cap = rounded(w, 1.32, 0.1, 0.06, kit.aluminumDark);
+      cap.position.set(-12.8 + c * (keyW + 0.12) + w / 2, rowY[r], DECK + 0.06);
+      keyboard.add(cap);
+    }
+  }
+  root.add(keyboard);
+  parts.set("keyboard", keyboard);
+
+  /* ---------------- 4. 触控板（玻璃 + 支架 + 排线） ---------------- */
+  const trackpad = markPart(new THREE.Group(), {
+    id: "trackpad",
+    name: "触控板",
+    explode: [0, 0, -2.2],
+    stage: 2
+  });
+  const tpGlass = rounded(11.6, 6.6, 0.06, 0.28, kit.glass);
+  tpGlass.position.set(0, -4.9, DECK + 0.03);
+  trackpad.add(tpGlass);
+  const tpBracket = rounded(11.2, 6.2, 0.1, 0.2, kit.aluminumDark);
+  tpBracket.position.set(0, -4.9, DECK - 0.06);
+  trackpad.add(tpBracket);
+  const tpFlex = box(4.6, 0.5, 0.03, kit.gold);
+  tpFlex.position.set(0, -7.6, DECK - 0.1);
+  trackpad.add(tpFlex);
+  root.add(trackpad);
+  parts.set("trackpad", trackpad);
+
+  /* ---------------- 5. 主板（CPU/GPU/内存槽/供电/屏蔽罩/连接座） ---------------- */
+  const board = markPart(new THREE.Group(), {
+    id: "laptop-mainboard",
+    name: "主板",
+    explode: [0, 0, 4.2],
+    stage: 3
+  });
+  const pcb = box(13.2, 9.6, 0.09, kit.pcb);
+  pcb.position.set(-4.6, 3.2, FLOOR + 0.42);
   board.add(pcb);
-  for (const [x, z, w, d] of [
-    [-7.5, -6.4, 4.2, 3.4],
-    [0.5, -5.2, 3.2, 3.2],
-    [7.6, -6.2, 3.8, 2.6],
-    [-2.4, -1.6, 2.2, 1.6]
-  ] as const) {
-    const chipMesh = box(w, 0.22, d, kit.chip);
-    chipMesh.position.set(x, -0.36, z);
-    board.add(chipMesh);
+  const cpu = box(2.6, 2.6, 0.1, kit.chip);
+  cpu.position.set(-6.2, 5.2, FLOOR + 0.52);
+  board.add(cpu);
+  const cpuIhs = box(2.0, 2.0, 0.05, kit.copper);
+  cpuIhs.position.set(-6.2, 5.2, FLOOR + 0.6);
+  board.add(cpuIhs);
+  const gpu = box(2.2, 1.8, 0.1, kit.chip);
+  gpu.position.set(-3.4, 5.4, FLOOR + 0.52);
+  board.add(gpu);
+  for (let i = 0; i < 6; i++) {
+    const choke = box(0.7, 0.7, 0.14, kit.chip);
+    choke.position.set(-9.4 + (i % 3) * 0.9, 3.0 - Math.floor(i / 3) * 0.95, FLOOR + 0.5);
+    board.add(choke);
   }
-  // 内存插槽与接口针脚
-  for (let i = 0; i < 2; i += 1) {
-    const slot = box(8.4, 0.16, 0.5, kit.plastic);
-    slot.position.set(-6.4, -0.4, -0.2 + i * 1.1);
-    board.add(slot);
+  const shields: Array<[number, number, number, number]> = [
+    [-1.2, 6.4, 3.2, 2.0],
+    [-1.2, 4.0, 2.6, 1.6],
+    [-8.0, 1.2, 3.0, 1.6]
+  ];
+  for (const [sx, sy, sw, sh] of shields) {
+    const shield = box(sw, sh, 0.08, kit.aluminumDark);
+    shield.position.set(sx, sy, FLOOR + 0.5);
+    board.add(shield);
   }
-  const goldEdge = box(5.6, 0.06, 0.5, kit.gold);
-  goldEdge.position.set(0, -0.4, -9.2);
-  board.add(goldEdge);
+  for (const [x, y, w] of [[-1.0, 8.2, 1.4], [0.6, 7.4, 1.0], [0.4, 1.6, 0.8], [0.4, 2.6, 0.8]] as const) {
+    const conn = box(w, 0.3, 0.12, kit.plastic);
+    conn.position.set(x, y, FLOOR + 0.5);
+    board.add(conn);
+  }
   root.add(board);
   parts.set("laptop-mainboard", board);
 
-  /* ---- 散热模组 ---- */
-  const cooling = markPart(
-    new THREE.Group(),
-    { id: "heatsink", name: "散热模组（热管 + 均热板）", explode: [0, 10, -3], stage: 3 }
-  );
-  const plate = rounded(9.5, 0.22, 7.2, 0.1, kit.copper);
-  plate.position.set(0, 0.05, -4.6);
-  cooling.add(plate);
-  for (let i = 0; i < 3; i += 1) {
-    const pipe = cylinder(0.28, 13, kit.copper, 18);
+  /* ---------------- 6. 散热（双热管 + 双鳍片 + 冷板） ---------------- */
+  const cooling = markPart(new THREE.Group(), {
+    id: "heatsink",
+    name: "散热模组",
+    explode: [0, 0, 6.0],
+    stage: 3
+  });
+  for (const y of [5.2, 3.6]) {
+    const pipe = cylinder(0.2, 8.6, kit.copper, 14);
     pipe.rotation.z = Math.PI / 2;
-    pipe.position.set(0, 0.12 + i * 0.02, -6 + i * 1.6);
+    pipe.position.set(-3.8, y, FLOOR + 0.66);
     cooling.add(pipe);
+    const bend = cylinder(0.2, 2.6, kit.copper, 14);
+    bend.rotation.x = Math.PI / 2;
+    bend.position.set(0.6, y, FLOOR + 0.66);
+    cooling.add(bend);
   }
-  const finStack = new THREE.Group();
-  for (let i = 0; i < 16; i += 1) {
-    const fin = box(0.12, 1.5, 4.4, kit.aluminum);
-    fin.position.set(-5 + i * 0.66, 0.8, -8.4);
-    finStack.add(fin);
+  const coldPlate = box(3.4, 2.4, 0.12, kit.copper);
+  coldPlate.position.set(-5.2, 4.6, FLOOR + 0.64);
+  cooling.add(coldPlate);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 14; i++) {
+      const fin = box(0.05, 3.2, 0.8, kit.copper);
+      fin.position.set(side * (8.0 + i * 0.13), 3.4, FLOOR + 0.55);
+      cooling.add(fin);
+    }
   }
-  cooling.add(finStack);
   root.add(cooling);
   parts.set("heatsink", cooling);
 
-  /* ---- 双风扇 ---- */
-  for (const [id, name, x] of [
-    ["fan-left", "左侧风扇", -9.6],
-    ["fan-right", "右侧风扇", 9.6]
-  ] as const) {
-    const fanGroup = markPart(
-      new THREE.Group(),
-      { id, name, explode: [x > 0 ? 4 : -4, 9, -4], stage: 3 }
-    );
-    const housing = cylinder(3.1, 0.9, kit.fan, 28);
-    housing.position.set(x, 0.1, -7.4);
+  /* ---------------- 7. 双风扇（各 11 片叶 + 轮毂 + 外框） ---------------- */
+  for (const [id, name, x] of [["fan-left", "左风扇", -11.6], ["fan-right", "右风扇", 9.4]] as const) {
+    const fanGroup = markPart(new THREE.Group(), { id, name, explode: [x < 0 ? -7 : 7, 0, 5.4], stage: 3 });
+    const housing = cylinder(2.2, 0.42, kit.fan, 28);
+    housing.position.set(x, 2.6, FLOOR + 0.42);
     fanGroup.add(housing);
-    const hub = cylinder(0.9, 1.0, kit.aluminumDark, 20);
-    hub.position.set(x, 0.18, -7.4);
+    const rim = cylinder(2.35, 0.12, kit.aluminumDark, 28);
+    rim.position.set(x, 2.6, FLOOR + 0.66);
+    fanGroup.add(rim);
+    const hub = cylinder(0.52, 0.3, kit.aluminumDark, 18);
+    hub.position.set(x, 2.6, FLOOR + 0.62);
     fanGroup.add(hub);
-    const blades = new THREE.Group();
-    for (let i = 0; i < 9; i += 1) {
-      const blade = box(2.1, 0.08, 0.55, kit.fan);
-      blade.position.set(1.5, 0.24, 0);
-      const pivot = new THREE.Group();
-      pivot.rotation.y = (i / 9) * Math.PI * 2;
-      pivot.position.set(x, 0.2, -7.4);
-      pivot.add(blade);
-      blades.add(pivot);
+    for (let b = 0; b < 11; b++) {
+      const blade = box(1.5, 0.45, 0.04, kit.fan);
+      const angle = (b / 11) * Math.PI * 2;
+      blade.position.set(x + Math.cos(angle) * 1.2, 2.6 + Math.sin(angle) * 1.2, FLOOR + 0.62);
+      blade.rotation.z = angle + 0.5;
+      fanGroup.add(blade);
     }
-    fanGroup.add(blades);
     root.add(fanGroup);
     parts.set(id, fanGroup);
   }
 
-  /* ---- 电池（三芯） ---- */
-  const battery = markPart(
-    new THREE.Group(),
-    { id: "laptop-battery", name: "电池总成", explode: [0, -5.5, 2.5], stage: 3 }
-  );
-  for (let i = 0; i < 3; i += 1) {
-    const cell = rounded(8.4, 0.75, 12.4, 0.16, kit.battery);
-    cell.position.set(-9.2 + i * 9.2, -0.55, 3.2);
+  /* ---------------- 8. 电池（4 片电芯 + BMS + 排线） ---------------- */
+  const battery = markPart(new THREE.Group(), {
+    id: "laptop-battery",
+    name: "电池（4 芯）",
+    explode: [0, 0, -4.6],
+    stage: 3
+  });
+  const cells: Array<[number, number, number, number]> = [
+    [-10.2, -6.6, 8.2, 4.0], [-1.0, -6.6, 8.2, 4.0], [8.2, -6.6, 8.2, 4.0], [15.8, -6.6, 4.8, 4.0]
+  ];
+  for (const [x, y, w, h] of cells) {
+    const cell = rounded(w, h, 0.5, 0.12, kit.battery);
+    cell.position.set(x, y, FLOOR + 0.32);
     battery.add(cell);
-    const stripe = box(7.2, 0.06, 0.5, kit.gold);
-    stripe.position.set(-9.2 + i * 9.2, -0.12, 8.6);
-    battery.add(stripe);
   }
+  const bms = box(3.0, 1.2, 0.08, kit.pcb);
+  bms.position.set(11.6, -3.6, FLOOR + 0.34);
+  battery.add(bms);
+  const bmsFlex = box(6.2, 0.36, 0.03, kit.gold);
+  bmsFlex.position.set(2.2, -3.6, FLOOR + 0.36);
+  battery.add(bmsFlex);
   root.add(battery);
   parts.set("laptop-battery", battery);
 
-  /* ---- SSD / 内存 ---- */
-  const ssd = markPart(new THREE.Group(), { id: "ssd", name: "固态硬盘（M.2）", explode: [3, 12, 1], stage: 4 });
-  const ssdBoard = box(6.4, 0.12, 2.0, kit.pcb);
-  ssdBoard.position.set(5.6, 0.1, -1.2);
-  ssd.add(ssdBoard);
-  const ssdChip = box(2.0, 0.16, 1.4, kit.chip);
-  ssdChip.position.set(5.6, 0.22, -1.2);
-  ssd.add(ssdChip);
-  root.add(ssd);
-  parts.set("ssd", ssd);
-
-  const memory = markPart(new THREE.Group(), { id: "memory", name: "内存插槽", explode: [-3, 12, 1], stage: 4 });
-  for (let i = 0; i < 2; i += 1) {
-    const stick = box(8.2, 0.1, 1.4, kit.pcb);
-    stick.position.set(-7.4, 0.06, 0.6 + i * 1.4);
-    memory.add(stick);
-  }
-  root.add(memory);
-  parts.set("memory", memory);
-
-  /* ---- 键盘 ---- */
-  const keyboard = markPart(
-    new THREE.Group(),
-    { id: "keyboard", name: "键盘", explode: [0, 8.5, 0.5], stage: 2 }
-  );
-  // C 面：整块上盖（而不是只垫在键盘下面），静止时封住内部结构，
-  // 拆解时随键盘一起抬起，内部件才会露出。
-  const deck = rounded(31.4, 0.3, 21.2, 0.18, kit.plastic);
-  deck.position.set(0, 0.62, 0);
-  keyboard.add(deck);
-  const keyGeo = new RoundedBoxGeometry(1.62, 0.28, 1.62, 2, 0.16);
-  const keyMesh = new THREE.InstancedMesh(keyGeo, kit.plastic, 14 * 5);
-  const matrix = new THREE.Matrix4();
-  let index = 0;
-  for (let row = 0; row < 5; row += 1) {
-    for (let col = 0; col < 14; col += 1) {
-      matrix.makeTranslation(-10.9 + col * 1.68, 0.98, -6.6 + row * 1.66);
-      keyMesh.setMatrixAt(index, matrix);
-      index += 1;
-    }
-  }
-  keyMesh.instanceMatrix.needsUpdate = true;
-  keyMesh.castShadow = true;
-  keyboard.add(keyMesh);
-  root.add(keyboard);
-  parts.set("keyboard", keyboard);
-
-  /* ---- 触控板 ---- */
-  const trackpad = markPart(
-    new THREE.Group(),
-    { id: "trackpad", name: "触控板", explode: [0, 8.5, 5.5], stage: 2 }
-  );
-  const pad = rounded(10.2, 0.1, 6.4, 0.2, kit.glass);
-  pad.position.set(0, 0.92, 6.8);
-  trackpad.add(pad);
-  root.add(trackpad);
-  parts.set("trackpad", trackpad);
-
-  /* ---- 电源键 / 接口 ---- */
-  const power = markPart(
-    new THREE.Group(),
-    { id: "power-button", name: "电源键", explode: [0, 7, -9], stage: 4 }
-  );
-  const powerKey = cylinder(0.52, 0.22, kit.aluminum, 20);
-  powerKey.position.set(-14.2, 0.95, -9.4);
-  power.add(powerKey);
-  root.add(power);
-  parts.set("power-button", power);
-
-  const ports = markPart(
-    new THREE.Group(),
-    { id: "io-ports", name: "接口区域", explode: [0, 0, 12], stage: 4 }
-  );
-  for (const [x, z, w] of [
-    [-16, -5.4, 0.24],
-    [-16, -3.2, 0.24],
-    [16, -5.6, 0.24],
-    [16, -3.4, 0.24]
-  ] as const) {
-    const port = box(w, 0.5, 1.4, kit.plastic);
-    port.position.set(x, -0.6, z);
-    ports.add(port);
-  }
-  root.add(ports);
-  parts.set("io-ports", ports);
-
-  /* ---- 扬声器 ---- */
-  const speakers = markPart(
-    new THREE.Group(),
-    { id: "laptop-speakers", name: "扬声器", explode: [0, -3, 10], stage: 4 }
-  );
-  for (const x of [-13.2, 13.2]) {
-    const grill = box(5.2, 0.12, 1.5, kit.plastic);
-    grill.position.set(x, -0.9, 9.4);
-    speakers.add(grill);
+  /* ---------------- 9. 扬声器（左右音腔 + 振膜） ---------------- */
+  const speakers = markPart(new THREE.Group(), {
+    id: "laptop-speakers",
+    name: "扬声器",
+    explode: [0, 0, -2.8],
+    stage: 4
+  });
+  for (const side of [-1, 1]) {
+    const chamber = rounded(5.2, 2.2, 0.42, 0.1, kit.plastic);
+    chamber.position.set(side * 11.2, 0.2, FLOOR + 0.3);
+    speakers.add(chamber);
+    const diaphragm = cylinder(0.7, 0.14, kit.rubber, 22);
+    diaphragm.rotation.x = Math.PI / 2;
+    diaphragm.position.set(side * 11.2, 0.2, FLOOR + 0.5);
+    speakers.add(diaphragm);
   }
   root.add(speakers);
   parts.set("laptop-speakers", speakers);
 
-  /* ---- 屏幕总成（含 A 面与显示模组） ---- */
-  const lid = markPart(
-    new THREE.Group(),
-    { id: "laptop-display", name: "屏幕总成（A/B 面）", explode: [0, 13, -7], stage: 1 }
-  );
-  const lidShell = rounded(W, 0.55, 21, 0.24, kit.aluminum);
-  lidShell.position.set(0, 10.6, 0.2);
-  lid.add(lidShell);
-  const panel = box(29.4, 18.4, 0.12, kit.screen);
-  panel.position.set(0, 10.6, 0.52);
-  lid.add(panel);
-  const bezel = rounded(30.4, 19.4, 0.2, 0.2, kit.glass);
-  bezel.position.set(0, 10.6, 0.42);
-  lid.add(bezel);
-  // 屏幕内容：极简扫描线，而不是假装显示业务界面
-  for (let i = 0; i < 3; i += 1) {
-    const line = box(20 - i * 4, 0.06, 0.06, kit.label);
-    line.position.set(0, 8.2 + i * 2.4, 0.62);
-    lid.add(line);
+  /* ---------------- 10. 接口（USB-C ×2 / HDMI / 音频 / SD） ---------------- */
+  const ports = markPart(new THREE.Group(), {
+    id: "io-ports",
+    name: "接口",
+    explode: [0, 0, 0],
+    stage: 4
+  });
+  const portSpecs: Array<[number, number, number, number]> = [
+    [-halfW + 0.02, -3.2, 0.5, 0.85],
+    [-halfW + 0.02, -5.0, 0.5, 0.85],
+    [halfW - 0.02, -3.4, 0.5, 0.7],
+    [halfW - 0.02, -5.2, 0.5, 0.45],
+    [halfW - 0.02, 6.4, 0.55, 0.3]
+  ];
+  for (const [x, y, h, d] of portSpecs) {
+    const shell = box(0.28, h, d, kit.aluminumDark);
+    shell.position.set(x, y, FLOOR + 0.55);
+    ports.add(shell);
+    const tongue = box(0.16, h * 0.6, d * 0.6, kit.gold);
+    tongue.position.set(x - Math.sign(x) * 0.05, y, FLOOR + 0.55);
+    ports.add(tongue);
   }
-  lid.position.set(0, 0.7, -11);
-  lid.rotation.x = -Math.PI / 2.34;
-  root.add(lid);
-  parts.set("laptop-display", lid);
+  const jack = cylinder(0.26, 0.28, kit.rubber, 18);
+  jack.rotation.z = Math.PI / 2;
+  jack.position.set(-halfW + 0.06, 6.6, FLOOR + 0.55);
+  ports.add(jack);
+  root.add(ports);
+  parts.set("io-ports", ports);
 
-  /* ---- 摄像头（挂在屏幕组内，随屏幕一起动） ---- */
-  const webcam = markPart(
-    new THREE.Group(),
-    { id: "webcam", name: "摄像头与麦克风", explode: [0, 3.5, 1.5], stage: 4 }
-  );
-  const cam = cylinder(0.34, 0.14, kit.glass, 18);
-  cam.rotation.x = Math.PI / 2;
-  cam.position.set(0, 19.4, 0.62);
-  webcam.add(cam);
-  lid.add(webcam);
-  parts.set("webcam", webcam);
+  /* ---------------- 11. 电源键（指纹环） ---------------- */
+  const power = markPart(new THREE.Group(), {
+    id: "power-button",
+    name: "电源键",
+    explode: [0, 0, 1.6],
+    stage: 4
+  });
+  const powerKey = cylinder(0.48, 0.1, kit.aluminumDark, 20);
+  powerKey.position.set(13.6, 9.2, DECK + 0.05);
+  power.add(powerKey);
+  const ring = cylinder(0.6, 0.03, kit.gold, 24);
+  ring.position.set(13.6, 9.2, DECK + 0.01);
+  power.add(ring);
+  root.add(power);
+  parts.set("power-button", power);
 
-  /* ---- 转轴（随底壳，用于空间参照） ---- */
-  const hinge = new THREE.Group();
-  for (const x of [-9.5, 9.5]) {
-    const joint = cylinder(0.5, 3.4, kit.aluminumDark, 18);
-    joint.rotation.z = Math.PI / 2;
-    joint.position.set(x, 0.55, -10.8);
-    hinge.add(joint);
+  /* ---------------- 12. 摄像头模组 ---------------- */
+  const cam = markPart(new THREE.Group(), {
+    id: "webcam",
+    name: "摄像头",
+    explode: [0, 0, 3.0],
+    stage: 4
+  });
+  const camBody = box(1.4, 0.42, 0.14, kit.plastic);
+  camBody.position.set(0, D * 0.465 - 0.42, 0.14);
+  cam.add(camBody);
+  const camLens = cylinder(0.14, 0.05, kit.glass, 16);
+  camLens.rotation.x = Math.PI / 2;
+  camLens.position.set(0, D * 0.465 - 0.42, 0.22);
+  cam.add(camLens);
+  lidInner.add(cam);
+  parts.set("webcam", cam);
+
+  /* ---------------- 13. SSD（M.2 2280） ---------------- */
+  const ssd = markPart(new THREE.Group(), { id: "ssd", name: "固态硬盘（M.2）", explode: [3.0, 0, 2.0], stage: 4 });
+  const ssdPcb = box(6.4, 1.9, 0.05, kit.pcb);
+  ssdPcb.position.set(-1.2, -1.2, FLOOR + 0.36);
+  ssd.add(ssdPcb);
+  for (let i = 0; i < 4; i++) {
+    const nand = box(1.2, 1.2, 0.09, kit.chip);
+    nand.position.set(-3.4 + i * 1.5, -1.2, FLOOR + 0.42);
+    ssd.add(nand);
   }
-  root.add(hinge);
+  const fingers = box(0.5, 1.6, 0.03, kit.gold);
+  fingers.position.set(-4.8, -1.2, FLOOR + 0.36);
+  ssd.add(fingers);
+  root.add(ssd);
+  parts.set("ssd", ssd);
 
-  return { root, parts, size: { x: W, y: 22, z: D } };
+  /* ---------------- 14. 内存（两条 SO-DIMM） ---------------- */
+  const memory = markPart(new THREE.Group(), { id: "memory", name: "内存插槽", explode: [3.0, 0, 3.2], stage: 4 });
+  for (let m = 0; m < 2; m++) {
+    const dimm = box(6.8, 0.85, 0.05, kit.pcb);
+    dimm.position.set(-0.6, 0.9 + m * 1.05, FLOOR + 0.36);
+    memory.add(dimm);
+    for (let i = 0; i < 8; i++) {
+      const pkg = box(0.55, 0.55, 0.07, kit.chip);
+      pkg.position.set(-3.4 + i * 0.85, 0.9 + m * 1.05, FLOOR + 0.42);
+      memory.add(pkg);
+    }
+  }
+  root.add(memory);
+  parts.set("memory", memory);
+
+  // 场景相机固定在 (+X, +Y, +Z) 方向；笔记本的"用户侧"是 -Y，整体转 180° 让屏幕正面朝向相机
+  root.rotation.z = Math.PI;
+
+  // 场景是 **Y 轴向上**（阴影平面 `rotation.x = -90°` 落在 XZ 平面），而本文件统一按
+  // "X 宽 / Y 深 / Z 厚"建模。这里把整台机器绕 X 轴转 -90°，让"厚"的方向立起来，
+  // 机身平放在地面上；同时本地 -Y（用户侧）正好朝 +Z（相机侧），打开屏幕后是正面视角。
+  const stage = new THREE.Group();
+  stage.add(root);
+  stage.rotation.x = -Math.PI / 2;
+  stage.position.y = 1.3; // 抬到底面之上，避免与阴影平面穿插
+
+  return { root: stage, parts, size: { x: W, y: D, z: 18 } };
 }
 
 /* -------------------------------------------------------------------------- */
-/*                                   手机                                      */
-/* -------------------------------------------------------------------------- */
+/**
+ * 6.1 英寸直板旗舰（场景单位 cm：7.15 × 14.76 × 0.79，厚度做了 1.6 倍夸张便于观察）。
+ *
+ * <p>与平板/笔记本同一套部件纪律：中框是"边框 + 内腔 + 天线断点 + 螺柱"的装配体，
+ * 屏幕是玻璃/OCA/触控/发光层四层，主板带 SoC 屏蔽罩与 5 个连接座，电池是双电芯 + BMS + 拉胶。
+ */
 function buildPhone(): DeviceBuild {
   const root = new THREE.Group();
   const parts = new Map<string, THREE.Object3D>();
-  const W = 7.2;
-  const H = 15.2;
 
-  const body = markPart(new THREE.Group(), { id: "chassis-middle", name: "中框与后盖", explode: [0, 0, -6.5], stage: 1 });
-  const frame = rounded(W, H, 0.72, 0.5, kit.aluminum);
-  frame.position.z = -0.36;
-  body.add(frame);
-  const backGlass = rounded(W - 0.24, H - 0.24, 0.1, 0.45, kit.plastic);
-  backGlass.position.z = -0.78;
+  const W = 7.15;
+  const H = 14.76;
+  const T = 0.79;
+  const halfW = W / 2;
+  const halfH = H / 2;
+
+  /* ---------------- 1. 中框与后盖 ---------------- */
+  const body = markPart(new THREE.Group(), {
+    id: "chassis-middle",
+    name: "中框与后盖",
+    explode: [0, 0, -5.5],
+    stage: 1
+  });
+  // 边框：四条边（真实机型的中框是铣削环）
+  for (const [w, h, x, y] of [
+    [W, 0.16, 0, halfH - 0.08], [W, 0.16, 0, -halfH + 0.08],
+    [0.16, H - 0.32, halfW - 0.08, 0], [0.16, H - 0.32, -halfW + 0.08, 0]
+  ] as const) {
+    const rail = rounded(w, h, T, 0.07, kit.aluminum);
+    rail.position.set(x, y, 0);
+    body.add(rail);
+  }
+  // 内腔底板
+  const innerPlate = rounded(W - 0.3, H - 0.3, 0.08, 0.1, kit.aluminumDark);
+  innerPlate.position.z = -T / 2 + 0.1;
+  body.add(innerPlate);
+  // 天线断点（四角注塑条）
+  for (const [x, y] of [[-halfW + 0.08, halfH - 0.9], [halfW - 0.08, halfH - 0.9], [-halfW + 0.08, -halfH + 0.9], [halfW - 0.08, -halfH + 0.9]] as const) {
+    const strip = box(0.18, 1.2, T * 0.9, kit.rubber);
+    strip.position.set(x, y, 0);
+    body.add(strip);
+  }
+  // 螺柱 6 个
+  for (const [x, y] of [[-2.6, 5.6], [2.6, 5.6], [-2.6, 0], [2.6, 0], [-2.6, -5.6], [2.6, -5.6]] as const) {
+    const boss = cylinder(0.1, 0.28, kit.aluminumDark, 10);
+    boss.rotation.x = Math.PI / 2;
+    boss.position.set(x, y, -0.1);
+    body.add(boss);
+  }
+  // 后盖玻璃 + 摄像头平台
+  const backGlass = rounded(W - 0.14, H - 0.14, 0.1, 0.42, kit.glass);
+  backGlass.position.z = -T / 2 - 0.02;
   body.add(backGlass);
+  const plateau = rounded(2.5, 2.5, 0.16, 0.3, kit.aluminumDark);
+  plateau.position.set(-1.85, halfH - 2.6, -T / 2 - 0.12);
+  body.add(plateau);
+  // 品牌标识（细长条）
+  const logo = box(1.1, 0.12, 0.02, kit.aluminum);
+  logo.position.set(0, -0.4, -T / 2 - 0.09);
+  body.add(logo);
   root.add(body);
   parts.set("chassis-middle", body);
 
-  const display = markPart(new THREE.Group(), { id: "display", name: "显示屏总成", explode: [0, 0, 7], stage: 1 });
-  const glass = rounded(W - 0.16, H - 0.16, 0.12, 0.45, kit.glass);
-  glass.position.z = 0.1;
-  display.add(glass);
-  const panel = box(W - 0.6, H - 0.6, 0.05, kit.screen);
-  panel.position.z = 0.02;
-  display.add(panel);
+  /* ---------------- 2. 显示屏总成（玻璃 / OCA / 触控 / 发光层 / 边框） ---------------- */
+  const display = markPart(new THREE.Group(), {
+    id: "display",
+    name: "显示屏总成",
+    explode: [0, 0, 6.0],
+    stage: 1
+  });
+  const coverGlass = rounded(W - 0.16, H - 0.16, 0.1, 0.45, kit.glass);
+  coverGlass.position.z = T / 2 - 0.05;
+  display.add(coverGlass);
+  const oca = box(W - 0.5, H - 0.5, 0.03, kit.glass);
+  oca.position.z = T / 2 - 0.12;
+  display.add(oca);
+  const touch = box(W - 0.5, H - 0.5, 0.03, kit.plastic);
+  touch.position.z = T / 2 - 0.16;
+  display.add(touch);
+  const oled = box(W - 0.7, H - 0.7, 0.05, kit.screen);
+  oled.position.z = T / 2 - 0.2;
+  display.add(oled);
+  const bezel = rounded(W - 0.3, H - 0.3, 0.04, 0.4, kit.rubber);
+  bezel.position.z = T / 2 - 0.23;
+  display.add(bezel);
+  // 听筒开孔（细长缝）
+  const slot = box(1.0, 0.05, 0.03, kit.rubber);
+  slot.position.set(0, halfH - 0.34, T / 2 - 0.02);
+  display.add(slot);
   root.add(display);
   parts.set("display", display);
 
-  const board = markPart(new THREE.Group(), { id: "mainboard", name: "主板", explode: [0, 4.5, -2.4], stage: 3 });
-  const pcb = box(3.6, 6.6, 0.12, kit.pcb);
-  pcb.position.set(0.2, 2.6, 0.0);
-  board.add(pcb);
-  for (const [x, y, w, h] of [
-    [-0.4, 4.6, 1.6, 1.6],
-    [1.0, 3.2, 1.2, 1.0],
-    [-0.2, 1.4, 1.0, 0.8]
-  ] as const) {
-    const chipMesh = box(w, h, 0.16, kit.chip);
-    chipMesh.position.set(x, y, 0.12);
-    board.add(chipMesh);
-  }
-  root.add(board);
-  parts.set("mainboard", board);
-
-  const camera = markPart(new THREE.Group(), { id: "rear-camera", name: "后置摄像头模组", explode: [0, 6.5, -2.5], stage: 2 });
-  const plateau = rounded(2.6, 2.6, 0.36, 0.28, kit.aluminumDark);
-  plateau.position.set(-1.9, 5.4, -0.86);
-  camera.add(plateau);
-  for (const [x, y] of [
-    [-2.5, 5.9],
-    [-1.3, 5.9],
-    [-1.9, 4.8]
-  ] as const) {
-    const lens = cylinder(0.42, 0.18, kit.glass, 20);
+  /* ---------------- 3. 后置三摄（镜环 / 镜筒 / 镜片 / 闪光 / LiDAR） ---------------- */
+  const camera = markPart(new THREE.Group(), {
+    id: "rear-camera",
+    name: "后置摄像头模组",
+    explode: [0, 6.0, -2.2],
+    stage: 2
+  });
+  const camPositions: Array<[number, number]> = [[-2.45, halfH - 2.2], [-1.25, halfH - 2.2], [-1.85, halfH - 3.4]];
+  for (const [x, y] of camPositions) {
+    const ring = cylinder(0.46, 0.1, kit.aluminumDark, 26);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(x, y, -T / 2 - 0.2);
+    camera.add(ring);
+    const barrel = cylinder(0.34, 0.16, kit.plastic, 22);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(x, y, -T / 2 - 0.13);
+    camera.add(barrel);
+    const lens = cylinder(0.26, 0.05, kit.glass, 22);
     lens.rotation.x = Math.PI / 2;
-    lens.position.set(x, y, -1.02);
+    lens.position.set(x, y, -T / 2 - 0.24);
     camera.add(lens);
   }
+  const flash = cylinder(0.2, 0.06, kit.label, 18);
+  flash.rotation.x = Math.PI / 2;
+  flash.position.set(-0.7, halfH - 3.4, -T / 2 - 0.16);
+  camera.add(flash);
+  const lidar = cylinder(0.16, 0.05, kit.rubber, 16);
+  lidar.rotation.x = Math.PI / 2;
+  lidar.position.set(-2.45, halfH - 3.4, -T / 2 - 0.16);
+  camera.add(lidar);
   root.add(camera);
   parts.set("rear-camera", camera);
 
-  const front = markPart(new THREE.Group(), { id: "front-camera", name: "前置摄像头", explode: [0, 8, 3], stage: 4 });
-  const dot = cylinder(0.26, 0.08, kit.glass, 18);
-  dot.rotation.x = Math.PI / 2;
-  dot.position.set(0.9, 6.6, 0.22);
-  front.add(dot);
+  /* ---------------- 4. 前置摄像头 ---------------- */
+  const front = markPart(new THREE.Group(), {
+    id: "front-camera",
+    name: "前置摄像头",
+    explode: [0, 8, 2.6],
+    stage: 4
+  });
+  const frontModule = box(0.5, 0.5, 0.1, kit.plastic);
+  frontModule.position.set(0.55, halfH - 0.42, T / 2 - 0.18);
+  front.add(frontModule);
+  const frontLens = cylinder(0.14, 0.04, kit.glass, 16);
+  frontLens.rotation.x = Math.PI / 2;
+  frontLens.position.set(0.55, halfH - 0.42, T / 2 - 0.1);
+  front.add(frontLens);
   root.add(front);
   parts.set("front-camera", front);
 
-  const battery = markPart(new THREE.Group(), { id: "battery", name: "电池总成", explode: [0, -3.5, -1.6], stage: 3 });
-  const cell = rounded(5.4, 7.8, 0.42, 0.18, kit.battery);
-  cell.position.set(0, -2.6, -0.05);
-  battery.add(cell);
-  const tail = box(3.2, 0.2, 0.3, kit.gold);
-  tail.position.set(0, 1.2, 0.0);
-  battery.add(tail);
+  /* ---------------- 5. 主板（L 形 PCB + SoC 屏蔽罩 + 连接座 + SIM） ---------------- */
+  const board = markPart(new THREE.Group(), {
+    id: "mainboard",
+    name: "主板",
+    explode: [0, 5.2, -1.6],
+    stage: 3
+  });
+  const upperPcb = box(W - 0.6, 4.2, 0.1, kit.pcb);
+  upperPcb.position.set(0, halfH - 2.6, 0);
+  board.add(upperPcb);
+  const lowerPcb = box(3.0, 3.4, 0.1, kit.pcb);
+  lowerPcb.position.set(1.5, halfH - 6.2, 0);
+  board.add(lowerPcb);
+  const soc = box(0.9, 0.9, 0.12, kit.chip);
+  soc.position.set(-0.9, halfH - 3.0, 0.1);
+  board.add(soc);
+  const socShield = box(1.1, 1.1, 0.04, kit.aluminumDark);
+  socShield.position.set(-0.9, halfH - 3.0, 0.17);
+  board.add(socShield);
+  // 屏蔽罩与芯片
+  for (const [x, y, w, h] of [[0.5, halfH - 2.6, 0.8, 0.7], [1.5, halfH - 3.4, 0.7, 0.6], [-2.2, halfH - 3.6, 0.9, 0.8], [1.5, halfH - 5.4, 0.8, 0.9]] as const) {
+    const shield = box(w, h, 0.08, kit.aluminumDark);
+    shield.position.set(x, y, 0.08);
+    board.add(shield);
+  }
+  // 连接座 ×5
+  for (const [x, y, w] of [[-2.6, halfH - 4.6, 0.7], [-2.6, halfH - 5.2, 0.5], [2.4, halfH - 4.4, 0.6], [0.2, halfH - 4.6, 0.5], [2.4, halfH - 6.0, 0.4]] as const) {
+    const conn = box(w, 0.24, 0.12, kit.plastic);
+    conn.position.set(x, y, 0.1);
+    board.add(conn);
+  }
+  // SIM 卡托
+  const sim = box(1.0, 0.8, 0.06, kit.gold);
+  sim.position.set(-2.6, halfH - 1.2, 0.02);
+  board.add(sim);
+  // 石墨散热片（贴在主板背面）
+  const graphite = box(W - 1.0, 4.0, 0.02, kit.rubber);
+  graphite.position.set(0, halfH - 2.6, -0.06);
+  board.add(graphite);
+  root.add(board);
+  parts.set("mainboard", board);
+
+  /* ---------------- 6. 电池（双电芯 + BMS + 拉胶条） ---------------- */
+  const battery = markPart(new THREE.Group(), {
+    id: "battery",
+    name: "电池总成",
+    explode: [0, -3.0, -0.8],
+    stage: 3
+  });
+  const cell1 = rounded(W - 0.5, 5.6, 0.34, 0.1, kit.battery);
+  cell1.position.set(0, -1.2, 0);
+  battery.add(cell1);
+  const cell2 = rounded(W - 0.5, 3.6, 0.34, 0.1, kit.battery);
+  cell2.position.set(0, -6.0, 0);
+  battery.add(cell2);
+  const bms = box(1.6, 0.8, 0.06, kit.pcb);
+  bms.position.set(-1.8, 1.6, 0.02);
+  battery.add(bms);
+  const flex = box(2.4, 0.3, 0.03, kit.gold);
+  flex.position.set(0.2, 1.6, 0.06);
+  battery.add(flex);
+  const tab = box(1.2, 0.6, 0.02, kit.label);
+  tab.position.set(2.4, -4.2, 0.2);
+  battery.add(tab);
   root.add(battery);
   parts.set("battery", battery);
 
-  const port = markPart(new THREE.Group(), { id: "charging-port", name: "充电接口（尾插）", explode: [0, -7.5, 0], stage: 4 });
-  const usb = box(1.5, 0.42, 0.4, kit.aluminumDark);
-  usb.position.set(0, -7.5, 0);
-  port.add(usb);
+  /* ---------------- 7. 充电接口（USB-C 壳 + 舌片 + 针脚 + 尾插排线） ---------------- */
+  const port = markPart(new THREE.Group(), {
+    id: "charging-port",
+    name: "充电接口（尾插）",
+    explode: [0, -7.6, 0],
+    stage: 4
+  });
+  const shell = box(1.5, 0.46, 0.4, kit.aluminumDark);
+  shell.position.set(0, -halfH + 0.18, 0);
+  port.add(shell);
+  const tongue = box(1.2, 0.2, 0.26, kit.plastic);
+  tongue.position.set(0, -halfH + 0.18, 0.02);
+  port.add(tongue);
+  for (let i = 0; i < 12; i++) {
+    const pin = box(0.04, 0.1, 0.02, kit.gold);
+    pin.position.set(-0.5 + i * 0.09, -halfH + 0.18, 0.16);
+    port.add(pin);
+  }
+  const tailFlex = box(0.7, 1.6, 0.03, kit.gold);
+  tailFlex.position.set(0, -halfH + 1.1, -0.02);
+  port.add(tailFlex);
   root.add(port);
   parts.set("charging-port", port);
 
-  const speaker = markPart(new THREE.Group(), { id: "speaker-module", name: "扬声器模块", explode: [3, -6.5, 0], stage: 4 });
-  const boxSpeaker = box(2.0, 1.2, 0.3, kit.fan);
-  boxSpeaker.position.set(1.9, -6.4, -0.1);
-  speaker.add(boxSpeaker);
+  /* ---------------- 8. 扬声器（底部长条 + 出音孔） ---------------- */
+  const speaker = markPart(new THREE.Group(), {
+    id: "speaker-module",
+    name: "扬声器模块",
+    explode: [3, -6.2, 0],
+    stage: 4
+  });
+  const spkBox = rounded(2.6, 1.0, 0.28, 0.08, kit.plastic);
+  spkBox.position.set(1.9, -halfH + 1.5, 0);
+  speaker.add(spkBox);
+  for (let i = 0; i < 6; i++) {
+    const hole = cylinder(0.045, 0.06, kit.rubber, 8);
+    hole.rotation.x = Math.PI / 2;
+    hole.position.set(0.9 + i * 0.16, -halfH + 0.06, 0.06);
+    speaker.add(hole);
+  }
   root.add(speaker);
   parts.set("speaker-module", speaker);
 
-  const haptic = markPart(new THREE.Group(), { id: "haptic", name: "振动马达", explode: [-3, -6.5, 0], stage: 4 });
-  const motor = cylinder(0.55, 0.9, kit.aluminumDark, 18);
-  motor.rotation.z = Math.PI / 2;
-  motor.position.set(-2.0, -6.4, -0.1);
-  haptic.add(motor);
+  /* ---------------- 9. 听筒与顶部发声 ---------------- */
+  const earpiece = markPart(new THREE.Group(), {
+    id: "speaker",
+    name: "听筒与顶部发声",
+    explode: [0, 7.6, 0.6],
+    stage: 4
+  });
+  const earBox = box(1.8, 0.24, 0.16, kit.plastic);
+  earBox.position.set(0, halfH - 0.34, 0.28);
+  earpiece.add(earBox);
+  const earMesh = box(1.1, 0.05, 0.02, kit.rubber);
+  earMesh.position.set(0, halfH - 0.34, 0.36);
+  earpiece.add(earMesh);
+  root.add(earpiece);
+  parts.set("speaker", earpiece);
+
+  /* ---------------- 10. 振动马达（线性马达） ---------------- */
+  const haptic = markPart(new THREE.Group(), {
+    id: "haptic",
+    name: "振动马达",
+    explode: [-3, -6.2, 0],
+    stage: 4
+  });
+  const motorBody = rounded(1.6, 0.9, 0.34, 0.08, kit.aluminumDark);
+  motorBody.position.set(-2.0, -halfH + 2.4, 0);
+  haptic.add(motorBody);
+  const weight = box(0.9, 0.5, 0.2, kit.chip);
+  weight.position.set(-2.0, -halfH + 2.4, 0.04);
+  haptic.add(weight);
   root.add(haptic);
   parts.set("haptic", haptic);
 
-  const buttons = markPart(new THREE.Group(), { id: "buttons", name: "侧边按键", explode: [4, 0, 0], stage: 4 });
-  for (const [y, h] of [
-    [3.6, 1.8],
-    [1.4, 1.2],
-    [-4.2, 1.0]
-  ] as const) {
-    const key = box(0.16, h, 0.34, kit.aluminumDark);
-    key.position.set(3.62, y, -0.3);
+  /* ---------------- 11. 侧边按键 ---------------- */
+  const buttons = markPart(new THREE.Group(), {
+    id: "buttons",
+    name: "侧边按键",
+    explode: [3.6, 0, 0],
+    stage: 4
+  });
+  for (const [y, h] of [[4.2, 1.6], [2.2, 1.4], [-3.4, 1.2]] as const) {
+    const key = box(0.12, h, 0.3, kit.aluminumDark);
+    key.position.set(halfW - 0.02, y, 0);
     buttons.add(key);
   }
   root.add(buttons);
   parts.set("buttons", buttons);
-
-  const speakerTop = markPart(new THREE.Group(), { id: "speaker", name: "听筒与顶部发声", explode: [0, 8.5, 0], stage: 4 });
-  const earpiece = box(1.8, 0.12, 0.2, kit.rubber);
-  earpiece.position.set(0, 7.28, 0.34);
-  speakerTop.add(earpiece);
-  root.add(speakerTop);
-  parts.set("speaker", speakerTop);
 
   return { root, parts, size: { x: W, y: H, z: 1.6 } };
 }

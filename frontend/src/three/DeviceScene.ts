@@ -274,7 +274,7 @@ export class DeviceScene {
     const center = box.getCenter(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z);
     const fov = THREE.MathUtils.degToRad(this.camera.fov);
-    const distance = (maxDim / (2 * Math.tan(fov / 2))) * 1.62;
+    const distance = (maxDim / (2 * Math.tan(fov / 2))) * 1.18;
 
     const target = center.clone();
     target.y = Math.max(center.y * 0.55, center.y - size.y * 0.12);
