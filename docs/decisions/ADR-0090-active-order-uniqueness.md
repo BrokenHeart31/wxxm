@@ -119,3 +119,57 @@ GROUP BY device_id HAVING c > 1;
 见 `docs/maintenance/ROUND-3-REPORT.md` §3：单元测试覆盖"冲突构造与 reason"，
 集成测试 `ActiveOrderConflictIT` 覆盖"同 SN 并发建单恰好一张成功"；
 本机双实例实测状态见报告（`wxxm_test` 缺 V19 表，启动失败，未执行）。
+
+## 9. Round-4 修订（2026-11-16，双实例实测之后）
+
+### 9.1 结论修正：只加行锁**不够**，必须把建单事务降到 READ_COMMITTED
+
+Round-4 用两个独立 JVM（8091/8092）连同一个隔离库跑了 30 轮同 SN 并发建单，
+**两个请求都返回 200、库里出现两张活动单**。锁定生效（两条 `created_at` 相差 20~40ms，
+`sys.innodb_lock_waits` 抓到 `SELECT ... FOR UPDATE` 等 `INSERT INTO repair_order` 的行锁），
+但 §2 里"后到者一定能看到先到者插入的工单"这句**在本项目默认隔离级别下是错的**：
+
+1. `create()` 的第一条一致性读（`findActiveBySn` 查设备）就打开了快照；
+2. `SELECT ... FOR UPDATE` 是**当前读**，拿到最新行，但**不会刷新快照**；
+3. 随后的 `findActiveByDeviceId` 是普通一致性读，用的仍是第 1 步的旧快照 → 看不到对方刚提交的工单；
+4. 于是两边都通过断言，双双插入。
+
+**修正**（`OrderService#create`）：`@Transactional(isolation = Isolation.READ_COMMITTED)`。
+互斥仍由设备行锁提供（所有建单路径都先锁同一行），READ_COMMITTED 只保证"拿到锁之后的查询能看到最新已提交数据"。
+不需要给活动工单查询加 `FOR UPDATE`（那会引入间隙锁与额外死锁面）。
+
+### 9.2 另一个必须记的坑：文本块吞掉了 `SELECT` 后的空格
+
+`findActiveByDeviceId` 原来写成：
+
+```java
+@Select("""
+        SELECT """ + COLUMNS + """
+        FROM repair_order ...
+        """)
+```
+
+Java 文本块会**去掉每行尾部空格**，`"SELECT "` 变成 `"SELECT"`，拼出来是 `SELECTid, order_no, ...`，
+MySQL 直接 `1062` 语法错误 → 500。这条 SQL 在 Round-3 只有单测（mock mapper），**从未在真实请求下执行过**，
+所以"编译通过 + 4/4 单测"没有暴露它。已改为普通字符串拼接。
+
+### 9.3 实测结果（Round-4）
+
+| 场景 | 轮次 | 结果 |
+|---|---:|---|
+| 同设备并发建单（设备已存在） | 30 | 30/30：一成一败（409+`ACTIVE_ORDER_EXISTS`） |
+| 同 SN 并发建档+建单（设备不存在） | 10 | 10/10：一成一败 |
+| 外部会话持锁 6s，请求等待 | 1 | 阻塞 4670ms 后成功（真等锁，不是穿透） |
+| A 事务回滚（附件越权）→ B 建单 | 20 | 20/20（12 轮走真回滚、8 轮退化为 409，均无重复单） |
+| 不同设备并发 | 10 | 10/10 双成功，无排队 |
+| 旧单已交付(70) / 已取消(80) → 再送修 | 5+5 | 10/10 |
+| 两个网点同时建同一设备 | 10 | 10/10 一成一败 |
+
+数据库终态：`ACTIVE_DUP = 0`（按 device_id 分组，活动单数 >1 的组合为 0）。
+证据：`docs/maintenance/ROUND-4-REPORT.md` §2、`_logs/r4/conc-*.jsonl`、`_logs/r4/lock-waits-*.txt`。
+
+### 9.4 仍然挂账
+
+- 方案 B（生成列 + 唯一索引）仍未上：需要先治理历史库里 2 处同设备双活动单。
+- 设备 SN 归一化：`uk_device_sn` 的排序规则是 `utf8mb4_0900_ai_ci`（大小写不敏感），
+  所以 `ABC` 与 `abc` 实际是**同一台设备**——`ROUND-3-REPORT.md` 里"SN 区分大小写"的说法不成立，本轮已核实并更正。

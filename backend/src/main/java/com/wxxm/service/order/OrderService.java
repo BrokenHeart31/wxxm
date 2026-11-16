@@ -56,6 +56,7 @@ import com.wxxm.vo.PatchOrderResponse;
 import com.wxxm.vo.QcRoundRow;
 import com.wxxm.vo.TimelineItem;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
@@ -175,12 +176,23 @@ public class OrderService {
     /**
      * 建单（`POST /api/orders`，`status=10`）。
      *
+     * <p><b>事务隔离级别必须是 READ_COMMITTED（Round-4 实测修正）</b>：本方法先用一致性读
+     * （`findActiveBySn` 查设备）打开快照，再用 `SELECT ... FOR UPDATE` 抢设备行锁。
+     * MySQL 默认的 REPEATABLE READ 下，**加锁读不会刷新快照**，所以等锁的第二个事务拿到的
+     * 仍是"抢锁之前"的旧快照——它查不到第一个事务刚提交的工单，于是两张活动单同时落库。
+     * 30 轮真实双实例实测（Round-4）复现了这一点：设备行锁确实生效（两条单 `created_at`
+     * 相差 20~40ms，说明串行化了），但两个请求都返回 200。
+     *
+     * <p>改成 READ_COMMITTED 后，每条一致性读都取最新已提交视图；互斥仍由设备行锁提供
+     * （所有建单路径都会先锁同一行设备），因此不需要额外的 `FOR UPDATE`/间隙锁，
+     * 也不会引入非同设备建单之间的阻塞。
+     *
      * @param rawBody   原始请求体（幂等 `request_hash` 需要原文）
      * @param idemKey   `Idempotency-Key` 头
      * @param principal 已认证主体（`branch_id` 只从这里取）
      * @return {@link CreateOrderResponse}，或幂等回放时的首次响应
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Object create(String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_ORDER_CREATE, idemKey,
                 "POST", "/api/orders", rawBody, "repair_order");

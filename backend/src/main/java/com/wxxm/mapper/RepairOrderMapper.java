@@ -56,13 +56,11 @@ public interface RepairOrderMapper {
      * @param deviceId 设备 id
      * @return 活动工单；没有返回 null（多于一张也只返回最早的一张，用于给出可读提示）
      */
-    @Select("""
-            SELECT """ + COLUMNS + """
-            FROM repair_order
-            WHERE device_id = #{deviceId} AND status NOT IN (70, 80)
-            ORDER BY id ASC
-            LIMIT 1
-            """)
+    @Select("SELECT " + COLUMNS
+            + " FROM repair_order"
+            + " WHERE device_id = #{deviceId} AND status NOT IN (70, 80)"
+            + " ORDER BY id ASC"
+            + " LIMIT 1")
     RepairOrder findActiveByDeviceId(@Param("deviceId") Long deviceId);
 
     /**
