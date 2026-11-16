@@ -263,7 +263,41 @@ ego 0.6.3.12 把 8 个空间托管在**一个** "Spaces" 面板窗口里，被�
 | **R124** | `ClamAvScanProviderTest` 一个用例失败 | 单测不全绿 | 未修；与扫描探针/假服务器行为有关，需单独排查 |
 | **R125** | 客户侧登录不存在 | "客户确认报价"只能客服代录 | 能力边界，已在报告与界面文案标注 |
 | **R126** | 真实 CAD/GLB 未引入 | 模型仍是示意件 | 外网恢复后按 `resource/models/README.md §3` 接入 |
+| **R127** | 重新构建后旧页面切路由报 `Failed to fetch dynamically imported module` | 用户只能手动刷新；`vite preview` 还把缺失分包回退成 `200 + text/html`，掩盖真实原因 | **已修**（`main.ts` + `vite.config.ts`，见 §6.1），实测自动重载生效 |
 | — | 跨网点"读隔离" | 现状读全局、写受限 | 现状记录，是否收紧需产品决策 |
+
+### 6.1 R127 复盘：产物更新后的旧页面自愈
+
+**现象**（交付后由用户实际使用发现）：浏览器控制台报
+`Failed to fetch dynamically imported module: http://127.0.0.1:5174/assets/OrdersView-D_vaxclL.js`。
+
+**根因**（三层，缺一不可）：
+
+1. `dist` 在 08:51 被重新构建，`OrdersView` 的 hash 由 `D_vaxclL` 变为 `BHDOy6Ar`（现为 `DhKIjV4-`）；
+2. 标签页仍停留在重构前的 `index.html`，路由懒加载按旧清单请求已删除的分包；
+3. `vite preview` 的 sirv 以 SPA 模式（`single: true`）运行，**对缺失的 `/assets/*.js` 回退 `index.html`
+   并返回 `200 + Content-Type: text/html`**，浏览器把 HTML 当 ES module 解析，于是报"fetch 失败"——
+   错误信息指向网络，实际是产物已重建；监控还会把它记成 200 成功。
+
+**修复**：
+
+| 位置 | 动作 |
+|---|---|
+| `frontend/src/main.ts` | 新增 `reloadOnceForNewBuild()`：`router.onError`（路由懒加载失败）+ `vite:preloadError`（被 `__vitePreload` 包装的 chunk/CSS 失败）双入口，命中即整页重载；`sessionStorage` 记录时刻做 10 秒节流，服务器真缺文件时只失败一次，不死循环 |
+| `frontend/vite.config.ts` | 新增 `wxxm:preview-asset-guard`：`/assets/*` 先自查文件存在性，缺失如实 404（`text/plain`），页面导航仍走 SPA 回退 |
+
+**为什么必须两个入口**：Vite 只给**带 CSS 依赖**的 chunk 包 `__vitePreload`；`LoginView` 这类无样式依赖的页面
+走原生 `import()`，失败时 `vite:preloadError` 不派发（实测：只注册该监听时页面不重载），必须由 `router.onError` 兜住。
+
+**验证**（ego lite 0.6.3.12，真实浏览器，`Network.setCacheDisabled`）：
+
+| 检查 | 结果 |
+|---|---|
+| 旧 hash 请求 | 修前 `200 text/html` → 修后 **`404 text/plain`** |
+| 当前 hash / 深链接 `/orders` | `200 text/javascript` / `200 text/html` |
+| 删掉 `LoginView` 分包后访问 | `performance.navigation.type` 由 `navigate` 变 **`reload`**，节流戳写入 |
+| 缺文件时 / 补回后 | 登录表单 `false` / **`true`** |
+| 10 秒内重复触发 | 不重载（节流生效，无刷新死循环） |
 
 ## 7. 交付物索引
 

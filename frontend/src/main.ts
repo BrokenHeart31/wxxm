@@ -60,4 +60,59 @@ window.addEventListener("wxxm:auth-version-changed", () => {
   }
 });
 
+/**
+ * 产物更新后的旧页面自愈（`R127`）。
+ *
+ * <p>场景：`vite build` 重新产出带新 hash 的分包后，仍停留在旧页面的标签页切路由时，
+ * 会按旧清单请求已经不存在的 `OrdersView-<旧hash>.js`。而 `vite preview` 对缺失的
+ * 静态资源回退 `index.html`（200 + `text/html`），浏览器把 HTML 当 ES module 解析，
+ * 控制台抛出 `Failed to fetch dynamically imported module`——看起来像网络故障，
+ * 实际是"前端已重新发布"，且用户只能手动刷新才能恢复。
+ *
+ * <p>两个入口都要接，缺一不可：
+ * ① `router.onError`：路由懒加载失败。Vite 只给**带 CSS 依赖**的 chunk 包
+ *    `__vitePreload`，没有样式的页面（如 `LoginView`）走原生 `import()`，不会派发
+ *    `vite:preloadError`，只能在这里兜；
+ * ② `vite:preloadError`：被 preload 包装的 chunk / CSS 预加载失败。
+ *
+ * <p>节流：用 `sessionStorage` 记录上次重载时刻，10 秒内不重复重载。若服务器真的
+ * 缺文件，刷新只会失败一次，不会陷入刷新死循环，原始错误仍会留在控制台。
+ */
+const CHUNK_RELOAD_AT = "wxxm.chunkReloadAt";
+const CHUNK_RELOAD_WINDOW = 10_000;
+const CHUNK_ERROR_PATTERN =
+  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
+
+function reloadOnceForNewBuild(): void {
+  const now = Date.now();
+  let last = 0;
+  try {
+    last = Number(sessionStorage.getItem(CHUNK_RELOAD_AT) ?? 0);
+  } catch {
+    // 隐私模式：拿不到节流依据，仍重载（重载后拿到新 index.html 即为修复）
+  }
+  if (now - last < CHUNK_RELOAD_WINDOW) {
+    return;
+  }
+  try {
+    sessionStorage.setItem(CHUNK_RELOAD_AT, String(now));
+  } catch {
+    // 存储不可用：放弃节流，靠"重载后清单已更新"自然收敛
+  }
+  window.location.reload();
+}
+
+router.onError((error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (CHUNK_ERROR_PATTERN.test(message)) {
+    reloadOnceForNewBuild();
+  }
+});
+
+window.addEventListener("vite:preloadError", (event) => {
+  // 先自愈再阻止默认的 throw，避免控制台多一条误导性的模块错误
+  event.preventDefault();
+  reloadOnceForNewBuild();
+});
+
 app.mount("#app");
