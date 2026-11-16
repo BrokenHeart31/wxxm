@@ -271,7 +271,7 @@ ego 0.6.3.12 把 8 个空间托管在**一个** "Spaces" 面板窗口里，被�
 |---|---|
 | 本报告 | `docs/maintenance/ROUND-4-REPORT.md` |
 | QA 目录 | `docs/qa/round-4/`（`accounts-and-spaces.md`、`workflow-results.md`、`permission-matrix-results.md`、`browser-errors.md`） |
-| 截图 | `docs/qa/round-4/screenshots/`（00~G2，共 40+ 张） |
+| 截图 | `docs/qa/round-4/screenshots/`（00~G2，共 110+ 张） |
 | 录像 | `docs/qa/round-4/videos/`（01a/01b 登录、02~09 流程 A~G、10 模型实验台，共 11 段） |
 | 模型说明 | `resource/models/README.md`、`resource/models/ASSET-LICENSES.md` |
 | 并发工具 | `tools/concurrency/`（`instance.sh`、`fixtures.sh`、`r4-concurrency.mjs`、`run-all.sh`、`seed-accounts.py`） |
