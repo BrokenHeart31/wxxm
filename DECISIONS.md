@@ -296,4 +296,4 @@
 - **Status**: Accepted · **Date**: 2026-11-10 · 实施：`V19`/`V20`、`SecretVault`、`AiProviderService`、`Reloadable*ChatProvider`、`OrderCapabilityPlanner`；密钥只写不读、Provider 热更新、能力计划由服务端下发。
 
 ## ADR-0090 · 同一设备只允许一张未结束工单：设备行锁 + 事务内断言（**已落地，正文归档** `docs/decisions/ADR-0090-active-order-uniqueness.md`）
-- **Status**: Accepted · **Date**: 2026-11-13 · 关闭 `R115`：建单事务内 `SELECT device ... FOR UPDATE` 再查活动工单，冲突返回 409 + `4202` + `reason=ACTIVE_ORDER_EXISTS`；生成列+唯一索引作为目标态挂账（历史库已有 2 处冲突，不能自动改数据）。
+- **Status**: Accepted（2026-11-16 修订）· **Date**: 2026-11-13 · 关闭 `R115`：建单事务内 `SELECT device ... FOR UPDATE` 再查活动工单，冲突返回 409 + `4202` + `reason=ACTIVE_ORDER_EXISTS`；**Round-4 双实例实测后追加：建单事务必须 `READ_COMMITTED`（RR 下加锁读不刷新快照，会双双插入），详见 §9**；生成列+唯一索引仍作为目标态挂账。

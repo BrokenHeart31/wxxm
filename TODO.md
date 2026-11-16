@@ -3,7 +3,7 @@
 > **只放活任务与最近完成的任务**。完成任务细节进 `docs/journal/`，超 30 条批量移入 `docs/archive/todo/`。
 > 规则：编号一经分配**不得复用、不得重排**；每个任务必须有 **依赖 / 涉及文件 / 验收标准**，缺一项不得开工。
 > 状态机：`⬜待办` → `🔵进行中(Owner)` → `✅完成(日期 证据)` / `⏸阻塞(原因)` / `🚫取消(原因)` / `❓待决策(问题)`
-> 规模预算 ≤ 250 行。最后更新：2026-11-10（**第二轮：业务流程闭环 + 双模型 + 全站 UX**；报告 `docs/ui-overhaul/ROUND-2-REPORT.md`）。
+> 规模预算 ≤ 250 行。最后更新：2026-11-16（**Round-4：双实例并发 / EGO 桌面端 / 模型重建**；报告 `docs/maintenance/ROUND-4-REPORT.md`）。
 
 ---
 
@@ -226,6 +226,9 @@
 | T-P714 | UI 第四轮：Bento 卡片表面（MagicBento 移植） | T-P712 | 新增 `motion/bentoEngine.ts`、`directives/bento.ts`、`styles/bento.css`、`tests/unit/bento.spec.ts`；改造 `styles/{tokens,base}.css`、`main.ts`、`StatCard.vue`、`DashboardView.vue`、`admin/AdminOverviewView.vue` | 一屏 N 卡共享单 rAF，指针离开即停帧；减少动效零图层；卸载全还原；e2e 依赖的类名与结构不变 | ✅完成(2026-11-12 `vue-tsc`/`eslint` 0 error/`vitest 71`/`vite build` + axe 0 违规 + 三档截图) |
 | T-P715 | 业务闭环修复：阶段收敛 / 建单与导入 / 撤销报错 / 平板结构 | T-P714 | 改造 `OrdersView`、`OrderDetailView`、`OrderActionDrawer`、`Device3DPanel`、`utils/orderStatus.ts`、`api/endpoints.ts`、`device-graph/*`、`three/catalog3d.ts`；新增 `OrderCreateDrawer.vue`、`OrderImportDrawer.vue`、两张平板结构 SVG | 撤销/拒修可提交；已受理不出现报价与质检分区；3D 形态不可人工切换；建单与 CSV 导入可用；开发者文案清零 | ✅完成(2026-11-12 `vue-tsc`/`eslint` 0 error/`vitest 82`/`vite build` + 真实后端联调截图) |
 | T-P716 | Round-3：资产清理 + R115 行锁 + 平板 3D 重建 | T-P715 | `docs/maintenance/CLEANUP-MANIFEST.md`、`scripts/clean-artifacts.sh`、`db/verify/duplicate-active-orders.sql`、`ADR-0090`、`OrderService#requireNoActiveOrder`、`three/builders.ts`、`views/DeviceModelLab.vue` | 清理可复现且不误删证据；同设备并发建单只成一张；平板装配体可拆可点选 | ✅完成(2026-11-13 清理 −5.8GB/单测 4-4/`vitest 82`/`build` 通过；**双实例并发实测未做**，见 `ROUND-3-REPORT.md §5.1`) |
+| T-P717 | Round-4：隔离库全量迁移 + 双实例并发验收（R118） | T-P716 | `tools/concurrency/*`、`ADR-0090 §9`、`OrderService`、`RepairOrderMapper` | 空库/V15/V18 三条迁移路径通过；两独立 JVM 90 轮同设备建单只成一张，`ACTIVE_DUP=0` | ✅完成(2026-11-16 90 轮全绿 + 锁等待 4670ms；修 2 缺陷) |
+| T-P718 | Round-4：EGO 多空间/多账户桌面端业务链 A~G + 权限对抗 | T-P717 | `tools/qa/round4/*`、`docs/qa/round-4/*`、`OrderActionDrawer.vue`、`base.css` | 7 角色 8 空间真实点击跑通 A~G；权限 9 项有后端判定；四档分辨率 0 溢出 | ✅完成(2026-11-16 录像 11 段 + 截图 110+；修 R122，登记 R121/R123) |
+| T-P719 | Round-4：笔记本/手机结构重建（R119） | T-P718 | `frontend/src/three/builders.ts`、`DeviceScene.ts`、`resource/models/*` | 笔电/手机独立装配（非盒体堆叠），可拆解/选中/聚焦；实验台可切换 | ✅完成(2026-11-16 笔电 238 网格/手机 86 网格；CAD 获取 BLOCKED) |
 
 ## 依赖图（简版）
 
