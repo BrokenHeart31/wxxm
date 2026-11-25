@@ -218,7 +218,7 @@
 | T-P706 | 3D 工作台增强（搜索/状态/工具栏/阶段轴/详情） | T-P705 | `Device3DPanel.vue` | 八项工具栏可用；搜索命中故障词；模型性质如实标注 | ✅完成(2026-11-10 构建通过；截图未跑) |
 | T-P707 | 系统管理首页三段式 + 系统配置重构 | — | `AdminOverviewView.vue`、`AdminSystemView.vue`、`/admin/system/home` | 删 5 导航卡与运维文案；三段均可点处理 | ✅完成(2026-11-10) |
 | T-P708 | 全站说明文案清理 | — | 12 个页面/组件 | 开发者词汇清零；保留必要操作提示 | ✅完成(2026-11-10 清单见报告 §4) |
-| T-P709 | 全路由截图 + axe 复跑 | T-P702 | `frontend/scripts/*` | 5 档分辨率、0 横向溢出、0 严重违规 | ⬜待办(需先起完整实例) |
+| T-P709 | 全路由截图 + axe 复跑 | T-P702 | `frontend/scripts/*` | 5 档分辨率、0 横向溢出、0 严重违规 | ⬜待办(阶段一独立 axe 发现 2 项 serious，详见报告) |
 | T-P710 | DeepSeek 真实生成验证 | T-P703 | `AiProviderLiveIT` | 有效 Key 下的端到端问答 | ⏸阻塞(本机无有效 Key) |
 | T-P711 | 部件维护状态（拆卸/维修/更换） | T-P705 | 新映射表 + 新 ADR | 结构部件与库存配件可映射 | ❓待决策(需先定映射口径) |
 | T-P712 | UI 第三轮：按钮轨道光 / 弹性列表 / 助手输入条 | T-P702；T-P704 | 新增 `StarBorder.vue`、`AnimatedList.vue`、`PromptBar.vue`；改造 `AppButton.vue`、`CommandPalette.vue`、`AssistantConversationTab.vue`、`RepairAssistantPanel.vue` | 全站按钮统一带轨道光且静止不跑帧；命令面板/对话列表用弹簧选中框；助手输入条支持模型选择/指令模板/发送-停止形变 | ✅完成(2026-11-12 `vue-tsc`/`eslint`/`vitest 67`/`vite build` + 截图核对) |
@@ -229,6 +229,10 @@
 | T-P717 | Round-4：隔离库全量迁移 + 双实例并发验收（R118） | T-P716 | `tools/concurrency/*`、`ADR-0090 §9`、`OrderService`、`RepairOrderMapper` | 空库/V15/V18 三条迁移路径通过；两独立 JVM 90 轮同设备建单只成一张，`ACTIVE_DUP=0` | ✅完成(2026-11-16 90 轮全绿 + 锁等待 4670ms；修 2 缺陷) |
 | T-P718 | Round-4：EGO 多空间/多账户桌面端业务链 A~G + 权限对抗 | T-P717 | `tools/qa/round4/*`、`docs/qa/round-4/*`、`OrderActionDrawer.vue`、`base.css` | 7 角色 8 空间真实点击跑通 A~G；权限 9 项有后端判定；四档分辨率 0 溢出 | ✅完成(2026-11-16 录像 11 段 + 截图 110+；修 R122，登记 R121/R123) |
 | T-P719 | Round-4：笔记本/手机结构重建（R119） | T-P718 | `frontend/src/three/builders.ts`、`DeviceScene.ts`、`resource/models/*` | 笔电/手机独立装配（非盒体堆叠），可拆解/选中/聚焦；实验台可切换 | ✅完成(2026-11-16 笔电 238 网格/手机 86 网格；CAD 获取 BLOCKED) |
+| T-P720 | 产品迭代阶段一：能力、现状与验收基线 | T-P718、T-P719 | `docs/maintenance/product-stage-1.md`、`AGENTS.md`、`.agents/skills/` | 启动隔离实例，记录核心页面与自动无障碍结果、风险优先级、工具/资产授权、手机方案与分阶段门槛 | ✅完成(2026-11-25 V20 独立启动、真实 Edge 基线、独立 QA 与 glTF 工具验证，未通过项见报告) |
+| T-P721 | 工单状态写入权限与保修裁决闭环 | T-P720 | `OrderActionService`、`OrderAccessGuard`、`OrderDetailView.vue`、`docs/api/endpoints-order.md` | 锁定真实角色和数据范围，浏览器可完成保修评估及有权岗位裁决，隔离库状态/证据/失败语义通过独立 QA | ⬜待办 |
+| T-P722 | 手机 GLB 垂直样板与设备扩展门禁 | T-P720、T-P721 | `resource/models/`、`frontend/src/three/`、`Device3DPanel.vue`、`order_fault_part` 契约 | 来源可追踪，真实浏览器可拆解、聚焦、从工单回读故障部件；验收后复用管线至平板和笔记本 | ⬜待办 |
+| T-P723 | 全局工作区与证据链迭代 | T-P720、T-P721 | `frontend/src/views/`、`frontend/src/styles/tokens.css`、`frontend/e2e/`、管理首页查询 | 同条件截图、核心任务成本不增，严格 axe、键盘与减动验证，补齐干净库管理首页与证据预览 | ⬜待办 |
 
 ## 依赖图（简版）
 

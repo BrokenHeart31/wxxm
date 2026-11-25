@@ -17,13 +17,25 @@
 
 | 资源 | 预期用途 | 结果 | 原因 |
 |---|---|---|---|
-| Framework Laptop 13 CAD（frame.work / GitHub `FrameComputer`） | 笔记本真实结构 | **未获取** | `frame.work`、`github.com`、`raw.githubusercontent.com` 连接超时（curl 000）；本机无 Blender/FreeCAD，拿到 STEP 也无法转 GLB |
-| innerscene Tablet / Phone（innerscene.com） | 平板/手机 GLB | **未获取** | 域名不可达（000）；且其许可为商用授权，需购买 |
+| Framework Laptop 13 CAD | 笔记本结构 | **未获取** | 主机二进制下载与 STEP 转换待验证，候选见下节 |
+| Innerscene 平板与手机 | 平板/手机 GLB | **未获取** | 两个候选的专属发布条款见下节 |
 | Phone Mockup Studio | 手机外观 | **未获取** | 未找到可访问的官方发布地址 |
 | Sketchfab 公开模型 | 备选 | **未采用** | 站点可达（200），但下载需要账号令牌，且每个模型许可证不同（CC-BY / CC-BY-NC / 商用限制混在一起）。按"授权必须登记"的纪律，没有明确书面许可不下载 |
 | Khronos glTF Sample Models | 管线验证 | **未采用** | GitHub 不可达；且样例里没有笔记本/手机 |
 
-## 3. 如果后续引入外部模型，登记模板
+## 3. 阶段一候选及授权
+
+【已核实】下列许可与规格来自各自发布页。当前还在资产评估阶段，具体下载字节、校验和、模型加工与结构适用性待实检。
+
+| 设备 | 首选资产与授权 | 谱系与边界 | 官方维修参考 |
+|---|---|---|---|
+| 手机 | [Tevy Smartphone v1](https://tevy.dev/models/smartphone)，CC0 1.0，发布页列 895 KB / 24,228 三角面。备选 [Innerscene Compact Phone](https://www.innerscene.com/tools/library/3d-parts/compact-phone-5347b30a)，该条目 CC0，原始 GLB 10.3 MB。 | 可筛外壳比例与外观。内部按一家厂商资料确定拓扑，由项目独立制作，仍标为通用示意。 | [Fairphone 5 维修与回收说明](https://www.fairphone.com/resources/pdf/Fairphone-5_-Information-on-how-to-repair-and-recycle.pdf) · [iPhone 15 维修手册](https://support.apple.com/en-us/104900) |
+| 平板 | [Tevy Tablet Computer v1](https://tevy.dev/models/tablet-computer)，CC0 1.0，发布页列 1.6 MB / 34,501 三角面。备选 [Innerscene 8 in Tablet](https://www.innerscene.com/tools/library/3d-parts/8-in-tablet-39a80e1d)，该条目 CC0，原始 GLB 9.1 MB。 | 外壳候选，需要核实支架能否单独移除。内部空间和电池/扬声器布局依维修资料重建。 | [iPad Air 维修手册](https://support.apple.com/en-ie/122091) |
+| 笔记本 | [Framework Laptop 13 Classic CAD](https://github.com/FrameworkComputer/Framework-Laptop-13)，官方 STEP 20.3 MB，[CC BY 4.0](https://github.com/FrameworkComputer/Framework-Laptop-13/blob/main/LICENSE)。 | 核查 CAD 实际包含的模块和代际。STEP 经 FreeCAD 等做曲面网格转换，再由 Blender 整理部件层级。改编或再分发保留作者、许可证链接、来源和修改说明。 | [Framework 主板维修](https://guides.frame.work/Guide/Mainboard/283) |
+
+维修文档仅作为外链研究资料。入库前对实际来源包逐项核对网格、贴图与商标，记录版本与 SHA-256。CC0 候选仍保留来源，便于变更后复核。
+
+## 4. 如果后续引入外部模型，登记模板
 
 ```
 | <文件名> | <类型> | <作者/站点 URL> | <许可证全名 + 版本> | <是否允许商用/改编/再分发> | <登记人> <日期> |
