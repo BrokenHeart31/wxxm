@@ -5,6 +5,8 @@ _reference/
 
 # ============ 本地 Agent 运行时（非项目资产）============
 .workbuddy/
+/specs/_template.md
+/specs/_index.md
 
 # ============ IDE ============
 .idea/
@@ -89,6 +91,7 @@ _data/
 
 # Playwright 临时产物（按需指定 --output 时产生）
 frontend/run-artifacts/
+frontend/.playwright-artifacts-*/
 
 # T-P305 备份产物（含数据与附件，禁止入库）
 _backup/
@@ -107,3 +110,4 @@ resource/models/**/*.blend1
 resource/models/**/*.FCStd1
 resource/models/**/*.tmp
 resource/models/**/.cache/
+resource/models/**/raw/

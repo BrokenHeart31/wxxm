@@ -128,7 +128,7 @@
 |---|---|---|
 | 1920×1080 / 1440×900 / 1024×768 / 768×1024 / 390×844 / 360×800 | 15 × 6 = **90 张** | **0** |
 
-截图目录：`frontend/run-artifacts/ui/final/`（入档副本见 `docs/ui-overhaul/screenshots/`）。
+截图目录：`frontend/run-artifacts/ui/final/`。登录页改造前见[原始截图](../test/screenshots/login-1440x900.png)，其余入档副本见 [screenshots](screenshots/)。
 
 ### 7.4 3D 交互脚本
 

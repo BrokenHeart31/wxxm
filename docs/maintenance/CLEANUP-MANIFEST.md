@@ -107,3 +107,17 @@ git ls-files -z | xargs -0 sha256sum | sort | uniq -w64 -d
 # 本地产物体积
 du -sh _logs frontend/node_modules frontend/dist backend/target
 ```
+
+## 7. 产品阶段二现场清理（T-P725）
+
+【已核实】阶段一基线 `c9d3943` 跟踪 1,303 项。逐目录读取 Git 树、按 blob 对比重复文件，并用 `git status --ignored` 区分依赖、构建输出与其他现场文件。本表以处置项计数，后续代码和迁移另计。
+
+| 分类 | 证据和实际处置 |
+|---|---|
+| KEEP | 保留阶段一 Chromium 基线 `_logs/product-stage1/screens-fresh/` 及已有可追溯截图、运行资源、迁移链和业务文档。外部依赖、备份、运行数据与只读 LIMS 副本留在独立目录。 |
+| MERGE | 登录页旧图的两个副本为同一 Git blob。报告引用改为 [登录页基线](../test/screenshots/login-1440x900.png)。 |
+| REMOVE | 移除一个重复登录图 `docs/ui-overhaul/screenshots/00-before-login.png`（82,327 字节），可从 `c9d3943` 取回。上节条目记录此前的处理决定。 |
+| ARCHIVE | 将 `frontend/run-artifacts/.playwright-artifacts-0` 和 `.playwright-artifacts-1` 移至 `_logs/archive/product-stage2/frontend-run-artifacts/` 同名子目录。原位置 288 文件、21,376,954 字节，移出后为 0。原件可按同名目录移回。 |
+| REVIEW | 一次性本地工具、旧日志和其他设计图缺少独立的引用或所有者证据时原地保留，并沿用 Git 忽略边界。 |
+
+【已核实】检查删除项的文件名引用及图像 blob，核对 Vite 公共路径、测试资源与 Playwright 初始化入口；固定两类调试产物的忽略位置，产物轮转先检查物理路径。临时目录归档索引见上表。

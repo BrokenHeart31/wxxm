@@ -1,3 +1,18 @@
+<!-- memory-hub:begin -->
+## 记忆中枢（所有 Agent 共用，~/.codex 与项目根各一份）
+
+本机有跨项目共享的记忆库 `~/memory-hub/`。四个时机，别等用户提醒：
+
+1. **开工**：读 `~/memory-hub/INDEX.md`；项目没接入就跑 `python ~/memory-hub/bin/memo.py onboard <项目路径>`
+2. **用户提要求**：先定范围（本项目 / 加 --global）、寿命（长期 → `spec add`；临时 → 不落库或 `inbox add`；拿不准 → `inbox add`）、类型（约束 → spec；状态/偏好/坑 → add）
+3. **动手改代码前**：`python ~/memory-hub/bin/memo.py brief --project <key> --query "<任务关键词>"`，会违反规范就先说
+4. **收工**：决策与坑各记一条；读完的条目 `memo.py touch <id>`
+
+不主动复述记忆内容；一次写入不超过五条。细节见 `~/memory-hub/DESIGN.md`。
+<!-- memory-hub:end -->
+
+--- project-doc ---
+
 # AGENTS.md · 项目长期规则（唯一权威）
 
 > **本文件只写"长期有效的规则"**。进度、测试基线、交接、决策正文分别见 `STATUS.md` / `HANDOFF.md` / `DECISIONS.md`。
@@ -155,6 +170,9 @@ wxxm/
 
 **命名纪律**：文档用 `kebab-case.md`；日期前缀统一 `YYYY-MM-DD-`；task ID 见 §5。
 
+- 新建文件前检查现有权威文档、组件和脚本能否复用。目录应有独立职责；当前事实、流程约束和历史证据分别放在 §3.1 对应位置。
+- 调试中间件、外部原始资产、构建与测试产物放入已忽略目录。迭代结束轮转本轮可重建产物，保留验证所需的证据。移动前核对源码、构建、脚本、动态资源和文档引用，归档登记原位置及恢复方式。
+
 ---
 
 ## 5. 任务编号与状态
@@ -248,6 +266,7 @@ wxxm/
 
 ## 9. 数据库规范
 
+- 新表必须在决策与[数据库生命周期字典](docs/design/db-table-lifecycle.md)登记业务域、职责、现有表无法承担的理由、主要调用方、关系和留存方式。字段、状态、索引及约束以生效迁移为准，目录只保留一份有效分类台账。
 - 新表：`id BIGINT AUTO_INCREMENT` 主键、snake_case、审计四字段（`created_by/at`、`updated_by/at`）、逻辑删除 `deleted_at DATETIME(3) NULL`（仅主数据表）、InnoDB/utf8mb4。
 - **唯一键 + 逻辑删除**：用 STORED 生成列 `active_flag = IF(deleted_at IS NULL,1,NULL)` 与业务键组成联合唯一键（`ADR-0038`）。**禁止**直接写 `UNIQUE(业务键, deleted_at)`——MySQL 认为 `NULL` 互不相等，该唯一键不生效。
 - 枚举用 TINYINT + 字典，不用 MySQL ENUM。
