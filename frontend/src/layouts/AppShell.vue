@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { navItems, type NavGroup } from "@/router/routes";
 import { dashboardViewFor } from "@/utils/dashboardRole";
@@ -13,6 +13,24 @@ const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
 const palette = ref<InstanceType<typeof CommandPalette> | null>(null);
+const sidebar = ref<HTMLElement | null>(null);
+const navToggle = ref<HTMLButtonElement | null>(null);
+
+async function openMobileNav(): Promise<void> {
+  ui.setMobileNav(true);
+  await nextTick();
+  requestAnimationFrame(() => {
+    if (ui.mobileNavOpen) sidebar.value?.querySelector<HTMLElement>(".nav__link")?.focus();
+  });
+}
+
+async function closeMobileNav(event?: Event): Promise<void> {
+  if (!ui.mobileNavOpen || event?.defaultPrevented) return;
+  event?.preventDefault();
+  ui.setMobileNav(false);
+  await nextTick();
+  navToggle.value?.focus();
+}
 
 const GROUP_ORDER: NavGroup[] = ["运营", "业务", "知识", "系统"];
 const ROLE_LABELS: Record<string, string> = {
@@ -88,8 +106,8 @@ watch(
 </script>
 
 <template>
-  <div class="shell" :class="{ 'shell--collapsed': ui.sidebarCollapsed }">
-    <aside class="sidebar" :class="{ 'sidebar--open': ui.mobileNavOpen }" aria-label="侧边栏">
+  <div class="shell" :class="{ 'shell--collapsed': ui.sidebarCollapsed }" @keydown.esc="closeMobileNav">
+    <aside id="workspace-sidebar" ref="sidebar" class="sidebar" :class="{ 'sidebar--open': ui.mobileNavOpen }" aria-label="侧边栏">
       <div class="brand">
         <span class="brand__mark" aria-hidden="true">
           <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
@@ -128,7 +146,7 @@ watch(
             :to="item.path"
             class="nav__link"
             :class="{ 'nav__link--active': isActive(item.name, item.path) }"
-            :aria-label="ui.sidebarCollapsed ? (item.name === 'dashboard' ? dashboardLabel : item.title) : undefined"
+            :aria-label="item.name === 'dashboard' ? dashboardLabel : item.title"
             :aria-current="isActive(item.name, item.path) ? 'page' : undefined"
             :title="ui.sidebarCollapsed ? (item.name === 'dashboard' ? dashboardLabel : item.title) : undefined"
           >
@@ -158,16 +176,18 @@ watch(
       </div>
     </aside>
 
-    <div v-if="ui.mobileNavOpen" class="nav-backdrop" aria-hidden="true" @click="ui.setMobileNav(false)" />
+    <div v-if="ui.mobileNavOpen" class="nav-backdrop" aria-hidden="true" @click="closeMobileNav" />
 
     <div class="main">
       <header class="topbar">
         <button
+          ref="navToggle"
           class="topbar__menu"
           type="button"
           aria-label="打开导航"
+          aria-controls="workspace-sidebar"
           :aria-expanded="ui.mobileNavOpen"
-          @click="ui.setMobileNav(true)"
+          @click="openMobileNav"
         >
           <AppIcon name="menu" :size="19" />
         </button>
@@ -528,8 +548,8 @@ watch(
 }
 
 @media (max-width: 1024px) {
-  .sidebar { transform: translateX(-100%); width: var(--layout-sidebar); }
-  .sidebar--open { transform: translateX(0); box-shadow: var(--shadow-xl); }
+  .sidebar { visibility: hidden; transform: translateX(-100%); width: var(--layout-sidebar); }
+  .sidebar--open { visibility: visible; transform: translateX(0); box-shadow: var(--shadow-xl); }
   .shell--collapsed .sidebar { width: var(--layout-sidebar); }
   .main, .shell--collapsed .main { margin-left: 0; }
   .topbar__menu { display: inline-flex; }

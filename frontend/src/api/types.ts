@@ -280,6 +280,32 @@ export interface TimelineItem {
   operatorActive?: boolean | null;
   operatedAt: string;
   requestId: string | null;
+  warrantyChange?: { from: number; to: number } | null;
+}
+
+export type WarrantyDecision = "IN_WARRANTY" | "OUT_OF_WARRANTY" | "WAIVED";
+
+export interface WarrantyEvaluation {
+  suggestedStatus: WarrantyDecision | "PENDING";
+  ruleCode: string;
+  basis: string;
+  missingInputs: string[];
+  computed: {
+    warrantyEndAt: string | null;
+    purchaseDate: string | null;
+    warrantyMonths: number | null;
+    waiverApprovalId?: number;
+  };
+}
+
+export interface WarrantyDecisionResult {
+  warrantyStatus: number;
+  warrantyOriginalValue: number | null;
+  ruleCode: string;
+  basis: string;
+  decidedBy: string;
+  decidedAt: string;
+  version: number;
 }
 
 export interface QuoteItemView {

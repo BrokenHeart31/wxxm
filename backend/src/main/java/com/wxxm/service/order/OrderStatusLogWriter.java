@@ -130,6 +130,16 @@ public class OrderStatusLogWriter {
      */
     public void writeFieldChange(Long orderId, String action, OrderStatus currentStatus, String field,
                                  Object fromValue, Object toValue, String requestId) {
+        writeFieldChange(orderId, action, currentStatus, field, fromValue, toValue, null, requestId);
+    }
+
+    public void writeWarrantyDecision(Long orderId, OrderStatus status, int from, int to,
+                                      String reason, String requestId) {
+        writeFieldChange(orderId, ACTION_WARRANTY_DECISION, status, "warrantyStatus", from, to, reason, requestId);
+    }
+
+    private void writeFieldChange(Long orderId, String action, OrderStatus currentStatus, String field,
+                                  Object fromValue, Object toValue, String reason, String requestId) {
         Map<String, Object> diff = new LinkedHashMap<>();
         diff.put("field", field);
         if (fromValue != null) {
@@ -143,6 +153,7 @@ public class OrderStatusLogWriter {
         row.action = action;
         row.fromStatus = currentStatus.getCode();
         row.toStatus = currentStatus.getCode();
+        row.reason = reason;
         row.fieldDiff = JsonSupport.toJson(diff);
         row.requestId = requestId;
         orderStatusLogMapper.insert(row);

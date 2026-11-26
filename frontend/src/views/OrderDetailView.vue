@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { orderApi, reportApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
@@ -29,6 +29,7 @@ import NffCloseDialog from "@/components/domain/NffCloseDialog.vue";
 import ReportSummary from "@/components/domain/ReportSummary.vue";
 import Device3DPanel from "@/components/domain/Device3DPanel.vue";
 import DiagnosisComposer from "@/components/domain/DiagnosisComposer.vue";
+import WarrantyWorkspace from "@/components/domain/WarrantyWorkspace.vue";
 import { assistantApi, type AssistantAdoption } from "@/api/assistant";
 
 /**
@@ -113,6 +114,15 @@ const quoteEmptyHint = computed(() => {
 const canReadKnowledge = computed(() => auth.hasPerm("kb:read"));
 const canAssist = computed(() => auth.hasPerm("assistant:use"));
 const canDiagnose = computed(() => auth.hasPerm("diagnosis:write"));
+const canReadWarranty = computed(() => auth.isStaff && auth.hasPerm("order:read"));
+const canDecideWarranty = computed(() => auth.hasPerm("order:waiver"));
+const warrantyBlocksDiagnosis = computed(() => detail.value?.statusCode === 20 && detail.value.warrantyStatus === 0);
+
+async function openWarranty(): Promise<void> {
+  tab.value = "work";
+  await nextTick();
+  document.getElementById("warranty-work")?.focus();
+}
 const canQuoteWrite = computed(() => auth.hasPerm("quote:create"));
 const canQuoteConfirm = computed(() => auth.hasPerm("quote:confirm"));
 const canInspect = computed(() => auth.hasPerm("qc:inspect"));
@@ -531,6 +541,11 @@ watch(orderId, () => void load());
           <template v-if="detail.statusCode === 70">后续再出问题，请到「售后」发起售后单，不要在这张单上继续操作。</template>
           <template v-else>客户重新送修时请新建一张工单；这张单只作为记录保留。</template>
         </p>
+        <div v-if="warrantyBlocksDiagnosis && canReadWarranty" class="stage__blocked">
+          <AppButton variant="secondary" @click="openWarranty">
+            {{ canDecideWarranty ? "处理待裁决保修" : "查看保修前置" }}
+          </AppButton>
+        </div>
         <p v-if="detail.blockedReason" class="stage__blocked">
           阻塞：{{ detail.blockedReason }}<template v-if="detail.blockedSince">（自 {{ formatDateTime(detail.blockedSince) }}）</template>
         </p>
@@ -615,23 +630,19 @@ watch(orderId, () => void load());
               </div>
             </section>
 
-            <section class="card">
-              <div class="card-header"><h2 class="card-title">保修判定</h2></div>
-              <div class="card-body">
-                <dl class="defs">
-                  <div>
-                    <dt>结论</dt>
-                    <dd><StatusBadge :label="detail.warrantyStatusLabel" :tone="warrantyLabel(detail.warrantyStatus).tone" /></dd>
-                  </div>
-                  <div><dt>维修质保</dt><dd>{{ detail.warrantyMonths ?? "—" }} 个月</dd></div>
-                  <div class="defs__wide"><dt>依据</dt><dd>{{ detail.warrantyBasis ?? "—" }}</dd></div>
-                </dl>
-              </div>
-            </section>
+            <WarrantyWorkspace
+              :key="detail.orderId" :order="detail" :can-read="canReadWarranty" :can-decide="canDecideWarranty"
+              section="overview" @refresh="refreshDetail"
+            />
           </section>
 
           <!-- 诊断与维修 -->
           <section v-else-if="tab === 'work'" id="panel-work" role="tabpanel" aria-labelledby="tab-work" class="stack">
+            <WarrantyWorkspace
+              v-if="detail.statusCode === 20 || detail.statusCode === 30"
+              :key="detail.orderId" :order="detail" :can-read="canReadWarranty" :can-decide="canDecideWarranty"
+              section="work" @refresh="refreshDetail"
+            />
             <section class="card work-head">
               <div class="work-head__text">
                 <h2 class="card-title">维修任务</h2>

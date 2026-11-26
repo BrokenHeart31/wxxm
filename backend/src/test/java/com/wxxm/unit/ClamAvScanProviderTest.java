@@ -279,6 +279,7 @@ class ClamAvScanProviderTest {
     @Test
     @DisplayName("未就绪：StreamMaxLength 小于上传上限")
     void shouldReportNotReadyWhenStreamLimitTooSmall() {
+        server.version(versionWithDate(LocalDate.now().minusDays(1)));
         server.respond(value -> "INSTREAM size limit exceeded. ERROR");
         ClamAvScanProvider withProbe = new ClamAvScanProvider(settings(server.port(), 5_000, 20_000, true));
         try {

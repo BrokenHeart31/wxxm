@@ -14,7 +14,10 @@ import type {
   QuoteVersion,
   ReportDetail,
   TimelineItem,
-  TokenPair
+  TokenPair,
+  WarrantyDecision,
+  WarrantyDecisionResult,
+  WarrantyEvaluation
 } from "./types";
 
 /** 认证。 */
@@ -89,8 +92,23 @@ export const orderApi = {
   detail(orderId: number): Promise<OrderDetail> {
     return request<OrderDetail>(`/orders/${orderId}`);
   },
-  timeline(orderId: number, query: { current?: number; size?: number; eventType?: number[] }): Promise<PageResult<TimelineItem>> {
+  timeline(orderId: number, query: { current?: number; size?: number; eventType?: number[]; action?: string }): Promise<PageResult<TimelineItem>> {
     return request<PageResult<TimelineItem>>(`/orders/${orderId}/timeline`, { query });
+  },
+  evaluateWarranty(orderId: number): Promise<WarrantyEvaluation> {
+    return request<WarrantyEvaluation>(`/orders/${orderId}/warranty-evaluations`, { method: "POST", body: {} });
+  },
+  decideWarranty(
+    orderId: number,
+    body: { decision: WarrantyDecision; reason: string; expectedVersion: number; requestId: string; approvalId?: number },
+    idempotencyKey: string
+  ): Promise<WarrantyDecisionResult> {
+    return request<WarrantyDecisionResult>(`/orders/${orderId}/warranty-decisions`, { method: "POST", body, idempotencyKey });
+  },
+  approveWarrantyWaiver(orderId: number, comment: string): Promise<{ approvalId: number }> {
+    return request<{ approvalId: number }>("/approvals", {
+      method: "POST", body: { bizType: 4, bizId: orderId, decision: "APPROVED", comment }
+    });
   },
   quotes(orderId: number, query: { current?: number; size?: number }): Promise<PageResult<QuoteVersion>> {
     return request<PageResult<QuoteVersion>>(`/orders/${orderId}/quotes`, { query });

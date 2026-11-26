@@ -57,12 +57,14 @@ public interface OrderStatusLogMapper {
                AND event_type IN
                <foreach collection="eventTypes" item="et" open="(" separator="," close=")">#{et}</foreach>
             </if>
+            <if test="action != null">AND action = #{action}</if>
              ORDER BY operated_at ASC, id ASC
              LIMIT #{offset}, #{size}
             </script>
             """)
     List<OrderStatusLog> findPage(@Param("orderId") Long orderId,
                                   @Param("eventTypes") List<Integer> eventTypes,
+                                  @Param("action") String action,
                                   @Param("offset") int offset,
                                   @Param("size") int size);
 
@@ -82,9 +84,11 @@ public interface OrderStatusLogMapper {
                AND event_type IN
                <foreach collection="eventTypes" item="et" open="(" separator="," close=")">#{et}</foreach>
             </if>
+            <if test="action != null">AND action = #{action}</if>
             </script>
             """)
-    long countPage(@Param("orderId") Long orderId, @Param("eventTypes") List<Integer> eventTypes);
+    long countPage(@Param("orderId") Long orderId, @Param("eventTypes") List<Integer> eventTypes,
+                   @Param("action") String action);
 
     /**
      * 某工单流水总行数（测试断言"失败请求不写流水"用）。

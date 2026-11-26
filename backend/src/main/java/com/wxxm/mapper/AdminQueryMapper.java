@@ -353,10 +353,10 @@ public interface AdminQueryMapper {
 
     /** 近期人员变更（只取账户类审计，按时间倒序）。 */
     @Select("""
-            SELECT actor AS actor, action AS action, target AS target, occurred_at AS occurred_at
+            SELECT actor, action, target_id AS target, occurred_at
               FROM sys_audit_log
              WHERE action LIKE 'sys.user.%' OR action LIKE 'sys.role.assign%'
-             ORDER BY occurred_at DESC
+             ORDER BY occurred_at DESC, id DESC
              LIMIT #{limit}
             """)
     List<Map<String, Object>> findRecentStaffChanges(@Param("limit") int limit);

@@ -126,7 +126,8 @@ public class WarrantyService {
             }
         }
 
-        boolean hasWaiverApproval = approvalRecordMapper.countApproved(4, orderId) > 0;
+        ApprovalRecord waiverApproval = approvalRecordMapper.findLatestApproved(4, orderId);
+        boolean hasWaiverApproval = waiverApproval != null;
         LocalDate today = LocalDate.now();
         WarrantyVerdict verdict = WarrantyEngine.evaluate(
                 new WarrantyInput(purchaseDate, warrantyMonths, purchaseChannel, today, hasWaiverApproval));
@@ -146,6 +147,9 @@ public class WarrantyService {
         computed.put("purchaseChannel", purchaseChannel);
         computed.put("today", TimeFormats.date(today));
         computed.put("hasWaiverApproval", hasWaiverApproval);
+        if (hasWaiverApproval && principal.perms().contains("order:waiver")) {
+            computed.put("waiverApprovalId", waiverApproval.id);
+        }
         vo.computed = computed;
         return vo;
     }
@@ -165,9 +169,6 @@ public class WarrantyService {
     public Object decide(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_WARRANTY_DECISION, idemKey,
                 "POST", "/api/orders/" + orderId + "/warranty-decisions", rawBody, "repair_order");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, DECISION_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
@@ -178,6 +179,9 @@ public class WarrantyService {
 
         RepairOrder order = accessGuard.requireExisting(orderId);
         accessGuard.requireWrite(order, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         OrderStatus status = OrderStatus.of(order.status);
         if (status.isTerminal()) {
             throw new BusinessException(ApiCode.TERMINAL_STATE, "订单已处于终态，不允许保修裁决");
@@ -187,6 +191,10 @@ public class WarrantyService {
         }
         if (status.getCode() > OrderStatus.PENDING_APPROVAL.getCode()) {
             throw new BusinessException(ApiCode.PRECONDITION_FAILED, "保修裁决只允许在 S20 / S30 进行");
+        }
+        int version = order.version == null ? 0 : order.version;
+        if (expectedVersion != version) {
+            throw ConflictException.staleVersion(version);
         }
 
         int decision = parseDecision(JsonBody.str(root, "decision"));
@@ -220,8 +228,7 @@ public class WarrantyService {
             throw ConflictException.staleVersion(now == null || now.version == null ? 0 : now.version);
         }
         // 1 行 event_type=6 流水：from = to = 当前状态
-        logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_WARRANTY_DECISION, status,
-                "warrantyStatus", current, decision, requestId);
+        logWriter.writeWarrantyDecision(orderId, status, current, decision, reason, requestId);
 
         // 回读一次：decided_at / warranty_original_value / version 都以**库内真实值**为准
         // （不拿应用时钟猜时间，也不猜 COALESCE 的落库结果）
