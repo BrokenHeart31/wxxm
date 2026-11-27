@@ -16,12 +16,19 @@ const palette = ref<InstanceType<typeof CommandPalette> | null>(null);
 const sidebar = ref<HTMLElement | null>(null);
 const navToggle = ref<HTMLButtonElement | null>(null);
 
+function focusMobileNav(): void {
+  if (!ui.mobileNavOpen || document.activeElement !== navToggle.value) return;
+  sidebar.value?.querySelector<HTMLElement>(".nav__link")?.focus({ preventScroll: true });
+}
+
 async function openMobileNav(): Promise<void> {
+  if (ui.mobileNavOpen) {
+    await closeMobileNav();
+    return;
+  }
   ui.setMobileNav(true);
   await nextTick();
-  requestAnimationFrame(() => {
-    if (ui.mobileNavOpen) sidebar.value?.querySelector<HTMLElement>(".nav__link")?.focus();
-  });
+  requestAnimationFrame(() => requestAnimationFrame(focusMobileNav));
 }
 
 async function closeMobileNav(event?: Event): Promise<void> {
@@ -107,7 +114,7 @@ watch(
 
 <template>
   <div class="shell" :class="{ 'shell--collapsed': ui.sidebarCollapsed }" @keydown.esc="closeMobileNav">
-    <aside id="workspace-sidebar" ref="sidebar" class="sidebar" :class="{ 'sidebar--open': ui.mobileNavOpen }" aria-label="侧边栏">
+    <aside id="workspace-sidebar" ref="sidebar" class="sidebar" :class="{ 'sidebar--open': ui.mobileNavOpen }" aria-label="侧边栏" @transitionend.self="focusMobileNav">
       <div class="brand">
         <span class="brand__mark" aria-hidden="true">
           <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
@@ -550,6 +557,7 @@ watch(
 @media (max-width: 1024px) {
   .sidebar { visibility: hidden; transform: translateX(-100%); width: var(--layout-sidebar); }
   .sidebar--open { visibility: visible; transform: translateX(0); box-shadow: var(--shadow-xl); }
+  .sidebar--open .nav__link { visibility: visible; }
   .shell--collapsed .sidebar { width: var(--layout-sidebar); }
   .main, .shell--collapsed .main { margin-left: 0; }
   .topbar__menu { display: inline-flex; }
