@@ -1,14 +1,14 @@
 <!-- memory-hub:begin -->
 ## 记忆中枢（所有 Agent 共用，~/.codex 与项目根各一份）
 
-本机有跨项目共享的记忆库 `~/memory-hub/`。四个时机，别等用户提醒：
+本机使用跨项目共享的记忆库 `~/Desktop/memory-hub/`。旧路径只在实际存在且同源时使用。
 
-1. **开工**：读 `~/memory-hub/INDEX.md`；项目没接入就跑 `python ~/memory-hub/bin/memo.py onboard <项目路径>`
+1. **开工**：先运行 `python ~/Desktop/memory-hub/bin/memo.py brief --project wxxm` 并遵守输出的规范。接新项目或新需求时先用 `memo.py match <需求>` 查可复用内容。
 2. **用户提要求**：先定范围（本项目 / 加 --global）、寿命（长期 → `spec add`；临时 → 不落库或 `inbox add`；拿不准 → `inbox add`）、类型（约束 → spec；状态/偏好/坑 → add）
-3. **动手改代码前**：`python ~/memory-hub/bin/memo.py brief --project <key> --query "<任务关键词>"`，会违反规范就先说
+3. **动手改代码前**：用 `memo.py brief --project wxxm --query <任务关键词>` 核对要求，遇到规范冲突先说明。
 4. **收工**：决策与坑各记一条；读完的条目 `memo.py touch <id>`
 
-不主动复述记忆内容；一次写入不超过五条。细节见 `~/memory-hub/DESIGN.md`。
+不主动复述记忆内容；一次写入不超过五条。细节见 `~/Desktop/memory-hub/DESIGN.md`。
 <!-- memory-hub:end -->
 
 --- project-doc ---

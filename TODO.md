@@ -221,18 +221,18 @@
 | T-P709 | 全路由截图 + axe 复跑 | T-P702 | `frontend/scripts/*` | 5 档分辨率、0 横向溢出、0 严重违规 | ⬜待办(阶段一独立 axe 发现 2 项 serious，详见报告) |
 | T-P710 | DeepSeek 真实生成验证 | T-P703 | `AiProviderLiveIT` | 有效 Key 下的端到端问答 | ⏸阻塞(本机无有效 Key) |
 | T-P711 | 部件维护状态（拆卸/维修/更换） | T-P705 | 新映射表 + 新 ADR | 结构部件与库存配件可映射 | ❓待决策(需先定映射口径) |
-| T-P712 | UI 第三轮：按钮轨道光 / 弹性列表 / 助手输入条 | T-P702；T-P704 | 新增 `StarBorder.vue`、`AnimatedList.vue`、`PromptBar.vue`；改造 `AppButton.vue`、`CommandPalette.vue`、`AssistantConversationTab.vue`、`RepairAssistantPanel.vue` | 全站按钮统一带轨道光且静止不跑帧；命令面板/对话列表用弹簧选中框；助手输入条支持模型选择/指令模板/发送-停止形变 | ✅完成(2026-11-12 `vue-tsc`/`eslint`/`vitest 67`/`vite build` + 截图核对) |
-| T-P713 | 登录页背景改为熔融金属（`MoltenMetal`） | T-P712 | 新增 `ui/MoltenMetal.vue`；改造 `views/LoginView.vue`；`three/HeroScene.ts` 退出登录路由 | 背景可见但不压标题/卡片；WebGL2 不可用静默降级；站内"减少动效"与 OS 偏好均冻结；移动端不过曝 | ✅完成(2026-11-12 构建通过 + 桌面/移动/减弱动效四态截图，0 console error) |
-| T-P714 | UI 第四轮：Bento 卡片表面（MagicBento 移植） | T-P712 | 新增 `motion/bentoEngine.ts`、`directives/bento.ts`、`styles/bento.css`、`tests/unit/bento.spec.ts`；改造 `styles/{tokens,base}.css`、`main.ts`、`StatCard.vue`、`DashboardView.vue`、`admin/AdminOverviewView.vue` | 一屏 N 卡共享单 rAF，指针离开即停帧；减少动效零图层；卸载全还原；e2e 依赖的类名与结构不变 | ✅完成(2026-11-12 `vue-tsc`/`eslint` 0 error/`vitest 71`/`vite build` + axe 0 违规 + 三档截图) |
+| T-P712～T-P714 | 已完成 UI 迭代，见 [任务归档](docs/archive/todo/2026-11-26-ui-iterations.md) | — | — | — | ✅归档 |
 | T-P715 | 业务闭环修复：阶段收敛 / 建单与导入 / 撤销报错 / 平板结构 | T-P714 | 改造 `OrdersView`、`OrderDetailView`、`OrderActionDrawer`、`Device3DPanel`、`utils/orderStatus.ts`、`api/endpoints.ts`、`device-graph/*`、`three/catalog3d.ts`；新增 `OrderCreateDrawer.vue`、`OrderImportDrawer.vue`、两张平板结构 SVG | 撤销/拒修可提交；已受理不出现报价与质检分区；3D 形态不可人工切换；建单与 CSV 导入可用；开发者文案清零 | ✅完成(2026-11-12 `vue-tsc`/`eslint` 0 error/`vitest 82`/`vite build` + 真实后端联调截图) |
 | T-P716 | Round-3：资产清理 + R115 行锁 + 平板 3D 重建 | T-P715 | `docs/maintenance/CLEANUP-MANIFEST.md`、`scripts/clean-artifacts.sh`、`db/verify/duplicate-active-orders.sql`、`ADR-0090`、`OrderService#requireNoActiveOrder`、`three/builders.ts`、`views/DeviceModelLab.vue` | 清理可复现且不误删证据；同设备并发建单只成一张；平板装配体可拆可点选 | ✅完成(2026-11-13 清理 −5.8GB/单测 4-4/`vitest 82`/`build` 通过；**双实例并发实测未做**，见 `ROUND-3-REPORT.md §5.1`) |
 | T-P717 | Round-4：隔离库全量迁移 + 双实例并发验收（R118） | T-P716 | `tools/concurrency/*`、`ADR-0090 §9`、`OrderService`、`RepairOrderMapper` | 空库/V15/V18 三条迁移路径通过；两独立 JVM 90 轮同设备建单只成一张，`ACTIVE_DUP=0` | ✅完成(2026-11-16 90 轮全绿 + 锁等待 4670ms；修 2 缺陷) |
 | T-P718 | Round-4：EGO 多空间/多账户桌面端业务链 A~G + 权限对抗 | T-P717 | `tools/qa/round4/*`、`docs/qa/round-4/*`、`OrderActionDrawer.vue`、`base.css` | 7 角色 8 空间真实点击跑通 A~G；权限 9 项有后端判定；四档分辨率 0 溢出 | ✅完成(2026-11-16 录像 11 段 + 截图 110+；修 R122，登记 R121/R123) |
 | T-P719 | Round-4：笔记本/手机结构重建（R119） | T-P718 | `frontend/src/three/builders.ts`、`DeviceScene.ts`、`resource/models/*` | 笔电/手机独立装配（非盒体堆叠），可拆解/选中/聚焦；实验台可切换 | ✅完成(2026-11-16 笔电 238 网格/手机 86 网格；CAD 获取 BLOCKED) |
 | T-P720 | 产品迭代阶段一：能力、现状与验收基线 | T-P718、T-P719 | `docs/maintenance/product-stage-1.md`、`AGENTS.md`、`.agents/skills/` | 启动隔离实例，记录核心页面与自动无障碍结果、风险优先级、工具/资产授权、手机方案与分阶段门槛 | ✅完成(2026-11-25 V20 独立启动、真实 Edge 基线、独立 QA 与 glTF 工具验证，未通过项见报告) |
-| T-P721 | 工单状态写入权限与保修裁决闭环 | T-P720 | `OrderActionService`、`OrderAccessGuard`、`OrderDetailView.vue`、`docs/api/endpoints-order.md` | 锁定真实角色和数据范围，浏览器可完成保修评估及有权岗位裁决，隔离库状态/证据/失败语义通过独立 QA | ⬜待办 |
-| T-P722 | 手机 GLB 垂直样板与设备扩展门禁 | T-P720、T-P721 | `resource/models/`、`frontend/src/three/`、`Device3DPanel.vue`、`order_fault_part` 契约 | 来源可追踪，真实浏览器可拆解、聚焦、从工单回读故障部件；验收后复用管线至平板和笔记本 | ⬜待办 |
-| T-P723 | 全局工作区与证据链迭代 | T-P720、T-P721 | `frontend/src/views/`、`frontend/src/styles/tokens.css`、`frontend/e2e/`、管理首页查询 | 同条件截图、核心任务成本不增，严格 axe、键盘与减动验证，补齐干净库管理首页与证据预览 | ⬜待办 |
+| T-P721 | 工单状态写入权限与保修裁决闭环 | T-P720 | `OrderActionService`、`OrderAccessGuard`、`OrderDetailView.vue`、`docs/api/endpoints-order.md` | 锁定真实角色和数据范围，浏览器可完成保修评估及有权岗位裁决，隔离库状态/证据/失败语义通过独立 QA | ✅完成(2026-11-27 Edge 管理员在保 S30 回读、经理非保 S70 回读，隔离权限 IT 通过) |
+| T-P722 | 手机 GLB 垂直样板与设备扩展门禁 | T-P720、T-P721 | `resource/models/`、`frontend/src/three/`、`Device3DPanel.vue`、`order_fault_part` 契约 | 来源可追踪，真实浏览器可拆解、聚焦、从工单回读故障部件；验收后复用管线至平板和笔记本 | ✅完成(2026-11-27 三类 GLB 实产、独立 Chromium 视觉、工单与诊断回读) |
+| T-P723 | 全局工作区与证据链迭代 | T-P720、T-P721 | `frontend/src/views/`、`frontend/src/styles/tokens.css`、`frontend/e2e/`、管理首页查询 | 同条件截图、核心任务成本不增，严格 axe、键盘与减动验证，补齐干净库管理首页与证据预览 | ⬜待办(系统管理首页与阶段二可达问题已验证，余下全局证据预览、S80 售后入口、旧浏览器场景及对比度继续) |
+| T-P724 | 数据库资产字典与结构治理 | T-P720 | `docs/design/09-db-schema.md`、`db/migrations/`、`db/verify/` | 实库全表台账，独立空库/V20 升级、数据与恢复验收 | ✅完成(2026-11-26 41 表资产台账、空库与 V20 增量、数据哈希和恢复实测) |
+| T-P725 | 仓库文件盘点与生命周期治理 | T-P720 | `AGENTS.md`、`.gitignore`、`docs/maintenance/CLEANUP-MANIFEST.md` | 分类台账、引用核验、安全整理及前后对照 | ✅完成(2026-11-26 各项处置见 CLEANUP-MANIFEST，预演与参数拒绝通过) |
 
 ## 依赖图（简版）
 
