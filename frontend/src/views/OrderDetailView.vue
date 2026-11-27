@@ -584,6 +584,7 @@ watch(orderId, () => void load());
                   <dl class="defs">
                     <div><dt>故障类型</dt><dd>{{ detail.currentDiagnosis.faultType }}</dd></div>
                     <div><dt>需质检</dt><dd>{{ detail.currentDiagnosis.qcRequired === 1 ? "是" : "否" }}</dd></div>
+                    <div v-if="detail.currentDiagnosis.symptom" class="defs__wide"><dt>故障现象</dt><dd class="prewrap">{{ detail.currentDiagnosis.symptom }}</dd></div>
                     <div class="defs__wide"><dt>结论</dt><dd>{{ detail.currentDiagnosis.result }}</dd></div>
                     <div class="defs__wide"><dt>建议处置</dt><dd>{{ detail.currentDiagnosis.suggestedAction }}</dd></div>
                   </dl>
@@ -692,7 +693,7 @@ watch(orderId, () => void load());
               :model="detail.device.model"
               :order-id="orderId"
               :order-status="detail.statusCode"
-              :diagnosis-result="detail.currentDiagnosis?.result ?? null"
+              :diagnosis-result="detail.currentDiagnosis?.symptom ?? null"
               :fault-parts="faultPartIds"
               @draft="onDeviceDraft"
               @assist="onDeviceAssist"

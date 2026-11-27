@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { partApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { PartItem, PartStockView } from "@/api/types";
@@ -32,7 +33,8 @@ const columns: TableColumn[] = [
   { key: "status", label: "主数据", width: "90px" }
 ];
 
-const keyword = ref("");
+const route = useRoute();
+const keyword = ref(typeof route.query.keyword === "string" ? route.query.keyword.slice(0, 64) : "");
 const status = ref<"" | "0" | "1">("");
 const page = ref(1);
 const size = ref(20);

@@ -83,6 +83,7 @@ public class OrderDetailVO {
 
     /** 当前诊断片段。 */
     public static class DiagnosisView {
+        public String symptom;
         public long revisionId;
         public int revisionNo;
         public String faultType;

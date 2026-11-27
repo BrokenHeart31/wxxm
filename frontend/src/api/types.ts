@@ -100,6 +100,7 @@ export interface DeviceView {
 }
 
 export interface DiagnosisView {
+  symptom?: string | null;
   revisionId: number;
   revisionNo: number;
   faultType: string;

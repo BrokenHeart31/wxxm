@@ -83,6 +83,8 @@
 
 ---
 
+工单详情的 `currentDiagnosis.symptom` 对有权员工返回已提交的故障现象，用于结构定位与诊断回读。客户和财务专岗视图保留原投影。
+
 ## 4. `GET /api/orders/{id}/timeline` 状态流水
 
 | # | 项 | 内容 |

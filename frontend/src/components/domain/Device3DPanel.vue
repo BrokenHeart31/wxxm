@@ -10,8 +10,9 @@
  *
  * <p>**降级**：WebGL 不可用或上下文丢失时，显示可读的部件清单与提示，不留下空白画布。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { PART_INDEX, partInfo, resolveDeviceKind } from "@/three/catalog3d";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { RouterLink } from "vue-router";
+import { laptopAssetCredit, PART_INDEX, partInfo, recognizeDeviceKind, resolveDeviceKind } from "@/three/catalog3d";
 import type { DeviceKind } from "@/three/types";
 import type { DeviceScene, ScreenPoint } from "@/three/DeviceScene";
 import { isLowPowerDevice } from "@/motion/gsap";
@@ -28,9 +29,9 @@ const props = withDefaults(
     orderId?: number | null;
     /** 紧凑模式：用于列表页弹窗，降低视口高度。 */
     compact?: boolean;
-    /** 工单当前状态（只用于"这一步是否该看结构图"的提示，不参与任何判定）。 */
+    /** 工单当前状态由后端提供，录入按钮仅在诊断阶段显示。 */
     orderStatus?: number | null;
-    /** 当前诊断结论原文（用于标注"本单诊断提及"，关键词匹配，不是结论）。 */
+    /** 已提交的故障现象（用于标注"本单诊断提及"，关键词匹配，不是结论）。 */
     diagnosisResult?: string | null;
     /** 本单已标记的故障部件 id（服务端真相，双向同步）。 */
     faultParts?: string[];
@@ -53,13 +54,14 @@ const emit = defineEmits<{
 const ui = useUiStore();
 const auth = useAuthStore();
 const host = ref<HTMLElement | null>(null);
-const scene = ref<DeviceScene | null>(null);
+const scene = shallowRef<DeviceScene | null>(null);
 const kind = ref<DeviceKind>(resolveDeviceKind(props.deviceType, `${props.brand} ${props.model}`));
 const selectedId = ref<string | null>(null);
 const hoverId = ref<string | null>(null);
 const explode = ref(0);
 const loading = ref(true);
 const failed = ref<string | null>(null);
+const assetLoaded = ref(false);
 const isolated = ref(false);
 const autoRotate = ref(false);
 const ortho = ref(false);
@@ -73,6 +75,10 @@ const KINDS: { value: DeviceKind; label: string }[] = [
 ];
 /** 形态由型号自动识别，不再给人工切换：切错会把错误的 device_kind 写进故障部件记录。 */
 const kindLabel = computed(() => KINDS.find((item) => item.value === kind.value)?.label ?? "平板");
+const canMarkPart = computed(() =>
+  !!props.orderId && props.orderStatus === 20 && auth.hasPerm("diagnosis:write") &&
+  recognizeDeviceKind(`${props.brand} ${props.model}`) === kind.value
+);
 
 const parts = computed(() => PART_INDEX[kind.value]);
 const selected = computed(() => (selectedId.value ? partInfo(selectedId.value) : null));
@@ -170,40 +176,8 @@ const hotspotIds = computed(() => parts.value.slice(0, 3).map((part) => part.id)
 
 const deviceLabel = computed(() => `${props.brand} ${props.model}`.trim() || "未登记设备");
 
-/**
- * 模型性质（必须如实标注，不能把示意结构说成精确机型）。
- *
- * <p>本项目没有厂商授权的拆机数据，因此这里只有"教学示意模型"一种。
- * 保留三个枚举位是因为将来接入通用设备族或精确机型模型时，页面文案必须跟着变——
- * 现在就把"当前是哪种"写清楚，比事后补一句免责声明更可靠。
- */
-const MODEL_KINDS = {
-  SCHEMATIC: {
-    code: "SCHEMATIC",
-    label: "教学示意模型",
-    detail: "按通用结构搭建的拆解示意，用于讲解部件位置与拆装顺序；不代表任何厂商机型的精确尺寸、螺丝规格或拆机顺序。"
-  },
-  FAMILY: { code: "FAMILY", label: "通用设备族模型", detail: "同类设备共享的结构模型。" },
-  EXACT: { code: "EXACT", label: "精确机型模型", detail: "按该机型实测尺寸建模。" }
-} as const;
-const modelKind = computed(() => MODEL_KINDS.SCHEMATIC);
-
-function hasWebGL(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return !!(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
-
 async function boot(): Promise<void> {
   if (!host.value) {
-    return;
-  }
-  if (!hasWebGL()) {
-    loading.value = false;
-    failed.value = "当前浏览器或显卡不支持 WebGL，已切换为部件清单模式（功能不受影响）。";
     return;
   }
   try {
@@ -213,7 +187,8 @@ async function boot(): Promise<void> {
       return;
     }
     scene.value = new Scene(host.value, kind.value, isLowPowerDevice(), {
-      onReady: () => {
+      onReady: (source) => {
+        assetLoaded.value = source === "asset";
         loading.value = false;
       },
       onError: (message) => {
@@ -235,9 +210,9 @@ async function boot(): Promise<void> {
         projection.value = points;
       }
     });
-  } catch (error) {
+  } catch {
     loading.value = false;
-    failed.value = `3D 初始化失败：${error instanceof Error ? error.message : "未知原因"}`;
+    failed.value = "三维视图暂不可用。可通过部件清单继续查看和记录。";
   }
 }
 
@@ -267,7 +242,12 @@ watch(kind, (value) => {
   explode.value = 0;
   isolated.value = false;
   hidden.value = new Set();
-  scene.value?.setKind(value);
+  projection.value = {};
+  if (scene.value) {
+    loading.value = true;
+    assetLoaded.value = false;
+    scene.value.setKind(value);
+  }
 });
 
 function choose(partId: string): void {
@@ -277,13 +257,17 @@ function choose(partId: string): void {
     return;
   }
   selectedId.value = partId;
+  if (assetLoaded.value && explode.value === 0 && parts.value.find((part) => part.id === partId)?.stage !== 1) {
+    explode.value = 1;
+    scene.value?.setExplode(1, false, false);
+  }
   scene.value?.select(partId, false);
   scene.value?.focus(partId);
 }
 
-function setExplode(value: number): void {
+function setExplode(value: number, animate = true): void {
   explode.value = value;
-  scene.value?.setExplode(value, true);
+  scene.value?.setExplode(value, animate);
 }
 
 function toggleExplode(): void {
@@ -291,8 +275,8 @@ function toggleExplode(): void {
 }
 
 function resetView(): void {
+  scene.value?.setExplode(0, false, false);
   scene.value?.resetView("iso");
-  scene.value?.setExplode(0, true);
   explode.value = 0;
 }
 
@@ -306,8 +290,7 @@ function toggleIsolate(): void {
 }
 
 function toggleRotate(): void {
-  autoRotate.value = !autoRotate.value;
-  scene.value?.setAutoRotate(autoRotate.value);
+  autoRotate.value = scene.value?.setAutoRotate(!autoRotate.value) ?? false;
 }
 
 function toggleProjection(): void {
@@ -379,14 +362,7 @@ const currentStage = computed(() => {
 
 /** 标记 / 取消标记故障部件（父组件调接口后回传 `faultParts`）。 */
 function toggleFault(partId: string): void {
-  if (!props.orderId) {
-    ui.pushToast("info", "未关联工单", "从工单内打开设备结构才能标记故障部件。");
-    return;
-  }
-  if (!auth.hasPerm("diagnosis:write")) {
-    ui.pushToast("info", "没有诊断录入权限", "标记故障部件属于记录故障位置，需要诊断录入权限。");
-    return;
-  }
+  if (!canMarkPart.value) return;
   const info = partInfo(partId);
   emit("toggleFaultPart", {
     partId,
@@ -436,7 +412,12 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
       </div>
       <div class="viewer__switches">
         <span class="viewer__kind">按型号识别：{{ kindLabel }}</span>
-        <span class="viewer__badge" :title="modelKind.detail">{{ modelKind.label }}</span>
+        <span class="viewer__badge" :data-asset-source="assetLoaded ? 'glb' : 'parts'"
+          title="部件与布局用于诊断定位示意。具体拆装与配件以已核对的机型资料为准。">通用结构示意</span>
+        <span v-if="assetLoaded && kind === 'LAPTOP'" class="viewer__kind">
+          改编自 <a :href="laptopAssetCredit.source" target="_blank" rel="noopener">Framework Computer CAD</a>
+          · <a :href="laptopAssetCredit.license" target="_blank" rel="noopener">CC BY 4.0</a>
+        </span>
       </div>
     </header>
 
@@ -477,7 +458,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
                 'is-fault': faultSet.has(part.id)
               }"
             >
-              <button type="button" class="parts__pick" @click="choose(part.id)">
+              <button type="button" class="parts__pick" :aria-pressed="selectedId === part.id" @click="choose(part.id)">
                 <span class="parts__dot" aria-hidden="true" />
                 <span class="parts__name">{{ part.name }}</span>
                 <span v-for="mark in partMarks(part.id)" :key="mark" class="parts__mark" :data-mark="mark">{{ mark }}</span>
@@ -506,11 +487,10 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 
         <div v-if="loading" class="stage__loading" role="status">
           <span class="stage__spinner" aria-hidden="true" />
-          <p>正在构建结构模型…</p>
+          <p>正在加载结构模型…</p>
           <span class="model-progress" aria-hidden="true">
             <span class="model-progress__bar model-progress__bar--indeterminate" />
           </span>
-          <p class="stage__loading-note">不显示虚构百分比；模型就绪即进入交互。</p>
         </div>
 
         <div v-if="failed" class="stage__fallback" role="alert">
@@ -618,7 +598,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
                 step="1"
                 :value="Math.round(explode * 100)"
                 :aria-valuetext="`${explodeLabel}（第 ${currentStage} 阶段）`"
-                @input="setExplode(Number(($event.target as HTMLInputElement).value) / 100)"
+                @input="setExplode(Number(($event.target as HTMLInputElement).value) / 100, false)"
               />
               <span class="dock__value mono">{{ explodeLabel }}</span>
             </div>
@@ -652,9 +632,9 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           <div class="info__block">
             <h4>诊断记录</h4>
             <p v-if="mentionedInDiagnosis(selected.id)" class="info__hit">
-              本单诊断结论里出现了该部件的名称或关键词（仅文字匹配，结论仍以诊断为准）。
+              本单已提交的故障现象提到了该部件或相关关键词。
             </p>
-            <p v-else class="info__muted">本单诊断结论未提及该部件。</p>
+            <p v-else class="info__muted">已提交的故障现象未提及该部件。</p>
           </div>
 
           <div class="info__block info__block--warn">
@@ -665,8 +645,15 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           </div>
 
           <div class="info__block">
-            <h4>相关配件</h4>
-            <p class="info__parts">{{ selected.relatedParts.join(" · ") }}</p>
+            <h4>相关配件类别</h4>
+            <p class="info__parts">
+              <template v-if="auth.hasPerm('part:read')">
+                <RouterLink v-for="name in selected.relatedParts" :key="name"
+                  :to="{ name: 'parts', query: { keyword: name } }">{{ name }}</RouterLink>
+              </template>
+              <template v-else>{{ selected.relatedParts.join(" · ") }}</template>
+            </p>
+            <p class="info__muted">选件前请核对机型与配件规格。</p>
           </div>
 
           <div class="info__block">
@@ -676,6 +663,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             </p>
             <p v-else class="info__muted">尚未记录为本单故障部件。</p>
             <button
+              v-if="canMarkPart"
               type="button"
               class="info__mark"
               :class="{ 'is-on': faultSet.has(selected.id) }"
@@ -683,6 +671,9 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             >
               {{ faultSet.has(selected.id) ? "取消故障标记" : "标记为故障部件" }}
             </button>
+            <p v-else-if="orderId && orderStatus === 20 && auth.hasPerm('diagnosis:write')" class="info__muted">
+              当前型号未匹配部件目录，可先在诊断草稿记录检查结果。
+            </p>
           </div>
 
           <div class="info__block">
@@ -709,9 +700,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             <div><dt>当前形态</dt><dd>{{ kindLabel }}</dd></div>
             <div><dt>可拆解部件</dt><dd class="mono">{{ parts.length }}</dd></div>
             <div><dt>已标记故障</dt><dd class="mono">{{ markedParts.length }}</dd></div>
-            <div><dt>模型性质</dt><dd>{{ modelKind.label }}</dd></div>
           </dl>
-          <p class="info__note">{{ modelKind.detail }}</p>
         </template>
       </aside>
     </div>
@@ -989,12 +978,6 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   border-radius: 50%;
   animation: wxxm-spin 720ms linear infinite;
 }
-.stage__loading-note {
-  margin-top: 2px;
-  color: #7f9596;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
 .stage__fallback {
   position: absolute;
   inset: 0;
@@ -1155,7 +1138,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   color: var(--color-text-secondary);
   font-size: 10px;
 }
-.info__parts { color: var(--color-text-secondary); font-size: var(--text-xs); }
+.info__parts { display: flex; flex-wrap: wrap; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-xs); }
 .info__actions {
   display: flex;
   flex-direction: column;
@@ -1228,8 +1211,13 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 @media (max-width: 640px) {
   .viewer__head { padding: var(--space-4); }
   .viewer__title h2 { font-size: var(--text-lg); }
-  .stage { min-height: 360px; }
-  .stage__dock { left: 8px; right: 8px; bottom: 8px; padding: 8px 10px; }
+  .stage { display: flex; flex-direction: column; min-height: 360px; }
+  .stage__canvas { position: relative; flex: 1; min-height: 360px; }
+  .stage__dock {
+    position: static;
+    margin: 0 var(--space-2) var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
   .dock__hint { display: none; }
   .stage__toolbar { top: 8px; right: 8px; }
   .hotspot__label { display: none; }

@@ -6,6 +6,11 @@
  */
 import type { DeviceKind } from "./types";
 
+export const laptopAssetCredit = {
+  source: "https://github.com/FrameworkComputer/Framework-Laptop-13/tree/9680262347b80efe2314673bf1f26eb955165fca",
+  license: "https://creativecommons.org/licenses/by/4.0/",
+};
+
 export interface PartInfo {
   id: string;
   name: string;
@@ -372,6 +377,14 @@ export function partInfo(partId: string): PartInfo | undefined {
  * 在"明明送来的是平板"的单子上看到一台手机，比"暂时不确定"更容易误导。
  * 面板上会如实标注"按型号识别"，不假装精确。
  */
+export function recognizeDeviceKind(model?: string | null): DeviceKind | null {
+  const text = (model ?? "").toLowerCase();
+  if (/ipad|tablet|平板|matepad|tab\s*[sa]\d|surface\s+(pro|go)|mi\s*pad|小米平板|xiaomi\s*pad/.test(text)) return "TABLET";
+  if (/macbook|thinkpad|notebook|laptop|笔记本|book\s*(pro|air)|ideapad|framework\s*13/.test(text)) return "LAPTOP";
+  if (/iphone|galaxy\s*[asz]\d|pixel|redmi|手机|fairphone|oneplus|小米\s*\d|huawei\s+(mate|pura|nova|p)\s*\d|oppo\s+find\s*x\d/.test(text)) return "PHONE";
+  return null;
+}
+
 export function resolveDeviceKind(deviceType?: string | null, model?: string | null): DeviceKind {
   const type = (deviceType ?? "").toUpperCase();
   if (type.includes("TABLET") || type.includes("PAD")) {
@@ -383,15 +396,5 @@ export function resolveDeviceKind(deviceType?: string | null, model?: string | n
   if (type.includes("PHONE") || type.includes("MOBILE")) {
     return "PHONE";
   }
-  const text = (model ?? "").toLowerCase();
-  if (/ipad|tablet|平板|matepad|tab s|tab a|surface pro|surface go|mi pad|小米平板/.test(text)) {
-    return "TABLET";
-  }
-  if (/macbook|thinkpad|notebook|laptop|笔记本|book pro|book air/.test(text)) {
-    return "LAPTOP";
-  }
-  if (/iphone|galaxy s|pixel|redmi|手机/.test(text)) {
-    return "PHONE";
-  }
-  return "TABLET";
+  return recognizeDeviceKind(model) ?? "TABLET";
 }

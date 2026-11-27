@@ -546,6 +546,7 @@ public class OrderService {
             DiagnosisRevision revision = diagnosisRevisionMapper.findById(order.currentDiagnosisRevisionId);
             if (revision != null) {
                 vo.currentDiagnosis = toDiagnosisView(revision);
+                if (!customerView) vo.currentDiagnosis.symptom = revision.symptom;
             }
         }
         QuoteVersion currentQuote = order.currentQuoteVersionId == null
