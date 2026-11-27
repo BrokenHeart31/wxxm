@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { apiFor, createOrder, loginAs, orderDetail, uniqueSuffix } from "./support";
+import { apiFor, createOrder, evidencePath, loginAs, orderDetail, uniqueSuffix } from "./support";
 
 /**
  * `NFF_CLOSE` 浏览器 E2E（`T-P312` / `T-P303` 收口项）。
@@ -221,17 +221,17 @@ test.describe("NFF_CLOSE 异常结案", () => {
       .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')))
       .toBe(true);
     // 留档：NFF 弹窗的可访问性树（读屏器消费的那棵树）
-    const axDir = path.resolve(process.cwd(), "../docs/test/a11y/ax-tree");
+    const axDir = evidencePath("a11y", "ax-tree");
     mkdirSync(axDir, { recursive: true });
     writeFileSync(path.join(axDir, "11-nff-dialog.yml"), await dialog.ariaSnapshot(), "utf8");
-    // 视觉留档：与 docs/test/screenshots 的其它截图同目录，便于与交付弹窗对照
+    // 视觉留档：写到本次运行的截图证据目录
     await page.screenshot({
-      path: path.resolve(process.cwd(), "../docs/test/screenshots/order-nff-dialog-1440x900.png"),
+      path: evidencePath("screenshots", "order-nff-dialog-1440x900.png"),
       fullPage: false
     });
-    // 视觉留档：与 docs/test/screenshots 的其它截图同目录，便于与交付弹窗对照
+    // 视觉留档：写到本次运行的截图证据目录
     await page.screenshot({
-      path: path.resolve(process.cwd(), "../docs/test/screenshots/order-nff-dialog-1440x900.png"),
+      path: evidencePath("screenshots", "order-nff-dialog-1440x900.png"),
       fullPage: false
     });
 

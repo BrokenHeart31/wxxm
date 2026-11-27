@@ -121,3 +121,5 @@ du -sh _logs frontend/node_modules frontend/dist backend/target
 | REVIEW | 一次性本地工具、旧日志和其他设计图缺少独立的引用或所有者证据时原地保留，并沿用 Git 忽略边界。 |
 
 【已核实】检查删除项的文件名引用及图像 blob，核对 Vite 公共路径、测试资源与 Playwright 初始化入口；固定两类调试产物的忽略位置，产物轮转先检查物理路径。临时目录归档索引见上表。
+
+【已核实】本轮浏览器全量运行确认历史测试会覆写 `docs/test` 中已归档的报告。新运行的证据统一输出到 `_logs/e2e-evidence/`，可在启动时用 `WXXM_E2E_EVIDENCE_DIR` 指定独立运行目录。已归档证据和测试断言保持原样。

@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext, type APIResponse } from "@playwri
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, renameSync, writeFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { apiFor, createOrder, uniqueSuffix } from "./support";
+import { apiFor, createOrder, evidencePath, uniqueSuffix } from "./support";
 
 /**
  * 附件上传/下载的**安全与权限审计**（`T-P310` 独立审计项）。
@@ -16,9 +16,9 @@ import { apiFor, createOrder, uniqueSuffix } from "./support";
  * `#shouldEnforceDownloadOwnershipAndHeaders`（真实 MockMvc + 真库 + 夹具用户）覆盖，
  * 本文件不重复造用户。其余全部在本层真跑。
  *
- * <p>产物：`docs/test/security/attachment-audit.json`（逐条结论，可复核）。
+ * <p>产物：`_logs/e2e-evidence/security/attachment-audit.json`（逐条结论，可复核）。
  */
-const OUT_DIR = path.resolve(process.cwd(), "../docs/test/security");
+const OUT_DIR = evidencePath("security");
 // E2E 隔离化：附件根随 WXXM_E2E_STORAGE_ROOT 变化，否则用例会去改共享目录里的文件
 const STORAGE_ROOT = process.env.WXXM_E2E_STORAGE_ROOT
   ? path.resolve(process.cwd(), process.env.WXXM_E2E_STORAGE_ROOT)

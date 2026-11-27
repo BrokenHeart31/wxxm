@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { loginAs } from "./support";
+import { evidencePath, loginAs } from "./support";
 
 /**
  * 可访问性**树**走查（`T-P303` / `T-P312`）。
@@ -11,9 +11,9 @@ import { loginAs } from "./support";
  * 本文件做的是**读屏器所消费的那棵树**的可核对检查：角色、可访问名、状态、live region、对话框焦点。
  * 它能证明"读屏器有东西可读、名字是对的"，**不能**证明"读起来是否顺畅"。
  *
- * <p>产物：`docs/test/a11y/ax-tree/<screen>.yml`（Playwright 的 ARIA 快照，逐屏可复查）。
+ * <p>产物：`_logs/e2e-evidence/a11y/ax-tree/<screen>.yml`（Playwright 的 ARIA 快照，逐屏可复查）。
  */
-const OUT_DIR = path.resolve(process.cwd(), "../docs/test/a11y/ax-tree");
+const OUT_DIR = evidencePath("a11y", "ax-tree");
 
 async function dump(page: Page, name: string): Promise<string> {
   const snapshot = await page.locator("body").ariaSnapshot();
