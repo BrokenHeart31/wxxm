@@ -153,7 +153,7 @@ watch(
             :to="item.path"
             class="nav__link"
             :class="{ 'nav__link--active': isActive(item.name, item.path) }"
-            :aria-label="item.name === 'dashboard' ? dashboardLabel : item.title"
+            :aria-label="ui.sidebarCollapsed ? (item.name === 'dashboard' ? dashboardLabel : item.title) : undefined"
             :aria-current="isActive(item.name, item.path) ? 'page' : undefined"
             :title="ui.sidebarCollapsed ? (item.name === 'dashboard' ? dashboardLabel : item.title) : undefined"
           >
