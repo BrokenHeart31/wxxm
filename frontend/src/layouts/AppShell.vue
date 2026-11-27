@@ -179,7 +179,6 @@ watch(
             <AppIcon name="logout" :size="15" />
           </button>
         </div>
-        <p class="sidebar__build"><span class="dot" aria-hidden="true" />本地环境 · 审计开启</p>
       </div>
     </aside>
 
@@ -227,10 +226,6 @@ watch(
             <span class="kbd cmd-trigger__kbd">{{ shortcutLabel }}</span>
             <span class="visually-hidden">页面并跳转</span>
           </button>
-          <span class="env-chip" title="后端目标库为 wxxm_test；生产部署需切换配置">
-            <span class="dot" aria-hidden="true" />
-            工作台
-          </span>
           <span class="topbar__user">{{ auth.displayName }}</span>
         </div>
       </header>
@@ -424,17 +419,6 @@ watch(
   border-radius: var(--radius-xs);
 }
 .user-card__logout:hover { background: rgba(255, 255, 255, 0.08); color: var(--color-white); }
-.sidebar__build {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  padding-left: 6px;
-  color: var(--sidebar-text-muted);
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
-}
-.sidebar__build .dot { width: 4px; height: 4px; color: var(--jade-400); }
 
 .shell--collapsed .brand { flex-direction: column; justify-content: center; gap: 4px; padding: 0; height: 76px; }
 .shell--collapsed .brand__text,
@@ -443,8 +427,8 @@ watch(
 .shell--collapsed .nav__badge,
 .shell--collapsed .nav__active-dot,
 .shell--collapsed .user-card__text,
-.shell--collapsed .user-card__logout,
-.shell--collapsed .sidebar__build { display: none; }
+.shell--collapsed .user-card__logout { display: none; }
+
 .shell--collapsed .brand__collapse { margin-left: 0; }
 .shell--collapsed .nav { padding: 12px 10px; }
 .shell--collapsed .nav__link { justify-content: center; padding: 0; }
@@ -530,19 +514,6 @@ watch(
 }
 .cmd-trigger:hover { border-color: var(--color-border-strong); box-shadow: var(--shadow-xs); color: var(--color-text-secondary); }
 .cmd-trigger__kbd { margin-left: 2px; }
-.env-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--color-success-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-success-soft);
-  color: var(--color-success);
-  font-size: 10px;
-  letter-spacing: 0.02em;
-}
 .topbar__user { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 
 .content { flex: 1; outline: none; }
@@ -571,7 +542,6 @@ watch(
   .shell--collapsed .nav__active-dot { display: block; }
   .shell--collapsed .user-card__text { display: flex; }
   .shell--collapsed .user-card__logout { display: inline-flex; }
-  .shell--collapsed .sidebar__build { display: flex; }
   .shell--collapsed .nav__link { justify-content: flex-start; padding: 0 10px; }
 }
 

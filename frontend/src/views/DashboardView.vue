@@ -15,7 +15,7 @@ import {
   type InventoryRisk,
   type StatusCount
 } from "@/utils/dashboard";
-import { formatDate, formatDateTime, warrantyLabel } from "@/utils/format";
+import { formatDateTime, warrantyLabel } from "@/utils/format";
 import { statusMeta } from "@/utils/orderStatus";
 import { dashboardViewFor, resolveDashboardRole, type RoleViewSpec } from "@/utils/dashboardRole";
 import { useAuthStore } from "@/stores/auth";
@@ -49,7 +49,7 @@ interface StatMetric {
   label: string;
   value: string | number;
   unit?: string;
-  hint: string;
+  hint?: string;
   tone: StatTone;
   icon: string;
 }
@@ -126,20 +126,6 @@ const pipeline = computed(() =>
   }))
 );
 
-const dispatchFormula = computed(() => {
-  if (activeRole.value === "ADMIN" || activeRole.value === "MGR") {
-    return [
-      `这里共 ${waitingQuote.value + waitingQc.value + ready.value} 单：待确认 ${waitingQuote.value}、待质检 ${waitingQc.value}、待交付 ${ready.value}。`,
-      `而上面的「待处理 ${pending.value}」算的是诊断中 ${diagnosing.value} ＋ 待确认 ${waitingQuote.value} ＋ 待质检 ${waitingQc.value}。`,
-      "两处统计的不是同一批单，数字不相等是正常的，不是漏单。"
-    ];
-  }
-  return [
-    `${roleSpec.value.queues.map((spec) => `${spec.label} ${countOf(counts.value, spec.code)} 单`).join("，")}。`,
-    "统计范围是你有权查看的全部工单，不是只算你名下的单。"
-  ];
-});
-
 const leadHint = computed(() =>
   deliveredCount.value > 0 ? `基于 ${delivered.value.length} 个已交付样本` : "暂无已交付样本"
 );
@@ -148,8 +134,8 @@ const kpis = computed<StatMetric[]>(() => {
   const common = { compact: true } as const;
   if (activeRole.value === "ADMIN" || activeRole.value === "MGR") {
     return [
-      { ...common, label: "全部工单", value: total.value, hint: "全部状态的工单合计", tone: "neutral", icon: "orders" },
-      { ...common, label: "待处理", value: pending.value, hint: "诊断中、待确认、待质检的单", tone: "warning", icon: "clock" },
+      { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
+      { ...common, label: "诊断与审核", value: pending.value, hint: "诊断中、待客户确认、待质检", tone: "warning", icon: "clock" },
       { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
       { ...common, label: "待交付", value: ready.value, hint: "质检已通过，等客户取机", tone: "success", icon: "package" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
@@ -158,7 +144,7 @@ const kpis = computed<StatMetric[]>(() => {
   }
   if (activeRole.value === "CS") {
     return [
-      { ...common, label: "全部工单", value: total.value, hint: "你能看到的全部工单", tone: "neutral", icon: "orders" },
+      { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
       { ...common, label: "待受理", value: received.value, hint: "刚报修，尚未分派", tone: "primary", icon: "plus" },
       { ...common, label: "待客户确认", value: waitingQuote.value, hint: "报价等待客户回复", tone: "warning", icon: "clock" },
       { ...common, label: "待交付", value: ready.value, hint: "可通知客户取机", tone: "success", icon: "package" },
@@ -168,7 +154,7 @@ const kpis = computed<StatMetric[]>(() => {
   }
   if (activeRole.value === "TECH") {
     return [
-      { ...common, label: "全部工单", value: total.value, hint: "你能看到的全部工单", tone: "neutral", icon: "orders" },
+      { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
       { ...common, label: "诊断中", value: diagnosing.value, hint: "等待诊断结论", tone: "info", icon: "search" },
       { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
       { ...common, label: "待质检", value: waitingQc.value, hint: "维修完成后等待质检", tone: "warning", icon: "check" },
@@ -178,7 +164,7 @@ const kpis = computed<StatMetric[]>(() => {
   }
   if (activeRole.value === "QC") {
     return [
-      { ...common, label: "全部工单", value: total.value, hint: "你能看到的全部工单", tone: "neutral", icon: "orders" },
+      { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
       { ...common, label: "待质检", value: waitingQc.value, hint: "等待质检结论", tone: "primary", icon: "check" },
       { ...common, label: "待交付", value: ready.value, hint: "质检通过后可交付", tone: "info", icon: "package" },
       { ...common, label: "已交付", value: deliveredCount.value, hint: "已交付，状态不能再变", tone: "success", icon: "shield" },
@@ -191,13 +177,13 @@ const kpis = computed<StatMetric[]>(() => {
       { ...common, label: "已扫描配件", value: scannedParts.value, hint: totalParts.value > scannedParts.value ? `共 ${totalParts.value} 个配件` : "全部配件", tone: "neutral", icon: "box" },
       { ...common, label: "库存告警", value: risky.value.length, hint: "低库存或已缺货", tone: risky.value.length > 0 ? "danger" : "success", icon: "alert" },
       { ...common, label: "未初始化库存", value: uninitializedStock.value, hint: "还没建库存台账", tone: uninitializedStock.value > 0 ? "warning" : "neutral", icon: "info" },
-      { ...common, label: "维修中", value: repairing.value, hint: "仅作参考，不代表用料", tone: "info", icon: "wrench" },
-      { ...common, label: "待质检", value: waitingQc.value, hint: "仅作参考，不代表用料", tone: "warning", icon: "check" },
-      { ...common, label: "待交付", value: ready.value, hint: "仅作参考，不代表用料", tone: "success", icon: "package" }
+      { ...common, label: "维修中", value: repairing.value, tone: "info", icon: "wrench" },
+      { ...common, label: "待质检", value: waitingQc.value, tone: "warning", icon: "check" },
+      { ...common, label: "待交付", value: ready.value, tone: "success", icon: "package" }
     ];
   }
   return [
-    { ...common, label: "全部工单", value: total.value, hint: "你能看到的全部工单", tone: "neutral", icon: "orders" },
+    { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
     { ...common, label: "待客户确认", value: waitingQuote.value, hint: "报价等待客户回复", tone: "warning", icon: "clock" },
     { ...common, label: "待交付", value: ready.value, hint: "交付前应收核对", tone: "info", icon: "package" },
     { ...common, label: "已交付", value: deliveredCount.value, hint: "金额明细在工单详情", tone: "success", icon: "shield" },
@@ -232,7 +218,7 @@ function relativeTime(iso: string | null): string {
     return `${hours} 小时前`;
   }
   const days = Math.floor(hours / 24);
-  return days < 30 ? `${days} 天前` : formatDate(iso);
+  return days < 30 ? `${days} 天前` : formatDateTime(iso);
 }
 
 const chartData = computed(() =>
@@ -352,7 +338,6 @@ onMounted(load);
             <div class="hero__stat">
               <span class="hero__stat-label">全部工单</span>
               <strong class="hero__stat-value mono">{{ heroTotal }}</strong>
-              <span class="hero__stat-hint">所有状态的工单合计</span>
             </div>
             <div class="hero__divider" aria-hidden="true" />
             <div class="hero__stat">
@@ -363,8 +348,8 @@ onMounted(load);
           </div>
         </div>
 
-        <aside v-bento class="focus" aria-label="最久等待工单">
-          <p class="focus__eyebrow"><span class="dot" aria-hidden="true" />队列焦点 · 较久等待</p>
+        <aside v-bento class="focus" aria-label="较久未处理的工单">
+          <p class="focus__eyebrow"><span class="dot" aria-hidden="true" />等候较久</p>
           <template v-if="focusOrder">
             <RouterLink :to="`/orders/${focusOrder.orderId}`" class="focus__body">
               <span class="focus__no mono">{{ focusOrder.orderNo }}</span>
@@ -378,13 +363,12 @@ onMounted(load);
               </RouterLink>
             </div>
           </template>
-          <p v-else class="focus__empty">当前没有待处理工单。</p>
+          <p v-else class="focus__empty">当前队列没有工单。</p>
         </aside>
       </div>
 
       <div class="pipe" aria-label="处理链路">
         <div v-for="(step, index) in pipeline" :key="step.code" class="pipe__step">
-          <span class="pipe__index mono">0{{ index + 1 }}</span>
           <span class="pipe__label">{{ step.label }}</span>
           <strong class="pipe__count mono">{{ step.count }}</strong>
           <span v-if="index < pipeline.length - 1" class="pipe__line" aria-hidden="true" />
@@ -413,16 +397,11 @@ onMounted(load);
       <section v-reveal class="dispatch" aria-labelledby="dispatch-title">
         <header class="dispatch__head">
           <div class="dispatch__heading">
-            <h2 id="dispatch-title" class="dispatch__title">待处理调度</h2>
+            <h2 id="dispatch-title" class="dispatch__title">调度队列</h2>
             <p class="dispatch__total">
-              <strong>{{ dispatchTotal }}</strong> 单卡在下一步
+              <strong>{{ dispatchTotal }}</strong> 单
             </p>
           </div>
-          <p class="dispatch__formula">
-            <span v-for="(line, index) in dispatchFormula" :key="index" :class="{ 'dispatch__formula-note': index === dispatchFormula.length - 1 }">
-              {{ line }}
-            </span>
-          </p>
         </header>
 
         <div class="dispatch__cols">
@@ -434,10 +413,7 @@ onMounted(load);
             :class="`dispatch__col--${spec.tone}`"
           >
             <div class="dispatch__col-head">
-              <div class="dispatch__col-title">
-                <span class="dispatch__stage" aria-hidden="true">{{ String(spec.code).padStart(2, "0") }}</span>
-                <h3>{{ spec.label }}</h3>
-              </div>
+              <h3>{{ spec.label }}</h3>
               <span class="dispatch__count">{{ countOf(counts, spec.code) }}</span>
             </div>
             <ul class="dispatch__list">
@@ -483,7 +459,6 @@ onMounted(load);
           <div class="card-header">
             <div>
               <h2 id="recent-title" class="card-title">最近工单</h2>
-              <p class="card-subtitle">按创建时间倒序，最多 6 条；点单号进入详情。</p>
             </div>
             <RouterLink to="/orders" class="text-link">全部工单 <AppIcon name="arrowRight" :size="12" /></RouterLink>
           </div>
@@ -526,14 +501,12 @@ onMounted(load);
             <div class="card-header">
               <div>
                 <h2 id="status-title" class="card-title">工单状态分布</h2>
-                <p class="card-subtitle">横轴为工单数量；每行都带文字标签，颜色仅作辅助。</p>
               </div>
             </div>
             <div class="card-body">
-              <BarChart :data="chartData" title="当前状态分布" description="按 repair_order.status 实时统计" unit="单" />
+              <BarChart :data="chartData" title="当前状态分布" unit="单" />
             </div>
           </section>
-
         </aside>
       </div>
 
@@ -711,7 +684,6 @@ onMounted(load);
   flex-wrap: wrap;
 }
 .pipe__step { position: relative; display: flex; align-items: baseline; gap: 8px; }
-.pipe__index { color: rgba(255, 255, 255, 0.28); font-size: 9px; }
 .pipe__label { color: var(--scene-text-muted); font-size: var(--text-xs); }
 .pipe__count { color: #f2fbf9; font-size: var(--text-md); }
 .pipe__line {
@@ -756,16 +728,6 @@ onMounted(load);
   margin-right: var(--space-1);
   letter-spacing: -0.03em;
 }
-.dispatch__formula {
-  max-width: 100%;
-  padding-left: 10px;
-  border-left: 2px solid var(--color-border);
-  color: var(--color-text-tertiary);
-  font-size: 11px;
-  line-height: 1.6;
-  text-align: left;
-}
-.dispatch__formula-note { color: var(--color-text-tertiary); }
 .dispatch__cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 .dispatch__col {
   position: relative;
@@ -798,18 +760,6 @@ onMounted(load);
 .dispatch__col--primary { --stage-color: var(--color-primary); }
 
 .dispatch__col-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.dispatch__col-title { display: flex; align-items: center; gap: 8px; }
-.dispatch__stage {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px; height: 18px;
-  padding: 0 5px;
-  border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--stage-color) 12%, var(--color-surface));
-  color: var(--stage-color);
-  font-family: var(--font-mono);
-  font-size: 9px;
-}
 .dispatch__col-head h3 { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text); }
 .dispatch__count {
   font-family: var(--font-display);

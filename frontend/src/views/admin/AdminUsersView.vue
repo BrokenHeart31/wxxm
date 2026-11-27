@@ -318,7 +318,6 @@ onMounted(async () => {
     <PageHeader
       title="员工账户"
       eyebrow="系统管理"
-      description="创建账号、分配角色与网点、启用/停用、重置口令。所有改动都会留痕，口令不会以任何形式回显。"
     />
 
     <FilterBar label="员工筛选" :busy="loading" @submit="search">
@@ -373,7 +372,7 @@ onMounted(async () => {
         </td>
         <td>{{ user.realName || "—" }}</td>
         <td>
-          <span v-for="code in user.roles" :key="code" class="pill" :title="code">{{ roleName(code) }}</span>
+          <span v-for="code in user.roles" :key="code" class="pill">{{ roleName(code) }}</span>
           <span v-if="user.roles.length === 0" class="muted">未分配</span>
         </td>
         <td>{{ user.branchName }}</td>
@@ -472,12 +471,12 @@ onMounted(async () => {
     </AppModal>
 
     <!-- 角色 -->
-    <AppModal :open="rolesOpen" :title="`分配角色 · ${roleTarget?.username ?? ''}`" description="整体替换该账号的角色集合；角色决定后端权限码，改完立即生效（重新登录后令牌内权限同步）。" @close="rolesOpen = false">
+    <AppModal :open="rolesOpen" :title="`分配角色 · ${roleTarget?.username ?? ''}`" description="保存后，员工需重新登录以使用新权限。" @close="rolesOpen = false">
       <div class="role-list">
         <label v-for="role in roles" :key="role.code" class="role-list__item">
           <input type="checkbox" :checked="roleSelection.includes(role.code)" @change="toggleRole(role.code)" />
           <span class="role-list__name">{{ role.name }}</span>
-          <span class="role-list__meta">{{ role.code }} · {{ role.permCount }} 项权限 · {{ role.staffCount }} 人</span>
+          <span class="role-list__meta">{{ role.permCount }} 项权限 · {{ role.staffCount }} 人</span>
         </label>
       </div>
       <template #footer>
@@ -487,7 +486,7 @@ onMounted(async () => {
     </AppModal>
 
     <!-- 重置口令 -->
-    <AppModal :open="pwdOpen" :title="`重置口令 · ${pwdTarget?.username ?? ''}`" description="设置一个新口令并线下转交。页面与日志都不会显示或保存它。" @close="pwdOpen = false">
+    <AppModal :open="pwdOpen" :title="`重置口令 · ${pwdTarget?.username ?? ''}`" description="设置新口令后，请安全转交给员工。" @close="pwdOpen = false">
       <FormField label="新口令" for-id="rp-pwd" required hint="至少 10 位，含字母与数字，且不能包含登录名">
         <input id="rp-pwd" v-model="pwdValue" type="password" autocomplete="new-password" />
       </FormField>

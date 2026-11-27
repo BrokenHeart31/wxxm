@@ -34,9 +34,9 @@ const QUEUE_LABELS: Record<number, string> = {
 };
 
 export const OPERATIONS_SPEC: RoleViewSpec = {
-  eyebrow: "运营 · Operations",
+  eyebrow: "运营",
   title: "运营总览",
-  description: "先看待处理调度（谁在等下一步），再看整体面。所有数字来自实时接口，不缓存、不估算。",
+  description: "跨网点查看和调度工单。",
   heroSecondaryLabel: "在途调度",
   queues: [
     { code: 30, label: QUEUE_LABELS[30]!, tone: "warning" },
@@ -49,9 +49,9 @@ export const ROLE_VIEWS: Record<DashboardRole, RoleViewSpec> = {
   ADMIN: OPERATIONS_SPEC,
   MGR: OPERATIONS_SPEC,
   CS: {
-    eyebrow: "受理 · Customer Operations",
+    eyebrow: "受理",
     title: "客服工作台",
-    description: "先处理新报修与等待客户确认的报价，再跟进待交付设备。数字来自当前数据范围，不代表个人归属。",
+    description: "跟进报修、客户确认和交付。",
     heroSecondaryLabel: "当前关注队列",
     queues: [
       { code: 10, label: QUEUE_LABELS[10]!, tone: "primary" },
@@ -60,9 +60,9 @@ export const ROLE_VIEWS: Record<DashboardRole, RoleViewSpec> = {
     ]
   },
   TECH: {
-    eyebrow: "维修 · Technician Workbench",
+    eyebrow: "维修",
     title: "技师工作台",
-    description: "按诊断、维修、待质检的推进顺序组织队列。设备结构与知识库入口用于辅助判断，不替代人工提交。",
+    description: "查看诊断、维修和待质检工单。",
     heroSecondaryLabel: "当前推进队列",
     queues: [
       { code: 20, label: QUEUE_LABELS[20]!, tone: "info" },
@@ -71,9 +71,9 @@ export const ROLE_VIEWS: Record<DashboardRole, RoleViewSpec> = {
     ]
   },
   QC: {
-    eyebrow: "质检 · Quality Workbench",
+    eyebrow: "质检",
     title: "质检工作台",
-    description: "质检通过后进入交付队列；已交付数量只作背景，不代表可回退或可修改。",
+    description: "查看质检与交付进度。",
     heroSecondaryLabel: "当前质检队列",
     queues: [
       { code: 50, label: QUEUE_LABELS[50]!, tone: "primary" },
@@ -82,9 +82,9 @@ export const ROLE_VIEWS: Record<DashboardRole, RoleViewSpec> = {
     ]
   },
   WH: {
-    eyebrow: "仓储 · Warehouse Workbench",
+    eyebrow: "仓储",
     title: "仓管工作台",
-    description: "以配件可用量为主，维修中工单只作业务背景。未初始化库存不会被误报为缺货。",
+    description: "查看配件余量和库存告警。",
     heroSecondaryLabel: "当前库存关注",
     queues: [
       { code: 40, label: QUEUE_LABELS[40]!, tone: "info" },
@@ -93,9 +93,9 @@ export const ROLE_VIEWS: Record<DashboardRole, RoleViewSpec> = {
     ]
   },
   FIN: {
-    eyebrow: "财务 · Finance Workbench",
+    eyebrow: "财务",
     title: "财务工作台",
-    description: "先看待确认报价与待交付工单；金额只在工单详情与交付流程出现，本页不拼接全库财务汇总。",
+    description: "跟进报价确认和交付前应收核对。",
     heroSecondaryLabel: "当前业务队列",
     queues: [
       { code: 30, label: QUEUE_LABELS[30]!, tone: "warning" },

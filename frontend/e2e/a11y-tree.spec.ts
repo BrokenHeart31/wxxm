@@ -47,13 +47,13 @@ test.describe("可访问性树与动态反馈", () => {
   test("运营总览：标题层级 / 调度区有名字 / 指标可读", async ({ page }) => {
     await loginAs(page, "manager");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("运营总览");
-    await expect(page.getByRole("heading", { name: "待处理调度" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "调度队列" })).toBeVisible();
     const tree = await dump(page, "03-dashboard");
-    expect(tree).toContain("待处理调度");
+    expect(tree).toContain("调度队列");
     // 每个调度列都是带标题的 article，读屏器可按"区域/文章"跳转
     expect(tree.toLowerCase()).toContain("article");
     // 指标：数值与标签同在一处，不需要靠颜色区分
-    expect(tree).toContain("待处理");
+    expect(tree).toContain("诊断与审核");
   });
 
   test("工单列表：状态带文字、筛选控件有名字", async ({ page }) => {

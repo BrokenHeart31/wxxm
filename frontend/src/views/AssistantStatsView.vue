@@ -4,6 +4,7 @@ import { assistantApi, type AssistantStats } from "@/api/assistant";
 import { errorMessage } from "@/api/errors";
 import AppButton from "@/components/ui/AppButton.vue";
 import ErrorState from "@/components/ui/ErrorState.vue";
+import { assistantModeLabel } from "@/utils/format";
 
 /**
  * 助手调用统计（`ADR-0074`，仅 `assistant:admin`）。
@@ -52,10 +53,6 @@ onMounted(load);
     <header class="stats__head">
       <div>
         <h1 class="stats__title">助手调用统计</h1>
-        <p class="stats__sub">
-          本地/云端调用量、成功率、延迟、token、估算成本与降级次数。数据来自 model_call_log 聚合；
-          成本按配置价格估算，不是账单金额；页面不含 prompt、客户信息与凭据。
-        </p>
       </div>
       <div class="stats__filters">
         <label>起<input v-model="from" type="date" /></label>
@@ -71,7 +68,7 @@ onMounted(load);
         <article class="stat">
           <p class="stat__label">总调用</p>
           <p class="stat__value">{{ stats.totalCalls }}</p>
-          <p class="stat__hint">真实调模型 {{ stats.modelCalls }} 次（含拒答未调 {{ stats.totalCalls - stats.modelCalls }} 次）</p>
+          <p class="stat__hint">模型处理 {{ stats.modelCalls }} 次 · 未调用模型 {{ stats.totalCalls - stats.modelCalls }} 次</p>
         </article>
         <article class="stat">
           <p class="stat__label">本地 / 云端</p>
@@ -91,12 +88,12 @@ onMounted(load);
         <article class="stat">
           <p class="stat__label">Token</p>
           <p class="stat__value">{{ stats.promptTokens }} / {{ stats.completionTokens }}</p>
-          <p class="stat__hint">输入 / 输出（provider 未报告时为 0）</p>
+          <p class="stat__hint">输入 / 输出</p>
         </article>
         <article class="stat">
           <p class="stat__label">估算成本</p>
           <p class="stat__value">{{ money(stats.estimatedCostMicros, stats.currency) }}</p>
-          <p class="stat__hint">价格版本 {{ stats.config.priceVersion ?? "—" }}</p>
+          <p class="stat__hint">按配置价格估算</p>
         </article>
       </div>
 
@@ -115,16 +112,15 @@ onMounted(load);
         </section>
 
         <section class="panel" aria-label="路由配置">
-          <h2 class="panel__title">路由配置（只读）</h2>
-          <p class="panel__row">默认模式：<strong>{{ stats.config.mode }}</strong> · 允许：{{ stats.config.allowedModes.join(" / ") }}</p>
-          <p class="panel__row">云端降级：{{ stats.config.allowCloudFallback ? "已开启" : "未开启" }}</p>
+          <h2 class="panel__title">助手运行方式</h2>
+          <p class="panel__row">默认方式：<strong>{{ assistantModeLabel(stats.config.mode) }}</strong> · 可选：{{ stats.config.allowedModes.map(assistantModeLabel).join("、") || "—" }}</p>
+          <p class="panel__row">允许改用云端：{{ stats.config.allowCloudFallback ? "已开启" : "未开启" }}</p>
           <p class="panel__row">
             云端：{{ stats.config.cloudEnabled ? "已授权" : "未授权" }} ·
             {{ stats.config.cloudConfigured ? "配置完整" : "未配置" }} ·
             {{ stats.config.cloudProviderId ?? "—" }} / {{ stats.config.cloudModel ?? "—" }}
           </p>
           <p class="panel__row">流式：本地 {{ stats.config.localStreaming ? "支持" : "不支持" }} · 云端 {{ stats.config.cloudStreaming ? "支持" : "不支持" }}</p>
-          <p class="panel__note">凭据只由部署环境管理，本页不读取、不展示、不回传。</p>
         </section>
       </div>
 
@@ -173,7 +169,7 @@ onMounted(load);
         </div>
       </section>
 
-      <p class="stats__foot">统计区间 {{ stats.from }} ~ {{ stats.to }}（默认最近 7 天，最长 90 天）。</p>
+      <p class="stats__foot">统计区间 {{ stats.from }} ~ {{ stats.to }}。</p>
     </template>
   </section>
 </template>
@@ -182,7 +178,6 @@ onMounted(load);
 .stats { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-6); }
 .stats__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 .stats__title { font-size: var(--text-xl); font-weight: var(--weight-semibold); color: var(--color-text); }
-.stats__sub { margin-top: var(--space-1); color: var(--color-text-tertiary); font-size: var(--text-xs); line-height: 1.6; max-width: 78ch; }
 .stats__filters { display: flex; align-items: flex-end; gap: var(--space-2); color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .stats__filters label { display: flex; flex-direction: column; gap: 2px; }
 .stats__filters input { border: var(--border-default); border-radius: var(--radius-xs); background: var(--color-surface); color: var(--color-text); font-size: var(--text-xs); padding: 4px 6px; }

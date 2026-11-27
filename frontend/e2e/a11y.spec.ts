@@ -119,7 +119,7 @@ test.describe("axe 无障碍扫描", () => {
 
   test("运营总览", async ({ page }) => {
     await login(page);
-    await expect(page.getByRole("heading", { name: "待处理调度" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "调度队列" })).toBeVisible();
     await scan(page, "运营总览");
   });
 
@@ -252,7 +252,7 @@ test.describe("axe 无障碍扫描", () => {
   test("移动端导航抽屉（390×844）", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await login(page);
-    await expect(page.getByRole("heading", { name: "待处理调度" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "调度队列" })).toBeVisible();
     await scan(page, "移动端-运营总览");
 
     const navToggle = page.getByRole("button", { name: "打开导航", exact: true });
