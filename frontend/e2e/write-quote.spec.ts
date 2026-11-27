@@ -34,7 +34,7 @@ test.describe("报价写操作", () => {
     });
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await page.getByRole("button", { name: /新建报价|修改草稿|重新报价/ }).first().click();
     await expect(page.locator(".draft-form")).toBeVisible();
 
@@ -61,7 +61,7 @@ test.describe("报价写操作", () => {
 
     // 页面刷新后仍显示草稿（不是本地状态假象）
     await page.reload({ waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.getByText("当前 V1 是草稿")).toBeVisible();
   });
 
@@ -80,7 +80,7 @@ test.describe("报价写操作", () => {
     });
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await page.getByRole("button", { name: /新建报价|修改草稿|重新报价/ }).first().click();
     await page.locator("#q-price-0").fill("120.00");
     await page.getByRole("button", { name: /保存（覆盖草稿）|保存草稿/ }).click();
@@ -111,7 +111,7 @@ test.describe("报价写操作", () => {
     expect(((await created.json()) as { code: number }).code).toBe(0);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     const sendButton = page.getByRole("button", { name: "发送给客户" });
     await expect(sendButton).toBeVisible();
 
@@ -162,7 +162,7 @@ test.describe("报价写操作", () => {
     });
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await page.getByRole("button", { name: "记录客户确认" }).click();
 
     const dialog = page.getByRole("dialog");
@@ -200,7 +200,7 @@ test.describe("报价写操作", () => {
 
     // 页面加载：此时页面持有 version = N、且看到 DRAFT
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.getByRole("button", { name: "发送给客户" })).toBeVisible();
 
     // 页面打开后，用 API 把这份草稿发出去（version -> N+1，状态 -> SENT）

@@ -211,7 +211,8 @@ test.describe("NFF_CLOSE 异常结案", () => {
     await page.goto(`/orders/${fixture.orderId}`, { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-    await page.getByRole("button", { name: "NFF 结案" }).click();
+    await page.getByRole("button", { name: /^更多操作/ }).click();
+    await page.getByRole("menuitem", { name: /^按未发现故障结案/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "NFF 异常结案" })).toBeVisible();
     // 可访问性：弹窗必须自我声明为模态、名字来自标题，且焦点确实进入框内
@@ -229,12 +230,6 @@ test.describe("NFF_CLOSE 异常结案", () => {
       path: evidencePath("screenshots", "order-nff-dialog-1440x900.png"),
       fullPage: false
     });
-    // 视觉留档：写到本次运行的截图证据目录
-    await page.screenshot({
-      path: evidencePath("screenshots", "order-nff-dialog-1440x900.png"),
-      fullPage: false
-    });
-
     // 五项前置全部为"通过"（`.is-no` 一个都不该有）
     const checks = dialog.locator(".nff__check li");
     await expect(checks).toHaveCount(5);
@@ -274,7 +269,7 @@ test.describe("NFF_CLOSE 异常结案", () => {
     expect(last.toStatus).toBe(60);
   });
 
-  test("反例：无审批记录 → 弹窗禁用提交 + 接口 4107 + 状态/流水不变", async ({ page }) => {
+  test("反例：无审批记录 → 结案操作不可用 + 接口 4107 + 状态/流水不变", async ({ page }) => {
     const suffix = uniqueSuffix();
     const admin = await apiFor("admin");
     const tech = await apiFor("tech01");
@@ -286,13 +281,12 @@ test.describe("NFF_CLOSE 异常结案", () => {
 
     await loginAs(page, "manager");
     await page.goto(`/orders/${fixture.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "NFF 结案" }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "NFF 异常结案" })).toBeVisible();
-    // 第五项（审批）必须是未通过，且提交按钮禁用
-    await expect(dialog.locator(".nff__check li.is-no")).toHaveCount(1);
-    await expect(dialog.getByRole("button", { name: "确认 NFF 结案" })).toBeDisabled();
-    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: /^更多操作/ }).click();
+    const closeAction = page.getByRole("menuitem", { name: /^按未发现故障结案/ });
+    await expect(closeAction).toBeVisible();
+    await expect(closeAction).toBeDisabled();
+    await expect(closeAction).toContainText("缺少主管审批");
+    await expect(page.getByRole("dialog", { name: "NFF 异常结案" })).toHaveCount(0);
 
     // 绕过 UI 直接打接口：业务拒绝是 200 + 4107（ADR-0044），不是 4xx
     const response = await closeNff(mgr, fixture.orderId, fixture.revisionId, 0, `${suffix}-noappr`);
@@ -301,9 +295,6 @@ test.describe("NFF_CLOSE 异常结案", () => {
     expect(body.code, `无审批应 4107，实际 ${body.code}：${body.msg}`).toBe(4107);
     // approvalId=0 命中"审批不存在"分支；文案必须说清是"缺少有效的通过审批"，而不是模糊的"没有权限"
     expect(body.msg).toContain("缺少有效的通过审批");
-    // approvalId=0 命中"审批不存在"分支；文案必须说清是"缺少有效的通过审批"，而不是模糊的"没有权限"
-    expect(body.msg).toContain("缺少有效的通过审批");
-
     const after = await stateOf(mgr, fixture.orderId, fixture.revisionId);
     expect(after).toEqual(before);
   });

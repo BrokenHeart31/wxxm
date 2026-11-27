@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { advanceToQcPending, apiContext, createOrder, login, orderDetail, uniqueSuffix } from "./support";
+import { advanceToReady, apiContext, createOrder, login, orderDetail, uniqueSuffix } from "./support";
 
 /**
  * 附件与交付 E2E（`T-P310`）。
@@ -17,44 +17,6 @@ const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64"
 );
-
-/** 把工单推进到 S60：维修完成 → 提交质检（4 项必检）→ 通过质检。 */
-async function advanceToReady(
-  api: Awaited<ReturnType<typeof apiContext>>,
-  order: { orderId: number },
-  suffix: string
-): Promise<void> {
-  await advanceToQcPending(api, order as never, suffix);
-
-  const qc = await api.post(`/api/orders/${order.orderId}/qc`, {
-    headers: { "Idempotency-Key": `e2e-qc-${suffix}` },
-    data: {
-      items: [
-        { checkCode: "APPEARANCE", checkName: "外观检查", conclusion: "PASS" },
-        { checkCode: "FUNCTION", checkName: "功能检查", conclusion: "PASS" },
-        { checkCode: "BATTERY", checkName: "电池检查", conclusion: "PASS" },
-        { checkCode: "SCREEN", checkName: "屏幕检查", conclusion: "PASS" }
-      ],
-      remark: "E2E：全项合格",
-      requestId: `req-e2e-qc-${suffix}`
-    }
-  });
-  const qcBody = (await qc.json()) as { code: number; data: { qcCheckId: number } };
-  expect(qcBody.code, "提交质检业务码").toBe(0);
-
-  const detail = await orderDetail(api, order.orderId);
-  const pass = await api.post(`/api/orders/${order.orderId}/actions`, {
-    headers: { "Idempotency-Key": `e2e-passqc-${suffix}` },
-    data: {
-      action: "PASS_QC",
-      expectedVersion: detail.version,
-      payload: { qcCheckId: qcBody.data.qcCheckId },
-      requestId: `req-e2e-pass-${suffix.slice(-8)}`
-    }
-  });
-  const passBody = (await pass.json()) as { code: number; msg: string };
-  expect(passBody.code, `PASS_QC 失败：${passBody.msg}`).toBe(0);
-}
 
 test.describe("附件与交付", () => {
   test("附件分区上传证据：列表显示服务端返回的文件名与类型", async ({ page }) => {
@@ -115,7 +77,7 @@ test.describe("附件与交付", () => {
     await advanceToReady(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "交付", exact: true }).click();
+    await page.getByRole("button", { name: "交付签收", exact: true }).click();
 
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "确认交付" })).toBeVisible();
@@ -163,7 +125,7 @@ test.describe("附件与交付", () => {
     await advanceToReady(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "交付", exact: true }).click();
+    await page.getByRole("button", { name: "交付签收", exact: true }).click();
     const dialog = page.getByRole("dialog");
 
     await dialog.locator('input[type="file"]').setInputFiles({

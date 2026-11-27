@@ -52,7 +52,7 @@ test.describe("配件台账写操作", () => {
     await advanceToRepairing(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "配件", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.locator(".parts-form")).toBeVisible();
 
     // 用页面默认选中的配件（组件挂载时自动选第一个），不强行改下拉
@@ -86,7 +86,7 @@ test.describe("配件台账写操作", () => {
     await advanceToRepairing(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "配件", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.locator(".parts-form")).toBeVisible();
     const partId = Number(await page.locator("#pm-part").inputValue());
     const before = await stock(api, partId);
@@ -119,7 +119,7 @@ test.describe("配件台账写操作", () => {
     await advanceToRepairing(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "配件", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.locator(".parts-form")).toBeVisible();
     const partId = Number(await page.locator("#pm-part").inputValue());
     const before = await stock(api, partId);
@@ -144,7 +144,7 @@ test.describe("配件台账写操作", () => {
     await advanceToRepairing(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "配件", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.locator(".parts-form")).toBeVisible();
     const partId = Number(await page.locator("#pm-part").inputValue());
     const before = await stock(api, partId);

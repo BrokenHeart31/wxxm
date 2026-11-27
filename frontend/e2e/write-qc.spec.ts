@@ -16,7 +16,7 @@ test.describe("质检写操作", () => {
     await advanceToQcPending(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "质检与报告" }).click();
+    await page.getByRole("tab", { name: "质检与交付", exact: true }).click();
     await page.getByRole("button", { name: "提交质检轮次" }).click();
     await expect(page.locator(".qc-table")).toBeVisible();
 
@@ -39,7 +39,7 @@ test.describe("质检写操作", () => {
     await advanceToQcPending(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "质检与报告" }).click();
+    await page.getByRole("tab", { name: "质检与交付", exact: true }).click();
     await page.getByRole("button", { name: "提交质检轮次" }).click();
     await page.getByRole("button", { name: "提交本轮质检" }).click();
     await expect(page.locator(".qc-panel")).toContainText("最新第 1 轮：通过", { timeout: 15_000 });
@@ -60,7 +60,7 @@ test.describe("质检写操作", () => {
     await advanceToQcPending(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "质检与报告" }).click();
+    await page.getByRole("tab", { name: "质检与交付", exact: true }).click();
     await page.getByRole("button", { name: "提交质检轮次" }).click();
 
     // 功能项判不合格，但不写原因 -> 前端必须拦住
@@ -99,7 +99,7 @@ test.describe("质检写操作", () => {
     await advanceToQcPending(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "质检与报告" }).click();
+    await page.getByRole("tab", { name: "质检与交付", exact: true }).click();
     await expect(page.getByRole("button", { name: "提交质检轮次" })).toBeVisible();
     await expect(page.getByRole("button", { name: "退回维修" })).toHaveCount(0);
     // 详情里也没有轮次

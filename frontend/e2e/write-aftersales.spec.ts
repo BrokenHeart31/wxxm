@@ -38,6 +38,11 @@ test.describe("售后事件写操作", () => {
     expect(cases[0].status).toBe("OPEN");
     expect(cases[0].isActive).toBe(true);
 
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("tab", { name: "售后", exact: true }).click();
+    await expect(page.locator(".as-item")).toHaveCount(1);
+    await expect(page.locator(".as-item")).toContainText("E2E：客户投诉取机等待时间过长");
+
     // A-I1：原单状态不被售后事件改变
     const detail = await api.get(`/api/orders/${order.orderId}`);
     expect(((await detail.json()) as { data: { statusCode: number } }).data.statusCode).toBe(80);

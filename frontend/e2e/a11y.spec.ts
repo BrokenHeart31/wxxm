@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { evidencePath, login } from "./support";
+import { advanceToRepairing, apiContext, createOrder, createReadyOrderWithSignature, evidencePath, login, uniqueSuffix } from "./support";
 
 /**
  * axe 自动化无障碍扫描（`T-P303` 第一项）。
@@ -136,39 +136,25 @@ test.describe("axe 无障碍扫描", () => {
 
   test("工单详情-概览与动作抽屉", async ({ page }) => {
     await login(page);
-    // 从列表点进第一张单：不依赖固定工单 id（数据可能被重置或替换）
-    // 用 S40（维修中）样本：该状态一定有可执行动作，才能扫到动作抽屉
-    await page.goto("/orders?status=40", { waitUntil: "networkidle" });
-    const hasS40 = (await page.locator(".order-link").count()) > 0;
-    await page.goto("/orders", { waitUntil: "networkidle" });
-    await expect(page.locator(".order-link").first()).toHaveAttribute("href", /\/orders\/\d+/);
-    const target = hasS40
-      ? (await page.goto("/orders?status=40", { waitUntil: "networkidle" }),
-        await page.locator(".order-link").first().getAttribute("href"))
-      : await page.locator(".order-link").first().getAttribute("href");
-    await page.goto(target!, { waitUntil: "networkidle" });
+    const api = await apiContext(page);
+    const suffix = uniqueSuffix();
+    const order = await createOrder(api, suffix);
+    await advanceToRepairing(api, order, suffix);
+    await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
     await expect(page).toHaveURL(/\/orders\/\d+$/);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await scan(page, "工单详情-概览");
 
-    if (hasS40) {
-      // 展开动作抽屉后再扫（否则扫的是空壳）
-      await page.getByRole("button", { name: /维修完成|回退一步/ }).first().click();
-      await expect(page.getByRole("dialog")).toBeVisible();
-      await scan(page, "工单详情-动作抽屉");
-      await page.keyboard.press("Escape");
-    } else {
-      test.info().annotations.push({
-        type: "未覆盖",
-        description: "库内没有 S40 样本，动作抽屉未扫描（不是通过）"
-      });
-    }
+    await page.getByRole("button", { name: "完成维修", exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await scan(page, "工单详情-动作抽屉");
+    await page.keyboard.press("Escape");
   });
 
   test("报价面板与草稿表单", async ({ page }) => {
     await login(page);
     await page.goto("/orders/8200003", { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.getByRole("heading", { name: "报价操作" })).toBeVisible();
     await scan(page, "工单详情-报价面板");
 
@@ -180,7 +166,7 @@ test.describe("axe 无障碍扫描", () => {
   test("质检面板与录入表单", async ({ page }) => {
     await login(page);
     await page.goto("/orders/8200005", { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "质检与报告" }).click();
+    await page.getByRole("tab", { name: "质检与交付", exact: true }).click();
     await expect(page.getByRole("heading", { name: "质检", exact: true })).toBeVisible();
     await scan(page, "工单详情-质检面板");
 
@@ -192,7 +178,7 @@ test.describe("axe 无障碍扫描", () => {
   test("配件台账面板", async ({ page }) => {
     await login(page);
     await page.goto("/orders/8200004", { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "配件", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.locator(".parts-form")).toBeVisible();
     await scan(page, "工单详情-配件面板");
   });
@@ -222,17 +208,9 @@ test.describe("axe 无障碍扫描", () => {
 
   test("交付弹窗（T-P310）", async ({ page }) => {
     await login(page);
-    await page.goto("/orders?status=60", { waitUntil: "networkidle" });
-    if ((await page.locator(".order-link").count()) === 0) {
-      test.info().annotations.push({
-        type: "未覆盖",
-        description: "库内没有 S60 样本，交付弹窗未扫描（不是通过）"
-      });
-      return;
-    }
-    const href = await page.locator(".order-link").first().getAttribute("href");
-    await page.goto(href!, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "交付", exact: true }).click();
+    const order = await createReadyOrderWithSignature(await apiContext(page));
+    await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "交付签收", exact: true }).click();
     await expect(page.getByRole("heading", { name: "确认交付" })).toBeVisible();
     await scan(page, "工单详情-交付弹窗");
     await page.keyboard.press("Escape");
@@ -241,8 +219,8 @@ test.describe("axe 无障碍扫描", () => {
   test("报告抽屉（iframe 只读快照）", async ({ page }) => {
     await login(page);
     await page.goto("/orders/8200007", { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "质检与报告" }).click();
-    await page.getByRole("button", { name: "查看报告" }).click();
+    await page.getByRole("tab", { name: "质检与交付", exact: true }).click();
+    await page.locator(".report-list").getByRole("button", { name: "查看", exact: true }).click();
     await expect(page.locator("iframe.report-frame")).toBeVisible();
     // sandbox="" 的 iframe 内文档不可访问，axe 注入会挂起；只扫抽屉外壳，内容由
     // ReportSummary 的"文字版要点"承担可读性（T-P312），iframe 本身保持最小权限。

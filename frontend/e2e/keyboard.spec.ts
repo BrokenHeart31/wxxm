@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { login } from "./support";
+import { advanceToQuoting, advanceToRepairing, apiContext, createAndSendQuote, createOrder, login, uniqueSuffix } from "./support";
 
 /**
  * 键盘与焦点走查（`T-P303` 第四项）。
@@ -33,12 +33,13 @@ async function activeDescription(page: Page): Promise<string> {
   });
 }
 
-/** 打开一张 S40 工单（该状态一定有可执行动作）。 */
+/** 打开已满足完成维修前置条件的 S40 工单。 */
 async function openWorkingOrder(page: Page): Promise<void> {
-  await page.goto("/orders?status=40", { waitUntil: "networkidle" });
-  const link = page.locator(".order-link").first();
-  await expect(link).toHaveAttribute("href", /\/orders\/\d+/);
-  await page.goto((await link.getAttribute("href"))!, { waitUntil: "networkidle" });
+  const api = await apiContext(page);
+  const suffix = uniqueSuffix();
+  const order = await createOrder(api, suffix);
+  await advanceToRepairing(api, order, suffix);
+  await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
 }
 
 test.describe("键盘与焦点", () => {
@@ -46,7 +47,7 @@ test.describe("键盘与焦点", () => {
     await login(page);
     await openWorkingOrder(page);
 
-    const trigger = page.getByRole("button", { name: /维修完成|回退一步/ }).first();
+    const trigger = page.getByRole("button", { name: "完成维修", exact: true });
     await expect(trigger).toBeVisible();
     const triggerText = ((await trigger.textContent()) ?? "").trim();
     await trigger.click();
@@ -76,13 +77,14 @@ test.describe("键盘与焦点", () => {
 
   test("确认弹窗：焦点进入弹窗且 Tab 不逃逸到背景", async ({ page }) => {
     await login(page);
-    await page.goto("/orders/8200003", { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    const api = await apiContext(page);
+    const suffix = uniqueSuffix();
+    const order = await createOrder(api, suffix);
+    await advanceToQuoting(api, order, suffix);
+    await createAndSendQuote(api, order, suffix);
+    await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     const confirmTrigger = page.getByRole("button", { name: "记录客户确认" });
-    if (!(await confirmTrigger.isVisible().catch(() => false))) {
-      test.info().annotations.push({ type: "未覆盖", description: "该单没有可确认的 SENT 报价，跳过弹窗焦点检查" });
-      return;
-    }
     await confirmTrigger.click();
 
     const dialog = page.getByRole("dialog");
@@ -173,12 +175,8 @@ test.describe("键盘与焦点", () => {
   test("报价草稿表单：每个输入都有可访问名", async ({ page }) => {
     await login(page);
     await page.goto("/orders/8200003", { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "报价", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     const openButton = page.getByRole("button", { name: /新建报价|修改草稿|重新报价/ }).first();
-    if (!(await openButton.isVisible().catch(() => false))) {
-      test.info().annotations.push({ type: "未覆盖", description: "该单不可新建报价（已确认/无权限），跳过表单标签检查" });
-      return;
-    }
     await openButton.click();
     await expect(page.locator(".draft-form")).toBeVisible();
 
@@ -207,23 +205,30 @@ test.describe("键盘与焦点", () => {
     await overview.focus();
     // 漫游 tabindex：当前标签是 0，其余是 -1（Tab 键不会逐个停留）
     await expect(overview).toHaveAttribute("tabindex", "0");
-    await expect(page.getByRole("tab", { name: "时间线", exact: true })).toHaveAttribute("tabindex", "-1");
+    const work = page.getByRole("tab", { name: "诊断与维修", exact: true });
+    await expect(work).toHaveAttribute("tabindex", "-1");
 
     // 右箭头切到下一个标签，焦点跟随
     await page.keyboard.press("ArrowRight");
-    const timeline = page.getByRole("tab", { name: "时间线", exact: true });
-    await expect(timeline).toHaveAttribute("aria-selected", "true");
-    await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? "")).toBe("tab-timeline");
+    await expect(work).toHaveAttribute("aria-selected", "true");
+    await expect(work).toHaveAttribute("tabindex", "0");
+    await expect(overview).toHaveAttribute("tabindex", "-1");
+    await expect(work).toBeFocused();
 
     // 面板与标签通过 aria-controls / aria-labelledby 双向关联
-    await expect(timeline).toHaveAttribute("aria-controls", "panel-timeline");
-    await expect(page.locator("#panel-timeline")).toHaveAttribute("aria-labelledby", "tab-timeline");
+    await expect(work).toHaveAttribute("aria-controls", "panel-work");
+    await expect(page.getByRole("tabpanel", { name: "诊断与维修" })).toHaveAttribute("aria-labelledby", "tab-work");
+    await page.keyboard.press("ArrowLeft");
+    await expect(overview).toBeFocused();
 
     // End 跳到最后一个标签，Home 回到第一个
     await page.keyboard.press("End");
-    await expect(page.getByRole("tab", { name: "售后", exact: true })).toHaveAttribute("aria-selected", "true");
+    const attachments = page.getByRole("tab", { name: "附件", exact: true });
+    await expect(attachments).toHaveAttribute("aria-selected", "true");
+    await expect(attachments).toBeFocused();
     await page.keyboard.press("Home");
     await expect(overview).toHaveAttribute("aria-selected", "true");
+    await expect(overview).toBeFocused();
   });
 
   test("收起侧栏后导航链接仍有可访问名（T-P312）", async ({ page }) => {

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { evidencePath, loginAs } from "./support";
+import { apiFor, createOrder, createReadyOrderWithSignature, evidencePath, loginAs, uniqueSuffix } from "./support";
 
 /**
  * 可访问性**树**走查（`T-P303` / `T-P312`）。
@@ -68,12 +68,12 @@ test.describe("可访问性树与动态反馈", () => {
   });
 
   test("工单详情：标题来自设备、分区标签可枚举、时间线可读", async ({ page }) => {
+    const suffix = uniqueSuffix();
+    const order = await createOrder(await apiFor("admin"), suffix);
     await loginAs(page, "manager");
-    await page.goto("/orders?status=40", { waitUntil: "networkidle" });
-    const href = await page.locator(".order-link").first().getAttribute("href");
-    await page.goto(href!, { waitUntil: "networkidle" });
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.getByRole("tablist", { name: "工单信息分区" })).toBeVisible();
+    await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`E2E Model-${suffix}`);
+    await expect(page.getByRole("tablist", { name: "工单分区" })).toBeVisible();
     await dump(page, "05-order-detail");
 
     await page.getByRole("tab", { name: "时间线" }).click();
@@ -111,46 +111,29 @@ test.describe("可访问性树与动态反馈", () => {
   });
 
   test("交付弹窗：焦点进入、aria-modal、Esc 归还", async ({ page }) => {
+    const order = await createReadyOrderWithSignature(await apiFor("admin"));
     await loginAs(page, "manager");
-
-    // 交付弹窗需要 S60 样本；没有就如实跳过（不伪造）
-    await page.goto("/orders?status=60", { waitUntil: "networkidle" });
-    if ((await page.locator(".order-link").count()) === 0) {
-      test.info().annotations.push({ type: "未覆盖", description: "库内无 S60 样本，交付弹窗未做树走查" });
-    } else {
-      await page.goto((await page.locator(".order-link").first().getAttribute("href"))!, { waitUntil: "networkidle" });
-      await page.getByRole("button", { name: "交付", exact: true }).click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toHaveAttribute("aria-modal", "true");
-      await expect(dialog).toHaveAccessibleName("确认交付");
-      await expect
-        .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')))
-        .toBe(true);
-      await dump(page, "08-deliver-dialog");
-      await page.keyboard.press("Escape");
-      await expect(dialog).toBeHidden();
-      await expect
-        .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')))
-        .toBe(false);
-    }
+    await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
+    const trigger = page.getByRole("button", { name: "交付签收", exact: true });
+    await trigger.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    await expect(dialog).toHaveAccessibleName("确认交付");
+    await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+    await dump(page, "08-deliver-dialog");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
   });
 
   test("报告抽屉：文字版要点可读、iframe 有可访问名", async ({ page }) => {
     await loginAs(page, "manager");
-    await page.goto("/orders?status=70", { waitUntil: "networkidle" });
-    if ((await page.locator(".order-link").count()) === 0) {
-      test.info().annotations.push({ type: "未覆盖", description: "库内无 S70 样本，报告抽屉未做树走查" });
-      return;
-    }
-    await page.goto((await page.locator(".order-link").first().getAttribute("href"))!, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "质检与报告" }).click();
-    if ((await page.getByRole("button", { name: "查看报告" }).count()) === 0) {
-      test.info().annotations.push({ type: "未覆盖", description: "该单无报告版本" });
-      return;
-    }
-    await page.getByRole("button", { name: "查看报告" }).click();
+    await page.goto("/orders/8200007", { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "质检与交付", exact: true }).click();
+    await page.locator(".report-list").getByRole("button", { name: "查看", exact: true }).click();
     const frame = page.locator("iframe.report-frame");
-    await expect(frame).toHaveAttribute("title", /维修报告快照/);
+    await expect(frame).toHaveAttribute("title", "维修报告（隔离渲染）");
+    await expect(frame).toHaveAttribute("sandbox", "");
     // 文字版要点：读屏器不进沙箱也能读到同样的关键信息
     await expect(page.getByRole("heading", { name: "报告要点（文字版）" })).toBeVisible();
     await dump(page, "09-report-drawer");
