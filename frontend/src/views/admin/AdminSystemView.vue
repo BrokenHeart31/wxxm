@@ -315,7 +315,6 @@ onMounted(load);
     <PageHeader
       title="系统配置"
       eyebrow="系统"
-      description="AI 服务在这里配置，保存即生效；运行环境为只读状态。"
     />
 
     <ErrorState v-if="error" :message="error" @retry="load" />
@@ -326,9 +325,9 @@ onMounted(load);
       <section class="card ai">
         <div class="card-header">
           <div>
-            <h2 class="card-title">AI 服务</h2>
+            <h2 class="card-title">助手模型</h2>
             <p class="card-subtitle">
-              本地模型用于不出网的日常问答；云端 DeepSeek 用于更强的推理。用户可在助手窗口自行切换。
+              云端模型会处理脱敏后的请求内容。
             </p>
           </div>
           <AppButton variant="ghost" size="sm" icon="refresh" @click="reloadProviders">刷新状态</AppButton>
@@ -340,7 +339,7 @@ onMounted(load);
               <div>
                 <h3 class="provider__name">{{ row.displayName }}</h3>
                 <p class="provider__meta">
-                  {{ row.kind === "LOCAL" ? "本机推理，不出网" : "云端 API，数据出网（已脱敏）" }}
+                  {{ row.kind === "LOCAL" ? "本地服务" : "云端服务" }}
                 </p>
               </div>
               <StatusBadge :label="row.statusLabel" :tone="toneOf(row.status)" />
@@ -427,8 +426,6 @@ onMounted(load);
             </footer>
           </article>
         </div>
-
-        <p class="ai__note">密钥以服务端加密方式保存，任何页面与接口都不会回显完整 Key。</p>
       </section>
 
       <!-- 2. 运行环境 -->
@@ -436,7 +433,6 @@ onMounted(load);
         <div class="card-header">
           <div>
             <h2 class="card-title">运行环境</h2>
-            <p class="card-subtitle">只读状态，用于判断"附件能不能传、知识库能不能搜"。</p>
           </div>
         </div>
         <dl class="env__grid">
@@ -578,7 +574,6 @@ onMounted(load);
 .provider__test { margin: 0; padding: 6px 8px; border-radius: var(--radius-xs); background: var(--color-danger-soft, #fdf1f1); color: var(--color-danger, #d64545); font-size: 11px; }
 .provider__test.is-ok { background: var(--color-success-soft, #eef8f1); color: var(--color-success, #1a9d5a); }
 .provider__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.ai__note { margin: 0; padding: 0 var(--space-5) var(--space-4); color: var(--color-text-tertiary); font-size: 10px; }
 
 .env__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); margin: 0; padding: var(--space-4) var(--space-5); }
 .env__grid dt { color: var(--color-text-tertiary); font-size: var(--text-xs); }

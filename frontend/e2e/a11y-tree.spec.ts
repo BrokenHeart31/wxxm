@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { loginAs } from "./support";
+import { evidencePath, loginAs } from "./support";
 
 /**
  * 可访问性**树**走查（`T-P303` / `T-P312`）。
@@ -11,9 +11,9 @@ import { loginAs } from "./support";
  * 本文件做的是**读屏器所消费的那棵树**的可核对检查：角色、可访问名、状态、live region、对话框焦点。
  * 它能证明"读屏器有东西可读、名字是对的"，**不能**证明"读起来是否顺畅"。
  *
- * <p>产物：`docs/test/a11y/ax-tree/<screen>.yml`（Playwright 的 ARIA 快照，逐屏可复查）。
+ * <p>产物：`_logs/e2e-evidence/a11y/ax-tree/<screen>.yml`（Playwright 的 ARIA 快照，逐屏可复查）。
  */
-const OUT_DIR = path.resolve(process.cwd(), "../docs/test/a11y/ax-tree");
+const OUT_DIR = evidencePath("a11y", "ax-tree");
 
 async function dump(page: Page, name: string): Promise<string> {
   const snapshot = await page.locator("body").ariaSnapshot();
@@ -47,13 +47,13 @@ test.describe("可访问性树与动态反馈", () => {
   test("运营总览：标题层级 / 调度区有名字 / 指标可读", async ({ page }) => {
     await loginAs(page, "manager");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("运营总览");
-    await expect(page.getByRole("heading", { name: "待处理调度" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "调度队列" })).toBeVisible();
     const tree = await dump(page, "03-dashboard");
-    expect(tree).toContain("待处理调度");
+    expect(tree).toContain("调度队列");
     // 每个调度列都是带标题的 article，读屏器可按"区域/文章"跳转
     expect(tree.toLowerCase()).toContain("article");
     // 指标：数值与标签同在一处，不需要靠颜色区分
-    expect(tree).toContain("待处理");
+    expect(tree).toContain("诊断与审核");
   });
 
   test("工单列表：状态带文字、筛选控件有名字", async ({ page }) => {

@@ -107,6 +107,15 @@ export function reportStatusLabel(status: number | null | undefined): string {
   }
 }
 
+export function assistantModeLabel(mode: string): string {
+  switch (mode) {
+    case "LOCAL_ONLY": return "仅本地";
+    case "CLOUD_ONLY": return "仅云端";
+    case "AUTO": return "自动选择";
+    default: return "未知模式";
+  }
+}
+
 /**
  * 审计主体标识的可读化（**只影响展示，不改存储值**）。
  *

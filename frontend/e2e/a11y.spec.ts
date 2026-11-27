@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { login } from "./support";
+import { evidencePath, login } from "./support";
 
 /**
  * axe 自动化无障碍扫描（`T-P303` 第一项）。
@@ -15,7 +15,7 @@ import { login } from "./support";
  * 之所以用环境变量控制，是因为首次运行必须先建立基线（见 `docs/test/2026-10-29-t-p303-a11y-perf.md`）。
  */
 const STRICT = process.env.A11Y_STRICT === "1";
-const OUT_DIR = path.resolve(process.cwd(), "../docs/test/a11y");
+const OUT_DIR = evidencePath("a11y");
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 interface ViolationRecord {
@@ -119,7 +119,7 @@ test.describe("axe 无障碍扫描", () => {
 
   test("运营总览", async ({ page }) => {
     await login(page);
-    await expect(page.getByRole("heading", { name: "待处理调度" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "调度队列" })).toBeVisible();
     await scan(page, "运营总览");
   });
 
@@ -252,7 +252,7 @@ test.describe("axe 无障碍扫描", () => {
   test("移动端导航抽屉（390×844）", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await login(page);
-    await expect(page.getByRole("heading", { name: "待处理调度" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "调度队列" })).toBeVisible();
     await scan(page, "移动端-运营总览");
 
     const navToggle = page.getByRole("button", { name: "打开导航", exact: true });

@@ -17,7 +17,7 @@ import com.wxxm.mapper.AfterSalesCaseMapper;
 import com.wxxm.mapper.ApprovalRecordMapper;
 import com.wxxm.mapper.DiagnosisRevisionMapper;
 import com.wxxm.mapper.QuoteVersionMapper;
-import com.wxxm.mapper.RepairOrderMapper;
+import com.wxxm.service.order.OrderAccessGuard;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.vo.AfterSalesCaseRow;
 import com.wxxm.vo.ApprovalVO;
@@ -70,18 +70,18 @@ public class ApprovalService {
     private static final Set<String> ALLOWED = Set.of("bizType", "bizId", "decision", "comment");
 
     private final ApprovalRecordMapper approvalRecordMapper;
-    private final RepairOrderMapper repairOrderMapper;
+    private final OrderAccessGuard accessGuard;
     private final QuoteVersionMapper quoteVersionMapper;
     private final DiagnosisRevisionMapper diagnosisRevisionMapper;
     private final AfterSalesCaseMapper afterSalesCaseMapper;
 
     public ApprovalService(ApprovalRecordMapper approvalRecordMapper,
-                           RepairOrderMapper repairOrderMapper,
+                           OrderAccessGuard accessGuard,
                            QuoteVersionMapper quoteVersionMapper,
                            DiagnosisRevisionMapper diagnosisRevisionMapper,
                            AfterSalesCaseMapper afterSalesCaseMapper) {
         this.approvalRecordMapper = approvalRecordMapper;
-        this.repairOrderMapper = repairOrderMapper;
+        this.accessGuard = accessGuard;
         this.quoteVersionMapper = quoteVersionMapper;
         this.diagnosisRevisionMapper = diagnosisRevisionMapper;
         this.afterSalesCaseMapper = afterSalesCaseMapper;
@@ -115,7 +115,8 @@ public class ApprovalService {
         switch (bizType) {
             case BIZ_NFF -> {
                 // NFF 场景优先取最近诊断的创建人（`§11 ⑤`）
-                RepairOrder order = requireOrder(bizId);
+                RepairOrder order = accessGuard.requireExisting(bizId);
+                accessGuard.requireWrite(order, principal);
                 DiagnosisRevision latest = diagnosisRevisionMapper.findLatest(order.id);
                 requestedBy = latest != null && latest.createdBy != null
                         ? latest.createdBy : order.createdBy;
@@ -131,6 +132,7 @@ public class ApprovalService {
                 if (version == null) {
                     throw new NotFoundException("报价版本不存在");
                 }
+                accessGuard.requireWrite(accessGuard.requireExisting(version.orderId), principal);
                 requestedBy = version.createdBy;
                 if (version.status == null || version.status != 1) {
                     // 折扣只能在 DRAFT 上批：SENT 之后价格已给客户看，再批折扣等于绕过管控
@@ -142,13 +144,16 @@ public class ApprovalService {
                 if (row == null) {
                     throw new NotFoundException("售后事件不存在");
                 }
+                // 财务退款审批沿用售后事实读取的范围及独立 finance:refund 授权。
+                accessGuard.requireRead(accessGuard.requireExisting(row.orderId), principal);
                 requestedBy = row.createdBy;
                 if (row.status == null || row.status < 1 || row.status > 3) {
                     throw new BusinessException(ApiCode.AFTER_SALES_STATE, "售后事件当前状态不允许审批");
                 }
             }
             case BIZ_WAIVER -> {
-                RepairOrder order = requireOrder(bizId);
+                RepairOrder order = accessGuard.requireExisting(bizId);
+                accessGuard.requireWrite(order, principal);
                 requestedBy = order.createdBy;
                 int status = order.status == null ? 0 : order.status;
                 if (status != OrderStatus.DIAGNOSING.getCode()
@@ -181,14 +186,6 @@ public class ApprovalService {
         ApprovalRecord stored = approvalRecordMapper.findById(record.id);
         return new ApprovalVO(record.id, bizType, bizId, decision, approver,
                 stored == null ? null : TimeFormats.iso(stored.approvedAt));
-    }
-
-    private RepairOrder requireOrder(Long orderId) {
-        RepairOrder order = repairOrderMapper.findById(orderId);
-        if (order == null) {
-            throw new NotFoundException("工单不存在");
-        }
-        return order;
     }
 
     private static int parseDecision(String raw) {

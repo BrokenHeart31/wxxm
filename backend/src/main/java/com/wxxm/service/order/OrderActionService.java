@@ -8,7 +8,6 @@ import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.BusinessException;
 import com.wxxm.common.exception.ConflictException;
 import com.wxxm.common.exception.ForbiddenException;
-import com.wxxm.common.exception.NotFoundException;
 import com.wxxm.domain.order.OrderAction;
 import com.wxxm.domain.order.OrderStateMachine;
 import com.wxxm.domain.order.OrderStatus;
@@ -93,6 +92,7 @@ public class OrderActionService {
     private final DeviceMapper deviceMapper;
     private final OrderStatusLogWriter logWriter;
     private final OrderActionGuard actionGuard;
+    private final OrderAccessGuard accessGuard;
     private final ReservationReleaser reservationReleaser;
     private final OrderService orderService;
     /**
@@ -115,6 +115,7 @@ public class OrderActionService {
                               DeviceMapper deviceMapper,
                               OrderStatusLogWriter logWriter,
                               OrderActionGuard actionGuard,
+                              OrderAccessGuard accessGuard,
                               ReservationReleaser reservationReleaser,
                               OrderService orderService,
                               ReportService reportService) {
@@ -129,6 +130,7 @@ public class OrderActionService {
         this.deviceMapper = deviceMapper;
         this.logWriter = logWriter;
         this.actionGuard = actionGuard;
+        this.accessGuard = accessGuard;
         this.reservationReleaser = reservationReleaser;
         this.orderService = orderService;
         this.reportService = reportService;
@@ -163,10 +165,6 @@ public class OrderActionService {
         // ① 幂等
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_ORDER_ACTION, idemKey,
                 "POST", "/api/orders/" + orderId + "/actions", rawBody, "repair_order");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
-
         // 参数类校验（缺 action / action 不在 13 码闭集 / 带 targetStatus → 400 + code=400）
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, TOP_ALLOWED, "请求体");
@@ -182,10 +180,12 @@ public class OrderActionService {
         }
         JsonBody.rejectUnknown(payload, payloadAllowed(action), "payload");
 
-        // ② 资源存在
-        RepairOrder order = repairOrderMapper.findById(orderId);
-        if (order == null) {
-            throw new NotFoundException("工单不存在");
+        // ② 资源与写入范围。回放同样校验当前授权，合法重试仍可回放终态响应。
+        RepairOrder order = accessGuard.requireExisting(orderId);
+        accessGuard.requireWrite(order, principal);
+        if (ticket.replay()) {
+            requirePermission(principal, action.getPermissionCode());
+            return ticket.replayData();
         }
         OrderStatus from = OrderStatus.of(order.status);
 

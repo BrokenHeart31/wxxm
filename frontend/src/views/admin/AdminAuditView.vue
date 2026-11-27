@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from "vue";
 import { adminApi, type AdminAuditView } from "@/api/admin";
 import { errorMessage } from "@/api/errors";
+import { actorLabel } from "@/utils/format";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppModal from "@/components/ui/AppModal.vue";
 import DataTable, { type TableColumn } from "@/components/ui/DataTable.vue";
@@ -22,8 +23,6 @@ const columns: TableColumn[] = [
   { key: "action", label: "动作", width: "190px" },
   { key: "target", label: "目标", width: "150px" },
   { key: "result", label: "结果", width: "90px" },
-  { key: "trace", label: "TraceId", width: "150px" },
-  { key: "ip", label: "IP", width: "120px" },
   { key: "detail", label: "", align: "right", width: "80px" }
 ];
 
@@ -34,6 +33,24 @@ const current = ref(1);
 const size = ref(20);
 const loading = ref(false);
 const error = ref<string | null>(null);
+
+const resultLabels: Record<string, string> = { OK: "成功", DENIED: "已拒绝", FAILED: "失败" };
+const targetLabels: Record<string, string> = { USER: "员工账户", ROLE: "角色", BRANCH: "网点", CONFIG: "配置项", SESSION: "登录会话" };
+const actionLabels: Record<string, string> = {
+  "auth.login": "登录", "auth.logout": "退出登录", "auth.refresh": "续期登录",
+  "sys.user": "员工账户管理", "sys.role": "角色管理", "sys.branch": "网点管理",
+  "sys.config": "修改系统配置", "sys.ai": "配置模型服务",
+  "sys.user.create": "新建员工账户", "sys.user.update": "修改账户资料",
+  "sys.user.status": "更改账户状态", "sys.user.roles": "更改员工角色",
+  "sys.user.revoke_sessions": "强制账户下线", "sys.user.password_reset": "重置口令",
+  "sys.role.permissions": "更改角色权限", "sys.branch.create": "新建网点",
+  "sys.branch.rename": "更改网点名称", "sys.branch.status": "更改网点状态"
+};
+const filterActions = ["auth.login", "sys.user", "sys.role", "sys.branch", "sys.config", "sys.ai"];
+
+function actionLabel(action: string): string {
+  return actionLabels[action] ?? actionLabels[action.split(".").slice(0, 2).join(".")] ?? "其他操作";
+}
 
 const filters = reactive({ actor: "", action: "", result: "", targetType: "", from: "", to: "" });
 
@@ -103,7 +120,7 @@ onMounted(load);
     <PageHeader
       title="操作审计"
       eyebrow="系统管理"
-      description="账户、角色、网点与系统配置的改动记录。记录不可修改与删除，也不包含口令与客户敏感信息。"
+      description="查看账户、角色、网点与系统配置的变更记录。"
     />
 
     <FilterBar label="审计筛选" :busy="loading" @submit="search">
@@ -112,27 +129,25 @@ onMounted(load);
         <input v-model="filters.actor" type="search" placeholder="登录名" />
       </label>
       <label class="field">
-        <span class="field__label">动作前缀</span>
-        <input v-model="filters.action" type="search" placeholder="如 sys.user" />
+        <span class="field__label">操作类型</span>
+        <select v-model="filters.action">
+          <option value="">全部</option>
+          <option v-for="action in filterActions" :key="action" :value="action">{{ actionLabel(action) }}</option>
+          <option v-if="filters.action && !filterActions.includes(filters.action)" :value="filters.action">自定义</option>
+        </select>
       </label>
       <label class="field">
         <span class="field__label">结果</span>
         <select v-model="filters.result">
           <option value="">全部</option>
-          <option value="OK">OK</option>
-          <option value="DENIED">DENIED</option>
-          <option value="FAILED">FAILED</option>
+          <option v-for="(label, value) in resultLabels" :key="value" :value="value">{{ label }}</option>
         </select>
       </label>
       <label class="field">
         <span class="field__label">目标类型</span>
         <select v-model="filters.targetType">
           <option value="">全部</option>
-          <option value="USER">USER</option>
-          <option value="ROLE">ROLE</option>
-          <option value="BRANCH">BRANCH</option>
-          <option value="CONFIG">CONFIG</option>
-          <option value="SESSION">SESSION</option>
+          <option v-for="(label, value) in targetLabels" :key="value" :value="value">{{ label }}</option>
         </select>
       </label>
       <label class="field">
@@ -143,6 +158,10 @@ onMounted(load);
         <span class="field__label">止</span>
         <input v-model="filters.to" type="date" />
       </label>
+      <details class="field">
+        <summary>按操作标识筛选</summary>
+        <input v-model="filters.action" type="search" aria-label="操作标识" />
+      </details>
       <template #actions>
         <AppButton variant="ghost" @click="resetFilters">重置</AppButton>
         <AppButton type="submit" icon="search" :loading="loading">查询</AppButton>
@@ -156,25 +175,22 @@ onMounted(load);
       :error="error"
       :empty="!loading && !error && rows.length === 0"
       empty-title="没有匹配的审计记录"
-      empty-description="调整筛选条件，或先在账户页做一次操作。"
+      empty-description="试试调整筛选条件。"
       :skeleton-rows="size"
-      min-width="1080px"
+      min-width="760px"
       @retry="load"
     >
       <tr v-for="row in rows" :key="row.id">
         <td class="mono">{{ time(row.occurredAt) }}</td>
         <td>
-          {{ row.actor }}
-          <span v-if="row.actorRoles" class="muted">{{ row.actorRoles }}</span>
+          {{ actorLabel(row.actor) }}
         </td>
-        <td class="mono">{{ row.action }}</td>
+        <td>{{ actionLabel(row.action) }}</td>
         <td>
-          <span class="mono">{{ row.targetType || "—" }}</span>
+          <span class="mono">{{ row.targetType ? (targetLabels[row.targetType] ?? "其他目标") : "—" }}</span>
           <span v-if="row.targetId" class="muted">{{ row.targetId }}</span>
         </td>
-        <td><StatusBadge :label="row.result" :tone="tone(row.result)" /></td>
-        <td class="mono muted">{{ row.traceId || "—" }}</td>
-        <td class="mono muted">{{ row.ip || "—" }}</td>
+        <td><StatusBadge :label="resultLabels[row.result] ?? '未知结果'" :tone="tone(row.result)" /></td>
         <td class="actions">
           <AppButton size="sm" variant="ghost" @click="openDetail(row)">详情</AppButton>
         </td>
@@ -194,15 +210,23 @@ onMounted(load);
     <AppModal :open="detailOpen" title="审计详情" size="lg" @close="detailOpen = false">
       <dl v-if="detail" class="detail">
         <dt>时间</dt><dd class="mono">{{ time(detail.occurredAt) }}</dd>
-        <dt>操作人</dt><dd>{{ detail.actor }} <span class="muted">{{ detail.actorRoles || "" }}</span></dd>
-        <dt>动作</dt><dd class="mono">{{ detail.action }}</dd>
-        <dt>目标</dt><dd class="mono">{{ detail.targetType || "—" }} / {{ detail.targetId || "—" }}</dd>
-        <dt>结果</dt><dd>{{ detail.result }}</dd>
+        <dt>操作人</dt><dd>{{ actorLabel(detail.actor) }}</dd>
+        <dt>操作</dt><dd>{{ actionLabel(detail.action) }}</dd>
+        <dt>目标</dt><dd>{{ detail.targetType ? (targetLabels[detail.targetType] ?? "其他目标") : "—" }} {{ detail.targetId || "" }}</dd>
+        <dt>结果</dt><dd>{{ resultLabels[detail.result] ?? "未知结果" }}</dd>
         <dt>网点</dt><dd>{{ detail.branchId ?? "—" }}</dd>
-        <dt>TraceId</dt><dd class="mono">{{ detail.traceId || "—" }}</dd>
-        <dt>IP</dt><dd class="mono">{{ detail.ip || "—" }}</dd>
       </dl>
-      <pre v-if="detail" class="json">{{ JSON.stringify(detail.detail, null, 2) }}</pre>
+      <details v-if="detail">
+        <summary>技术详情</summary>
+        <dl class="detail">
+          <dt>操作标识</dt><dd class="mono">{{ detail.action }}</dd>
+          <dt>操作人角色标识</dt><dd class="mono">{{ detail.actorRoles || "—" }}</dd>
+          <dt>目标类型标识</dt><dd class="mono">{{ detail.targetType || "—" }}</dd>
+          <dt>跟踪编号</dt><dd class="mono">{{ detail.traceId || "—" }}</dd>
+          <dt>来源 IP</dt><dd class="mono">{{ detail.ip || "—" }}</dd>
+        </dl>
+        <pre class="json">{{ JSON.stringify(detail.detail, null, 2) }}</pre>
+      </details>
       <template #footer>
         <AppButton variant="ghost" @click="detailOpen = false">关闭</AppButton>
       </template>

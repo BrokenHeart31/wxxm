@@ -46,7 +46,7 @@ public class OrderController {
     private static final Set<String> LIST_ALLOWED = Set.of("current", "size", "status", "customerId",
             "deviceSn", "orderNo", "createdFrom", "createdTo", "branchId");
     /** `GET /orders/{id}/timeline` 允许的查询参数。 */
-    private static final Set<String> TIMELINE_ALLOWED = Set.of("current", "size", "eventType");
+    private static final Set<String> TIMELINE_ALLOWED = Set.of("current", "size", "eventType", "action");
 
     private final OrderService orderService;
 
@@ -112,10 +112,11 @@ public class OrderController {
             @RequestParam(name = "current", defaultValue = "1") long current,
             @RequestParam(name = "size", defaultValue = "20") long size,
             @RequestParam(name = "eventType", required = false) List<String> eventType,
+            @RequestParam(name = "action", required = false) String action,
             @RequestParam Map<String, String> params,
             @AuthenticationPrincipal AuthPrincipal principal) {
         QueryParams.rejectUnknown(params, TIMELINE_ALLOWED, "GET /orders/{id}/timeline");
-        return R.ok(orderService.timeline(id, current, size, eventType, principal));
+        return R.ok(orderService.timeline(id, current, size, eventType, action, principal));
     }
 
     /**

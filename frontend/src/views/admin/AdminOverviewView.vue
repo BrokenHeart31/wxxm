@@ -95,7 +95,6 @@ onMounted(load);
         <div class="card-header">
           <div>
             <h2 class="card-title">业务管理概况</h2>
-            <p class="card-subtitle">按当前数据生成，每项都能直接进入处理页面。</p>
           </div>
           <AppButton variant="ghost" size="sm" icon="refresh" @click="load">刷新</AppButton>
         </div>
@@ -126,7 +125,6 @@ onMounted(load);
         <div class="card-header">
           <div>
             <h2 class="card-title">系统健康</h2>
-            <p class="card-subtitle">状态来自真实探测；异常项点进去可处理。</p>
           </div>
           <AppButton variant="ghost" size="sm" icon="sliders" @click="go('/system/config')">系统配置</AppButton>
         </div>

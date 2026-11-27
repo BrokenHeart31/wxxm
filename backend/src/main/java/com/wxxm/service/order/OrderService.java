@@ -2,6 +2,7 @@ package com.wxxm.service.order;
 
 import com.wxxm.common.ApiCode;
 import com.wxxm.common.JsonBody;
+import com.wxxm.common.JsonSupport;
 import com.wxxm.common.PageQuery;
 import com.wxxm.common.PhoneMasker;
 import com.wxxm.common.RequestIds;
@@ -545,6 +546,7 @@ public class OrderService {
             DiagnosisRevision revision = diagnosisRevisionMapper.findById(order.currentDiagnosisRevisionId);
             if (revision != null) {
                 vo.currentDiagnosis = toDiagnosisView(revision);
+                if (!customerView) vo.currentDiagnosis.symptom = revision.symptom;
             }
         }
         QuoteVersion currentQuote = order.currentQuoteVersionId == null
@@ -818,35 +820,44 @@ public class OrderService {
      * @return 分页结果
      */
     public PageResult<TimelineItem> timeline(Long orderId, long current, long size, List<String> eventTypes,
-                                             AuthPrincipal principal) {
+                                             String action, AuthPrincipal principal) {
         PageQuery page = PageQuery.of(current, size);
         RepairOrder order = accessGuard.requireExisting(orderId);
         accessGuard.requireRead(order, principal);
+        if (action != null && !action.matches("[A-Z][A-Z0-9_]{0,31}")) {
+            throw new BadRequestException("流水动作代码无效");
+        }
         List<Integer> types = parseEventTypes(eventTypes);
-        long total = orderStatusLogMapper.countPage(orderId, types);
+        long total = orderStatusLogMapper.countPage(orderId, types, action);
         if (total == 0) {
             return PageResult.of(List.of(), 0L, current, size);
         }
-        List<OrderStatusLog> rows = orderStatusLogMapper.findPage(orderId, types, page.offset(), (int) size);
+        List<OrderStatusLog> rows = orderStatusLogMapper.findPage(orderId, types, action, page.offset(), (int) size);
         // 一次 IN 查询解析整页的显示名（ADR-0065 / T-P315）：不做逐行查询，也不改写 operator 原值
         Map<Long, StaffDirectory.StaffRef> staff =
                 staffDirectory.resolveByActors(rows.stream().map(r -> r.operator).toList());
+        boolean internalWarranty = principal.isStaff() && !AttachmentVisibilityPolicy.isFinanceOnly(principal);
         List<TimelineItem> records = rows.stream()
-                .map(r -> toTimelineItem(r, staff))
+                .map(r -> toTimelineItem(r, staff, internalWarranty))
                 .toList();
         return PageResult.of(records, total, current, size);
     }
 
-    private static TimelineItem toTimelineItem(OrderStatusLog row, Map<Long, StaffDirectory.StaffRef> staff) {
+    private static TimelineItem toTimelineItem(OrderStatusLog row, Map<Long, StaffDirectory.StaffRef> staff,
+                                                boolean internalWarranty) {
         Long staffId = StaffDirectory.parseStaffId(row.operator);
         StaffDirectory.StaffRef ref = staffId == null ? null : staff.get(staffId);
+        boolean warranty = OrderStatusLogWriter.ACTION_WARRANTY_DECISION.equals(row.action);
+        JsonNode diff = warranty && internalWarranty ? JsonSupport.readTree(row.fieldDiff) : null;
+        TimelineItem.WarrantyChange change = diff != null && diff.path("from").isInt() && diff.path("to").isInt()
+                ? new TimelineItem.WarrantyChange(diff.path("from").asInt(), diff.path("to").asInt()) : null;
         return new TimelineItem(row.id == null ? 0 : row.id,
                 row.eventType == null ? 0 : row.eventType,
                 eventTypeLabel(row.eventType),
-                row.action, row.fromStatus, row.toStatus, row.reason, row.operator,
+                row.action, row.fromStatus, row.toStatus, warranty && !internalWarranty ? null : row.reason, row.operator,
                 ref == null ? null : ref.displayName(),
                 ref == null ? null : ref.active(),
-                TimeFormats.iso(row.operatedAt), row.requestId);
+                TimeFormats.iso(row.operatedAt), row.requestId, change);
     }
 
     /**

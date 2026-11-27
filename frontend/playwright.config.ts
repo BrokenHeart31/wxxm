@@ -5,7 +5,7 @@ import { defineConfig } from "@playwright/test";
  *
  * <p>三条纪律：
  * <ol>
- *   <li>**不自动起服务**：后端与前端由调用方显式启动（`scripts/e2e-up.sh` 会打印步骤），
+ *   <li>**不自动起服务**：后端与前端由调用方显式启动（见 `tools/e2e/run-e2e.sh`），
  *       因为 `wxxm_test` 与集成测试/演示数据共用，必须由人控制独占窗口（`R36`）；</li>
  *   <li>**串行执行**（`workers: 1`）：写操作会改库，并行会互相干扰，且无法判断"这条断言失败是不是别人改的"；</li>
  *   <li>**失败留证**：`trace`/`screenshot` 只在失败时保留，避免成功路径产生大量产物。</li>
@@ -16,8 +16,6 @@ import { defineConfig } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./e2e",
-  // 全局前置：把演示库的配件库存重置到种子基线（E2E 可重复的前提，见文件内注释）
-  globalSetup: "./e2e/global-setup.ts",
   // 全局前置：把演示库的配件库存重置到种子基线（E2E 可重复的前提，见文件内注释）
   globalSetup: "./e2e/global-setup.ts",
   timeout: 90_000,

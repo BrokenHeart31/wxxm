@@ -31,7 +31,7 @@ async function kpi(page: Page, label: string): Promise<number> {
 }
 
 test.describe("运营总览数据口径", () => {
-  test("页面每个数字都能由 API 复算，且 126/135 的差异有确定来源", async ({ page }) => {
+  test("诊断与审核及调度队列均与 API 一致", async ({ page }) => {
     const api = await apiFor("manager");
     const counts = {} as Record<number, number>;
     for (const code of STATUS) {
@@ -45,12 +45,12 @@ test.describe("运营总览数据口径", () => {
     expect(sum, `逐态之和 ${sum} 应等于全量 ${all}`).toBe(all);
 
     await loginAs(page, "manager");
-    await expect(page.getByRole("heading", { name: "待处理调度" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "调度队列" })).toBeVisible();
 
     // ② KPI 与 API 对齐
     expect(await kpi(page, "全部工单")).toBe(all);
     const pending = counts[20] + counts[30] + counts[50];
-    expect(await kpi(page, "待处理"), "待处理 = 诊断中 + 待确认 + 待质检").toBe(pending);
+    expect(await kpi(page, "诊断与审核"), "诊断与审核 = 诊断中 + 待确认 + 待质检").toBe(pending);
     expect(await kpi(page, "维修中")).toBe(counts[40]);
     expect(await kpi(page, "待交付")).toBe(counts[60]);
 
@@ -70,9 +70,8 @@ test.describe("运营总览数据口径", () => {
     );
     expect(new Set(ids).size, "调度列内不应出现重复工单").toBe(ids.length);
 
-    // ⑥ 页面上的口径公式确实写出来了（避免又变成"只有数字没有解释"）
-    await expect(page.locator(".dispatch__formula")).toContainText("「待处理");
-    await expect(page.locator(".dispatch__formula-note")).toContainText("数字不相等是正常的");
+    await expect(page.locator(".stat", { hasText: "诊断与审核" })).toContainText("诊断中、待客户确认、待质检");
+    await expect(page.locator(".dispatch__cols").getByRole("heading")).toHaveText(["待客户确认", "待质检", "待交付"]);
   });
 
   test("分页自洽：total 与 size 无关，pages = ceil(total/size)", async ({ page }) => {

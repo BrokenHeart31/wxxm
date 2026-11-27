@@ -181,7 +181,7 @@ defineExpose({ load });
           </span>
         </div>
 
-        <div class="run__bar" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100">
+        <div class="run__bar" role="progressbar" aria-label="知识索引处理进度" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100">
           <span class="run__fill" :style="{ width: progress + '%' }"></span>
         </div>
         <p class="run__counts small">

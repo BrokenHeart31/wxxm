@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ORDER_STATUS_LIST } from "@/utils/orderStatus";
 
 const props = defineProps<{ current: number }>();
@@ -7,6 +7,24 @@ const props = defineProps<{ current: number }>();
 /** 正常主链（10~70）；80 是异常终态，单独呈现，不参与"进度"。 */
 const steps = computed(() => ORDER_STATUS_LIST.filter((status) => status.code !== 80));
 const cancelled = computed(() => props.current === 80);
+const stepper = ref<HTMLOListElement | null>(null);
+const scrollable = ref(false);
+let observer: ResizeObserver | undefined;
+
+function checkOverflow(): void {
+  const list = stepper.value;
+  scrollable.value = !!list && list.scrollWidth > list.clientWidth;
+}
+
+onMounted(() => {
+  checkOverflow();
+  if (stepper.value && typeof ResizeObserver !== "undefined") {
+    observer = new ResizeObserver(checkOverflow);
+    observer.observe(stepper.value);
+  }
+});
+onBeforeUnmount(() => observer?.disconnect());
+watch(cancelled, checkOverflow, { flush: "post" });
 
 const stateOf = (code: number): "done" | "current" | "upcoming" => {
   if (cancelled.value) return "upcoming";
@@ -17,7 +35,7 @@ const stateOf = (code: number): "done" | "current" | "upcoming" => {
 </script>
 
 <template>
-  <ol class="stepper" :class="{ 'stepper--cancelled': cancelled }" aria-label="工单进度">
+  <ol ref="stepper" class="stepper" :class="{ 'stepper--cancelled': cancelled }" :tabindex="scrollable ? 0 : undefined" aria-label="工单进度">
     <li v-for="step in steps" :key="step.code" class="step" :class="`step--${stateOf(step.code)}`">
       <span class="step__marker" aria-hidden="true">
         <template v-if="stateOf(step.code) === 'done'">✓</template>

@@ -290,10 +290,11 @@
 # 第二十三轮：UI/UX 视觉系统重构（2026-11-09）
 ## ADR-0088 · 前端引入 `three` 与 `gsap`（按需异步加载，不进主包）
 - **Status**: Accepted · **Date**: 2026-11-09 · **Decision**: 3D 设备结构用 `three@0.181`（MIT），镜头/拆解/计数的编排用 `gsap@3.13`（标准版，未用 Club 插件）；两者均**动态 import**，只在登录页、设备结构分区、Dashboard 首屏加载；`prefers-reduced-motion` 与低性能设备降级，WebGL 不可用时回退 2D 结构图。**排除**: 用图片序列冒充 3D（业务要求真实拾取与拆解）、引入 R3F（主项目非 React）、为动画引入 UI 框架（现有自研组件已够用）。
-
 # 第二十四轮：业务流程闭环 + 双模型 + 全站 UX（2026-11-10）
 ## ADR-0089 · 密钥加密落库 + Provider 可热更新 + 操作能力模型（**已落地，正文归档** `docs/archive/decisions/implemented-0089.md`）
 - **Status**: Accepted · **Date**: 2026-11-10 · 实施：`V19`/`V20`、`SecretVault`、`AiProviderService`、`Reloadable*ChatProvider`、`OrderCapabilityPlanner`；密钥只写不读、Provider 热更新、能力计划由服务端下发。
-
 ## ADR-0090 · 同一设备只允许一张未结束工单：设备行锁 + 事务内断言（**已落地，正文归档** `docs/decisions/ADR-0090-active-order-uniqueness.md`）
 - **Status**: Accepted（2026-11-16 修订）· **Date**: 2026-11-13 · 关闭 `R115`：建单事务内 `SELECT device ... FOR UPDATE` 再查活动工单，冲突返回 409 + `4202` + `reason=ACTIVE_ORDER_EXISTS`；**Round-4 双实例实测后追加：建单事务必须 `READ_COMMITTED`（RR 下加锁读不刷新快照，会双双插入），详见 §9**；生成列+唯一索引仍作为目标态挂账。
+## ADR-0091 · [工单状态动作按写入范围鉴权](docs/decisions/ADR-0091-order-action-scope.md) · Accepted · T-P721
+## ADR-0092 · [工单网点时间索引](docs/decisions/ADR-0092-order-branch-created-index.md) · Accepted · T-P724
+## ADR-0093 · [设备资产离线生产与发布](docs/decisions/ADR-0093-device-asset-build.md) · Accepted · T-P722

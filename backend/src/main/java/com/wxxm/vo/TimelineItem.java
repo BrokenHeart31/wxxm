@@ -30,5 +30,7 @@ public record TimelineItem(long id,
                            String operatorName,
                            Boolean operatorActive,
                            String operatedAt,
-                           String requestId) {
+                           String requestId,
+                           WarrantyChange warrantyChange) {
+    public record WarrantyChange(int from, int to) { }
 }

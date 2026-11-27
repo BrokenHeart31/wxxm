@@ -76,7 +76,8 @@ WXXM_DEV_PASSWORD=*** pnpm run screenshots
 | 任务台账与依赖 | `TODO.md` |
 | 现行架构与安全决策 | `DECISIONS.md` |
 | 领域模型 / 状态机 / 架构 | `docs/design/07-domain-arch.md`、`docs/design/11-p2-core-loop-arch.md` |
-| 数据字典与数据库一致性 | `docs/design/09-db-schema.md`、`docs/design/08-db-consistency-review.md` |
+| 数据库资产与生命周期 | [数据库台账](docs/design/db-table-lifecycle.md) |
+| 三维设备资产与发布 | [模型生产与授权](resource/models/README.md) |
 | 迁移账号最小权限 | `docs/design/13-db-migrator-least-privilege.md` |
 | 演示数据账号与安全边界 | `docs/design/14-demo-data-account.md` |
 | P3 UI 设计系统 | `docs/design/20-ui-design-system.md` |

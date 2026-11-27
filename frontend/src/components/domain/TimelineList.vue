@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TimelineItem } from "@/api/types";
 import { actorLabel } from "@/utils/format";
-import { formatDateTime } from "@/utils/format";
+import { formatDateTime, warrantyLabel } from "@/utils/format";
 import { statusMeta } from "@/utils/orderStatus";
 import EmptyState from "@/components/ui/EmptyState.vue";
 
@@ -24,6 +24,7 @@ const ACTION_LABELS: Record<string, string> = {
   CANCEL_DIAGNOSING: "诊断阶段撤单",
   QUOTE_SEND: "发送报价",
   QUOTE_REJECT: "客户拒绝报价",
+  WARRANTY_DECISION: "保修裁决",
   FIELD_UPDATE: "字段变更"
 };
 
@@ -55,8 +56,11 @@ function actionLabel(action: string): string {
           <time class="timeline__time mono" :datetime="item.operatedAt">{{ formatDateTime(item.operatedAt) }}</time>
         </div>
         <p class="timeline__transition">
-          <template v-if="item.fromStatus !== null">{{ statusMeta(item.fromStatus).label }} → </template>
-          <template v-if="item.toStatus !== null">{{ statusMeta(item.toStatus).label }}</template>
+          <template v-if="item.warrantyChange">{{ warrantyLabel(item.warrantyChange.from).label }} → {{ warrantyLabel(item.warrantyChange.to).label }}</template>
+          <template v-else>
+            <template v-if="item.fromStatus !== null">{{ statusMeta(item.fromStatus).label }} → </template>
+            <template v-if="item.toStatus !== null">{{ statusMeta(item.toStatus).label }}</template>
+          </template>
         </p>
         <p v-if="item.reason" class="timeline__reason">原因：{{ item.reason }}</p>
         <p class="timeline__meta">

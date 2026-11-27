@@ -28,6 +28,10 @@ export default async function globalSetup(): Promise<void> {
   const password = process.env.WXXM_E2E_DB_PASSWORD;
   const mysqlBin = process.env.WXXM_MYSQL_BIN ?? process.env.MYSQL_BIN ?? "mysql";
   const allowShared = process.env.WXXM_E2E_ALLOW_SHARED === "1";
+  const port = process.env.WXXM_E2E_DB_PORT ?? "3306";
+  if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) {
+    throw new Error("[e2e] WXXM_E2E_DB_PORT 必须是合法 TCP 端口");
+  }
 
   if (!targetDb) {
     throw new Error(
@@ -52,7 +56,7 @@ export default async function globalSetup(): Promise<void> {
   const run = (sql: string): string =>
     execFileSync(
       mysqlBin,
-      ["--batch", "--raw", "-h", "127.0.0.1", "-P", "3306", "-u", dbUser, "-D", targetDb, "-N", "-B", "-e", sql],
+      ["--batch", "--raw", "-h", "127.0.0.1", "-P", port, "-u", dbUser, "-D", targetDb, "-N", "-B", "-e", sql],
       { env: { ...process.env, MYSQL_PWD: password }, encoding: "utf8" }
     ).trim();
 

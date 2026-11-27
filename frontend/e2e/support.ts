@@ -1,4 +1,5 @@
 import { expect, type Page, type APIRequestContext, request } from "@playwright/test";
+import path from "node:path";
 
 /**
  * E2E 公共设施（`T-P303`）。
@@ -11,6 +12,10 @@ import { expect, type Page, type APIRequestContext, request } from "@playwright/
  *   <li>**不 sleep 等状态**：一律用 `expect.poll` / `waitFor` 等真实条件（网络或 DOM）。</li>
  * </ol>
  */
+
+export function evidencePath(...segments: string[]): string {
+  return path.resolve(process.env.WXXM_E2E_EVIDENCE_DIR ?? "../_logs/e2e-evidence", ...segments);
+}
 
 export const PASSWORD = process.env.WXXM_DEV_PASSWORD;
 export const USERNAME = process.env.WXXM_DEV_USERS?.split(",")[0] ?? "admin";
