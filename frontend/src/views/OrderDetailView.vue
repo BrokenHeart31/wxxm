@@ -86,6 +86,10 @@ const moreOpen = ref(false);
 const assistantOpen = ref(false);
 
 const capability = computed(() => detail.value?.capability ?? null);
+const canUpload = computed(() => auth.hasPerm("attachment:upload"));
+const signatureAttachments = computed(() =>
+  (detail.value?.attachments ?? []).filter((item) => item.bizType === 3)
+);
 
 /** 主操作（服务端指定；不可执行时为 null）。 */
 const primaryAction = computed<ActionCapability | null>(() => {
@@ -96,9 +100,20 @@ const primaryAction = computed<ActionCapability | null>(() => {
   return plan.actions.find((item) => item.code === plan.primaryAction && item.enabled) ?? null;
 });
 
+const deliveryPreparation = computed(() => {
+  const action = capability.value?.actions.find((item) => item.code === "DELIVER");
+  if (action?.allowed && action.permitted && !action.enabled &&
+      (canUpload.value || signatureAttachments.value.length > 0)) {
+    return action;
+  }
+  return null;
+});
+
 /** 其余动作：收进「更多操作」，包含当前不可执行的（附原因）。 */
 const secondaryActions = computed<ActionCapability[]>(() =>
-  (capability.value?.actions ?? []).filter((item) => item.code !== primaryAction.value?.code)
+  (capability.value?.actions ?? []).filter((item) =>
+    item.code !== (primaryAction.value ?? deliveryPreparation.value)?.code
+  )
 );
 
 const blockedCount = computed(() => secondaryActions.value.filter((item) => !item.enabled).length);
@@ -123,17 +138,18 @@ async function openWarranty(): Promise<void> {
   await nextTick();
   document.getElementById("warranty-work")?.focus();
 }
-const canQuoteWrite = computed(() => auth.hasPerm("quote:create"));
+const canQuoteCreate = computed(() => auth.hasPerm("quote:create"));
+const canQuoteSend = computed(() => auth.hasPerm("quote:send"));
 const canQuoteConfirm = computed(() => auth.hasPerm("quote:confirm"));
 const canInspect = computed(() => auth.hasPerm("qc:inspect"));
 const canQcReturn = computed(() => auth.hasPerm("qc:return"));
 const canPartIssue = computed(() => auth.hasPerm("part:issue"));
 const canPartConsume = computed(() => auth.hasPerm("part:consume"));
 const canPartReturn = computed(() => auth.hasPerm("part:return"));
+const canCaseRead = computed(() => auth.hasPerm("after_sales:read"));
 const canCaseCreate = computed(() => auth.hasPerm("after_sales:create"));
 const canCaseHandle = computed(() => auth.hasPerm("after_sales:handle"));
 const canRefund = computed(() => auth.hasPerm("finance:refund"));
-const canUpload = computed(() => auth.hasPerm("attachment:upload"));
 const isTerminal = computed(() => detail.value?.statusCode === 70 || detail.value?.statusCode === 80);
 
 /** 设备结构 → 诊断草稿 / 助手的交接状态（nonce 保证重复点击也能再次触发）。 */
@@ -208,11 +224,7 @@ async function onToggleFaultPart(payload: { partId: string; partName: string; de
 }
 
 /**
- * 八个分区。
- *
- * <p>全部是"读"视图（写入口按权限在分区内隐藏），因此这里不按权限过滤 tab：
- * 一个统一的工作台不该因为角色少两个权限就只显示半个导航，那会让用户以为系统坏了。
- * 真正需要权限的入口（诊断录入、质检判定等）由各自的 `can-*` 属性控制。
+ * 售后列表有单独的查询权限。各分区内的写操作仍使用各自的权限。
  */
 const tabs = computed(() => {
   const all: { key: TabKey; label: string }[] = [
@@ -227,10 +239,7 @@ const tabs = computed(() => {
   ];
   const code = detail.value?.statusCode;
   const allowed = stageTabs(code);
-  if (!allowed) {
-    return all;
-  }
-  return all.filter((item) => allowed.includes(item.key));
+  return all.filter(({ key }) => (allowed?.includes(key) ?? true) && (key !== "aftersales" || canCaseRead.value));
 });
 
 // 阶段推进后原分区可能已不适用（例如报价确认后"诊断与维修"消失）：自动回到第一个可用分区，
@@ -244,9 +253,6 @@ watch(
   }
 );
 
-const signatureAttachments = computed(() =>
-  (detail.value?.attachments ?? []).filter((item) => item.bizType === 3)
-);
 const evidenceAttachments = computed(() =>
   (detail.value?.attachments ?? []).filter((item) => item.bizType === 1)
 );
@@ -494,6 +500,9 @@ watch(orderId, () => void load());
             icon="play"
             @click="openAction(primaryAction)"
           >{{ primaryAction.label }}</AppButton>
+          <AppButton v-else-if="deliveryPreparation" variant="primary" icon="play" @click="deliverOpen = true">
+            {{ deliveryPreparation.label }}
+          </AppButton>
           <div v-if="secondaryActions.length" class="more">
             <button
               type="button"
@@ -537,9 +546,8 @@ watch(orderId, () => void load());
       <section class="card stage" aria-label="工单进度">
         <OrderStatusStepper :current="detail.statusCode" />
         <p class="stage__hint">{{ capability?.stageHint ?? statusMeta(detail.statusCode).help }}</p>
-        <p v-if="isTerminal" class="stage__done">
-          <template v-if="detail.statusCode === 70">后续再出问题，请到「售后」发起售后单，不要在这张单上继续操作。</template>
-          <template v-else>客户重新送修时请新建一张工单；这张单只作为记录保留。</template>
+        <p v-if="isTerminal && canCaseRead" class="stage__done">
+          {{ canCaseCreate ? '可在「售后」登记和查看售后事件。' : '可在「售后」查看相关事件。' }}
         </p>
         <div v-if="warrantyBlocksDiagnosis && canReadWarranty" class="stage__blocked">
           <AppButton variant="secondary" @click="openWarranty">
@@ -709,7 +717,9 @@ watch(orderId, () => void load());
               :quote-status-code="detail.quoteStatusCode"
               :allowed-actions="detail.allowedActions"
               :quotes="quotes"
-              :can-write="canQuoteWrite || canQuoteConfirm"
+              :can-draft="canQuoteCreate"
+              :can-send="canQuoteSend"
+              :can-confirm-customer="canQuoteConfirm"
               @refresh="refreshDetail"
               @confirmed="refreshDetail"
             />
@@ -897,6 +907,7 @@ watch(orderId, () => void load());
       :open="deliverOpen"
       :order="detail"
       :signature-attachments="signatureAttachments"
+      :can-upload="canUpload"
       @close="deliverOpen = false"
       @submitted="onDialogSubmitted"
       @refresh="refreshDetail"

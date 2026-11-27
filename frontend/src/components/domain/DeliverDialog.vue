@@ -26,6 +26,7 @@ const props = defineProps<{
   open: boolean;
   order: OrderDetail | null;
   signatureAttachments: AttachmentItem[];
+  canUpload: boolean;
 }>();
 
 const emit = defineEmits<{ close: []; submitted: []; refresh: [] }>();
@@ -248,12 +249,14 @@ const preconditions = computed(() => {
               {{ item.fileName }}（#{{ item.attachmentId }}）
             </option>
           </select>
-          <p v-else class="deliver__sign-empty">本单还没有签名附件，请先在上方上传一张。</p>
+          <p v-else class="deliver__sign-empty">
+            {{ canUpload ? '请上传客户签收凭证。' : '请联系有上传权限的同事补充客户签收凭证。' }}
+          </p>
           <AttachmentPanel
             :biz-type="3"
             :owner-id="order.orderId"
             :attachments="signatures"
-            :can-upload="true"
+            :can-upload="canUpload"
             embedded
             title="交付签名"
             description="客户签收单/签字照片，单文件 ≤ 10MB，仅 JPG / PNG / WebP / PDF。"

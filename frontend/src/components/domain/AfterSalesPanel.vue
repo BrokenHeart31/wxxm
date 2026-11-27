@@ -61,7 +61,6 @@ const typeOptions: Array<{ value: CaseType; label: string }> = [
 ];
 
 const needsRefundPermission = computed(() => draft.type === "REFUND");
-const activeCases = computed(() => cases.value.filter((item) => item.isActive));
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -190,9 +189,6 @@ async function runAction(): Promise<void> {
     <div class="card-header">
       <div>
         <h2 class="card-title">售后事件</h2>
-        <p class="card-subtitle">
-          已交付/已取消单的返修、退款、投诉、质保争议。事件独立流转，<strong>不改变原工单状态</strong>。
-        </p>
       </div>
       <AppButton
         v-if="canCreate"
@@ -206,12 +202,9 @@ async function runAction(): Promise<void> {
     </div>
 
     <p v-if="!orderTerminal" class="hint hint--warn">
-      只有已交付或已取消的工单才能开售后事件；当前工单尚未到终态。
+      工单交付或取消后可登记售后事件。
     </p>
-    <p v-else-if="!canCreate" class="hint">当前角色无创建权限（需 `after_sales:create`）。</p>
-    <p v-if="activeCases.length > 0" class="hint">
-      活跃事件 {{ activeCases.length }} 起：同一工单同类型同时只允许一条活跃事件。
-    </p>
+    <p v-else-if="!canCreate" class="hint">如需登记售后，请联系具备登记权限的同事。</p>
 
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
 
@@ -236,7 +229,7 @@ async function runAction(): Promise<void> {
         <textarea id="as-reason" v-model="draft.reason" rows="3" maxlength="500" placeholder="客户反馈更换后屏幕仍有闪烁" />
       </FormField>
       <p v-if="needsRefundPermission && !canRefund" class="hint hint--warn">
-        退款事件还需要 `finance:refund` 权限；当前角色没有，提交会被后端拒绝（403）。
+        请联系有退款权限的同事办理。
       </p>
       <div class="as-form__foot">
         <AppButton variant="secondary" size="sm" :disabled="submitting" @click="formOpen = false">取消</AppButton>
@@ -246,7 +239,7 @@ async function runAction(): Promise<void> {
 
     <LoadingState v-if="loading" label="加载售后事件" />
     <p v-else-if="loadError" class="form-error" role="alert">{{ loadError }}</p>
-    <EmptyState v-else-if="cases.length === 0" title="暂无售后事件" description="该工单交付后没有返修/退款/投诉记录。" />
+    <EmptyState v-else-if="cases.length === 0" title="暂无售后事件" />
     <ul v-else class="as-list">
       <li v-for="item in cases" :key="item.caseId" class="as-item" :class="{ 'as-item--active': item.isActive }">
         <div class="as-item__head">

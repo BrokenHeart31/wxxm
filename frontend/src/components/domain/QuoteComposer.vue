@@ -27,7 +27,9 @@ const props = defineProps<{
   quoteStatusCode: number;
   allowedActions: string[];
   quotes: QuoteVersion[];
-  canWrite: boolean;
+  canDraft: boolean;
+  canSend: boolean;
+  canConfirmCustomer: boolean;
 }>();
 
 const emit = defineEmits<{ refresh: []; confirmed: [] }>();
@@ -56,8 +58,8 @@ const activeQuote = computed<QuoteVersion | null>(
 );
 const draftQuote = computed<QuoteVersion | null>(() => props.quotes.find((quote) => quote.status === "DRAFT") ?? null);
 const sentQuote = computed<QuoteVersion | null>(() => props.quotes.find((quote) => quote.status === "SENT") ?? null);
-const canConfirm = computed(() => props.allowedActions.includes("CONFIRM_QUOTE") && !!sentQuote.value);
-const canCreate = computed(() => props.canWrite && props.quoteStatusCode !== 3);
+const canConfirm = computed(() => props.canConfirmCustomer && props.allowedActions.includes("CONFIRM_QUOTE"));
+const canCreate = computed(() => props.canDraft && props.quoteStatusCode !== 3);
 
 /** 前端预览金额（与后端 `AmountCalculator` 同口径：行级 2 位后汇总，税后 2 位）。 */
 const preview = computed(() => {
@@ -270,11 +272,10 @@ function handleError(caught: unknown, action: string): void {
           {{ draftQuote ? "修改草稿" : sentQuote ? "重新报价（取代当前版）" : "新建报价" }}
         </AppButton>
         <AppButton
-          v-if="draftQuote"
+          v-if="draftQuote && canSend"
           variant="primary"
           size="sm"
           :loading="submitting"
-          :disabled="!canWrite"
           @click="sendDraft"
         >
           发送给客户
@@ -282,17 +283,14 @@ function handleError(caught: unknown, action: string): void {
         <AppButton v-if="canConfirm && sentQuote" variant="primary" size="sm" :disabled="submitting" @click="askConfirm(sentQuote)">
           记录客户确认
         </AppButton>
-        <AppButton v-if="sentQuote && canWrite" variant="danger" size="sm" :disabled="submitting" @click="rejectOpen = true">
+        <AppButton v-if="sentQuote && canConfirmCustomer" variant="danger" size="sm" :disabled="submitting" @click="rejectOpen = true">
           客户拒绝
         </AppButton>
       </div>
     </div>
 
-    <p v-if="!canWrite" class="hint hint--warn">
-      当前角色对本报废点只有只读权限，报价写操作不可用（后端仍是安全边界）。
-    </p>
     <p v-if="quoteStatusCode === 3" class="hint">
-      报价已确认。确认后不可改价；如需变更，须先回退到维修前（`ROLLBACK_STEP`）作废本版再重报。
+      报价已确认。如需改价，请联系有权限的同事将工单退回报价确认，再重新报价。
     </p>
 
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
@@ -372,7 +370,6 @@ function handleError(caught: unknown, action: string): void {
 .quote-writer { padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
 .quote-writer__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .hint { color: var(--color-text-tertiary); font-size: var(--text-xs); }
-.hint--warn { color: var(--color-warning-text); }
 .form-error { color: var(--color-danger); font-size: var(--text-sm); }
 .draft-form { display: flex; flex-direction: column; gap: var(--space-4); border-top: var(--border-width) solid var(--color-border); padding-top: var(--space-4); }
 .draft-lines { display: flex; flex-direction: column; gap: var(--space-2); }
