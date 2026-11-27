@@ -230,7 +230,7 @@
 | T-P720 | 产品迭代阶段一：能力、现状与验收基线 | T-P718、T-P719 | `docs/maintenance/product-stage-1.md`、`AGENTS.md`、`.agents/skills/` | 启动隔离实例，记录核心页面与自动无障碍结果、风险优先级、工具/资产授权、手机方案与分阶段门槛 | ✅完成(2026-11-25 V20 独立启动、真实 Edge 基线、独立 QA 与 glTF 工具验证，未通过项见报告) |
 | T-P721 | 工单状态写入权限与保修裁决闭环 | T-P720 | `OrderActionService`、`OrderAccessGuard`、`OrderDetailView.vue`、`docs/api/endpoints-order.md` | 锁定真实角色和数据范围，浏览器可完成保修评估及有权岗位裁决，隔离库状态/证据/失败语义通过独立 QA | ✅完成(2026-11-27 Edge 管理员在保 S30 回读、经理非保 S70 回读，隔离权限 IT 通过) |
 | T-P722 | 手机 GLB 垂直样板与设备扩展门禁 | T-P720、T-P721 | `resource/models/`、`frontend/src/three/`、`Device3DPanel.vue`、`order_fault_part` 契约 | 来源可追踪，真实浏览器可拆解、聚焦、从工单回读故障部件；验收后复用管线至平板和笔记本 | ✅完成(2026-11-27 三类 GLB 实产、独立 Chromium 视觉、工单与诊断回读) |
-| T-P723 | 全局工作区与证据链迭代 | T-P720、T-P721 | `frontend/src/views/`、`frontend/src/styles/tokens.css`、`frontend/e2e/`、管理首页查询 | 同条件截图、核心任务成本不增，严格 axe、键盘与减动验证，补齐干净库管理首页与证据预览 | ⬜待办(系统管理首页与阶段二可达问题已验证，余下全局证据预览、S80 售后入口、旧浏览器场景及对比度继续) |
+| T-P723 | 全局工作区与证据链迭代 | T-P720、T-P721 | `frontend/src/views/`、`frontend/src/styles/tokens.css`、`frontend/e2e/`、管理首页查询 | 同条件截图、核心任务成本不增，严格 axe、键盘与减动验证，补齐干净库管理首页与证据预览 | 🔵进行中(管理首页和重点界面文案已处理。先修 S80 售后入口并恢复回归，再补证据预览与对比度。现有证据见 STATUS) |
 | T-P724 | 数据库资产字典与结构治理 | T-P720 | `docs/design/09-db-schema.md`、`db/migrations/`、`db/verify/` | 实库全表台账，独立空库/V20 升级、数据与恢复验收 | ✅完成(2026-11-26 41 表资产台账、空库与 V20 增量、数据哈希和恢复实测) |
 | T-P725 | 仓库文件盘点与生命周期治理 | T-P720 | `AGENTS.md`、`.gitignore`、`docs/maintenance/CLEANUP-MANIFEST.md` | 分类台账、引用核验、安全整理及前后对照 | ✅完成(2026-11-26 各项处置见 CLEANUP-MANIFEST，预演与参数拒绝通过) |
 
