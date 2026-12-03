@@ -1,3 +1,4 @@
+import type { DeviceKind } from "@/utils/deviceKind";
 import { postPublic, request, requestBlob, type Query } from "./client";
 import type {
   ActionResponse,
@@ -57,6 +58,7 @@ export interface CreateOrderPayload {
     brand: string;
     model: string;
     sn: string;
+    deviceKind?: DeviceKind;
     purchaseDate?: string;
     purchaseChannel?: string;
     warrantyMonths?: number;
@@ -85,6 +87,9 @@ export const orderApi = {
    */
   create(body: CreateOrderPayload, idempotencyKey: string): Promise<CreateOrderResult> {
     return request<CreateOrderResult>("/orders", { method: "POST", body, idempotencyKey });
+  },
+  updateDevice(orderId: number, body: { expectedVersion: number; device: { model: string; deviceKind: DeviceKind }; requestId: string }, idempotencyKey: string): Promise<{ version: number }> {
+    return request(`/orders/${orderId}`, { method: "PATCH", body, idempotencyKey });
   },
   list(query: OrderQuery): Promise<PageResult<OrderListItem>> {
     return request<PageResult<OrderListItem>>("/orders", { query });
@@ -171,7 +176,15 @@ export const partApi = {
 };
 
 /** 主数据。 */
+export interface DeviceModelMatch {
+  count: number;
+  deviceKind: DeviceKind | null;
+}
+
 export const masterDataApi = {
+  deviceModelMatch(brand: string, model: string): Promise<DeviceModelMatch> {
+    return request("/devices/model-match", { query: { brand, model } });
+  },
   customers(query: { current?: number; size?: number; keyword?: string; phone?: string }): Promise<PageResult<CustomerItem>> {
     return request<PageResult<CustomerItem>>("/customers", { query });
   },

@@ -12,8 +12,8 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { RouterLink } from "vue-router";
-import { laptopAssetCredit, PART_INDEX, partInfo, recognizeDeviceKind, resolveDeviceKind } from "@/three/catalog3d";
-import type { DeviceKind } from "@/three/types";
+import { laptopAssetCredit, PART_INDEX, partInfo } from "@/three/catalog3d";
+import { deviceKindLabel, type DeviceKind } from "@/utils/deviceKind";
 import type { DeviceScene, ScreenPoint } from "@/three/DeviceScene";
 import { isLowPowerDevice } from "@/motion/gsap";
 import { useAuthStore } from "@/stores/auth";
@@ -25,7 +25,7 @@ const props = withDefaults(
   defineProps<{
     brand?: string;
     model?: string;
-    deviceType?: string | null;
+    deviceKind: DeviceKind;
     orderId?: number | null;
     /** 紧凑模式：用于列表页弹窗，降低视口高度。 */
     compact?: boolean;
@@ -37,7 +37,7 @@ const props = withDefaults(
     faultParts?: string[];
   }>(),
   {
-    brand: "", model: "", deviceType: null, orderId: null, compact: false,
+    brand: "", model: "", orderId: null, compact: false,
     orderStatus: null, diagnosisResult: null, faultParts: () => []
   }
 );
@@ -55,7 +55,7 @@ const ui = useUiStore();
 const auth = useAuthStore();
 const host = ref<HTMLElement | null>(null);
 const scene = shallowRef<DeviceScene | null>(null);
-const kind = ref<DeviceKind>(resolveDeviceKind(props.deviceType, `${props.brand} ${props.model}`));
+const kind = computed(() => props.deviceKind);
 const selectedId = ref<string | null>(null);
 const hoverId = ref<string | null>(null);
 const explode = ref(0);
@@ -68,16 +68,9 @@ const ortho = ref(false);
 const projection = ref<Record<string, ScreenPoint>>({});
 const hidden = ref<Set<string>>(new Set());
 
-const KINDS: { value: DeviceKind; label: string }[] = [
-  { value: "TABLET", label: "平板" },
-  { value: "LAPTOP", label: "笔记本" },
-  { value: "PHONE", label: "手机" }
-];
-/** 形态由型号自动识别，不再给人工切换：切错会把错误的 device_kind 写进故障部件记录。 */
-const kindLabel = computed(() => KINDS.find((item) => item.value === kind.value)?.label ?? "平板");
+const kindLabel = computed(() => deviceKindLabel(kind.value));
 const canMarkPart = computed(() =>
-  !!props.orderId && props.orderStatus === 20 && auth.hasPerm("diagnosis:write") &&
-  recognizeDeviceKind(`${props.brand} ${props.model}`) === kind.value
+  !!props.orderId && props.orderStatus === 20 && auth.hasPerm("diagnosis:write")
 );
 
 const parts = computed(() => PART_INDEX[kind.value]);
@@ -225,17 +218,6 @@ onBeforeUnmount(() => {
   scene.value?.dispose();
   scene.value = null;
 });
-
-watch(
-  () => [props.deviceType, props.brand, props.model] as const,
-  () => {
-    // 设备档案数据异步到达 / 筛选变化时，3D 形态必须跟随标题，而不是停在旧机型。
-    const resolved = resolveDeviceKind(props.deviceType, `${props.brand} ${props.model}`);
-    if (resolved !== kind.value) {
-      kind.value = resolved;
-    }
-  }
-);
 
 watch(kind, (value) => {
   selectedId.value = null;
@@ -399,7 +381,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 </script>
 
 <template>
-  <section ref="viewerEl" class="viewer" :class="{ 'viewer--compact': compact }" aria-label="设备三维结构">
+  <section ref="viewerEl" class="viewer" :class="{ 'viewer--compact': compact }" aria-label="设备三维结构" :data-device-kind="kind">
     <header class="viewer__head">
       <div class="viewer__title">
         <p class="eyebrow"><span class="viewer__tick" aria-hidden="true" />设备结构 · 3D</p>
@@ -411,9 +393,8 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
         </p>
       </div>
       <div class="viewer__switches">
-        <span class="viewer__kind">按型号识别：{{ kindLabel }}</span>
-        <span class="viewer__badge" :data-asset-source="assetLoaded ? 'glb' : 'parts'"
-          title="部件与布局用于诊断定位示意。具体拆装与配件以已核对的机型资料为准。">通用结构示意</span>
+        <span class="viewer__kind">{{ kindLabel }}</span>
+        <span class="viewer__badge" :data-asset-source="assetLoaded ? 'glb' : 'parts'">通用结构示意，部件布局以实际设备为准。</span>
         <span v-if="assetLoaded && kind === 'LAPTOP'" class="viewer__kind">
           改编自 <a :href="laptopAssetCredit.source" target="_blank" rel="noopener">Framework Computer CAD</a>
           · <a :href="laptopAssetCredit.license" target="_blank" rel="noopener">CC BY 4.0</a>

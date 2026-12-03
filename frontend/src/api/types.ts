@@ -1,3 +1,5 @@
+import type { DeviceKind } from "@/utils/deviceKind";
+
 /**
  * 与后端契约逐字对应的前端类型（字段名必须与 VO 一致）。
  *
@@ -90,6 +92,7 @@ export interface CustomerView {
 }
 
 export interface DeviceView {
+  deviceKind: DeviceKind | null;
   deviceId: number;
   brand: string;
   model: string;
@@ -368,6 +371,7 @@ export interface CustomerItem {
 }
 
 export interface DeviceItem {
+  deviceKind: DeviceKind | null;
   deviceId: number;
   customerId: number;
   brand: string;

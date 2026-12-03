@@ -3,7 +3,10 @@ import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { masterDataApi, orderApi, type CreateOrderPayload } from "@/api/endpoints";
 import { ApiError, errorMessage } from "@/api/errors";
-import type { CustomerItem } from "@/api/types";
+import type { DeviceKind } from "@/utils/deviceKind";
+import DeviceKindField from "@/components/domain/DeviceKindField.vue";
+import type { CustomerItem, DeviceItem } from "@/api/types";
+import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import { newIdempotencyKey, newRequestId } from "@/utils/ids";
 import AppButton from "@/components/ui/AppButton.vue";
@@ -28,6 +31,7 @@ const emit = defineEmits<{ close: []; created: [orderId: number] }>();
 
 const router = useRouter();
 const ui = useUiStore();
+const auth = useAuthStore();
 
 type CustomerMode = "existing" | "new";
 
@@ -37,6 +41,9 @@ const searching = ref(false);
 const searched = ref(false);
 const results = ref<CustomerItem[]>([]);
 const selected = ref<CustomerItem | null>(null);
+const registered = ref<DeviceItem | null>(null);
+const findingDevice = ref(false);
+const deviceValid = ref(false);
 
 const form = reactive({
   name: "",
@@ -44,6 +51,7 @@ const form = reactive({
   brand: "",
   model: "",
   sn: "",
+  deviceKind: "" as DeviceKind | "",
   purchaseDate: "",
   purchaseChannel: "",
   warrantyMonths: "",
@@ -84,7 +92,8 @@ watch(
     results.value = [];
     searched.value = false;
     selected.value = null;
-    Object.assign(form, { name: "", phone: "", brand: "", model: "", sn: "", purchaseDate: "", purchaseChannel: "", warrantyMonths: "", faultDesc: "" });
+    registered.value = null;
+    Object.assign(form, { deviceKind: "", name: "", phone: "", brand: "", model: "", sn: "", purchaseDate: "", purchaseChannel: "", warrantyMonths: "", faultDesc: "" });
     clearErrors();
   }
 );
@@ -126,6 +135,40 @@ function switchToNew(): void {
   }
 }
 
+watch(() => [form.sn.trim(), selected.value?.customerId, mode.value] as const, ([sn, customer, customerMode]) => {
+  if (registered.value && (registered.value.sn !== sn || registered.value.customerId !== customer || customerMode !== "existing")) {
+    registered.value = null;
+    form.deviceKind = "";
+  }
+});
+
+async function bringInDevice(): Promise<void> {
+  const sn = form.sn.trim();
+  const customerId = selected.value?.customerId;
+  if (!sn || !customerId) return;
+  findingDevice.value = true;
+  delete errors.sn;
+  try {
+    const { records } = await masterDataApi.devices({ current: 1, size: 1, sn, customerId });
+    if (sn !== form.sn.trim() || customerId !== selected.value?.customerId || mode.value !== "existing") return;
+    const match = records[0];
+    if (!match) {
+      errors.sn = "未找到该客户的设备档案，可以填写设备资料继续建单。";
+      return;
+    }
+    registered.value = match;
+    Object.assign(form, {
+      brand: match.brand, model: match.model, deviceKind: match.deviceKind ?? "",
+      purchaseDate: match.purchaseDate ?? "", purchaseChannel: match.purchaseChannel ?? "",
+      warrantyMonths: match.warrantyMonths?.toString() ?? ""
+    });
+  } catch (caught) {
+    submitError.value = errorMessage(caught);
+  } finally {
+    findingDevice.value = false;
+  }
+}
+
 function validate(): boolean {
   clearErrors();
   let ok = true;
@@ -149,6 +192,10 @@ function validate(): boolean {
   }
   if (form.model.trim() === "") {
     errors.model = "请填写具体型号";
+    ok = false;
+  }
+  if (!deviceValid.value) {
+    errors.deviceKind = "请选择设备类型。若与目录结果不同，请先核对并确认。";
     ok = false;
   }
   if (form.sn.trim() === "") {
@@ -175,7 +222,8 @@ function buildPayload(): CreateOrderPayload {
     device: {
       brand: form.brand.trim(),
       model: form.model.trim(),
-      sn: form.sn.trim()
+      sn: form.sn.trim(),
+      deviceKind: form.deviceKind || undefined
     },
     faultDesc: form.faultDesc.trim(),
     requestId: newRequestId()
@@ -291,18 +339,22 @@ function openActiveOrder(): void {
         <h3 class="block__title">设备</h3>
         <div class="grid2">
           <FormField label="品牌" for-id="create-brand" required :error="errors.brand ?? null">
-            <input id="create-brand" v-model="form.brand" class="control" list="brand-options" placeholder="Apple 苹果" autocomplete="off" />
+            <input id="create-brand" v-model="form.brand" :readonly="!!registered" class="control" list="brand-options" placeholder="Apple 苹果" autocomplete="off" />
             <datalist id="brand-options">
               <option v-for="brand in BRANDS" :key="brand" :value="brand" />
             </datalist>
           </FormField>
           <FormField label="型号" for-id="create-model" required :error="errors.model ?? null" hint="例如 iPad Air 5、MatePad 11">
-            <input id="create-model" v-model="form.model" class="control" maxlength="60" autocomplete="off" />
+            <input id="create-model" v-model="form.model" :readonly="!!registered" class="control" maxlength="60" autocomplete="off" />
           </FormField>
         </div>
 
-        <FormField label="序列号" for-id="create-sn" required :error="errors.sn ?? null" hint="没有序列号无法开始检测">
+        <DeviceKindField id="create-device-kind" v-model="form.deviceKind" :brand="form.brand" :model="form.model"
+        :enabled="open" :registered="registered" :error="errors.deviceKind" @valid="deviceValid = $event" />
+      <FormField label="序列号" for-id="create-sn" required :error="errors.sn ?? null" hint="没有序列号无法开始检测">
           <input id="create-sn" v-model="form.sn" class="control mono" maxlength="40" autocomplete="off" />
+          <AppButton v-if="mode === 'existing' && selected && auth.hasPerm('device:read')" size="sm"
+            :loading="findingDevice" :disabled="!form.sn.trim()" @click="bringInDevice">带入设备档案</AppButton>
         </FormField>
 
         <div class="grid3">

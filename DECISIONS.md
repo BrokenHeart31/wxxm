@@ -270,13 +270,11 @@
 - **Decision**: `sys_user.auth_version` 与 `sys_role.auth_version` 组合成授权代次 `u{userVer}r{roleVer}` 写进 JWT `ver`；每请求比对（缓存 3s，写操作主动失效），不符 → **401 + `X-Auth-Reason: AUTH_VERSION_CHANGED`**，前端**跳过续期**、清会话、回登录页说明原因。改角色授权/员工角色/网点/口令/启停/强制下线均 +1。守卫：不能编辑自己持有的角色、`sys:*` 只授 ADMIN、ADMIN 必须保留 4 个写权限、`expectedVersion` 防并发。
 - **Consequences**: 撤销与新增都要求重登（比"新增静默生效"更安全、更少歧义）；多实例靠同表 + 3s 缓存收敛；上线前签发、无 `ver` 的旧令牌会被跳过校验（最长一个 access TTL 的兼容窗口，如实登记）。
 - **排除**: 全局单一代次（改一个角色踢全公司）；令牌黑名单/Redis（引入新中间件，`ADR-0035` 禁止）；只改前端菜单。
-
 ## ADR-0082 · 配置中心只承载"即时生效、无密钥"的运行期配置
 - **Status**: Accepted · **Date**: 2026-11-06 · 实施 `V17 sys_config/sys_config_history` + `ConfigCenterService`
 - **Decision**: 表**没有** `sensitive` 列，密钥类键名在服务层被黑名单拒绝；只收 5 个由 `AssistantProperties` 运行期读取的键；DB 覆盖 ENV（页面标 `source=DB`；**该优先级条款已被 `ADR-0087` 取代**）；每次修改 `value_version+1` + 只追加历史 + 审计；回滚 = 用旧值再写一次（版本继续递增）。需要重启的配置（端口/数据源/multipart）不进表，页面只读。
 - **Consequences**: 多实例 5 秒调度收敛；"改了没生效"的假入口不存在；代价是每次配置变更多两次写（配置行 + 历史行）。
 - **排除**: 把数据库口令/JWT 密钥/模型 Key 放进配置中心；用环境变量当唯一真相（无法审计与回滚）；做"能改但要重启"的在线编辑。
-
 ## ADR-0083 · 设备结构图走"静态版本化 SVG + 代码图谱"，第一版不建表（**已落地，正文归档** `docs/archive/decisions/implemented-0083.md`）
 - **Status**: Accepted · **Date**: 2026-11-06 · 实施：`device-graph/*` + `DeviceDiagram`；组件 ID 稳定、热点为多边形且与 SVG 共用 `viewBox`，页面必须标注"通用结构图，不代表精确拆机顺序"。
 # 第二十二轮：P6 四轮 并发一致性 / 最小权限 / 迁移可演进（2026-11-09）
@@ -298,3 +296,4 @@
 ## ADR-0091 · [工单状态动作按写入范围鉴权](docs/decisions/ADR-0091-order-action-scope.md) · Accepted · T-P721
 ## ADR-0092 · [工单网点时间索引](docs/decisions/ADR-0092-order-branch-created-index.md) · Accepted · T-P724
 ## ADR-0093 · [设备资产离线生产与发布](docs/decisions/ADR-0093-device-asset-build.md) · Accepted · T-P722
+## ADR-0094 · [设备档案类型与模板](docs/decisions/ADR-0094-device-kind.md) · Accepted · T-P726

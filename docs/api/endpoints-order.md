@@ -13,6 +13,8 @@
 
 ## 1. `POST /api/orders` 建单（S10）
 
+`device.deviceKind` 可选，取 `LAPTOP`、`PHONE` 或 `TABLET`。新档案优先保存明确选择，省略时仅在品牌与型号唯一精确命中目录时自动填入。按序列号复用已登记设备时使用档案原值。厂商型号、档案类型和展示模板各自独立。
+
 | # | 项 | 内容 |
 |---|---|---|
 | ① | 方法与路径 | `POST /api/orders`（`Content-Type: application/json`，`Idempotency-Key` 必填） |
@@ -111,6 +113,8 @@
 时间线支持可选的 `action` 精确过滤，可用 `action=WARRANTY_DECISION` 与 `current/size` 翻页。保修裁决条目对有权员工附加 `warrantyChange{from,to}`，旧流水的理由可为空。客户及财务专岗投影不包含保修裁决的内部理由或原值与新值。
 
 ## 5. `PATCH /api/orders/{id}` 改基础信息
+
+有 `device:write` 权限的员工可在已受理或检测中更正 `device.deviceKind`。更正保留版本和数据范围校验。当前工单有报价或配件流水时拒绝修改型号或类型，报 `4103` 并保留历史记录。详情 `device.deviceKind` 可为 `null`，表示待确认。
 
 | # | 项 | 内容 |
 |---|---|---|

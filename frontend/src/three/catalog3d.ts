@@ -369,32 +369,3 @@ export const PART_INDEX: Record<DeviceKind, PartIndexEntry[]> = {
 export function partInfo(partId: string): PartInfo | undefined {
   return PART_INFO[partId];
 }
-
-/**
- * 从设备类型 + 型号文本推断 3D 形态。
- *
- * <p>识别不了时按**平板**处理：本项目主营平板维修，落到手机的默认值会让技师
- * 在"明明送来的是平板"的单子上看到一台手机，比"暂时不确定"更容易误导。
- * 面板上会如实标注"按型号识别"，不假装精确。
- */
-export function recognizeDeviceKind(model?: string | null): DeviceKind | null {
-  const text = (model ?? "").toLowerCase();
-  if (/ipad|tablet|平板|matepad|tab\s*[sa]\d|surface\s+(pro|go)|mi\s*pad|小米平板|xiaomi\s*pad/.test(text)) return "TABLET";
-  if (/macbook|thinkpad|notebook|laptop|笔记本|book\s*(pro|air)|ideapad|framework\s*13/.test(text)) return "LAPTOP";
-  if (/iphone|galaxy\s*[asz]\d|pixel|redmi|手机|fairphone|oneplus|小米\s*\d|huawei\s+(mate|pura|nova|p)\s*\d|oppo\s+find\s*x\d/.test(text)) return "PHONE";
-  return null;
-}
-
-export function resolveDeviceKind(deviceType?: string | null, model?: string | null): DeviceKind {
-  const type = (deviceType ?? "").toUpperCase();
-  if (type.includes("TABLET") || type.includes("PAD")) {
-    return "TABLET";
-  }
-  if (type.includes("LAPTOP") || type.includes("NOTEBOOK")) {
-    return "LAPTOP";
-  }
-  if (type.includes("PHONE") || type.includes("MOBILE")) {
-    return "PHONE";
-  }
-  return recognizeDeviceKind(model) ?? "TABLET";
-}

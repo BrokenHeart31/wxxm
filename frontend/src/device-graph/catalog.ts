@@ -4,7 +4,8 @@ import laptopTopUrl from "@/assets/device-graph/laptop-top-v1.svg?url";
 import laptopInnerUrl from "@/assets/device-graph/laptop-inner-v1.svg?url";
 import tabletFrontUrl from "@/assets/device-graph/tablet-front-v1.svg?url";
 import tabletInnerUrl from "@/assets/device-graph/tablet-inner-v1.svg?url";
-import type { DeviceGraphMatch, DeviceModelFamily, DeviceType } from "./types";
+import type { DeviceKind } from "@/utils/deviceKind";
+import type { DeviceGraphMatch, DeviceModelFamily } from "./types";
 
 /**
  * 设备结构图谱（`P6` / 6.4）。
@@ -22,14 +23,7 @@ export const DEVICE_FAMILIES: DeviceModelFamily[] = [
     modelFamily: "TABLET-GENERIC",
     deviceType: "TABLET",
     label: "平板电脑 · 通用结构",
-    modelPatterns: [
-      "ipad", "tablet", "平板", "matepad", "mate pad", "magicpad", "honor pad",
-      "mi pad", "mipad", "redmi pad", "galaxy tab", "tab s", "tab a", "surface pro", "surface go", "yoga tab"
-    ],
-    // 刻意留空：平板品牌（Apple/华为/小米/三星…）同时也做手机与笔记本，
-    // 用品牌兜底会把 iPhone 认成平板。平板只按型号关键词命中（ipad/pad/tab/平板…）。
-    brandPatterns: [],
-    matchNote: "按机型名称命中的平板结构族（屏幕/电池/主板/四扬声器/充电接口布局通用）。主营机型默认走这一族。",
+    matchNote: "平板结构族（屏幕/电池/主板/四扬声器/充电接口布局通用）。主营机型默认走这一族。",
     views: [
       {
         viewId: "TABLET_FRONT",
@@ -180,12 +174,7 @@ export const DEVICE_FAMILIES: DeviceModelFamily[] = [
     modelFamily: "PHONE-GENERIC",
     deviceType: "PHONE",
     label: "智能手机 · 通用结构",
-    modelPatterns: [
-      "iphone", "mate", "xiaomi", "redmi", "oppo", "vivo", "honor", "galaxy",
-      "pixel", "find x", "oneplus", "realme", "meizu", "努比亚", "魅族", "荣耀", "小米", "华为"
-    ],
-    brandPatterns: ["apple", "huawei", "xiaomi", "oppo", "vivo", "honor", "samsung", "google", "oneplus", "meizu", "realme"],
-    matchNote: "按机型名称命中的智能手机结构族（屏幕/电池/主板/摄像头/充电接口布局通用）。",
+    matchNote: "智能手机结构族（屏幕/电池/主板/摄像头/充电接口布局通用）。",
     views: [
       {
         viewId: "PHONE_FRONT",
@@ -325,12 +314,7 @@ export const DEVICE_FAMILIES: DeviceModelFamily[] = [
     modelFamily: "LAPTOP-GENERIC",
     deviceType: "LAPTOP",
     label: "笔记本电脑 · 通用结构",
-    modelPatterns: [
-      "macbook", "thinkpad", "xps", "laptop", "matebook", "legion", "ideapad", "yoga",
-      "rog", "zenbook", "笔记本", "mac book", "think book", "thinkbook"
-    ],
-    brandPatterns: ["apple", "lenovo", "dell", "hp", "asus", "acer", "msi", "microsoft", "huawei", "xiaomi"],
-    matchNote: "按机型名称命中的笔记本结构族（屏幕/键盘/电池/主板/双风扇散热布局通用）。",
+    matchNote: "笔记本结构族（屏幕/键盘/电池/主板/双风扇散热布局通用）。",
     views: [
       {
         viewId: "LAPTOP_TOP",
@@ -530,192 +514,9 @@ export const DEVICE_RESOURCES: Record<string, string> = {
   "tablet-inner": tabletInnerUrl
 };
 
-/** 把品牌/型号归一成可匹配的小写串（保留中文，去掉多余分隔符）。 */
-export function normalizeModelText(brand: string | null | undefined, model: string | null | undefined): string {
-  return `${brand ?? ""} ${model ?? ""}`
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[_/\\]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-/**
- * 设备类型（结构图选择的第一道闸门）。
- *
- * <p>`TABLET` / `WEARABLE` 是**明确不支持**的类型：它们必须能被识别出来，
- * 才能给出"暂无结构图"而不是"按品牌猜一个手机图"。
- */
-export type InferredDeviceType = DeviceType | "WEARABLE" | "UNKNOWN";
-
-/**
- * 类型关键词（小写、包含即命中）。
- *
- * <p>顺序即优先级：**先排除非目标类型，再认目标类型**。
- * 反例（P1-5 的根因）：`iPad Pro` → 型号不含任何手机片段，但品牌 `apple` 在手机族的
- * `brandPatterns` 里，于是被兜底成手机。因此类型判定必须在族匹配**之前**完成，
- * 且品牌不能参与"跨类型"的兜底。
- */
-const TABLET_HINTS = [
-  "ipad", "tablet", "平板", "matepad", "mate pad", "magicpad", "honor pad",
-  "mi pad", "mipad", "redmi pad", "galaxy tab", "surface pro", "surface go", "yoga tab"
-];
-const WEARABLE_HINTS = [
-  "watch", "手表", "手环", "wear os", "wearos", "galaxy fit", "mi band", "redmi band",
-  "fitbit", "garmin", "智能穿戴"
-];
-const LAPTOP_HINTS = [
-  "macbook", "thinkpad", "think book", "thinkbook", "laptop", "matebook", "legion",
-  "ideapad", "yoga", "zenbook", "redmibook", "magicbook", "笔记本", "游戏本", "notebook",
-  "xps", "vaio", "surface laptop"
-];
-const PHONE_HINTS = [
-  "iphone", "phone", "手机", "pixel", "redmi", "xiaomi", "honor", "nova", "oneplus",
-  "realme", "meizu", "oppo", "vivo", "努比亚", "魅族", "荣耀", "小米", "华为", "galaxy s",
-  "galaxy note", "find x", "mate "
-];
-
-/**
- * `\bpad\b` 单独处理：`iPad` / `Mi Pad` 是平板，而 `ThinkPad` 是笔记本。
- * 词边界能把两者分开（`thinkpad` 的 `pad` 前没有边界）。
- */
-const TABLET_PAD_WORD = /\bpad\b/;
-
-function matchesAny(text: string, hints: readonly string[]): boolean {
-  return hints.some((hint) => text.includes(hint));
-}
-
-/** 把外部声明的设备类型归一；不认识的值返回 null（不猜）。 */
-function normalizeDeclaredType(value: string | null | undefined): DeviceType | null {
-  if (!value) {
-    return null;
-  }
-  const text = value.trim().toUpperCase();
-  if (text === "PHONE" || text === "LAPTOP" || text === "TABLET") {
-    return text;
-  }
-  return null;
-}
-
-/**
- * 推断设备类型（**结构图选择的第一优先级**）。
- *
- * <p>判定顺序（任何一步命中即返回，后面的步骤不再参与）：
- * <ol>
- *   <li>调用方显式声明的 `declaredType`（将来工单设备表若补 `device_type` 列，直接用它）；</li>
- *   <li>型号/品牌文本里的**不支持类型**关键词：平板 → `TABLET`、手表/手环 → `WEARABLE`；</li>
- *   <li>笔记本关键词 → `LAPTOP`；手机关键词 → `PHONE`；</li>
- *   <li>以上都没有时：只有**型号非空**且品牌在受支持族里只出现一次，才用品牌推断类型
- *       （例如 OPPO 只覆盖手机族）。品牌跨族（Apple 同时是手机+笔记本）一律 `UNKNOWN`。</li>
- * </ol>
- *
- * <p>为什么"型号为空"直接 `UNKNOWN`：只有品牌时无法区分 Apple 的手机/平板/手表/笔记本，
- * 猜一个比说"暂无结构图"更糟——技师会照着错误的图找不存在的部件。
- */
-export function inferDeviceType(
-  brand: string | null | undefined,
-  model: string | null | undefined,
-  declaredType?: string | null
-): InferredDeviceType {
-  const declared = normalizeDeclaredType(declaredType);
-  if (declared) {
-    return declared;
-  }
-  const modelText = normalizeModelText("", model);
-  const text = normalizeModelText(brand, model);
-  if (!text) {
-    return "UNKNOWN";
-  }
-  if (matchesAny(text, TABLET_HINTS) || TABLET_PAD_WORD.test(text)) {
-    return "TABLET";
-  }
-  if (matchesAny(text, WEARABLE_HINTS)) {
-    return "WEARABLE";
-  }
-  if (matchesAny(text, LAPTOP_HINTS)) {
-    return "LAPTOP";
-  }
-  if (matchesAny(text, PHONE_HINTS)) {
-    return "PHONE";
-  }
-  if (!modelText) {
-    // 只有品牌：不做类型猜测（见方法注释最后一段）。
-    return "UNKNOWN";
-  }
-  const brandText = normalizeModelText(brand, "");
-  if (!brandText) {
-    return "UNKNOWN";
-  }
-  const types = new Set(
-    DEVICE_FAMILIES.filter((family) => family.brandPatterns.some((pattern) => brandText.includes(pattern)))
-      .map((family) => family.deviceType)
-  );
-  return types.size === 1 ? (Array.from(types)[0] as DeviceType) : "UNKNOWN";
-}
-
-/**
- * 匹配型号族。
- *
- * <p>**类型优先**：先由 {@link inferDeviceType} 定类型，再只在同类型的族里匹配型号片段，
- * 最后才用同类型的品牌兜底。品牌**不能**把设备带到另一个类型（P1-5 的根因）。
- *
- * <p>命中即返回，并带上"命中了哪个片段"，让页面能解释"为什么给你看这张图"。
- */
-export function matchDeviceFamily(
-  brand: string | null | undefined,
-  model: string | null | undefined,
-  declaredType?: string | null
-): DeviceGraphMatch | null {
-  const type = inferDeviceType(brand, model, declaredType);
-  if (type !== "PHONE" && type !== "LAPTOP" && type !== "TABLET") {
-    // 手表/未知：宁可显示"暂无结构图"，也不能跨类型借用别的图。
-    return null;
-  }
-  const text = normalizeModelText(brand, model);
-  if (!text) {
-    return null;
-  }
-  const families = DEVICE_FAMILIES.filter((family) => family.deviceType === type);
-  for (const family of families) {
-    for (const pattern of family.modelPatterns) {
-      if (text.includes(pattern)) {
-        return { family, matchedOn: `型号包含「${pattern}」`, defaultViewId: family.views[0].viewId };
-      }
-    }
-  }
-  for (const family of families) {
-    for (const pattern of family.brandPatterns) {
-      if (text.includes(pattern)) {
-        return { family, matchedOn: `品牌包含「${pattern}」（该品牌仅覆盖${family.label}）`, defaultViewId: family.views[0].viewId };
-      }
-    }
-  }
-  return null;
-}
-
-/**
- * 没有结构图时的**具体原因**（页面用它给出可理解的说明，而不是一句"不支持"）。
- *
- * @returns `type` 为推断出的设备类型；`reason` 为面向技师的一句话
- */
-export function describeDeviceGraphGap(
-  brand: string | null | undefined,
-  model: string | null | undefined
-): { type: InferredDeviceType; reason: string } {
-  const type = inferDeviceType(brand, model);
-  switch (type) {
-    case "TABLET":
-      return { type, reason: "识别为平板电脑，但型号不在已收录的结构族片段里（可在结构目录补充型号关键词）。" };
-    case "WEARABLE":
-      return { type, reason: "识别为手表/手环：当前未提供可穿戴设备的结构图。" };
-    case "UNKNOWN":
-      return {
-        type,
-        reason: "无法确定设备类型（型号为空或不在已识别范围内）：不做按品牌的猜测，避免展示错误结构。"
-      };
-    default:
-      return { type, reason: "该型号没有匹配到已支持的结构族。" };
-  }
+export function matchDeviceFamily(kind?: DeviceKind | null): DeviceGraphMatch | null {
+  const family = DEVICE_FAMILIES.find((item) => item.deviceType === kind);
+  return family ? { family, defaultViewId: family.views[0].viewId } : null;
 }
 
 /** 按视图取组件顺序（数组顺序 = 渲染层级，后面的覆盖前面的点击）。 */

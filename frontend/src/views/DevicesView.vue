@@ -4,7 +4,9 @@ import { masterDataApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { DeviceItem } from "@/api/types";
 import { formatDate } from "@/utils/format";
+import { deviceKindLabel } from "@/utils/deviceKind";
 import AppButton from "@/components/ui/AppButton.vue";
+import AppModal from "@/components/ui/AppModal.vue";
 import DataTable, { type TableColumn } from "@/components/ui/DataTable.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import FilterBar from "@/components/ui/FilterBar.vue";
@@ -16,11 +18,13 @@ import PaginationBar from "@/components/ui/PaginationBar.vue";
 const columns: TableColumn[] = [
   { key: "brand", label: "品牌", width: "110px" },
   { key: "model", label: "型号", width: "180px" },
+  { key: "kind", label: "设备类型", width: "110px" },
   { key: "sn", label: "序列号", width: "200px" },
   { key: "customer", label: "客户 ID", width: "110px", align: "right" },
   { key: "purchase", label: "购买日期", width: "130px" },
   { key: "channel", label: "购买渠道", width: "150px" },
-  { key: "warranty", label: "出厂质保", width: "100px", align: "right" }
+  { key: "warranty", label: "出厂质保", width: "100px", align: "right" },
+  { key: "structure", label: "结构", width: "100px" }
 ];
 
 const sn = ref("");
@@ -35,7 +39,8 @@ const loading = ref(true);
 const error = ref<string | null>(null);
 const forbidden = ref(false);
 
-const viewerOpen = ref(false);
+const selectedDeviceId = ref<number | null>(null);
+const selectedDevice = computed(() => records.value.find((item) => item.deviceId === selectedDeviceId.value));
 
 const hasFilters = computed(() => sn.value.trim() !== "" || customerId.value.trim() !== "" || brand.value.trim() !== "");
 
@@ -105,14 +110,15 @@ onMounted(load);
     <PageHeader eyebrow="业务" title="设备档案" description="一机一档：序列号活跃唯一；历史工单通过设备归档可回溯。按 SN 精确查询最常用。">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 台</span>
-        <AppButton variant="secondary" icon="layers" @click="viewerOpen = !viewerOpen">
-          {{ viewerOpen ? "收起结构预览" : "3D 结构预览" }}
-        </AppButton>
         <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>
       </template>
     </PageHeader>
 
-    <Device3DPanel v-if="viewerOpen" compact :brand="records[0]?.brand ?? ''" :model="records[0]?.model ?? ''" />
+    <AppModal :open="!!selectedDevice" title="3D 结构" size="lg" @close="selectedDeviceId = null">
+      <Device3DPanel v-if="selectedDevice?.deviceKind" :key="selectedDevice.deviceId" compact
+        :brand="selectedDevice.brand" :model="selectedDevice.model" :device-kind="selectedDevice.deviceKind" />
+      <EmptyState v-else title="设备类型待确认" description="请由有权限的人员在可编辑工单中核对设备资料。" />
+    </AppModal>
 
     <FilterBar label="设备筛选" @submit="apply">
       <FormField label="序列号" for-id="device-sn">
@@ -148,11 +154,17 @@ onMounted(load);
       <tr v-for="device in records" :key="device.deviceId">
         <th scope="row">{{ device.brand }}</th>
         <td>{{ device.model }}</td>
+        <td>{{ deviceKindLabel(device.deviceKind) }}</td>
         <td class="mono">{{ device.sn }}</td>
         <td class="num mono">{{ device.customerId }}</td>
         <td>{{ formatDate(device.purchaseDate) }}</td>
         <td>{{ device.purchaseChannel ?? "—" }}</td>
         <td class="num">{{ device.warrantyMonths ?? "—" }} 个月</td>
+        <td>
+          <AppButton variant="link" size="sm" :aria-label="`查看 ${device.model} 的 3D 结构`" @click="selectedDeviceId = device.deviceId">
+            3D 结构
+          </AppButton>
+        </td>
       </tr>
       <template #footer>
         <PaginationBar

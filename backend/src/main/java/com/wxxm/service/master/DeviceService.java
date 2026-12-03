@@ -5,6 +5,8 @@ import com.wxxm.common.TimeFormats;
 import com.wxxm.common.audit.AuditActor;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.NotFoundException;
+import com.wxxm.domain.device.DeviceKind;
+import com.wxxm.domain.device.DeviceModelCatalog;
 import com.wxxm.entity.Device;
 import com.wxxm.mapper.DeviceMapper;
 import com.wxxm.vo.DeviceItem;
@@ -52,7 +54,8 @@ public class DeviceService {
      * @throws BadRequestException `sn` 已归属其它客户 / 入参非法
      */
     public Device resolveOrCreate(Long customerId, String brand, String model, String sn,
-                                  LocalDate purchaseDate, String purchaseChannel, Integer warrantyMonths) {
+                                  LocalDate purchaseDate, String purchaseChannel, Integer warrantyMonths,
+                                  DeviceKind deviceKind) {
         if (customerId == null) {
             throw new BadRequestException("device 归属客户不能为空");
         }
@@ -80,6 +83,8 @@ public class DeviceService {
         created.customerId = customerId;
         created.brand = normalizedBrand;
         created.model = normalizedModel;
+        created.deviceKind = deviceKind == null
+                ? DeviceModelCatalog.match(normalizedBrand, normalizedModel).deviceKind() : deviceKind;
         created.sn = normalizedSn;
         created.purchaseDate = purchaseDate;
         created.purchaseChannel = purchaseChannel;
@@ -144,7 +149,7 @@ public class DeviceService {
         List<DeviceItem> records = deviceMapper
                 .findPage(normalizedSn, customerId, normalizedBrand, page.offset(), (int) size)
                 .stream()
-                .map(row -> new DeviceItem(row.id, row.customerId, row.brand, row.model, row.sn,
+                .map(row -> new DeviceItem(row.id, row.customerId, row.brand, row.model, row.deviceKind, row.sn,
                         TimeFormats.date(row.purchaseDate), row.purchaseChannel, row.warrantyMonths))
                 .toList();
         return PageResult.of(records, total, current, size);

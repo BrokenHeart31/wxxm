@@ -1,5 +1,6 @@
 package com.wxxm.vo;
 
+import com.wxxm.domain.device.DeviceKind;
 import java.util.List;
 
 /**
@@ -75,6 +76,7 @@ public class OrderDetailVO {
         public long deviceId;
         public String brand;
         public String model;
+        public DeviceKind deviceKind;
         public String sn;
         public String purchaseDate;
         public String purchaseChannel;

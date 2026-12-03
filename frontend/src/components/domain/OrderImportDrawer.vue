@@ -5,6 +5,7 @@ import { orderApi, type CreateOrderPayload } from "@/api/endpoints";
 import { errorMessage } from "@/api/errors";
 import { useUiStore } from "@/stores/ui";
 import { newIdempotencyKey, newRequestId } from "@/utils/ids";
+import { parseDeviceKind } from "@/utils/deviceKind";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppDrawer from "@/components/ui/AppDrawer.vue";
 
@@ -20,7 +21,7 @@ import AppDrawer from "@/components/ui/AppDrawer.vue";
  * 逐行调用能复用同一套校验与幂等，代价是慢一点——50 行的量级可以接受，
  * 换成自造批量接口反而会绕过现有的事务与审计。
  *
- * <p>格式只有七列，顺序固定；带表头与否都能识别（表头行含"姓名"或"name"即视为表头）。
+ * <p>兼容七列格式，第八列可填写设备类型。
  */
 const props = defineProps<{ open: boolean; canCreate: boolean }>();
 const emit = defineEmits<{ close: []; imported: [] }>();
@@ -35,6 +36,7 @@ interface ParsedRow {
   sn: string;
   purchaseDate: string;
   faultDesc: string;
+  deviceKindText: string;
   error: string | null;
 }
 
@@ -64,7 +66,7 @@ const canImport = computed(
   () => props.canCreate && phase.value === "input" && validRows.value.length > 0 && invalidCount.value === 0
 );
 
-const TEMPLATE = "客户姓名,手机号,品牌,型号,序列号,购买日期,故障描述\n陈嘉禾,13800000001,Apple 苹果,iPad Air 5,SN2026001,2025-03-01,屏幕右下角出现亮线\n";
+const TEMPLATE = "客户姓名,手机号,品牌,型号,序列号,购买日期,故障描述,设备类型（可选）\n陈嘉禾,13800000001,Apple 苹果,iPad Air 5,SN2026001,2025-03-01,屏幕右下角出现亮线,平板\n";
 
 watch(
   () => props.open,
@@ -124,6 +126,7 @@ function validateRow(row: ParsedRow): string | null {
   if (!/^1\d{10}$/.test(row.phone)) return "手机号不是 11 位";
   if (row.brand === "") return "缺品牌";
   if (row.model === "") return "缺型号";
+  if (row.deviceKindText && !parseDeviceKind(row.deviceKindText)) return "设备类型请填电脑、手机或平板";
   if (row.sn === "") return "缺序列号";
   if (row.faultDesc === "") return "缺故障描述";
   if (row.faultDesc.length > 1000) return "故障描述超过 1000 字";
@@ -161,6 +164,7 @@ function parse(): void {
       sn: cells[4] ?? "",
       purchaseDate: cells[5] ?? "",
       faultDesc: cells[6] ?? "",
+      deviceKindText: cells[7] ?? "",
       error: null
     };
     row.error = validateRow(row);
@@ -221,7 +225,7 @@ function downloadTemplate(): void {
 function payloadFor(row: ParsedRow): CreateOrderPayload {
   const payload: CreateOrderPayload = {
     customer: { name: row.name, phone: row.phone },
-    device: { brand: row.brand, model: row.model, sn: row.sn },
+    device: { brand: row.brand, model: row.model, sn: row.sn, deviceKind: parseDeviceKind(row.deviceKindText) },
     faultDesc: row.faultDesc,
     requestId: newRequestId()
   };

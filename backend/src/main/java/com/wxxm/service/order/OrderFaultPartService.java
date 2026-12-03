@@ -86,9 +86,9 @@ public class OrderFaultPartService {
         String safePartId = requireText(partId, "部件标识", MAX_PART_NAME);
         requireText(partName, "部件名", MAX_PART_NAME);
         Device device = deviceMapper.findActiveById(order.deviceId);
-        FaultPartCatalog catalog = device == null ? null : FaultPartCatalog.forDevice(device.brand, device.model);
+        FaultPartCatalog catalog = device == null || device.deviceKind == null ? null : FaultPartCatalog.valueOf(device.deviceKind.name());
         if (catalog == null) {
-            throw new BadRequestException("当前设备型号未匹配部件目录");
+            throw new BadRequestException("设备类型待确认，请先由有权限的人员核对设备资料");
         }
         if (deviceKind == null || !catalog.name().equalsIgnoreCase(deviceKind.trim())) {
             throw new BadRequestException("设备形态和工单设备不一致");

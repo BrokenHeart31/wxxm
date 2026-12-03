@@ -26,6 +26,12 @@ import java.util.List;
  */
 @Mapper
 public interface RepairOrderMapper {
+    @Select("""
+            SELECT EXISTS(SELECT 1 FROM quote_version WHERE order_id = #{orderId})
+                OR EXISTS(SELECT 1 FROM part_stock_txn WHERE order_id = #{orderId})
+            """)
+    boolean hasQuoteOrPartMovement(@Param("orderId") Long orderId);
+
 
     String COLUMNS = """
             id, order_no, customer_id, device_id, branch_id, status, fault_desc,

@@ -16,6 +16,8 @@ import com.wxxm.domain.order.OrderStateMachine;
 import com.wxxm.domain.order.OrderStatus;
 import com.wxxm.entity.ApprovalRecord;
 import com.wxxm.entity.Customer;
+import com.wxxm.domain.device.DeviceKind;
+import com.wxxm.domain.device.DeviceModelCatalog;
 import com.wxxm.entity.Device;
 import com.wxxm.entity.DiagnosisRevision;
 import com.wxxm.entity.OrderStatusLog;
@@ -98,7 +100,7 @@ public class OrderService {
             "sourceOrderId", "sourceCaseId", "requestId");
     private static final Set<String> CUSTOMER_ALLOWED = Set.of("name", "phone", "type");
     private static final Set<String> DEVICE_ALLOWED = Set.of(
-            "brand", "model", "sn", "purchaseDate", "purchaseChannel", "warrantyMonths");
+            "brand", "model", "sn", "purchaseDate", "purchaseChannel", "warrantyMonths", "deviceKind");
     /** `PATCH` 允许的字段（客户信息字段不存在 → 传了就是 400）。 */
     private static final Set<String> PATCH_ALLOWED = Set.of(
             "expectedVersion", "faultDesc", "device", "appendAttachmentIds", "requestId");
@@ -234,7 +236,8 @@ public class OrderService {
                 JsonBody.str(deviceNode, "sn"),
                 JsonBody.dateOrNull(deviceNode, "purchaseDate"),
                 JsonBody.str(deviceNode, "purchaseChannel"),
-                JsonBody.intOrNull(deviceNode, "warrantyMonths"));
+                JsonBody.intOrNull(deviceNode, "warrantyMonths"),
+                DeviceKind.parse(JsonBody.str(deviceNode, "deviceKind")));
 
         // 「一机一单」：同一台设备同时只能有一张未结束的工单（ADR-0090 / R115）。
         // 顺序很重要——先锁设备行，再查活动工单。反过来就是典型的 check-then-insert 竞态：
@@ -533,6 +536,7 @@ public class OrderService {
         if (device != null) {
             OrderDetailVO.DeviceView view = new OrderDetailVO.DeviceView();
             view.deviceId = device.id;
+            view.deviceKind = device.deviceKind;
             view.brand = device.brand;
             view.model = device.model;
             view.sn = device.sn;
@@ -955,6 +959,7 @@ public class OrderService {
         String brand = null;
         String model = null;
         String sn = null;
+        DeviceKind deviceKind = null;
         LocalDate purchaseDate = null;
         String purchaseChannel = null;
         Integer warrantyMonths = null;
@@ -963,6 +968,7 @@ public class OrderService {
             boolean s10 = current == OrderStatus.RECEIVED;
             brand = s10 ? JsonBody.str(deviceNode, "brand") : null;
             model = JsonBody.str(deviceNode, "model");
+            deviceKind = DeviceKind.parse(JsonBody.str(deviceNode, "deviceKind"));
             sn = JsonBody.str(deviceNode, "sn");
             purchaseDate = s10 ? JsonBody.dateOrNull(deviceNode, "purchaseDate") : null;
             purchaseChannel = s10 ? JsonBody.str(deviceNode, "purchaseChannel") : null;
@@ -975,7 +981,7 @@ public class OrderService {
             if (!s10) {
                 // S20 改设备必须持 device:write
                 requirePermission(principal, "device:write");
-            } else if (sn != null) {
+            } else if (sn != null || deviceKind != null) {
                 requirePermission(principal, "device:write");
             }
         }
@@ -1000,12 +1006,27 @@ public class OrderService {
         }
 
         if (deviceNode != null) {
+            Device previous = deviceService.requireActive(order.deviceId);
+            boolean modelChanged = (brand != null || model != null) && !DeviceModelCatalog.sameModel(
+                    previous.brand, previous.model, brand == null ? previous.brand : brand,
+                    model == null ? previous.model : model);
+            boolean kindChanged = deviceKind != null && deviceKind != previous.deviceKind;
+            if ((modelChanged || kindChanged) && repairOrderMapper.hasQuoteOrPartMovement(orderId)) {
+                throw new BusinessException(ApiCode.PRECONDITION_FAILED,
+                        "本单已有报价或配件记录。请联系服务经理核对设备资料和现有记录。");
+            }
             try {
-                deviceMapper.patchDevice(order.deviceId, brand, model, sn, purchaseDate, purchaseChannel,
+                deviceMapper.patchDevice(order.deviceId, brand, model, sn, deviceKind, purchaseDate, purchaseChannel,
                         warrantyMonths, actor);
             } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
                 // sn 撞 uk_device_sn → 4103（契约 §5 ⑤）
                 throw new BusinessException(ApiCode.PRECONDITION_FAILED, "设备序列号已被其它设备占用");
+            }
+            if (kindChanged) {
+                changedFields.add("device.deviceKind");
+                logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                        "device.deviceKind", previous.deviceKind == null ? null : previous.deviceKind.name(),
+                        deviceKind.name(), requestId);
             }
             if (brand != null) {
                 changedFields.add("device.brand");

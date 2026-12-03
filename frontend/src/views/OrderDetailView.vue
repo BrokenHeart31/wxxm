@@ -6,11 +6,14 @@ import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { ActionCapability, OrderDetail, QuoteVersion, ReportRefView, TimelineItem } from "@/api/types";
 import { actionMeta, stageTabs, statusMeta, type ActionMeta } from "@/utils/orderStatus";
 import { formatDate, formatDateTime, formatMoney, qcResultLabel, quoteStatusLabel, reportStatusLabel, warrantyLabel } from "@/utils/format";
-import { newIdempotencyKey } from "@/utils/ids";
+import { newIdempotencyKey, newRequestId } from "@/utils/ids";
+import { deviceKindLabel, type DeviceKind } from "@/utils/deviceKind";
 import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppDrawer from "@/components/ui/AppDrawer.vue";
+import AppModal from "@/components/ui/AppModal.vue";
+import FormField from "@/components/ui/FormField.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import ErrorState from "@/components/ui/ErrorState.vue";
 import LoadingState from "@/components/ui/LoadingState.vue";
@@ -28,6 +31,7 @@ import DeliverDialog from "@/components/domain/DeliverDialog.vue";
 import NffCloseDialog from "@/components/domain/NffCloseDialog.vue";
 import ReportSummary from "@/components/domain/ReportSummary.vue";
 import Device3DPanel from "@/components/domain/Device3DPanel.vue";
+import DeviceKindField from "@/components/domain/DeviceKindField.vue";
 import DiagnosisComposer from "@/components/domain/DiagnosisComposer.vue";
 import WarrantyWorkspace from "@/components/domain/WarrantyWorkspace.vue";
 import { assistantApi, type AssistantAdoption } from "@/api/assistant";
@@ -192,7 +196,42 @@ function onDiagnosisSubmitted(): void {
 }
 
 /** 本单已标记的故障部件 id（3D 面板据此高亮与打标）。 */
-const faultPartIds = computed(() => (detail.value?.faultParts ?? []).map((item) => item.partId));
+const faultPartIds = computed(() => (detail.value?.faultParts ?? [])
+  .filter((item) => item.deviceKind === detail.value?.device.deviceKind).map((item) => item.partId));
+const canEditDevice = computed(() => !!detail.value && [10, 20].includes(detail.value.statusCode)
+  && auth.hasPerm("order:update") && auth.hasPerm("device:write"));
+const deviceEditOpen = ref(false);
+const editModel = ref("");
+const editKind = ref<DeviceKind | "">("");
+const editVersion = ref(0);
+const editValid = ref(false);
+const editSaving = ref(false);
+const editError = ref<string | null>(null);
+
+function openDeviceEdit(): void {
+  if (!detail.value) return;
+  editModel.value = detail.value.device.model;
+  editKind.value = detail.value.device.deviceKind ?? "";
+  editVersion.value = detail.value.version;
+  editError.value = null;
+  deviceEditOpen.value = true;
+}
+
+async function saveDeviceEdit(): Promise<void> {
+  if (!detail.value || !editKind.value || !editValid.value || !editModel.value.trim() || editSaving.value) return;
+  editSaving.value = true;
+  editError.value = null;
+  try {
+    await orderApi.updateDevice(detail.value.orderId, { expectedVersion: editVersion.value,
+      device: { model: editModel.value.trim(), deviceKind: editKind.value }, requestId: newRequestId() }, newIdempotencyKey());
+    deviceEditOpen.value = false;
+    await refreshDetail();
+  } catch (caught) {
+    editError.value = errorMessage(caught);
+  } finally {
+    editSaving.value = false;
+  }
+}
 
 /**
  * 标记 / 取消标记故障部件。
@@ -631,7 +670,7 @@ watch(orderId, () => void load());
                 <dl class="defs">
                   <div><dt>客户</dt><dd>{{ detail.customer.name }}（{{ detail.customer.type === 2 ? "企业" : "个人" }}）</dd></div>
                   <div><dt>联系电话</dt><dd class="mono">{{ detail.customer.phoneMasked }}</dd></div>
-                  <div><dt>设备</dt><dd>{{ detail.device.brand }} {{ detail.device.model }}</dd></div>
+                  <div><dt>设备</dt><dd>{{ detail.device.brand }} {{ detail.device.model }} · {{ deviceKindLabel(detail.device.deviceKind) }}</dd></div>
                   <div><dt>序列号</dt><dd class="mono">{{ detail.device.sn }}</dd></div>
                   <div><dt>购买日期</dt><dd>{{ formatDate(detail.device.purchaseDate) }}</dd></div>
                   <div><dt>出厂质保</dt><dd>{{ detail.device.warrantyMonths ?? "—" }} 个月</dd></div>
@@ -696,9 +735,27 @@ watch(orderId, () => void load());
 
           <!-- 设备结构 -->
           <section v-else-if="tab === 'device'" id="panel-device" role="tabpanel" aria-labelledby="tab-device" class="stack">
+            <div v-if="canEditDevice">
+              <AppButton variant="secondary" size="sm" @click="openDeviceEdit">修改设备型号与类型</AppButton>
+            </div>
+            <AppModal :open="deviceEditOpen" title="修改设备型号与类型" @close="!editSaving && (deviceEditOpen = false)">
+              <form id="device-edit-form" class="stack" @submit.prevent="saveDeviceEdit">
+                <FormField label="型号" for-id="edit-device-model" required>
+                  <input id="edit-device-model" v-model="editModel" class="control" maxlength="64" required />
+                </FormField>
+                <DeviceKindField id="edit-device-kind" v-model="editKind" :brand="detail.device.brand"
+                  :model="editModel" :enabled="deviceEditOpen" @valid="editValid = $event" />
+                <p v-if="editError" class="text-danger" role="alert">{{ editError }}</p>
+              </form>
+              <template #footer>
+                <AppButton variant="primary" type="submit" form="device-edit-form" :loading="editSaving" :disabled="!editValid || !editModel.trim()">保存设备资料</AppButton>
+              </template>
+            </AppModal>
             <Device3DPanel
+              v-if="detail.device.deviceKind"
               :brand="detail.device.brand"
               :model="detail.device.model"
+              :device-kind="detail.device.deviceKind"
               :order-id="orderId"
               :order-status="detail.statusCode"
               :diagnosis-result="detail.currentDiagnosis?.symptom ?? null"
@@ -707,6 +764,7 @@ watch(orderId, () => void load());
               @assist="onDeviceAssist"
               @toggle-fault-part="onToggleFaultPart"
             />
+            <EmptyState v-else title="设备类型待确认" description="请由有权限的人员核对设备资料后查看结构。" />
           </section>
 
           <!-- 报价与配件 -->

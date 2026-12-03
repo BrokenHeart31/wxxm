@@ -1,5 +1,7 @@
 package com.wxxm.vo;
 
+import com.wxxm.domain.device.DeviceKind;
+
 /**
  * `GET /api/devices` 的列表项（`endpoints-quote-part.md §11 ⑩`）。
  *
@@ -16,6 +18,7 @@ public record DeviceItem(long deviceId,
                          long customerId,
                          String brand,
                          String model,
+                         DeviceKind deviceKind,
                          String sn,
                          String purchaseDate,
                          String purchaseChannel,
