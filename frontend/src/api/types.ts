@@ -342,6 +342,8 @@ export interface QuoteVersion {
   items: QuoteItemView[];
 }
 
+export type PartCompatibility = "MATCHED" | "INCOMPATIBLE" | "UNCONFIRMED" | "UNCLASSIFIED" | "DISABLED";
+
 export interface PartItem {
   partId: number;
   code: string;
@@ -349,6 +351,12 @@ export interface PartItem {
   unit: string;
   refPrice: string;
   status: number;
+  deviceKind: DeviceKind | null;
+  category: string | null;
+  compatibleBrand: string | null;
+  compatibleModel: string | null;
+  compatibility: PartCompatibility | null;
+  selectable: boolean;
 }
 
 export interface PartStockView {

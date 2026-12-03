@@ -13,6 +13,7 @@ import com.wxxm.common.exception.ConflictException;
 import com.wxxm.common.exception.ForbiddenException;
 import com.wxxm.common.exception.NotFoundException;
 import com.wxxm.domain.order.OrderStatus;
+import com.wxxm.domain.device.PartCompatibility;
 import com.wxxm.entity.Device;
 import com.wxxm.entity.DiagnosisRevision;
 import com.wxxm.entity.Part;
@@ -174,7 +175,8 @@ public class QuoteService {
         Long approvalId = JsonBody.longOrNull(root, "approvalId");
 
         // 明细
-        List<AmountCalculator.InputLine> lines = parseLines(root);
+        Device device = deviceMapper.findActiveById(order.deviceId);
+        List<AmountCalculator.InputLine> lines = parseLines(root, device);
 
         AmountCalculator.Totals totals;
         try {
@@ -212,7 +214,6 @@ public class QuoteService {
             versionNo = quoteVersionMapper.nextVersionNo(orderId);
         }
 
-        Device device = deviceMapper.findActiveById(order.deviceId);
         String generatedAt = TimeFormats.iso(LocalDateTime.now());
         Map<String, Object> snapshot = buildSnapshot(order, device, versionNo, taxRate, pct, amount, totals,
                 AuditActor.current(), generatedAt);
@@ -307,7 +308,7 @@ public class QuoteService {
         }
     }
 
-    private List<AmountCalculator.InputLine> parseLines(JsonNode root) {
+    private List<AmountCalculator.InputLine> parseLines(JsonNode root, Device device) {
         List<JsonNode> raw = JsonBody.arrayOrEmpty(root, "items");
         if (raw.isEmpty()) {
             throw new BadRequestException("items 必填，至少 1 行");
@@ -345,9 +346,7 @@ public class QuoteService {
                     throw new BadRequestException("items[].itemType=PART 时 partId 必填");
                 }
                 Part part = partMapper.findActiveById(partId);
-                if (part == null || part.getStatus() == null || part.getStatus() != 1) {
-                    throw new BusinessException(ApiCode.PRECONDITION_FAILED, "配件不存在或已停用：" + partId);
-                }
+                PartCompatibility.requireSelectable(part, device);
                 // 配件行的名称/单位由服务端从主数据覆盖（C3：客户端传值被忽略）
                 name = part.getName();
                 unit = part.getUnit();

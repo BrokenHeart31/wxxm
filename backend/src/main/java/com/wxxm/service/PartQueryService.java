@@ -4,7 +4,14 @@ import com.wxxm.common.PageQuery;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.ForbiddenException;
 import com.wxxm.common.exception.NotFoundException;
+import com.wxxm.domain.device.DeviceKind;
+import com.wxxm.domain.device.PartCompatibility;
+import com.wxxm.entity.Device;
 import com.wxxm.entity.Part;
+import com.wxxm.entity.RepairOrder;
+import com.wxxm.mapper.DeviceMapper;
+import com.wxxm.security.AuthPrincipal;
+import com.wxxm.service.order.OrderAccessGuard;
 import com.wxxm.entity.PartStock;
 import com.wxxm.mapper.PartMapper;
 import com.wxxm.mapper.PartStockMapper;
@@ -40,10 +47,15 @@ public class PartQueryService {
 
     private final PartMapper partMapper;
     private final PartStockMapper partStockMapper;
+    private final DeviceMapper deviceMapper;
+    private final OrderAccessGuard orderAccess;
 
-    public PartQueryService(PartMapper partMapper, PartStockMapper partStockMapper) {
+    public PartQueryService(PartMapper partMapper, PartStockMapper partStockMapper,
+                            DeviceMapper deviceMapper, OrderAccessGuard orderAccess) {
         this.partMapper = partMapper;
         this.partStockMapper = partStockMapper;
+        this.deviceMapper = deviceMapper;
+        this.orderAccess = orderAccess;
     }
 
     /**
@@ -55,20 +67,33 @@ public class PartQueryService {
      * @param size    每页条数，1 ~ 100
      * @return 分页结果（refPrice 为 2 位小数字符串）
      */
-    public PageResult<PartItem> listParts(String keyword, Integer status, long current, long size) {
+    public PageResult<PartItem> listParts(String keyword, Integer status, long current, long size,
+                                        String requestedKind, String category, Long orderId,
+                                        boolean settlement, AuthPrincipal principal) {
         PageQuery page = PageQuery.of(current, size);
         if (status != null && status != 0 && status != 1) {
             throw new BadRequestException("status 只能是 0 或 1");
         }
         String normalizedKeyword = normalizeKeyword(keyword);
+        String normalizedCategory = category == null || category.isBlank() ? null : category.strip();
+        if (normalizedCategory != null && normalizedCategory.length() > 32) {
+            throw new BadRequestException("配件子类不能超过 32 个字符");
+        }
+        if (settlement && orderId == null) {
+            throw new BadRequestException("请先选择工单再查看本单配件记录");
+        }
+        Device device = deviceFor(orderId, principal);
+        DeviceKind kind = settlement ? null : orderId == null ? DeviceKind.parse(requestedKind) : device == null ? null : device.deviceKind;
+        boolean candidates = orderId != null && !settlement;
+        Long settlementOrderId = settlement ? orderId : null;
 
         // total 永远是真实 COUNT(*)：极端页码只让当前页为空，绝不把 total 谎报成 0（QA115R2-D05）
-        long total = partMapper.countPage(normalizedKeyword, status);
+        long total = partMapper.countPage(normalizedKeyword, status, kind, normalizedCategory, candidates, settlementOrderId);
         if (total == 0) {
             return PageResult.of(List.of(), 0L, current, size);
         }
-        List<Part> rows = partMapper.findPage(normalizedKeyword, status, page.offset(), (int) size);
-        List<PartItem> records = rows.stream().map(PartQueryService::toItem).toList();
+        List<Part> rows = partMapper.findPage(normalizedKeyword, status, kind, normalizedCategory, candidates, settlementOrderId, page.offset(), (int) size);
+        List<PartItem> records = rows.stream().map(part -> toItem(part, device, orderId != null, settlement)).toList();
         return PageResult.of(records, total, current, size);
     }
 
@@ -103,9 +128,19 @@ public class PartQueryService {
                 stock.getVersion() == null ? 0 : stock.getVersion(), true, stock.getUpdatedAt());
     }
 
-    private static PartItem toItem(Part part) {
+    private Device deviceFor(Long orderId, AuthPrincipal principal) {
+        if (orderId == null) return null;
+        RepairOrder order = orderAccess.requireExisting(orderId);
+        orderAccess.requireRead(order, principal);
+        return deviceMapper.findActiveById(order.deviceId);
+    }
+
+    private static PartItem toItem(Part part, Device device, boolean forOrder, boolean settlement) {
+        PartCompatibility compatibility = forOrder ? PartCompatibility.assess(part, device) : null;
         return new PartItem(part.getId(), part.getCode(), part.getName(), part.getUnit(),
-                money(part.getRefPrice()), part.getStatus());
+                money(part.getRefPrice()), part.getStatus(), part.getDeviceKind(), part.getCategory(),
+                part.getCompatibleBrand(), part.getCompatibleModel(), compatibility,
+                settlement || (compatibility != null && compatibility.selectable(device)));
     }
 
     private static String normalizeKeyword(String keyword) {

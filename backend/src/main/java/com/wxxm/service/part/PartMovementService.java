@@ -6,8 +6,11 @@ import com.wxxm.common.RequestIds;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.BusinessException;
 import com.wxxm.common.exception.ConflictException;
+import com.wxxm.domain.device.PartCompatibility;
+import com.wxxm.entity.Device;
 import com.wxxm.entity.Part;
 import com.wxxm.entity.RepairOrder;
+import com.wxxm.mapper.DeviceMapper;
 import com.wxxm.mapper.PartMapper;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.order.OrderAccessGuard;
@@ -67,17 +70,19 @@ public class PartMovementService {
     private final PartStockService partStockService;
     private final PartLedgerQuery ledgerQuery;
     private final PartMapper partMapper;
+    private final DeviceMapper deviceMapper;
     private final OrderAccessGuard accessGuard;
     private final OrderActionGuard actionGuard;
 
     public PartMovementService(PartStockService partStockService,
                                PartLedgerQuery ledgerQuery,
-                               PartMapper partMapper,
+                               PartMapper partMapper, DeviceMapper deviceMapper,
                                OrderAccessGuard accessGuard,
                                OrderActionGuard actionGuard) {
         this.partStockService = partStockService;
         this.ledgerQuery = ledgerQuery;
         this.partMapper = partMapper;
+        this.deviceMapper = deviceMapper;
         this.accessGuard = accessGuard;
         this.actionGuard = actionGuard;
     }
@@ -110,6 +115,7 @@ public class PartMovementService {
         RepairOrder order = accessGuard.requireExisting(orderId);
         accessGuard.requireWrite(order, principal);
         requireStatus(order, RESERVE_STATUS, false, "预留");
+        Device device = deviceMapper.findActiveById(order.deviceId);
         Integer expectedVersion = JsonBody.intOrNull(root, "expectedVersion");
         if (expectedVersion != null && expectedVersion != (order.version == null ? 0 : order.version)) {
             throw ConflictException.staleVersion(order.version == null ? 0 : order.version);
@@ -119,9 +125,7 @@ public class PartMovementService {
         List<Long> partIds = new ArrayList<>(items.size());
         for (Item item : items) {
             Part part = partMapper.findActiveById(item.partId());
-            if (part == null || part.getStatus() == null || part.getStatus() != 1) {
-                throw new BusinessException(ApiCode.PRECONDITION_FAILED, "配件不存在或已停用：" + item.partId());
-            }
+            PartCompatibility.requireSelectable(part, device);
             lines.add(toLine(partStockService.reserve(order, part, item.qty(), requestId)));
             partIds.add(part.getId());
         }

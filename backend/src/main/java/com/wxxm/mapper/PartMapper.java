@@ -1,6 +1,7 @@
 package com.wxxm.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.wxxm.domain.device.DeviceKind;
 import com.wxxm.entity.Part;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -20,43 +21,44 @@ import java.util.List;
 @Mapper
 public interface PartMapper extends BaseMapper<Part> {
 
-    /** 分页查未删除配件（按 code / id 稳定排序）。 */
+    String PAGE_FILTER = """
+            FROM part
+            WHERE 1=1
+            <choose>
+              <when test="settlementOrderId != null">
+                AND EXISTS (SELECT 1 FROM part_usage pu
+                            WHERE pu.order_id = #{settlementOrderId} AND pu.part_id = part.id)
+              </when>
+              <otherwise>AND deleted_at IS NULL</otherwise>
+            </choose>
+            <if test="keyword != null">
+              AND (code LIKE CONCAT('%', #{keyword}, '%') OR name LIKE CONCAT('%', #{keyword}, '%')
+                   OR category LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="status != null">AND status = #{status}</if>
+            <if test="deviceKind != null">AND device_kind = #{deviceKind}</if>
+            <if test="candidates and deviceKind == null">AND device_kind IS NULL</if>
+            <if test="category != null">AND category = #{category}</if>
+            """;
+
     @Select("""
             <script>
-            SELECT id, code, name, unit, ref_price, status, deleted_at,
-                   created_by, created_at, updated_by, updated_at
-              FROM part
-             WHERE deleted_at IS NULL
-            <if test="keyword != null and keyword != ''">
-               AND (code LIKE CONCAT('%', #{keyword}, '%') OR name LIKE CONCAT('%', #{keyword}, '%'))
-            </if>
-            <if test="status != null">
-               AND status = #{status}
-            </if>
+            SELECT id, code, name, unit, ref_price, status, device_kind, category,
+                   compatible_brand, compatible_model, deleted_at
+            """ + PAGE_FILTER + """
              ORDER BY code ASC, id ASC
              LIMIT #{offset}, #{size}
             </script>
             """)
-    List<Part> findPage(@Param("keyword") String keyword,
-                        @Param("status") Integer status,
-                        @Param("offset") int offset,
-                        @Param("size") int size);
+    List<Part> findPage(@Param("keyword") String keyword, @Param("status") Integer status,
+                        @Param("deviceKind") DeviceKind deviceKind, @Param("category") String category,
+                        @Param("candidates") boolean candidates, @Param("settlementOrderId") Long settlementOrderId,
+                        @Param("offset") int offset, @Param("size") int size);
 
-    /** 与 {@link #findPage} 完全同构的计数（同一 WHERE）。 */
-    @Select("""
-            <script>
-            SELECT COUNT(*)
-              FROM part
-             WHERE deleted_at IS NULL
-            <if test="keyword != null and keyword != ''">
-               AND (code LIKE CONCAT('%', #{keyword}, '%') OR name LIKE CONCAT('%', #{keyword}, '%'))
-            </if>
-            <if test="status != null">
-               AND status = #{status}
-            </if>
-            </script>
-            """)
-    long countPage(@Param("keyword") String keyword, @Param("status") Integer status);
+    @Select("<script>SELECT COUNT(*) " + PAGE_FILTER + "</script>")
+    long countPage(@Param("keyword") String keyword, @Param("status") Integer status,
+                   @Param("deviceKind") DeviceKind deviceKind, @Param("category") String category,
+                   @Param("candidates") boolean candidates, @Param("settlementOrderId") Long settlementOrderId);
 
     /**
      * 按主键取配件，**包含已软删**（退回/释放必须能处理已停用件，否则库存永远卡住）。
@@ -64,7 +66,7 @@ public interface PartMapper extends BaseMapper<Part> {
      * <p>与 {@link #findActiveById} 的区别只说一件事：是否过滤 `deleted_at`。
      */
     @Select("""
-            SELECT id, code, name, unit, ref_price, status, deleted_at,
+            SELECT id, code, name, unit, ref_price, status, device_kind, category, compatible_brand, compatible_model, deleted_at,
                    created_by, created_at, updated_by, updated_at
               FROM part
              WHERE id = #{id}
@@ -74,7 +76,7 @@ public interface PartMapper extends BaseMapper<Part> {
 
     /** 按主键取**未删除**配件；软删或不存在均返回 null（调用方翻译成 404）。 */
     @Select("""
-            SELECT id, code, name, unit, ref_price, status, deleted_at,
+            SELECT id, code, name, unit, ref_price, status, device_kind, category, compatible_brand, compatible_model, deleted_at,
                    created_by, created_at, updated_by, updated_at
               FROM part
              WHERE id = #{id}

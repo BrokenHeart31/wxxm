@@ -163,6 +163,10 @@ export interface PartQuery extends Query {
   size?: number;
   keyword?: string;
   status?: number;
+  deviceKind?: DeviceKind;
+  category?: string;
+  orderId?: number;
+  settlement?: boolean;
 }
 
 /** 配件与库存。 */

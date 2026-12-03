@@ -144,7 +144,6 @@ export interface PartUsageSummary {
   reservedQty: string;
   consumedQty: string;
   returnedQty: string;
-  outstandingQty: string;
 }
 
 /** 未结预留行（`RELEASE` 响应的 `outstanding`）。 */
@@ -203,6 +202,8 @@ export const partLedgerApi = {
     body: {
       items: Array<{ partId: number; qty: string }>;
       reasonCode?: number;
+      reasonNote?: string;
+      expectedVersion?: number;
       requestId: string;
     },
     idempotencyKey: string

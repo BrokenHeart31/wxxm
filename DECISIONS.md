@@ -297,3 +297,4 @@
 ## ADR-0092 · [工单网点时间索引](docs/decisions/ADR-0092-order-branch-created-index.md) · Accepted · T-P724
 ## ADR-0093 · [设备资产离线生产与发布](docs/decisions/ADR-0093-device-asset-build.md) · Accepted · T-P722
 ## ADR-0094 · [设备档案类型与模板](docs/decisions/ADR-0094-device-kind.md) · Accepted · T-P726
+## ADR-0095 · [配件分类、适配与历史库存](docs/decisions/ADR-0095-part-fit.md) · Accepted · T-P728

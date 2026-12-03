@@ -3,6 +3,7 @@ package com.wxxm.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.wxxm.domain.device.DeviceKind;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -28,6 +29,10 @@ public class Part {
     /** DECIMAL(12,2)：参考价，出网前由服务层统一格式化为 2 位小数字符串。 */
     private BigDecimal refPrice;
     private Integer status;
+    private DeviceKind deviceKind;
+    private String category;
+    private String compatibleBrand;
+    private String compatibleModel;
     private LocalDateTime deletedAt;
     private String createdBy;
     private LocalDateTime createdAt;
@@ -81,6 +86,14 @@ public class Part {
     public void setStatus(Integer status) {
         this.status = status;
     }
+
+    public DeviceKind getDeviceKind() { return deviceKind; }
+
+    public String getCategory() { return category; }
+
+    public String getCompatibleBrand() { return compatibleBrand; }
+
+    public String getCompatibleModel() { return compatibleModel; }
 
     public LocalDateTime getDeletedAt() {
         return deletedAt;

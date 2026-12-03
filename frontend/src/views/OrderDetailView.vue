@@ -5,7 +5,7 @@ import { orderApi, reportApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { ActionCapability, OrderDetail, QuoteVersion, ReportRefView, TimelineItem } from "@/api/types";
 import { actionMeta, stageTabs, statusMeta, type ActionMeta } from "@/utils/orderStatus";
-import { formatDate, formatDateTime, formatMoney, qcResultLabel, quoteStatusLabel, reportStatusLabel, warrantyLabel } from "@/utils/format";
+import { formatDate, formatDateTime, formatMoney, qcResultLabel, quoteStatusLabel, quoteVersionStatusLabel, reportStatusLabel, warrantyLabel } from "@/utils/format";
 import { newIdempotencyKey, newRequestId } from "@/utils/ids";
 import { deviceKindLabel, type DeviceKind } from "@/utils/deviceKind";
 import { useAuthStore } from "@/stores/auth";
@@ -776,6 +776,7 @@ watch(orderId, () => void load());
               :allowed-actions="detail.allowedActions"
               :quotes="quotes"
               :can-draft="canQuoteCreate"
+              :can-read-parts="auth.hasPerm('part:read')"
               :can-send="canQuoteSend"
               :can-confirm-customer="canQuoteConfirm"
               @refresh="refreshDetail"
@@ -785,7 +786,7 @@ watch(orderId, () => void load());
               <div class="card-header">
                 <div>
                   <h2 class="card-title">报价 V{{ quote.versionNo }} <span v-if="quote.isCurrent" class="current-tag">当前</span></h2>
-                  <p class="card-subtitle">{{ quote.status }} · 应付 <strong class="mono">{{ formatMoney(quote.amountGross) }}</strong></p>
+                  <p class="card-subtitle">{{ quoteVersionStatusLabel(quote.status) }} · 应付 <strong class="mono">{{ formatMoney(quote.amountGross) }}</strong></p>
                 </div>
                 <div class="quote-meta">
                   <span>发送 {{ formatDateTime(quote.sentAt) }}</span>
@@ -819,6 +820,7 @@ watch(orderId, () => void load());
             />
             <PartLedgerPanel
               :order-id="orderId"
+              :order-version="detail.version"
               :can-reserve="canPartIssue"
               :can-consume="canPartConsume"
               :can-return="canPartReturn"

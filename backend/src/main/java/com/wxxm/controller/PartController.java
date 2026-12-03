@@ -36,7 +36,7 @@ import java.util.Set;
 public class PartController {
 
     /** `GET /parts` 允许的查询参数（其余一律 400，见 {@link QueryParams} 与 `QA115R2-D04`）。 */
-    private static final Set<String> LIST_ALLOWED = Set.of("current", "size", "keyword", "status");
+    private static final Set<String> LIST_ALLOWED = Set.of("current", "size", "keyword", "status", "deviceKind", "category", "orderId", "settlement");
     /** `GET /parts/{id}/stock` 允许的查询参数。 */
     private static final Set<String> STOCK_ALLOWED = Set.of("branchId");
 
@@ -63,13 +63,17 @@ public class PartController {
                                        @RequestParam(name = "size", defaultValue = "20") long size,
                                        @RequestParam(name = "keyword", required = false) String keyword,
                                        @RequestParam(name = "status", required = false) Integer status,
+                                       @RequestParam(required = false) String deviceKind,
+                                       @RequestParam(required = false) String category,
+                                       @RequestParam(required = false) Long orderId,
+                                       @RequestParam(defaultValue = "false") boolean settlement,
                                        @RequestParam Map<String, String> params,
                                        @AuthenticationPrincipal AuthPrincipal principal) {
         // 未声明参数（sort / includeStock / orderBy…）一律 400，不再"静默忽略并 200"
         QueryParams.rejectUnknown(params, LIST_ALLOWED, "GET /parts");
         // 提前解析一次主体：未认证时给出 401 而不是静默按匿名处理
         dataScopeResolver.from(principal);
-        return R.ok(partQueryService.listParts(keyword, status, current, size));
+        return R.ok(partQueryService.listParts(keyword, status, current, size, deviceKind, category, orderId, settlement, principal));
     }
 
     /**
