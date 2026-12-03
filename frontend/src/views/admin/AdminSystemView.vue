@@ -110,7 +110,7 @@ async function saveProvider(row: AiProvider): Promise<void> {
     syncForms(providers.value);
     ui.pushToast("success", `${updated.displayName} 已保存`, "新的配置立即生效，不需要重启服务。");
   } catch (ex) {
-    ui.pushToast("danger", "保存失败", errorMessage(ex));
+    ui.pushToast("danger", "模型配置", errorMessage(ex, { operation: "保存模型配置", write: true }));
   } finally {
     saving.value = null;
   }
@@ -147,7 +147,7 @@ async function refreshModels(row: AiProvider): Promise<void> {
     syncForms(providers.value);
     ui.pushToast("success", "模型列表已刷新", `${updated.displayName} 当前可用 ${updated.models.length} 个模型。`);
   } catch (ex) {
-    ui.pushToast("danger", "刷新失败", errorMessage(ex));
+    ui.pushToast("danger", "模型状态", errorMessage(ex, { operation: "刷新模型状态" }));
   } finally {
     refreshing.value = null;
   }
@@ -173,7 +173,7 @@ async function clearKey(row: AiProvider): Promise<void> {
     syncForms(providers.value);
     ui.pushToast("info", "密钥已清除", "云端模型将显示为「未配置」，用户端会回落到本地模型。");
   } catch (ex) {
-    ui.pushToast("danger", "清除失败", errorMessage(ex));
+    ui.pushToast("danger", "模型配置", errorMessage(ex, { operation: "清除模型凭据", write: true }));
   } finally {
     saving.value = null;
   }
@@ -245,7 +245,7 @@ async function submitEdit(): Promise<void> {
     editing.value = null;
     await load();
   } catch (ex) {
-    editError.value = errorMessage(ex);
+    editError.value = errorMessage(ex, { operation: "保存系统设置", write: true });
   } finally {
     editBusy.value = false;
   }
@@ -259,7 +259,7 @@ async function openHistory(config: AdminRuntimeConfig): Promise<void> {
   try {
     history.value = await adminApi.configHistory(config.key);
   } catch (ex) {
-    historyError.value = errorMessage(ex);
+    historyError.value = errorMessage(ex, { operation: "加载设置历史" });
   } finally {
     historyLoading.value = false;
   }
@@ -281,7 +281,7 @@ async function rollback(item: AdminConfigHistory): Promise<void> {
     await openHistory(updated);
     await load();
   } catch (ex) {
-    historyError.value = errorMessage(ex);
+    historyError.value = errorMessage(ex, { operation: "恢复系统设置", write: true });
   } finally {
     rollbackBusy.value = false;
   }
@@ -301,7 +301,7 @@ async function load(): Promise<void> {
     providers.value = rows;
     syncForms(rows);
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "加载系统设置" });
   } finally {
     loading.value = false;
   }

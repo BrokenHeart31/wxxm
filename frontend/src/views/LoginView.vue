@@ -153,7 +153,7 @@ async function submit(): Promise<void> {
     const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "/";
     await router.replace(redirect.startsWith("/") ? redirect : "/");
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "登录" });
     password.value = "";
   } finally {
     submitting.value = false;

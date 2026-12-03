@@ -215,7 +215,9 @@ test.describe("报价写操作", () => {
     await page.getByRole("button", { name: "发送给客户" }).click();
     const alert = page.getByRole("alert");
     await expect(alert).toBeVisible({ timeout: 15_000 });
-    await expect(alert).toContainText(/数据已变化|失败/);
+    await expect(alert).toContainText("发送报价未完成");
+    await expect(alert).toContainText(/草稿|记录已被更新/);
+    await expect(alert).not.toContainText("DRAFT");
 
     // 服务端事实：仍然只有 1 条报价且已是 SENT（页面的过期写入没有产生第二个版本）
     const quotes = await listQuotes(api, order.orderId);

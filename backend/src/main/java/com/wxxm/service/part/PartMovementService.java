@@ -27,6 +27,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -309,11 +310,13 @@ public class PartMovementService {
     private static void requireStatus(RepairOrder order, Set<Integer> allowed, boolean allow80, String action) {
         int status = order.status;
         if (status == 70 || (status == 80 && !allow80)) {
-            throw new BusinessException(ApiCode.TERMINAL_STATE, "订单已处于终态，不能" + action + "配件");
+            throw new BusinessException(ApiCode.TERMINAL_STATE, "订单已处于终态，不能" + action + "配件",
+                    Map.of("reason", "PART_MOVEMENT_STATUS", "statusCode", status));
         }
         if (!allowed.contains(status)) {
             throw new BusinessException(ApiCode.ILLEGAL_TRANSITION,
-                    "订单当前状态（" + status + "）不允许" + action + "配件");
+                    "订单当前状态（" + status + "）不允许" + action + "配件",
+                    Map.of("reason", "PART_MOVEMENT_STATUS", "statusCode", status));
         }
     }
 

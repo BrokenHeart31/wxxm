@@ -56,7 +56,7 @@ async function loadHistory(page = historyPage.value): Promise<void> {
     historyPages.value = result.pages;
     historyPage.value = page;
   } catch (error) {
-    historyError.value = errorMessage(error);
+    historyError.value = errorMessage(error, { operation: "加载裁决历史" });
   } finally {
     historyPending.value = false;
   }
@@ -75,7 +75,7 @@ async function evaluate(): Promise<void> {
   try {
     evaluation.value = await orderApi.evaluateWarranty(props.order.orderId);
   } catch (error) {
-    failure.value = errorMessage(error);
+    failure.value = errorMessage(error, { operation: "评估保修资格", write: true });
   } finally {
     pending.value = null;
   }
@@ -90,7 +90,7 @@ async function approveWaiver(): Promise<void> {
     evaluation.value = await orderApi.evaluateWarranty(props.order.orderId);
     notice.value = "特批审批已登记。请确认保修裁决。";
   } catch (error) {
-    failure.value = errorMessage(error);
+    failure.value = errorMessage(error, { operation: "登记特批审批", write: true, permission: "请联系有特批权限的服务经理处理。" });
   } finally {
     pending.value = null;
   }
@@ -131,7 +131,7 @@ async function save(): Promise<void> {
       failure.value = "工单已被更新，请重新评估后确认裁决。已填写的理由会保留。";
       emit("refresh");
     } else {
-      failure.value = errorMessage(error);
+      failure.value = errorMessage(error, { operation: "保存保修裁决", write: true, permission: "请联系服务经理或有保修裁决权限的人员处理。" });
     }
   } finally {
     pending.value = null;

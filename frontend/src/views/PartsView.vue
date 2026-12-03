@@ -83,7 +83,7 @@ async function load(): Promise<void> {
     if (ex instanceof ForbiddenError) {
       forbidden.value = true;
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "查询配件库存" });
     }
   } finally {
     loading.value = false;

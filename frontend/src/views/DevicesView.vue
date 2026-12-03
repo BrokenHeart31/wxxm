@@ -51,7 +51,7 @@ async function load(): Promise<void> {
   try {
     const parsedCustomer = customerId.value.trim() === "" ? undefined : Number(customerId.value);
     if (parsedCustomer !== undefined && (!Number.isInteger(parsedCustomer) || parsedCustomer <= 0)) {
-      error.value = "客户 ID 必须是正整数";
+      error.value = "客户编号请填写大于零的整数。";
       records.value = [];
       total.value = 0;
       pages.value = 0;
@@ -71,7 +71,7 @@ async function load(): Promise<void> {
     if (ex instanceof ForbiddenError) {
       forbidden.value = true;
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "查询设备档案" });
     }
   } finally {
     loading.value = false;
@@ -137,7 +137,7 @@ onMounted(load);
     </FilterBar>
 
     <div v-if="forbidden" class="card">
-      <EmptyState icon="shield" title="无权查看设备" description="当前账号缺少 device:read。" />
+      <EmptyState icon="shield" title="无权查看设备" description="请联系系统管理员开通设备档案查看权限。" />
     </div>
 
     <DataTable

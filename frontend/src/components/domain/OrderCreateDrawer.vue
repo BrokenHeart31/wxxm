@@ -108,13 +108,14 @@ async function search(): Promise<void> {
   searching.value = true;
   searched.value = true;
   try {
-    const page = await masterDataApi.customers({ keyword: text, size: 8 });
+    const filter = /^1\d{10}$/.test(text) ? { phone: text } : { keyword: text };
+    const page = await masterDataApi.customers({ ...filter, size: 8 });
     results.value = page.records;
     if (page.records.length === 0) {
       delete errors.keyword;
     }
   } catch (ex) {
-    errors.keyword = errorMessage(ex);
+    errors.keyword = errorMessage(ex, { operation: "查找客户" });
     results.value = [];
   } finally {
     searching.value = false;
@@ -163,7 +164,7 @@ async function bringInDevice(): Promise<void> {
       warrantyMonths: match.warrantyMonths?.toString() ?? ""
     });
   } catch (caught) {
-    submitError.value = errorMessage(caught);
+    submitError.value = errorMessage(caught, { operation: "带入设备档案" });
   } finally {
     findingDevice.value = false;
   }
@@ -260,7 +261,7 @@ async function submit(): Promise<void> {
       };
       return;
     }
-    submitError.value = errorMessage(ex);
+    submitError.value = errorMessage(ex, { operation: "建立维修单", write: true });
   } finally {
     submitting.value = false;
   }
@@ -297,7 +298,7 @@ function openActiveOrder(): void {
               v-model="keyword"
               class="control"
               type="search"
-              placeholder="手机号或姓名，例如 1380000 或 陈"
+              placeholder="完整手机号或客户姓名"
               aria-label="搜索客户"
               @keyup.enter.prevent="search"
             />

@@ -73,7 +73,7 @@ async function load() {
     total.value = page.total;
     pages.value = page.pages;
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "加载员工账号" });
   } finally {
     loading.value = false;
   }
@@ -150,7 +150,7 @@ async function submitCreate() {
     ui.pushToast("success", "账号已创建", `登录名 ${createForm.username}`);
     void load();
   } catch (ex) {
-    ui.pushToast("danger", "创建失败", errorMessage(ex));
+    ui.pushToast("danger", "员工账号", errorMessage(ex, { operation: "创建员工账号", write: true }));
   } finally {
     createBusy.value = false;
   }
@@ -192,7 +192,7 @@ async function submitEdit() {
       ui.pushToast("warning", "资料已被他人修改", "已刷新最新数据，请确认后重新编辑");
       void load();
     } else {
-      ui.pushToast("danger", "更新失败", errorMessage(ex));
+      ui.pushToast("danger", "员工账号", errorMessage(ex, { operation: "更新员工资料", write: true }));
     }
   } finally {
     editBusy.value = false;
@@ -236,7 +236,7 @@ async function submitRoles() {
       ui.pushToast("warning", "角色已被他人修改", "已刷新最新数据，请确认后重新提交");
       void load();
     } else {
-      ui.pushToast("danger", "角色更新失败", errorMessage(ex));
+      ui.pushToast("danger", "员工角色", errorMessage(ex, { operation: "更新员工角色", write: true }));
     }
   } finally {
     rolesBusy.value = false;
@@ -265,7 +265,7 @@ async function confirmStatus() {
     ui.pushToast("success", next ? "账号已启用" : "账号已停用", statusTarget.value.username);
     void load();
   } catch (ex) {
-    ui.pushToast("danger", "操作失败", errorMessage(ex));
+    ui.pushToast("danger", "员工账号", errorMessage(ex, { operation: "变更账号状态", write: true }));
   } finally {
     statusBusy.value = false;
   }
@@ -295,7 +295,7 @@ async function submitReset() {
     ui.pushToast("success", "口令已重置", "请通过安全渠道转交，页面不会再次显示");
     void load();
   } catch (ex) {
-    ui.pushToast("danger", "重置失败", errorMessage(ex));
+    ui.pushToast("danger", "员工账号", errorMessage(ex, { operation: "重置员工密码", write: true }));
   } finally {
     pwdBusy.value = false;
   }

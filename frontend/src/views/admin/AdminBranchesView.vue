@@ -86,7 +86,7 @@ async function load() {
   try {
     branches.value = await adminApi.branches();
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "加载服务网点" });
   } finally {
     loading.value = false;
   }
@@ -100,7 +100,7 @@ async function openStaff(branch: AdminBranchView) {
     const page = await adminApi.branchUsers(branch.id);
     staff.value = page.records;
   } catch (ex) {
-    staffError.value = errorMessage(ex);
+    staffError.value = errorMessage(ex, { operation: "加载网点员工" });
   } finally {
     staffLoading.value = false;
   }
@@ -129,7 +129,7 @@ async function submitCreate(): Promise<void> {
     createOpen.value = false;
     await load();
   } catch (ex) {
-    createError.value = errorMessage(ex);
+    createError.value = errorMessage(ex, { operation: "新建网点", write: true });
   } finally {
     creating.value = false;
   }
@@ -153,7 +153,7 @@ async function submitRename(): Promise<void> {
     renameTarget.value = null;
     await load();
   } catch (ex) {
-    renameError.value = errorMessage(ex);
+    renameError.value = errorMessage(ex, { operation: "修改网点名称", write: true });
   } finally {
     renaming.value = false;
   }
@@ -180,7 +180,7 @@ async function submitStatus(): Promise<void> {
     statusTarget.value = null;
     await load();
   } catch (ex) {
-    statusError.value = errorMessage(ex);
+    statusError.value = errorMessage(ex, { operation: "更新网点状态", write: true });
   } finally {
     statusBusy.value = false;
   }

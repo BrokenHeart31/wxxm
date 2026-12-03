@@ -252,7 +252,7 @@ function handleError(caught: unknown, action: string): void {
     emit("refresh");
     return;
   }
-  error.value = `${action}失败：${errorMessage(caught)}`;
+  error.value = errorMessage(caught, { operation: action, write: true });
 }
 </script>
 

@@ -154,9 +154,9 @@ async function submit(): Promise<void> {
       if (typeof serverReceivable === "string") {
         paidAmount.value = serverReceivable;
       }
-      error.value = `${ex.message}${typeof serverReceivable === "string" ? `（服务端应收：${serverReceivable}）` : ""}`;
+      error.value = typeof serverReceivable === "string" ? `登记交付未完成。应收金额为 ${serverReceivable}，请核对实收金额。` : errorMessage(ex, { operation: "登记交付", write: true });
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "登记交付", write: true, permission: "请联系有交付权限的人员核对签收和收款信息。" });
     }
   } finally {
     submitting.value = false;

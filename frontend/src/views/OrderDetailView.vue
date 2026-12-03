@@ -227,7 +227,7 @@ async function saveDeviceEdit(): Promise<void> {
     deviceEditOpen.value = false;
     await refreshDetail();
   } catch (caught) {
-    editError.value = errorMessage(caught);
+    editError.value = errorMessage(caught, { operation: "保存设备资料", write: true });
   } finally {
     editSaving.value = false;
   }
@@ -258,7 +258,7 @@ async function onToggleFaultPart(payload: { partId: string; partName: string; de
     }
     await refreshDetail();
   } catch (ex) {
-    ui.pushToast("danger", "操作失败", errorMessage(ex));
+    ui.pushToast("danger", "故障部件", errorMessage(ex, { operation: "更新故障部件", write: true }));
   }
 }
 
@@ -376,7 +376,7 @@ async function load(): Promise<void> {
     if (ex instanceof ForbiddenError) {
       forbidden.value = true;
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "查看工单详情" });
     }
   } finally {
     loading.value = false;
@@ -405,7 +405,7 @@ async function openReport(report: ReportRefView): Promise<void> {
       reportSnapshot.value = detailData.value.snapshot;
     }
   } catch (ex) {
-    reportError.value = errorMessage(ex);
+    reportError.value = errorMessage(ex, { operation: "查看维修报告" });
   } finally {
     reportLoading.value = false;
     reportSummaryLoading.value = false;
@@ -429,7 +429,7 @@ async function confirmIssue(): Promise<void> {
       await openReport(selectedReport.value);
     }
   } catch (ex) {
-    ui.pushToast("danger", "签发失败", errorMessage(ex));
+    ui.pushToast("danger", "维修报告", errorMessage(ex, { operation: "签发维修报告", write: true }));
   } finally {
     issuing.value = false;
   }

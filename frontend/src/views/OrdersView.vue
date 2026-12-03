@@ -138,7 +138,7 @@ async function load(): Promise<void> {
     if (ex instanceof ForbiddenError) {
       forbidden.value = true;
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "加载维修工单" });
     }
   } finally {
     loading.value = false;

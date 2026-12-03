@@ -43,7 +43,7 @@ async function load(): Promise<void> {
   try {
     home.value = await adminApi.home();
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "加载管理总览" });
   } finally {
     loading.value = false;
   }

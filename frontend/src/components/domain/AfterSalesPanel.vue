@@ -68,7 +68,7 @@ async function load(): Promise<void> {
   try {
     cases.value = await afterSalesApi.listByOrder(props.orderId);
   } catch (caught) {
-    loadError.value = errorMessage(caught);
+    loadError.value = errorMessage(caught, { operation: "加载售后记录" });
   } finally {
     loading.value = false;
   }
@@ -123,7 +123,7 @@ async function createCase(): Promise<void> {
     await load();
     emit("refresh");
   } catch (caught) {
-    error.value = `创建售后事件失败：${errorMessage(caught)}`;
+    error.value = errorMessage(caught, { operation: "创建售后事件", write: true });
   } finally {
     submitting.value = false;
   }
@@ -177,7 +177,7 @@ async function runAction(): Promise<void> {
     await load();
     emit("refresh");
   } catch (caught) {
-    error.value = `流转失败：${errorMessage(caught)}`;
+    error.value = errorMessage(caught, { operation: "更新售后进度", write: true });
   } finally {
     submitting.value = false;
   }

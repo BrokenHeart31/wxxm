@@ -72,7 +72,7 @@ async function load() {
     total.value = page.total;
     pages.value = page.pages;
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "查询审计记录" });
   } finally {
     loading.value = false;
   }

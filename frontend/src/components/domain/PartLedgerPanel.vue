@@ -86,7 +86,7 @@ async function loadParts(): Promise<void> {
       partId.value = parts.value[0].partId;
     }
   } catch (caught) {
-    loadError.value = errorMessage(caught);
+    loadError.value = errorMessage(caught, { operation: "加载配件" });
   } finally {
     loading.value = false;
   }
@@ -134,7 +134,8 @@ async function move(kind: PartMovementKind): Promise<void> {
     ui.pushToast("success", `配件${labelOf(kind)}成功`, result.value);
     emit("refresh");
   } catch (caught) {
-    error.value = `${labelOf(kind)}失败：${errorMessage(caught)}`;
+    error.value = errorMessage(caught, { operation: `${labelOf(kind)}配件`, write: true,
+      permission: "请联系负责库存的人员或服务经理核对本单的配件权限。" });
   } finally {
     submitting.value = null;
   }

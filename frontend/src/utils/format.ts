@@ -89,6 +89,18 @@ export function quoteStatusLabel(code: number | null | undefined): string {
   }
 }
 
+export function quoteVersionStatusLabel(status: string): string {
+  switch (status) {
+    case "DRAFT": return quoteStatusLabel(1);
+    case "SENT": return quoteStatusLabel(2);
+    case "CONFIRMED": return quoteStatusLabel(3);
+    case "REJECTED": return quoteStatusLabel(4);
+    case "VOID": return quoteStatusLabel(5);
+    case "SUPERSEDED": return "已取代";
+    default: return "状态待核对";
+  }
+}
+
 export function qcResultLabel(result: number | null | undefined): string {
   switch (result) {
     case 0: return "进行中";

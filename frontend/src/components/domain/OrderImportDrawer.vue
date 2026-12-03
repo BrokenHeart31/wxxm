@@ -246,7 +246,7 @@ async function runImport(): Promise<void> {
       const created = await orderApi.create(payloadFor(row), newIdempotencyKey());
       collected.push({ line: row.line, ok: true, orderNo: created.orderNo, message: "已创建", orderId: created.orderId });
     } catch (ex) {
-      collected.push({ line: row.line, ok: false, orderNo: "—", message: errorMessage(ex), orderId: null });
+      collected.push({ line: row.line, ok: false, orderNo: "—", message: errorMessage(ex, { operation: "导入本行", write: true }), orderId: null });
     }
     progress.value = { done: collected.length, total: list.length };
     results.value = [...collected];

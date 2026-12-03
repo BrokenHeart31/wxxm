@@ -134,7 +134,7 @@ async function doPreview(): Promise<void> {
   try {
     preview.value = await adminApi.previewRolePermissions(editing.value.code, draft.value);
   } catch (ex) {
-    editError.value = errorMessage(ex);
+    editError.value = errorMessage(ex, { operation: "保存角色权限", write: true });
   } finally {
     previewing.value = false;
   }
@@ -157,7 +157,7 @@ async function submit(): Promise<void> {
     preview.value = null;
     await load();
   } catch (ex) {
-    editError.value = errorMessage(ex);
+    editError.value = errorMessage(ex, { operation: "更新角色状态", write: true });
   } finally {
     submitting.value = false;
   }
@@ -171,7 +171,7 @@ async function load() {
     roles.value = roleList;
     groups.value = catalog;
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "加载角色权限" });
   } finally {
     loading.value = false;
   }
