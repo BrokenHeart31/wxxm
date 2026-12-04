@@ -2,13 +2,14 @@
 import { computed, ref, watch } from "vue";
 import { orderApi } from "@/api/endpoints";
 import { ApiError, errorMessage, NetworkError } from "@/api/errors";
-import type { OrderDetail, TimelineItem, WarrantyDecision, WarrantyEvaluation } from "@/api/types";
+import type { AttachmentItem, OrderDetail, TimelineItem, WarrantyDecision, WarrantyEvaluation } from "@/api/types";
+import AttachmentPanel from "@/components/domain/AttachmentPanel.vue";
 import AppButton from "@/components/ui/AppButton.vue";
 import StatusBadge from "@/components/ui/StatusBadge.vue";
 import { actorLabel, formatDate, formatDateTime, warrantyLabel } from "@/utils/format";
 import { newIdempotencyKey, newRequestId } from "@/utils/ids";
 
-const props = defineProps<{ order: OrderDetail; canRead: boolean; canDecide: boolean; section: "overview" | "work" }>();
+const props = defineProps<{ order: OrderDetail; canRead: boolean; canDecide: boolean; canUpload: boolean; section: "overview" | "work" }>();
 const emit = defineEmits<{ refresh: [] }>();
 
 const options = [
@@ -39,6 +40,29 @@ const fromRules = computed(() => {
 const savedVersion = ref(0);
 const formLocked = computed(() => pending.value !== null || savedVersion.value > props.order.version);
 const retry = ref<{ identity: string; requestId: string; key: string } | null>(null);
+const warrantyEvidenceType = 6;
+const selectedEvidence = ref<number[]>([]);
+const uploadedEvidence = ref<AttachmentItem[]>([]);
+const evidence = computed(() => {
+  const byId = new Map(uploadedEvidence.value.map(item => [item.attachmentId, item]));
+  for (const item of props.order.attachments) {
+    if (item.bizType === warrantyEvidenceType) byId.set(item.attachmentId, item);
+  }
+  return [...byId.values()];
+});
+
+function addEvidence(item: AttachmentItem): void {
+  if (item.bizId !== props.order.orderId) return;
+  if (!evidence.value.some(entry => entry.attachmentId === item.attachmentId)) uploadedEvidence.value.push(item);
+  if (selectedEvidence.value.length < 10 && !selectedEvidence.value.includes(item.attachmentId)) {
+    selectedEvidence.value.push(item.attachmentId);
+  }
+}
+
+function historyEvidence(item: TimelineItem): AttachmentItem[] {
+  const ids = item.warrantyChange?.evidenceAttachmentIds ?? [];
+  return evidence.value.filter(attachment => ids.includes(attachment.attachmentId));
+}
 
 const historyOpen = ref(false);
 const history = ref<TimelineItem[]>([]);
@@ -105,6 +129,7 @@ async function save(): Promise<void> {
     decision: value,
     reason: reason.value.trim(),
     expectedVersion: props.order.version,
+    evidenceAttachmentIds: [...selectedEvidence.value],
     ...(value === "WAIVED" ? { approvalId: approvalId.value } : {})
   };
   const identity = JSON.stringify(payload);
@@ -119,6 +144,7 @@ async function save(): Promise<void> {
     savedVersion.value = saved.version;
     decision.value = "";
     reason.value = "";
+    selectedEvidence.value = [];
     evaluation.value = null;
     retry.value = null;
     notice.value = "保修裁决已保存。符合前置条件后可继续提交诊断。";
@@ -139,6 +165,10 @@ async function save(): Promise<void> {
 }
 
 watch(() => props.order.version, () => { evaluation.value = null; });
+watch(() => props.order.orderId, () => {
+  selectedEvidence.value = [];
+  uploadedEvidence.value = [];
+});
 </script>
 
 <template>
@@ -185,6 +215,27 @@ watch(() => props.order.version, () => { evaluation.value = null; });
           rows="3" required minlength="10" maxlength="500"
         />
         <p :id="`${id}-reason-hint`" class="warranty__hint">说明已核对的凭证、规则或例外依据，10 至 500 字。</p>
+        <details class="warranty__evidence">
+          <summary>保修证据（可选）</summary>
+          <AttachmentPanel
+            :key="order.orderId"
+            :biz-type="warrantyEvidenceType" :owner-id="order.orderId"
+            v-if="canUpload"
+            :attachments="[]" :can-upload="!formLocked" embedded hide-hints
+            title="上传保修证据"
+            @uploaded="addEvidence"
+          />
+          <fieldset v-if="evidence.length" :disabled="formLocked">
+            <legend>本次引用的附件（最多 10 份）</legend>
+            <label v-for="item in evidence" :key="item.attachmentId" class="warranty__evidence-option">
+              <input
+                v-model="selectedEvidence" type="checkbox" :value="item.attachmentId"
+                :disabled="selectedEvidence.length >= 10 && !selectedEvidence.includes(item.attachmentId)"
+              />
+              {{ item.fileName }}
+            </label>
+          </fieldset>
+        </details>
         <div v-if="decision === 'WAIVED' && !approvalId" class="warranty__evaluation">
           <p>本单尚无已通过的特批审批。审批需由有权且非申请人的人员登记。</p>
           <AppButton variant="secondary" :disabled="formLocked || reasonLength < 10" @click="approveWaiver">
@@ -212,6 +263,11 @@ watch(() => props.order.version, () => { evaluation.value = null; });
             <strong v-if="item.warrantyChange">{{ warrantyLabel(item.warrantyChange.from).label }} → {{ warrantyLabel(item.warrantyChange.to).label }}</strong>
             <span>{{ actorLabel(item.operator, item.operatorName, item.operatorActive) }} · {{ formatDateTime(item.operatedAt) }}</span>
             <p v-if="item.reason">{{ item.reason }}</p>
+            <AttachmentPanel
+              v-if="historyEvidence(item).length"
+              :biz-type="warrantyEvidenceType" :attachments="historyEvidence(item)"
+              :can-upload="false" embedded hide-hints title="本次裁决的证据" description=""
+            />
           </li>
         </ol>
         <div v-if="historyPages > 1" class="warranty__controls">
@@ -249,6 +305,10 @@ watch(() => props.order.version, () => { evaluation.value = null; });
   font: inherit;
 }
 .warranty__form textarea { resize: vertical; }
+.warranty__evidence { width: 100%; }
+.warranty__evidence summary { cursor: pointer; }
+.warranty__evidence fieldset { min-inline-size: 0; margin-block: var(--space-2); border: var(--border-default); }
+.warranty__evidence-option { display: flex; gap: var(--space-2); overflow-wrap: anywhere; }
 .warranty__failure { color: var(--color-danger); }
 .warranty__history { border-top: var(--border-default); padding-top: var(--space-3); }
 .warranty__history summary { cursor: pointer; font-weight: var(--weight-semibold); }

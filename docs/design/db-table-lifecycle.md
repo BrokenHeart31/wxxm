@@ -26,7 +26,7 @@
 | `part_stock` | V2 | 库存 · 当前量 | `PartStockMapper`，网点、配件、库存版本锁 | 网点种子或业务初始化，事务更新现存量 | 3 |
 | `part_stock_txn` | V5 | 库存 · 台账 | `PartLedgerMapper`，工单、动作来源、预留/消耗/归还事实 | 库存变动追加，历史库存事实留存 | 7 |
 | `part_usage` | V5 | 库存 · 用料投影 | `PartUsageMapper`，工单、配件、台账、退还余额 | 发料建立，归还或撤销更新台账关联 | 4 |
-| `attachment` | V7 | 证据 · 元数据 | `AttachmentMapper`，多态业务对象和文件或对象存储，恢复时核对存储键 | 上传、证据关联、受控删除，恢复需核对外部物件 | 2 |
+| `attachment` | V7、V24 | 证据 · 元数据 | `AttachmentMapper`，多态业务对象和文件或对象存储。保修证据类型 6 直接归于工单，由裁决流水引用 | 上传、证据关联、受控删除，恢复需核对外部物件 | 2 |
 | `approval_record` | V7 | 证据 · 审批 | `ApprovalRecordMapper`，豁免/NFF 工单、折扣报价、退款售后 | 审批决定追加，随原业务留存 | 1 |
 | `order_status_log` | V3 | 审计 · 状态和字段 | `OrderStatusLogMapper`，工单、操作者，与状态变更同事务 | 状态或裁决写入时追加，随工单留存 | 42 |
 | `sys_audit_log` | V16 | 审计 · 系统事实 | `SysAuditLogMapper`、`DbAuditRecorder`、`AdminQueryMapper`。目标是 `target_type` 与 `target_id` | 系统行为追加，保持历史和查询投影 | 0 |

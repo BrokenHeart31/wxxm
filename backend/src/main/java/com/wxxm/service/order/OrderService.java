@@ -826,7 +826,8 @@ public class OrderService {
         boolean warranty = OrderStatusLogWriter.ACTION_WARRANTY_DECISION.equals(row.action);
         JsonNode diff = warranty && internalWarranty ? JsonSupport.readTree(row.fieldDiff) : null;
         TimelineItem.WarrantyChange change = diff != null && diff.path("from").isInt() && diff.path("to").isInt()
-                ? new TimelineItem.WarrantyChange(diff.path("from").asInt(), diff.path("to").asInt()) : null;
+                ? new TimelineItem.WarrantyChange(diff.path("from").asInt(), diff.path("to").asInt(),
+                        JsonBody.arrayOrEmpty(diff, "evidenceAttachmentIds").stream().map(JsonNode::asLong).toList()) : null;
         return new TimelineItem(row.id == null ? 0 : row.id,
                 row.eventType == null ? 0 : row.eventType,
                 eventTypeLabel(row.eventType),

@@ -110,8 +110,7 @@ test.describe("运营总览数据口径", () => {
     expect([...times].sort((a, b) => b - a), "接口本身应按创建时间倒序").toEqual(times);
 
     await loginAs(page, "manager");
-    const uiNos = await page.locator(".recent-table tbody tr .order-link").allInnerTexts();
-    expect(uiNos.map((text) => text.trim())).toEqual(records.map((row) => row.orderNo));
+    await expect(page.locator(".recent-table tbody tr .order-link")).toHaveText(records.map((row) => row.orderNo));
   });
 
   test("库存告警数与配件接口一致（可用量 ≤ 3）", async ({ page }) => {

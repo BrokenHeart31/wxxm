@@ -497,7 +497,7 @@ public class AfterSalesCaseService {
                 : caseMapper.page(orderId, types, statuses, normalizedCaseNo, branchId, page.size(), page.offset());
         List<CaseView> records = new ArrayList<>(rows.size());
         for (CaseListItem row : rows) {
-            records.add(toView(row));
+            records.add(toView(row, principal));
         }
         return PageResult.of(records, total, page.current(), page.size());
     }
@@ -515,19 +515,26 @@ public class AfterSalesCaseService {
         List<CaseListItem> rows = caseMapper.page(orderId, null, null, null, null, PageQuery.MAX_SIZE, 0);
         List<CaseView> views = new ArrayList<>(rows.size());
         for (CaseListItem row : rows) {
-            views.add(toView(row));
+            views.add(toView(row, principal));
         }
         return List.copyOf(views);
     }
 
-    private static CaseView toView(CaseListItem row) {
+    private static CaseView toView(CaseListItem row, AuthPrincipal principal) {
         CaseStatus status = CaseStatus.of(row.status);
+        boolean refundPermission = principal.perms().contains("finance:refund");
+        boolean approved = Integer.valueOf(1).equals(row.refundApprovalDecision);
+        boolean canDecide = refundPermission && row.type == TYPE_REFUND && !status.isTerminal()
+                && !approved && !AuditActor.current().equals(row.createdBy);
         return new CaseView(row.caseId, row.caseNo, row.orderId,
                 typeLabel(row.type), typeLabelText(row.type),
                 status.getLabel(), status.getDisplayName(), row.reason,
                 CaseView.amount(row.refundAmount),
                 TimeFormats.iso(row.openedAt), TimeFormats.iso(row.closedAt),
-                row.newOrderId, row.activeFlag != null && row.activeFlag == 1);
+                row.newOrderId, row.activeFlag != null && row.activeFlag == 1,
+                refundPermission && approved ? row.refundApprovalId : null,
+                row.refundApprovalDecision == null ? null : approved ? "APPROVED" : "REJECTED",
+                canDecide);
     }
 
     // ================================================================ 辅助

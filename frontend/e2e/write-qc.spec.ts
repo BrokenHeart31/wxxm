@@ -78,8 +78,8 @@ test.describe("质检写操作", () => {
     expect(rounds).toHaveLength(1);
     expect(rounds[0].result).toBe(2);
 
-    // 退回（只在最新轮次不合格时出现）
-    const returnButton = page.getByRole("button", { name: "退回维修" });
+    const qcActions = page.getByRole("region", { name: "质检写操作", exact: true });
+    const returnButton = qcActions.getByRole("button", { name: "退回维修", exact: true });
     await expect(returnButton).toBeVisible();
     await returnButton.click();
     await page.locator("#qc-return-reason").fill("E2E：功能项不合格，返修后重检");

@@ -20,6 +20,9 @@ public class CaseListItem {
     public LocalDateTime openedAt;
     public LocalDateTime closedAt;
     public Long newOrderId;
+    public String createdBy;
+    public Long refundApprovalId;
+    public Integer refundApprovalDecision;
     /** STORED 生成列 `active_case`：活跃为 `1`，终态为 `null`。 */
     public Integer activeFlag;
 }

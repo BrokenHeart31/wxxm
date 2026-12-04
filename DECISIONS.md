@@ -3,7 +3,6 @@
 > **只放现行有效的决策**。被取代的移入 `docs/archive/decisions/`，正文留一行 `ADR-xxxx → superseded by ADR-yyyy`。
 > 每条必须含：`Status / Date / Context / Decision / Consequences / 排除了什么`。规模预算 ≤ 300 行。
 > **Status 语义**：`Accepted`＝现行约束，违反须先改本文件；`Proposed`＝建议，未获用户确认；`Superseded`＝已被取代；`Rejected`＝明确不采用（防反复提出）。
-
 ---
 
 ## 已归档索引（`superseded` / 失效，原文在 `docs/archive/decisions/`）
@@ -298,3 +297,4 @@
 ## ADR-0093 · [设备资产离线生产与发布](docs/decisions/ADR-0093-device-asset-build.md) · Accepted · T-P722
 ## ADR-0094 · [设备档案类型与模板](docs/decisions/ADR-0094-device-kind.md) · Accepted · T-P726
 ## ADR-0095 · [配件分类、适配与历史库存](docs/decisions/ADR-0095-part-fit.md) · Accepted · T-P728
+## ADR-0096 · [保修裁决证据归属](docs/decisions/ADR-0096-warranty-evidence.md) · Accepted · T-P723

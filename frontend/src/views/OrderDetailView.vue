@@ -618,77 +618,80 @@ watch(orderId, () => void load());
           </nav>
 
           <!-- 概览 -->
-          <section v-if="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid">
-            <section class="card">
-              <div class="card-header"><h2 class="card-title">故障与诊断</h2></div>
-              <div class="card-body stack">
-                <div>
-                  <h3 class="field-title">客户描述</h3>
-                  <p class="field-text">{{ detail.faultDesc }}</p>
+          <section v-if="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="overview">
+            <div class="overview__column">
+              <section class="card">
+                <div class="card-header"><h2 class="card-title">故障与诊断</h2></div>
+                <div class="card-body stack">
+                  <div>
+                    <h3 class="field-title">客户描述</h3>
+                    <p class="field-text">{{ detail.faultDesc }}</p>
+                  </div>
+                  <div v-if="detail.currentDiagnosis">
+                    <h3 class="field-title">检测结论（第 {{ detail.currentDiagnosis.revisionNo }} 版）</h3>
+                    <dl class="defs">
+                      <div><dt>故障类型</dt><dd>{{ detail.currentDiagnosis.faultType }}</dd></div>
+                      <div><dt>需质检</dt><dd>{{ detail.currentDiagnosis.qcRequired === 1 ? "是" : "否" }}</dd></div>
+                      <div v-if="detail.currentDiagnosis.symptom" class="defs__wide"><dt>故障现象</dt><dd class="prewrap">{{ detail.currentDiagnosis.symptom }}</dd></div>
+                      <div class="defs__wide"><dt>结论</dt><dd>{{ detail.currentDiagnosis.result }}</dd></div>
+                      <div class="defs__wide"><dt>建议处置</dt><dd>{{ detail.currentDiagnosis.suggestedAction }}</dd></div>
+                    </dl>
+                  </div>
+                  <EmptyState
+                    v-else
+                    icon="wrench"
+                    title="尚未提交诊断"
+                    description="技师开始检测并提交后，这里显示检测结论与建议处置。"
+                  />
                 </div>
-                <div v-if="detail.currentDiagnosis">
-                  <h3 class="field-title">检测结论（第 {{ detail.currentDiagnosis.revisionNo }} 版）</h3>
+              </section>
+
+              <section class="card">
+                <div class="card-header"><h2 class="card-title">客户与设备</h2></div>
+                <div class="card-body">
                   <dl class="defs">
-                    <div><dt>故障类型</dt><dd>{{ detail.currentDiagnosis.faultType }}</dd></div>
-                    <div><dt>需质检</dt><dd>{{ detail.currentDiagnosis.qcRequired === 1 ? "是" : "否" }}</dd></div>
-                    <div v-if="detail.currentDiagnosis.symptom" class="defs__wide"><dt>故障现象</dt><dd class="prewrap">{{ detail.currentDiagnosis.symptom }}</dd></div>
-                    <div class="defs__wide"><dt>结论</dt><dd>{{ detail.currentDiagnosis.result }}</dd></div>
-                    <div class="defs__wide"><dt>建议处置</dt><dd>{{ detail.currentDiagnosis.suggestedAction }}</dd></div>
+                    <div><dt>客户</dt><dd>{{ detail.customer.name }}（{{ detail.customer.type === 2 ? "企业" : "个人" }}）</dd></div>
+                    <div><dt>联系电话</dt><dd class="mono">{{ detail.customer.phoneMasked }}</dd></div>
+                    <div><dt>设备</dt><dd>{{ detail.device.brand }} {{ detail.device.model }} · {{ deviceKindLabel(detail.device.deviceKind) }}</dd></div>
+                    <div><dt>序列号</dt><dd class="mono">{{ detail.device.sn }}</dd></div>
+                    <div><dt>购买日期</dt><dd>{{ formatDate(detail.device.purchaseDate) }}</dd></div>
+                    <div><dt>出厂质保</dt><dd>{{ detail.device.warrantyMonths ?? "—" }} 个月</dd></div>
                   </dl>
                 </div>
-                <EmptyState
-                  v-else
-                  icon="wrench"
-                  title="尚未提交诊断"
-                  description="技师开始检测并提交后，这里显示检测结论与建议处置。"
-                />
-              </div>
-            </section>
+              </section>
+            </div>
+            <div class="overview__column">
+              <section class="card">
+                <div class="card-header">
+                  <h2 class="card-title">费用</h2>
+                  <span class="card-subtitle">{{ quoteStatusLabel(detail.quoteStatusCode) }}</span>
+                </div>
+                <div v-if="detail.currentQuoteSummary" class="card-body">
+                  <dl class="defs">
+                    <div><dt>报价版本</dt><dd>V{{ detail.currentQuoteSummary.versionNo }}</dd></div>
+                    <div><dt>应付总额</dt><dd class="mono total">{{ formatMoney(detail.currentQuoteSummary.amountGross) }}</dd></div>
+                    <div><dt>应收</dt><dd class="mono">{{ formatMoney(detail.receivableAmount) }}</dd></div>
+                    <div v-if="detail.paidAmount" ><dt>实收</dt><dd class="mono">{{ formatMoney(detail.paidAmount) }}</dd></div>
+                    <div><dt>确认时间</dt><dd>{{ formatDateTime(detail.currentQuoteSummary.confirmedAt) }}</dd></div>
+                  </dl>
+                </div>
+                <div v-else class="card-body">
+                  <EmptyState icon="file" title="尚未生成报价" :description="quoteEmptyHint" />
+                </div>
+              </section>
 
-            <section class="card">
-              <div class="card-header">
-                <h2 class="card-title">费用</h2>
-                <span class="card-subtitle">{{ quoteStatusLabel(detail.quoteStatusCode) }}</span>
-              </div>
-              <div v-if="detail.currentQuoteSummary" class="card-body">
-                <dl class="defs">
-                  <div><dt>报价版本</dt><dd>V{{ detail.currentQuoteSummary.versionNo }}</dd></div>
-                  <div><dt>应付总额</dt><dd class="mono total">{{ formatMoney(detail.currentQuoteSummary.amountGross) }}</dd></div>
-                  <div><dt>应收</dt><dd class="mono">{{ formatMoney(detail.receivableAmount) }}</dd></div>
-                  <div v-if="detail.paidAmount" ><dt>实收</dt><dd class="mono">{{ formatMoney(detail.paidAmount) }}</dd></div>
-                  <div><dt>确认时间</dt><dd>{{ formatDateTime(detail.currentQuoteSummary.confirmedAt) }}</dd></div>
-                </dl>
-              </div>
-              <div v-else class="card-body">
-                <EmptyState icon="file" title="尚未生成报价" :description="quoteEmptyHint" />
-              </div>
-            </section>
-
-            <section class="card">
-              <div class="card-header"><h2 class="card-title">客户与设备</h2></div>
-              <div class="card-body">
-                <dl class="defs">
-                  <div><dt>客户</dt><dd>{{ detail.customer.name }}（{{ detail.customer.type === 2 ? "企业" : "个人" }}）</dd></div>
-                  <div><dt>联系电话</dt><dd class="mono">{{ detail.customer.phoneMasked }}</dd></div>
-                  <div><dt>设备</dt><dd>{{ detail.device.brand }} {{ detail.device.model }} · {{ deviceKindLabel(detail.device.deviceKind) }}</dd></div>
-                  <div><dt>序列号</dt><dd class="mono">{{ detail.device.sn }}</dd></div>
-                  <div><dt>购买日期</dt><dd>{{ formatDate(detail.device.purchaseDate) }}</dd></div>
-                  <div><dt>出厂质保</dt><dd>{{ detail.device.warrantyMonths ?? "—" }} 个月</dd></div>
-                </dl>
-              </div>
-            </section>
-
-            <WarrantyWorkspace
-              :key="detail.orderId" :order="detail" :can-read="canReadWarranty" :can-decide="canDecideWarranty"
-              section="overview" @refresh="refreshDetail"
-            />
+              <WarrantyWorkspace
+                :key="detail.orderId" :order="detail" :can-read="canReadWarranty" :can-decide="canDecideWarranty" :can-upload="canUpload"
+                section="overview" @refresh="refreshDetail"
+              />
+            </div>
           </section>
 
           <!-- 诊断与维修 -->
           <section v-else-if="tab === 'work'" id="panel-work" role="tabpanel" aria-labelledby="tab-work" class="stack">
             <WarrantyWorkspace
               v-if="detail.statusCode === 20 || detail.statusCode === 30"
-              :key="detail.orderId" :order="detail" :can-read="canReadWarranty" :can-decide="canDecideWarranty"
+              :key="detail.orderId" :order="detail" :can-read="canReadWarranty" :can-decide="canDecideWarranty" :can-upload="canUpload"
               section="work" @refresh="refreshDetail"
             />
             <section class="card work-head">
@@ -1115,7 +1118,7 @@ watch(orderId, () => void load());
 
 .workspace__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .workspace__body--split { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); }
-.workspace__content { min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+.workspace__content { container: order-content / inline-size; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
 .workspace__assistant {
   position: sticky;
   top: var(--space-4);
@@ -1151,7 +1154,19 @@ watch(orderId, () => void load());
 .tab:hover { color: var(--color-text); }
 .tab--active { color: var(--color-primary); border-bottom-color: var(--color-primary); font-weight: var(--weight-medium); }
 
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+.overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+.overview__column {
+  position: sticky;
+  inset-block-start: calc(var(--layout-topbar) + var(--space-4));
+  min-width: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+.overview dd, .overview .field-text { overflow-wrap: anywhere; }
+@container order-content (max-width: 40rem) {
+  .overview { grid-template-columns: minmax(0, 1fr); }
+  .overview__column { position: static; }
+}
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .defs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin: 0; }
 .defs__wide { grid-column: 1 / -1; }
@@ -1200,7 +1215,6 @@ tbody td { padding: var(--space-3) var(--space-5); border-top: var(--border-defa
   .workspace__assistant { position: static; max-height: none; }
 }
 @media (max-width: 900px) {
-  .grid { grid-template-columns: minmax(0, 1fr); }
   .workspace__head { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "status" "actions"; }
   .head__status { justify-content: flex-start; }
 }

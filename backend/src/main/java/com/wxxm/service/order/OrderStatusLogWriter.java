@@ -9,6 +9,7 @@ import com.wxxm.mapper.OrderStatusLogMapper;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -130,16 +131,16 @@ public class OrderStatusLogWriter {
      */
     public void writeFieldChange(Long orderId, String action, OrderStatus currentStatus, String field,
                                  Object fromValue, Object toValue, String requestId) {
-        writeFieldChange(orderId, action, currentStatus, field, fromValue, toValue, null, requestId);
+        writeFieldChange(orderId, action, currentStatus, field, fromValue, toValue, null, requestId, List.of());
     }
 
     public void writeWarrantyDecision(Long orderId, OrderStatus status, int from, int to,
-                                      String reason, String requestId) {
-        writeFieldChange(orderId, ACTION_WARRANTY_DECISION, status, "warrantyStatus", from, to, reason, requestId);
+                                      String reason, String requestId, List<Long> evidenceIds) {
+        writeFieldChange(orderId, ACTION_WARRANTY_DECISION, status, "warrantyStatus", from, to, reason, requestId, evidenceIds);
     }
 
     private void writeFieldChange(Long orderId, String action, OrderStatus currentStatus, String field,
-                                  Object fromValue, Object toValue, String reason, String requestId) {
+                                  Object fromValue, Object toValue, String reason, String requestId, List<Long> evidenceIds) {
         Map<String, Object> diff = new LinkedHashMap<>();
         diff.put("field", field);
         if (fromValue != null) {
@@ -147,6 +148,9 @@ public class OrderStatusLogWriter {
         }
         if (toValue != null) {
             diff.put("to", toValue);
+        }
+        if (!evidenceIds.isEmpty()) {
+            diff.put("evidenceAttachmentIds", evidenceIds);
         }
         OrderStatusLog row = base(orderId);
         row.eventType = EVENT_FIELD_CHANGE;

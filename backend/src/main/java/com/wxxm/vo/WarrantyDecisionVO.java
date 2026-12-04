@@ -1,5 +1,7 @@
 package com.wxxm.vo;
 
+import java.util.List;
+
 /**
  * 保修人工裁决响应（`endpoints-order.md §9 ⑩`）。
  *
@@ -17,5 +19,6 @@ public record WarrantyDecisionVO(int warrantyStatus,
                                  String basis,
                                  String decidedBy,
                                  String decidedAt,
-                                 int version) {
+                                 int version,
+                                 List<Long> evidenceAttachmentIds) {
 }

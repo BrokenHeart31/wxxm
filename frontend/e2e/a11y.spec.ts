@@ -103,9 +103,10 @@ async function scan(
 
 test.describe("axe 无障碍扫描", () => {
   test.afterAll(() => {
+    const { workerIndex } = test.info();
     mkdirSync(OUT_DIR, { recursive: true });
     writeFileSync(
-      path.join(OUT_DIR, "axe-violations.json"),
+      path.join(OUT_DIR, workerIndex === 0 ? "axe-violations.json" : `axe-violations-${workerIndex}.json`),
       JSON.stringify({ generatedAt: new Date().toISOString(), strict: STRICT, tags: TAGS, records }, null, 2),
       "utf8"
     );

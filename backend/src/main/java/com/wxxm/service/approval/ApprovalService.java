@@ -140,12 +140,15 @@ public class ApprovalService {
                 }
             }
             case BIZ_REFUND -> {
-                AfterSalesCaseRow row = afterSalesCaseMapper.findById(bizId);
+                AfterSalesCaseRow row = afterSalesCaseMapper.lockById(bizId);
                 if (row == null) {
                     throw new NotFoundException("售后事件不存在");
                 }
                 // 财务退款审批沿用售后事实读取的范围及独立 finance:refund 授权。
                 accessGuard.requireRead(accessGuard.requireExisting(row.orderId), principal);
+                if (!Integer.valueOf(2).equals(row.type)) {
+                    throw new BadRequestException("退款审批仅适用于退款事件");
+                }
                 requestedBy = row.createdBy;
                 if (row.status == null || row.status < 1 || row.status > 3) {
                     throw new BusinessException(ApiCode.AFTER_SALES_STATE, "售后事件当前状态不允许审批");

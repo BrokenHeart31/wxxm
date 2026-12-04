@@ -228,7 +228,7 @@ export interface OrderCapability {
 /** 附件元数据（出网视图不含 storageKey；下载只走 id）。 */
 export interface AttachmentItem {
   attachmentId: number;
-  /** 1 诊断 / 2 质检 / 3 交付签名 / 4 售后 / 5 客户证件。 */
+  /** 1 诊断 / 2 质检 / 3 交付签名 / 4 售后 / 5 客户证件 / 6 保修证据。 */
   bizType: number;
   bizId: number;
   fileName: string;
@@ -284,7 +284,7 @@ export interface TimelineItem {
   operatorActive?: boolean | null;
   operatedAt: string;
   requestId: string | null;
-  warrantyChange?: { from: number; to: number } | null;
+  warrantyChange?: { from: number; to: number; evidenceAttachmentIds?: number[] } | null;
 }
 
 export type WarrantyDecision = "IN_WARRANTY" | "OUT_OF_WARRANTY" | "WAIVED";
@@ -310,6 +310,7 @@ export interface WarrantyDecisionResult {
   decidedBy: string;
   decidedAt: string;
   version: number;
+  evidenceAttachmentIds?: number[];
 }
 
 export interface QuoteItemView {

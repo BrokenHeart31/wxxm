@@ -87,6 +87,7 @@ public class AttachmentService {
     private static final int TYPE_DELIVERY_SIGN = 3;
     private static final int TYPE_AFTER_SALES = 4;
     private static final int TYPE_CUSTOMER_ID = 5;
+    private static final int TYPE_WARRANTY = AttachmentVisibilityPolicy.TYPE_WARRANTY;
 
     private final AttachmentMapper attachmentMapper;
     private final AttachmentStorage storage;
@@ -135,8 +136,8 @@ public class AttachmentService {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("file 必填且不能为空");
         }
-        if (bizType == null || bizType < TYPE_DIAGNOSIS || bizType > TYPE_CUSTOMER_ID) {
-            throw new BadRequestException("bizType 只能是 1(诊断) / 2(质检) / 3(交付签名) / 4(售后) / 5(客户证件)");
+        if (bizType == null || bizType < TYPE_DIAGNOSIS || bizType > TYPE_WARRANTY) {
+            throw new BadRequestException("附件业务类型不受支持");
         }
         FileSignature.requireAllowedSize(file.getSize());
 
@@ -399,7 +400,7 @@ public class AttachmentService {
                 QcCheck check = qcCheckMapper.findById(bizId);
                 return check == null ? null : repairOrderMapper.findById(check.orderId);
             }
-            case TYPE_DELIVERY_SIGN -> {
+            case TYPE_DELIVERY_SIGN, TYPE_WARRANTY -> {
                 return repairOrderMapper.findById(bizId);
             }
             case TYPE_AFTER_SALES -> {
@@ -424,6 +425,9 @@ public class AttachmentService {
     private void requireReadable(Attachment row, AuthPrincipal principal) {
         long bizId = row.bizId == null ? 0L : row.bizId;
         int bizType = row.bizType == null ? 0 : row.bizType;
+        if (bizType == TYPE_WARRANTY && !principal.isStaff()) {
+            throw new ForbiddenException("保修裁决证据仅供授权员工查阅");
+        }
         if (bizId == 0L) {
             if (!AuditActor.current().equals(row.uploadedBy)) {
                 throw new ForbiddenException("暂存附件仅上传人本人可见");

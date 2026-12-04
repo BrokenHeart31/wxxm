@@ -105,7 +105,7 @@ export const orderApi = {
   },
   decideWarranty(
     orderId: number,
-    body: { decision: WarrantyDecision; reason: string; expectedVersion: number; requestId: string; approvalId?: number },
+    body: { decision: WarrantyDecision; reason: string; expectedVersion: number; requestId: string; approvalId?: number; evidenceAttachmentIds?: number[] },
     idempotencyKey: string
   ): Promise<WarrantyDecisionResult> {
     return request<WarrantyDecisionResult>(`/orders/${orderId}/warranty-decisions`, { method: "POST", body, idempotencyKey });

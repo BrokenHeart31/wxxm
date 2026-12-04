@@ -110,9 +110,9 @@ onBeforeUnmount(() => {
 }
 .drawer__header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-5) var(--space-6); border-bottom: var(--border-default); }
 .drawer__title { font-size: var(--text-lg); }
-.drawer__description { margin-top: var(--space-1); color: var(--color-text-tertiary); font-size: var(--text-sm); }
+.drawer__description { margin-top: var(--space-1); color: var(--color-text-secondary); font-size: var(--text-sm); }
 .drawer__body { flex: 1; overflow-y: auto; padding: var(--space-6); }
 .drawer__footer { display: flex; justify-content: flex-end; gap: var(--space-3); padding: var(--space-4) var(--space-6); border-top: var(--border-default); }
-@keyframes slide-in { from { transform: translateX(24px); opacity: 0.6; } to { transform: translateX(0); opacity: 1; } }
+@keyframes slide-in { from { transform: translateX(24px); } to { transform: translateX(0); } }
 @media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
 </style>

@@ -112,7 +112,7 @@
 
 ---
 
-时间线支持可选的 `action` 精确过滤，可用 `action=WARRANTY_DECISION` 与 `current/size` 翻页。保修裁决条目对有权员工附加 `warrantyChange{from,to}`，旧流水的理由可为空。客户及财务专岗投影不包含保修裁决的内部理由或原值与新值。
+时间线支持可选的 `action` 精确过滤，可用 `action=WARRANTY_DECISION` 与 `current/size` 翻页。保修裁决条目对有权员工附加 `warrantyChange{from,to,evidenceAttachmentIds[]}`。历史流水未记录附件时返回空数组。客户及财务专岗仅可查看该裁决事件的公开字段。
 
 ## 5. `PATCH /api/orders/{id}` 改基础信息
 
@@ -216,14 +216,14 @@
 | ② | 职责 | 人工改判保修结论并留痕（保留原值、写裁决人/时间/依据/审批） |
 | ③ | 认证与权限 | `order:waiver`（`MGR`/`ADMIN`；技师/客服 `403`） |
 | ④ | 请求字段 | `decision 必填∈{IN_WARRANTY,OUT_OF_WARRANTY,WAIVED}`、`reason 必填 10~500`、`evidenceAttachmentIds?[]`、`approvalId?`（`WAIVED` 必填）、`requestId 必填`。**禁止**：`warrantyOriginalValue`（服务端写）、`decidedBy`、`decidedAt` |
-| ⑤ | 服务端业务校验 | `reason` 长度 ≥10 且 ≤500；`WAIVED` 必须带 `approvalId`，可在有权批准后由评估返回的 `computed.waiverApprovalId` 取得，且该 `approval_record` 满足 `biz_type=4 AND biz_id=本单 AND decision=1`（否则 `4107`）；`evidenceAttachmentIds` 绑定规则同 §6 ⑤；`decision` 与当前值相同 → `400`（无意义裁决） |
+| ⑤ | 服务端业务校验 | `reason` 长度 10~500。特批引用本单通过的 `approval_record(biz_type=4)`，可从评估结果取得，否则 `4107`。证据最多 10 个互不重复的正整数 ID，必须是当前员工可读的本单保修附件（`biz_type=6 AND biz_id=本单`），否则 `403`。重复、非法 ID 或与当前值相同的裁决返回 `400`。 |
 | ⑥ | 状态与动作前置 | 允许 `20`/`30`；`10` → `4103`（无诊断即裁决无依据）；`40+` → `4103`；`70`/`80` → `4102` |
-| ⑦ | 涉及表与预期变更 | `repair_order`（`warranty_status=新值`、`warranty_original_value=旧值`（**仅当该列为 NULL 时写入，绝不覆盖**）、`warranty_decided_by`、`warranty_decided_at`、`warranty_basis=reason`、`warranty_rule_code='MANUAL_DECISION'`、`version+1`）、`attachment`（绑定）、`order_status_log`（`event_type=6`，`action='WARRANTY_DECISION'`） |
+| ⑦ | 涉及表与预期变更 | 更新 `repair_order.warranty_*` 与 `version`，首次裁决保存原值。读取 `attachment` 核对归属，文件沿用工单归属。追加 `order_status_log`（`event_type=6`，`action='WARRANTY_DECISION'`）。 |
 | ⑧ | 事务边界 | 单事务；"读旧值 → 写原值 + 新值"必须在同一事务内（否则并发裁决会把"原值"写成另一次裁决的值） |
 | ⑨ | 幂等 / 并发 / 重试 | `scope=warranty:decision`。**必须带 `expectedVersion`**（`UPDATE repair_order` 的 `warranty_*` → `version+1`；0 行 → `409`+`4106`，`C-08`）。并发两次裁决：第二次读到 `warranty_original_value` 已非空 → 保留首次原值（`COALESCE` 语义），业务上以最后一次裁决为准并留两行流水 |
-| ⑩ | 返回结构 | `{warrantyStatus,warrantyOriginalValue,ruleCode,basis,decidedBy,decidedAt,version}` |
+| ⑩ | 返回结构 | `{warrantyStatus,warrantyOriginalValue,ruleCode,basis,decidedBy,decidedAt,version,evidenceAttachmentIds[]}` |
 | ⑪ | HTTP + 业务码 | `200`/`0`；`400`（原因过短/同值）；`403`；`404`；`200`+`4102`/`4103`/`4107`；`422`+`4202`+`IDEMPOTENCY_KEY_REUSED`；`409`+`4202`+`IDEMPOTENCY_IN_PROGRESS`；`409`+`4106` |
-| ⑫ | 审计与日志 | `repair_order.warranty_*` 六列；`order_status_log`：`event_type=6`、`action='WARRANTY_DECISION'`、`from_status=to_status=当前态`、`field_diff={"field":"warrantyStatus","from":0,"to":3}`，`reason` 记录裁决理由，`operator` 记录服务端身份 |
+| ⑫ | 审计与日志 | `order_status_log` 保存事件类型、动作码、操作者、理由及当前工单状态。每次裁决的 `field_diff` 保存 `field/from/to` 与实际引用的附件 ID，文件可被同单多次裁决引用。 |
 | ⑬ | 自动化测试名 | `shouldKeepOriginalWarrantyValue`、`shouldRejectShortReason`、`shouldRequireApprovalForWaiver`、`shouldRejectDecisionAtS40`、`shouldRejectTechnicianDecision` |
 | ⑭ | 字段映射 | `decision→repair_order.warranty_status`（`IN_WARRANTY→1`/`OUT_OF_WARRANTY→2`/`WAIVED→3`）、`reason→warranty_basis`、`decidedBy→warranty_decided_by`、`decidedAt→warranty_decided_at`、`warrantyOriginalValue→warranty_original_value` |
 
