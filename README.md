@@ -35,7 +35,9 @@ cd frontend && pnpm install && pnpm run dev
 
 完整步骤、环境变量与排错见 `docs/design/19-local-runbook.md`。
 
-启用三维设备展示前，按[模型制备说明](resource/models/README.md)生成 GLB 并放入前端静态资源目录。模型缺失时仍可使用二维部件清单。
+登录后，在权限范围内的维修工单选择「设备结构」，或从「设备档案」打开「3D 结构」。默认可查看的角色和业务操作见 [角色工作区](docs/journal/2026-12-04-codex-role-workspaces.md)。
+
+按[模型制备说明](resource/models/README.md)准备授权 GLB，再运行 `npm --prefix frontend run build:release` 检查三套模型并生成发布包。开发环境资源缺失时仍可使用二维部件清单。
 
 ## 运行基线
 

@@ -94,6 +94,65 @@ async function inOrder(page: Page, orderId: number, tab?: string) {
   if (tab) await page.getByRole("tab", { name: tab, exact: true }).click();
 }
 
+test("七角色仅显示能访问的导航、设备结构和业务操作", async ({ context }, info) => {
+  const tabs = await loginTabs(context, ["admin", "manager", "cs01", "tech01", "qc01", "wh01", "fin01", "cs02"]);
+  const admin = tabs.get("admin")!;
+  const api = await apiContext(admin);
+  const suffix = uniqueSuffix();
+  try {
+    const order = await value<{ orderId: number }>(await api.post("/api/orders", {
+      headers: { "Idempotency-Key": `role-visibility-${suffix}` },
+      data: {
+        customer: { name: "权限验收客户", phone: `139${suffix.slice(0, 8)}`, type: 1 },
+        device: { brand: "DemoWorks", model: "Pocket 6", sn: `RBAC-${suffix}`, deviceKind: "PHONE",
+          purchaseDate: "2026-06-01", warrantyMonths: 24 },
+        faultDesc: "设备结构权限验收", requestId: `role-visibility-${suffix}`
+      }
+    }));
+    for (const [account, page] of tabs) {
+      if (account === "cs02") continue;
+      const deviceReader = account !== "wh01" && account !== "fin01";
+      const links = page.getByRole("navigation", { name: "主导航" });
+      await expect(links.getByRole("link", { name: "设备档案", exact: true })).toHaveCount(Number(deviceReader));
+      await expect(links.getByRole("link", { name: "知识库", exact: true })).toHaveCount(Number(deviceReader));
+      await expect(links.getByRole("link", { name: "配件库存", exact: true })).toHaveCount(Number(account !== "fin01"));
+      await expect(links.getByRole("link", { name: "员工账户", exact: true })).toHaveCount(Number(account === "admin"));
+      await inOrder(page, order.orderId);
+      const structure = page.getByRole("tab", { name: "设备结构", exact: true });
+      await expect(page.getByRole("tab", { name: "概览", exact: true })).toBeVisible();
+      await expect(structure).toHaveCount(Number(deviceReader));
+      if (deviceReader) {
+        await structure.press("Enter");
+        const model = page.getByRole("region", { name: "设备三维结构", exact: true });
+        await expect(model).toBeVisible();
+        await expect(model.locator(".parts__pick").filter({ hasText: "主板" })).toBeVisible();
+      } else {
+        await expect(page.locator("#panel-device")).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "更多操作", exact: false })).toHaveCount(0);
+        await page.goto("/devices");
+        await expect(page.getByRole("heading", { name: roles[account][1], exact: true })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "设备档案", exact: true })).toHaveCount(0);
+      }
+      if (account === "tech01" || account === "fin01") {
+        await page.screenshot({ path: info.outputPath(`permissions-${account}.png`) });
+      }
+    }
+    const technician = tabs.get("tech01")!;
+    await technician.goto("/devices");
+    await technician.locator("#device-sn").fill(`RBAC-${suffix}`);
+    await technician.getByRole("button", { name: "查询", exact: true }).click();
+    await technician.getByRole("row").filter({ hasText: `RBAC-${suffix}` })
+      .getByRole("button", { name: "查看 Pocket 6 的 3D 结构", exact: true }).click();
+    await expect(technician.getByRole("region", { name: "设备三维结构", exact: true })).toBeVisible();
+    const otherBranch = tabs.get("cs02")!;
+    await inOrder(otherBranch, order.orderId);
+    await expect(otherBranch).toHaveURL(/\/orders$/);
+    await expect(otherBranch.getByRole("tab", { name: "设备结构", exact: true })).toHaveCount(0);
+  } finally {
+    await api.dispose();
+  }
+});
+
 async function action(page: Page, name: string, note?: string) {
   await page.getByRole("button", { name, exact: true }).first().click();
   const dialog = page.getByRole("dialog");
@@ -123,7 +182,8 @@ test("同一张工单由七角色交接，核对库存、签收、财务与数�
       await expect(admin.getByRole("row").filter({ hasText: "wh01" })).toContainText("仓管");
       await admin.screenshot({ path: info.outputPath("admin-staff.png") });
       await finance.goto("/system/users");
-      await expect(finance).toHaveURL(/\/403$/);
+      await expect(finance.getByRole("heading", { name: "财务工作台", exact: true })).toBeVisible();
+      await expect(finance.getByRole("heading", { name: "员工账户", exact: true })).toHaveCount(0);
       expect((await financeApi.get("/api/admin/users")).status()).toBe(403);
     });
 
@@ -193,6 +253,8 @@ test("同一张工单由七角色交接，核对库存、签收、财务与数�
       await inOrder(finance, orderId, "报价与配件");
       await expect(finance.getByText(new RegExp(String(sent.amountGross).replace(".", "\\."))).first()).toBeVisible();
       await expect(finance.getByRole("button", { name: "记录客户确认", exact: true })).toHaveCount(0);
+      await expect(finance.getByRole("region", { name: "配件台账", exact: true })).toHaveCount(0);
+      await expect(finance.getByRole("region", { name: "报价写操作", exact: true })).toHaveCount(0);
       expect((await financeApi.get("/api/parts")).status()).toBe(403);
       await finance.screenshot({ path: info.outputPath("finance-quote.png") });
       await quote.getByRole("button", { name: "记录客户确认", exact: true }).click();
@@ -218,7 +280,7 @@ test("同一张工单由七角色交接，核对库存、签收、财务与数�
       const technicianLedger = tech.getByRole("region", { name: "配件台账" });
       expect((await identity(tech, "tech01")).perms).not.toContain("part:issue");
       await technicianLedger.locator("#pm-part").selectOption(String(part.partId));
-      await expect(technicianLedger.getByRole("button", { name: "预留", exact: true })).toBeDisabled();
+      await expect(technicianLedger.getByRole("button", { name: "预留", exact: true })).toHaveCount(0);
       await technicianLedger.locator("#pm-source").selectOption("ledger");
       await technicianLedger.locator("#pm-part").selectOption(String(part.partId));
       await technicianLedger.locator("#pm-qty").fill("1.00");

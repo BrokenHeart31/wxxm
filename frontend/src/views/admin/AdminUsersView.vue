@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { adminApi, type AdminBranchView, type AdminRoleView, type AdminUserView } from "@/api/admin";
 import { errorMessage, isApiError } from "@/api/errors";
+import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import AppButton from "@/components/ui/AppButton.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
@@ -22,16 +23,20 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
  * 3) 重置口令只回"已重置"，页面不显示、不记住新口令。
  */
 const ui = useUiStore();
+const auth = useAuthStore();
+const canWrite = computed(() => auth.hasPerm("sys:user:write"));
+const canReadRoles = computed(() => auth.hasPerm("sys:role:read"));
+const canReadBranches = computed(() => auth.hasPerm("sys:branch:read"));
 
-const columns: TableColumn[] = [
+const columns = computed<TableColumn[]>(() => [
   { key: "username", label: "登录名", width: "150px" },
   { key: "realName", label: "姓名", width: "110px" },
   { key: "roles", label: "角色", width: "150px" },
   { key: "branch", label: "网点", width: "110px" },
   { key: "status", label: "状态", width: "90px" },
   { key: "lastLogin", label: "最后登录", width: "170px" },
-  { key: "actions", label: "操作", align: "right", width: "260px" }
-];
+  ...(canWrite.value ? [{ key: "actions", label: "操作", align: "right" as const, width: "260px" }] : [])
+]);
 
 const rows = ref<AdminUserView[]>([]);
 const total = ref(0);
@@ -81,7 +86,10 @@ async function load() {
 
 async function loadRefs() {
   try {
-    const [roleList, branchList] = await Promise.all([adminApi.roles(), adminApi.branches()]);
+    const [roleList, branchList] = await Promise.all([
+      canReadRoles.value ? adminApi.roles() : [],
+      canReadBranches.value ? adminApi.branches() : []
+    ]);
     roles.value = roleList;
     branches.value = branchList;
   } catch {
@@ -325,14 +333,14 @@ onMounted(async () => {
         <span class="field__label">关键字</span>
         <input v-model="filters.keyword" type="search" placeholder="登录名 / 姓名 / 手机号" />
       </label>
-      <label class="field">
+      <label v-if="canReadRoles" class="field">
         <span class="field__label">角色</span>
         <select v-model="filters.roleCode">
           <option value="">全部角色</option>
           <option v-for="role in roles" :key="role.code" :value="role.code">{{ role.name }}（{{ role.code }}）</option>
         </select>
       </label>
-      <label class="field">
+      <label v-if="canReadBranches" class="field">
         <span class="field__label">网点</span>
         <select v-model="filters.branchId">
           <option value="">全部网点</option>
@@ -350,7 +358,7 @@ onMounted(async () => {
       <template #actions>
         <AppButton variant="ghost" @click="resetFilters">重置</AppButton>
         <AppButton type="submit" icon="search" :loading="loading">查询</AppButton>
-        <AppButton variant="primary" icon="plus" @click="openCreate">新建账号</AppButton>
+        <AppButton v-if="canWrite && canReadRoles && canReadBranches" variant="primary" icon="plus" @click="openCreate">新建账号</AppButton>
       </template>
     </FilterBar>
 
@@ -361,7 +369,7 @@ onMounted(async () => {
       :error="error"
       :empty="!loading && !error && rows.length === 0"
       empty-title="没有匹配的员工"
-      empty-description="调整筛选条件，或创建一个新账号。"
+      empty-description="调整筛选条件后重新查询。"
       :skeleton-rows="size"
       @retry="load"
     >
@@ -380,15 +388,14 @@ onMounted(async () => {
           <StatusBadge :label="user.statusLabel" :tone="user.status === 1 ? 'success' : 'neutral'" />
         </td>
         <td class="muted">{{ user.lastLoginAt ? user.lastLoginAt.replace("T", " ").slice(0, 19) : "从未登录" }}</td>
-        <td class="actions">
+        <td v-if="canWrite" class="actions">
           <AppButton size="sm" variant="ghost" @click="openEdit(user)">资料</AppButton>
-          <AppButton size="sm" variant="ghost" :disabled="user.self" :title="user.self ? '不能修改自己的角色' : ''" @click="openRoles(user)">角色</AppButton>
+          <AppButton v-if="canReadRoles && !user.self" size="sm" variant="ghost" @click="openRoles(user)">角色</AppButton>
           <AppButton size="sm" variant="ghost" @click="openReset(user)">重置口令</AppButton>
           <AppButton
+            v-if="!user.self"
             size="sm"
             :variant="user.status === 1 ? 'danger' : 'primary'"
-            :disabled="user.self"
-            :title="user.self ? '不能停用自己' : ''"
             @click="openStatus(user)"
           >
             {{ user.status === 1 ? "停用" : "启用" }}

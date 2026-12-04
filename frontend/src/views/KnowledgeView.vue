@@ -52,7 +52,6 @@ const current = ref(1);
 const size = ref(20);
 const loading = ref(true);
 const error = ref<string | null>(null);
-const forbidden = ref(false);
 
 const keyword = ref("");
 const statusFilter = ref<"" | 0 | 1 | 2 | 3 | 4>("");
@@ -87,7 +86,6 @@ const hasFilters = computed(
 async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
-  forbidden.value = false;
   try {
     const page = await knowledgeApi.list({
       current: current.value,
@@ -101,7 +99,7 @@ async function load(): Promise<void> {
     pages.value = page.pages;
   } catch (e) {
     if (e instanceof ForbiddenError) {
-      forbidden.value = true;
+      await router.replace({ name: "workspace-home" });
     } else {
       error.value = errorMessage(e);
     }

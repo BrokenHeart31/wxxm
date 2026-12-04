@@ -11,7 +11,7 @@
 |---|---|---|
 | 1 | `STATUS.md` §1~§3 | 现在什么状态？测试基线？有哪些阻塞？ |
 | 2 | `HANDOFF.md` | 上一轮停在哪？下一轮第一件事？ |
-| 3 | `docs/journal/2026-12-04-codex-workflow-audit.md` | 工单数据范围、并发与设备资产发布核验 |
+| 3 | `docs/journal/2026-12-04-codex-role-workspaces.md` | 默认角色矩阵、入口显隐与阶段交付 |
 | 3 | `DECISIONS.md`（只看 `Status: Accepted`） | 有哪些不能违反的约束？ |
 | 4 | `TODO.md`（只找本轮任务 ID） | 依赖满足吗？改哪些文件？验收标准？ |
 | 5 | `AGENTS.md` §7 / §10 / §14 | 状态机、模型边界、测试门禁、命名规范 |
@@ -43,7 +43,7 @@
 | **`docs/api/endpoints-assistant.md`** | 智能维修助手 1 端点 + `answerType` 闭集 + 引用真实性（契约 `v2.8`） | **2026-11-04** | ≤ 200 行 |
 | **`docs/api/api-acceptance-matrix.md`** | **逐端点验收矩阵（200 条，QA 维护）** | **2026-10-27** | ≤ 600 行 |
 | `docs/governance/*` | 启动/收尾清单、日记与交接模板 | 2026-10-26 | — |
-| `docs/journal/` | 每轮过程、踩坑、可复用结论，近期见 [维修业务链路审查](../../docs/journal/2026-12-04-codex-workflow-audit.md) | **2026-12-04** | 单篇 ≤ 200 行 |
+| `docs/journal/` | 每轮过程、踩坑、可复用结论，近期见 [角色工作区与阶段交付](../../docs/journal/2026-12-04-codex-role-workspaces.md) | **2026-12-04** | 单篇 ≤ 200 行 |
 | **`docs/design/26-audit-identity.md`** | 审计主体口径（`ptype:id`）、显示名与快照的边界（`R42`） | **2026-11-02** | ≤ 200 行 |
 | **`docs/design/27-attachment-scan-and-storage.md`** | 附件扫描与存储的技术决策（`R49`/`R50`） | **2026-11-02** | ≤ 300 行 |
 | **`docs/design/28-r60-trigger-definer.md`** | 触发器 DEFINER 最小权限方案（`R60`） | **2026-11-03** | — |

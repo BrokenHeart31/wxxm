@@ -132,6 +132,10 @@ const leadHint = computed(() =>
 
 const kpis = computed<StatMetric[]>(() => {
   const common = { compact: true } as const;
+  const inventory: StatMetric[] = canReadParts.value ? [{
+    ...common, label: "库存告警", value: risky.value.length, hint: "可用量不超过 3 件",
+    tone: risky.value.length > 0 ? "danger" : "success", icon: "box"
+  }] : [];
   if (activeRole.value === "ADMIN" || activeRole.value === "MGR") {
     return [
       { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
@@ -139,7 +143,7 @@ const kpis = computed<StatMetric[]>(() => {
       { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
       { ...common, label: "待交付", value: ready.value, hint: "质检已通过，等客户取机", tone: "success", icon: "package" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
-      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用少于 3 件或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+      ...inventory
     ];
   }
   if (activeRole.value === "CS") {
@@ -149,7 +153,7 @@ const kpis = computed<StatMetric[]>(() => {
       { ...common, label: "待客户确认", value: waitingQuote.value, hint: "报价等待客户回复", tone: "warning", icon: "clock" },
       { ...common, label: "待交付", value: ready.value, hint: "可通知客户取机", tone: "success", icon: "package" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
-      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用少于 3 件或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+      ...inventory
     ];
   }
   if (activeRole.value === "TECH") {
@@ -159,7 +163,7 @@ const kpis = computed<StatMetric[]>(() => {
       { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
       { ...common, label: "待质检", value: waitingQc.value, hint: "维修完成后等待质检", tone: "warning", icon: "check" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
-      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用少于 3 件或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+      ...inventory
     ];
   }
   if (activeRole.value === "QC") {
@@ -169,14 +173,17 @@ const kpis = computed<StatMetric[]>(() => {
       { ...common, label: "待交付", value: ready.value, hint: "质检通过后可交付", tone: "info", icon: "package" },
       { ...common, label: "已交付", value: deliveredCount.value, hint: "已交付，状态不能再变", tone: "success", icon: "shield" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
-      { ...common, label: "库存告警", value: canReadParts.value ? risky.value.length : 0, hint: canReadParts.value ? "可用少于 3 件或已缺货" : "无配件查看权限", tone: canReadParts.value && risky.value.length > 0 ? "danger" : "success", icon: "box" }
+      ...inventory
     ];
   }
   if (activeRole.value === "WH") {
-    return [
+    const warehouse: StatMetric[] = canReadParts.value ? [
       { ...common, label: "已扫描配件", value: scannedParts.value, hint: totalParts.value > scannedParts.value ? `共 ${totalParts.value} 个配件` : "全部配件", tone: "neutral", icon: "box" },
-      { ...common, label: "库存告警", value: risky.value.length, hint: "低库存或已缺货", tone: risky.value.length > 0 ? "danger" : "success", icon: "alert" },
-      { ...common, label: "未初始化库存", value: uninitializedStock.value, hint: "还没建库存台账", tone: uninitializedStock.value > 0 ? "warning" : "neutral", icon: "info" },
+      ...inventory,
+      { ...common, label: "未初始化库存", value: uninitializedStock.value, hint: "还没建库存台账", tone: uninitializedStock.value > 0 ? "warning" : "neutral", icon: "info" }
+    ] : [];
+    return [
+      ...warehouse,
       { ...common, label: "维修中", value: repairing.value, tone: "info", icon: "wrench" },
       { ...common, label: "待质检", value: waitingQc.value, tone: "warning", icon: "check" },
       { ...common, label: "待交付", value: ready.value, tone: "success", icon: "package" }

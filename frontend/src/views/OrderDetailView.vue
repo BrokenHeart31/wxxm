@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { RouterLink, useRoute } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { orderApi, reportApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { ActionCapability, OrderDetail, QuoteVersion, ReportRefView, TimelineItem } from "@/api/types";
@@ -49,13 +49,13 @@ import { assistantApi, type AssistantAdoption } from "@/api/assistant";
  * <p><b>AI 助手是侧栏而不是独立页</b>：任何分区下都能展开，切换分区不会丢掉对话。
  */
 const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
 const ui = useUiStore();
 
 const orderId = computed(() => Number(route.params.id));
 const loading = ref(true);
 const error = ref<string | null>(null);
-const forbidden = ref(false);
 const detail = ref<OrderDetail | null>(null);
 const timeline = ref<TimelineItem[]>([]);
 const quotes = ref<QuoteVersion[]>([]);
@@ -113,10 +113,10 @@ const deliveryPreparation = computed(() => {
   return null;
 });
 
-/** 其余动作：收进「更多操作」，包含当前不可执行的（附原因）。 */
+/** 有权限的其余动作收进「更多操作」，保留业务条件提示。 */
 const secondaryActions = computed<ActionCapability[]>(() =>
   (capability.value?.actions ?? []).filter((item) =>
-    item.code !== (primaryAction.value ?? deliveryPreparation.value)?.code
+    item.permitted && item.code !== (primaryAction.value ?? deliveryPreparation.value)?.code
   )
 );
 
@@ -147,9 +147,16 @@ const canQuoteSend = computed(() => auth.hasPerm("quote:send"));
 const canQuoteConfirm = computed(() => auth.hasPerm("quote:confirm"));
 const canInspect = computed(() => auth.hasPerm("qc:inspect"));
 const canQcReturn = computed(() => auth.hasPerm("qc:return"));
+const canReadDevice = computed(() => auth.hasPerm("device:read"));
+const canReadParts = computed(() => auth.hasPerm("part:read"));
+const canReadReport = computed(() => auth.hasPerm("report:read"));
+const canIssueReport = computed(() => auth.hasPerm("report:issue"));
 const canPartIssue = computed(() => auth.hasPerm("part:issue"));
 const canPartConsume = computed(() => auth.hasPerm("part:consume"));
 const canPartReturn = computed(() => auth.hasPerm("part:return"));
+const canManageParts = computed(() => canReadParts.value && (
+  canPartIssue.value || canPartConsume.value || canPartReturn.value
+));
 const canCaseRead = computed(() => auth.hasPerm("after_sales:read"));
 const canCaseCreate = computed(() => auth.hasPerm("after_sales:create"));
 const canCaseHandle = computed(() => auth.hasPerm("after_sales:handle"));
@@ -278,7 +285,9 @@ const tabs = computed(() => {
   ];
   const code = detail.value?.statusCode;
   const allowed = stageTabs(code);
-  return all.filter(({ key }) => (allowed?.includes(key) ?? true) && (key !== "aftersales" || canCaseRead.value));
+  return all.filter(({ key }) => (allowed?.includes(key) ?? true)
+    && (key !== "device" || canReadDevice.value)
+    && (key !== "aftersales" || canCaseRead.value));
 });
 
 // 阶段推进后原分区可能已不适用（例如报价确认后"诊断与维修"消失）：自动回到第一个可用分区，
@@ -356,30 +365,34 @@ function openAction(item: ActionCapability): void {
 }
 
 async function fetchAll(): Promise<void> {
+  const requestedOrderId = orderId.value;
   const [detailData, timelinePage, quotePage] = await Promise.all([
-    orderApi.detail(orderId.value),
-    orderApi.timeline(orderId.value, { current: 1, size: 100 }),
-    orderApi.quotes(orderId.value, { current: 1, size: 20 })
+    orderApi.detail(requestedOrderId),
+    orderApi.timeline(requestedOrderId, { current: 1, size: 100 }),
+    orderApi.quotes(requestedOrderId, { current: 1, size: 20 })
   ]);
+  if (orderId.value !== requestedOrderId) return;
   detail.value = detailData;
   timeline.value = timelinePage.records;
   quotes.value = quotePage.records;
 }
 
 async function load(): Promise<void> {
+  const requestedOrderId = orderId.value;
   loading.value = true;
   error.value = null;
-  forbidden.value = false;
+  detail.value = null;
   try {
     await fetchAll();
   } catch (ex) {
+    if (orderId.value !== requestedOrderId) return;
     if (ex instanceof ForbiddenError) {
-      forbidden.value = true;
+      await router.replace({ name: "orders" });
     } else {
       error.value = errorMessage(ex, { operation: "查看工单详情" });
     }
   } finally {
-    loading.value = false;
+    if (orderId.value === requestedOrderId) loading.value = false;
   }
 }
 
@@ -453,10 +466,14 @@ function onDialogSubmitted(): void {
  * 会瞬间消失，表单里填了一半的内容也会丢。刷新失败也不覆盖整页错误态。
  */
 async function refreshDetail(): Promise<void> {
+  const requestedOrderId = orderId.value;
   try {
     await fetchAll();
-  } catch {
-    // 静默失败：不把用户已经看到的页面替换成错误页
+  } catch (ex) {
+    if (ex instanceof ForbiddenError && orderId.value === requestedOrderId) {
+      detail.value = null;
+      await router.replace({ name: "orders" });
+    }
   }
 }
 
@@ -476,25 +493,7 @@ function actionReason(item: ActionCapability): string | null {
   if (item.enabled) {
     return item.riskHint;
   }
-  if (!item.permitted) {
-    return `需要「${roleLabel(item.permission)}」权限`;
-  }
   return item.blockers[0] ?? "当前阶段不可用";
-}
-
-const PERMISSION_LABELS: Record<string, string> = {
-  "diagnosis:write": "诊断录入",
-  "quote:confirm": "报价确认",
-  "repair:write": "维修记录",
-  "qc:inspect": "质检判定",
-  "qc:return": "质检退回",
-  "order:deliver": "交付",
-  "order:rollback": "回退",
-  "order:cancel": "撤单"
-};
-
-function roleLabel(permission: string): string {
-  return PERMISSION_LABELS[permission] ?? permission;
 }
 
 onMounted(async () => {
@@ -512,9 +511,6 @@ watch(orderId, () => void load());
 
     <LoadingState v-if="loading" variant="detail" :rows="8" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
-    <div v-else-if="forbidden" class="card">
-      <EmptyState icon="shield" title="无权查看该工单" description="工单不在当前账号的网点数据范围内。" />
-    </div>
 
     <template v-else-if="detail">
       <!-- 标题区：只放"我是谁、现在什么状态、下一步做什么" -->
@@ -737,7 +733,7 @@ watch(orderId, () => void load());
           </section>
 
           <!-- 设备结构 -->
-          <section v-else-if="tab === 'device'" id="panel-device" role="tabpanel" aria-labelledby="tab-device" class="stack">
+          <section v-else-if="tab === 'device' && canReadDevice" id="panel-device" role="tabpanel" aria-labelledby="tab-device" class="stack">
             <div v-if="canEditDevice">
               <AppButton variant="secondary" size="sm" @click="openDeviceEdit">修改设备型号与类型</AppButton>
             </div>
@@ -773,13 +769,14 @@ watch(orderId, () => void load());
           <!-- 报价与配件 -->
           <section v-else-if="tab === 'quote'" id="panel-quote" role="tabpanel" aria-labelledby="tab-quote" class="stack">
             <QuoteComposer
+              v-if="canQuoteCreate || canQuoteSend || canQuoteConfirm"
               :order-id="orderId"
               :order-version="detail.version"
               :quote-status-code="detail.quoteStatusCode"
               :allowed-actions="detail.allowedActions"
               :quotes="quotes"
               :can-draft="canQuoteCreate"
-              :can-read-parts="auth.hasPerm('part:read')"
+              :can-read-parts="canReadParts"
               :can-send="canQuoteSend"
               :can-confirm-customer="canQuoteConfirm"
               @refresh="refreshDetail"
@@ -822,6 +819,7 @@ watch(orderId, () => void load());
               description="检测结论提交后生成报价；未发现故障的工单无需报价。"
             />
             <PartLedgerPanel
+              v-if="canManageParts"
               :order-id="orderId"
               :order-version="detail.version"
               :can-reserve="canPartIssue"
@@ -865,7 +863,7 @@ watch(orderId, () => void load());
                 </table>
               </div>
             </section>
-            <section class="card">
+            <section v-if="canReadReport || canIssueReport" class="card">
               <div class="card-header">
                 <h2 class="card-title">维修报告</h2>
                 <span class="card-subtitle">签发后内容冻结</span>
@@ -880,10 +878,9 @@ watch(orderId, () => void load());
                     <span class="text-xs muted">V{{ report.versionNo }} · {{ reportStatusLabel(report.status) }}</span>
                   </div>
                   <div class="report__actions">
-                    <AppButton variant="secondary" size="sm" icon="file" @click="openReport(report)">查看</AppButton>
+                    <AppButton v-if="canReadReport" variant="secondary" size="sm" icon="file" @click="openReport(report)">查看</AppButton>
                     <AppButton
-                      v-if="report.status === 1"
-                      v-permission="'report:issue'"
+                      v-if="canIssueReport && report.status === 1"
                       variant="primary"
                       size="sm"
                       @click="requestIssue(report)"

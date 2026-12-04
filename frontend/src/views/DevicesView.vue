@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import { masterDataApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { DeviceItem } from "@/api/types";
@@ -8,7 +9,6 @@ import { deviceKindLabel } from "@/utils/deviceKind";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppModal from "@/components/ui/AppModal.vue";
 import DataTable, { type TableColumn } from "@/components/ui/DataTable.vue";
-import EmptyState from "@/components/ui/EmptyState.vue";
 import FilterBar from "@/components/ui/FilterBar.vue";
 import FormField from "@/components/ui/FormField.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
@@ -37,7 +37,7 @@ const total = ref(0);
 const pages = ref(0);
 const loading = ref(true);
 const error = ref<string | null>(null);
-const forbidden = ref(false);
+const router = useRouter();
 
 const selectedDeviceId = ref<number | null>(null);
 const selectedDevice = computed(() => records.value.find((item) => item.deviceId === selectedDeviceId.value));
@@ -47,7 +47,6 @@ const hasFilters = computed(() => sn.value.trim() !== "" || customerId.value.tri
 async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
-  forbidden.value = false;
   try {
     const parsedCustomer = customerId.value.trim() === "" ? undefined : Number(customerId.value);
     if (parsedCustomer !== undefined && (!Number.isInteger(parsedCustomer) || parsedCustomer <= 0)) {
@@ -69,7 +68,7 @@ async function load(): Promise<void> {
     pages.value = result.pages;
   } catch (ex) {
     if (ex instanceof ForbiddenError) {
-      forbidden.value = true;
+      await router.replace({ name: "workspace-home" });
     } else {
       error.value = errorMessage(ex, { operation: "查询设备档案" });
     }
@@ -136,12 +135,7 @@ onMounted(load);
       </template>
     </FilterBar>
 
-    <div v-if="forbidden" class="card">
-      <EmptyState icon="shield" title="无权查看设备" description="请联系系统管理员开通设备档案查看权限。" />
-    </div>
-
     <DataTable
-      v-else
       :columns="columns"
       :loading="loading"
       :error="error"

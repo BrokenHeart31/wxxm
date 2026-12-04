@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { partApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { PartItem, PartStockView } from "@/api/types";
@@ -10,7 +10,6 @@ import { formatMoney } from "@/utils/format";
 import { riskLevel, type InventoryRisk } from "@/utils/dashboard";
 import AppButton from "@/components/ui/AppButton.vue";
 import DataTable, { type TableColumn } from "@/components/ui/DataTable.vue";
-import EmptyState from "@/components/ui/EmptyState.vue";
 import FilterBar from "@/components/ui/FilterBar.vue";
 import FormField from "@/components/ui/FormField.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
@@ -50,7 +49,7 @@ const total = ref(0);
 const pages = ref(0);
 const loading = ref(true);
 const error = ref<string | null>(null);
-const forbidden = ref(false);
+const router = useRouter();
 const stockError = ref<string | null>(null);
 
 const hasFilters = computed(() => keyword.value.trim() !== "" || status.value !== "" || deviceKind.value !== "" || category.value.trim() !== "");
@@ -59,7 +58,6 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
   stockError.value = null;
-  forbidden.value = false;
   try {
     const result = await partApi.list({
       current: page.value,
@@ -90,7 +88,7 @@ async function load(): Promise<void> {
     pages.value = result.pages;
   } catch (ex) {
     if (ex instanceof ForbiddenError) {
-      forbidden.value = true;
+      await router.replace({ name: "workspace-home" });
     } else {
       error.value = errorMessage(ex, { operation: "查询配件库存" });
     }
@@ -162,12 +160,7 @@ onMounted(load);
       </template>
     </FilterBar>
 
-    <div v-if="forbidden" class="card">
-      <EmptyState icon="shield" title="无权查看库存" description="请联系服务经理或系统管理员核对网点库存查看权限。" />
-    </div>
-
     <DataTable
-      v-else
       :columns="columns"
       :loading="loading"
       :error="error ?? stockError"

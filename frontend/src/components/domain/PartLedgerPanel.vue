@@ -49,7 +49,8 @@ const qtyError = ref<string | null>(null);
 const selected = computed(() => parts.value.find((part) => part.partId === partId.value) ?? null);
 
 /** 四条动作的说明与权限（顺序固定，便于与后端四条端点一一对照）。 */
-const actions = computed<Array<{ kind: PartMovementKind; label: string; hint: string; allowed: boolean; tone: "primary" | "secondary" | "danger" }>>(() => [
+type LedgerAction = { kind: PartMovementKind; label: string; hint: string; allowed: boolean; tone: "primary" | "secondary" };
+const actions = computed(() => ([
   {
     kind: "reservations",
     label: "预留",
@@ -78,7 +79,7 @@ const actions = computed<Array<{ kind: PartMovementKind; label: string; hint: st
     allowed: props.canReserve,
     tone: "secondary"
   }
-]);
+] satisfies LedgerAction[]).filter((action) => action.allowed));
 
 let loadRequest = 0;
 
@@ -101,6 +102,7 @@ async function loadParts(): Promise<void> {
 watch([() => props.orderId, () => props.orderVersion, source], loadParts, { immediate: true });
 
 async function move(kind: PartMovementKind): Promise<void> {
+  if (!actions.value.some((action) => action.kind === kind)) return;
   if (partId.value === null) {
     error.value = "请先选择配件";
     return;
@@ -201,7 +203,7 @@ function labelOf(kind: PartMovementKind): string {
           <input class="control" id="pm-qty" v-model="qty" type="text" @input="qtyError = null" inputmode="decimal" />
         </FormField>
       </div>
-      <div v-if="source === 'ledger'" class="parts-form">
+      <div v-if="source === 'ledger' && (canReturn || canReserve)" class="parts-form">
         <FormField v-if="canReturn" label="退回原因" for-id="pm-return-reason">
           <select class="control" id="pm-return-reason" v-model="returnReason">
             <option value="1">换件失败</option>
@@ -236,14 +238,13 @@ function labelOf(kind: PartMovementKind): string {
           <AppButton
             :variant="action.tone"
             size="sm"
-            :disabled="!action.allowed || !partId || submitting !== null || (action.kind === 'reservations') !== (source === 'candidate')"
+            :disabled="!partId || submitting !== null || (action.kind === 'reservations') !== (source === 'candidate')"
             :loading="submitting === action.kind"
             @click="move(action.kind)"
           >
             {{ action.label }}
           </AppButton>
           <span class="parts-action__hint">{{ action.hint }}</span>
-          <span v-if="!action.allowed" class="parts-action__denied">无权限</span>
         </div>
       </div>
     </template>
@@ -257,9 +258,8 @@ function labelOf(kind: PartMovementKind): string {
 .form-error { color: var(--color-danger); font-size: var(--text-sm); }
 .result { color: var(--color-success-text); font-size: var(--text-sm); }
 .parts-actions { display: flex; flex-direction: column; gap: var(--space-2); border-top: var(--border-width) solid var(--color-border); padding-top: var(--space-3); }
-.parts-action { display: grid; grid-template-columns: 96px 1fr auto; gap: var(--space-3); align-items: center; }
+.parts-action { display: grid; grid-template-columns: 96px 1fr; gap: var(--space-3); align-items: center; }
 .parts-action__hint { color: var(--color-text-tertiary); font-size: var(--text-xs); }
-.parts-action__denied { color: var(--color-danger); font-size: var(--text-xs); }
 @media (max-width: 720px) {
   .parts-form { grid-template-columns: 1fr; }
   .parts-action { grid-template-columns: 1fr; gap: var(--space-1); }

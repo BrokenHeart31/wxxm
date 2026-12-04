@@ -16,13 +16,13 @@ test("建单缺少型号，提示贴近对应字段并保留已填写内容", as
   await page.screenshot({ path: testInfo.outputPath("create-field-error.png") });
 });
 
-test("设备档案权限失败和系统异常提供用户可执行的指引", async ({ page }, testInfo) => {
+test("设备档案遭服务端拒绝后离开受限页面，系统异常提供处理指引", async ({ page }, testInfo) => {
   await loginAs(page, "admin");
   await page.route(/\/api\/devices\?/, (route) => route.fulfill({ status: 403, json: { code: 403, msg: "缺少 device:read" } }));
   await page.goto("/devices");
-  const denied = page.getByText("请联系系统管理员开通设备档案查看权限。", { exact: true });
-  await expect(denied).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("device-access-denied.png") });
+  await expect(page).toHaveURL(/\/workspace$/);
+  await expect(page.getByRole("heading", { name: "工作台", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "设备档案", exact: true })).toHaveCount(0);
 
   await page.route("**/api/admin/config", (route) => route.fulfill({ status: 503, json: { code: 500, msg: "SQL error: stacktrace" } }));
   await page.goto("/system/config");
