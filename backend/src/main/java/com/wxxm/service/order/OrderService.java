@@ -8,7 +8,6 @@ import com.wxxm.common.PhoneMasker;
 import com.wxxm.common.RequestIds;
 import com.wxxm.common.TimeFormats;
 import com.wxxm.common.audit.AuditActor;
-import com.wxxm.common.exception.ActiveOrderExistsException;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.BusinessException;
 import com.wxxm.common.exception.ConflictException;
@@ -111,6 +110,7 @@ public class OrderService {
     private final OrderNoGenerator orderNoGenerator;
     private final OrderActionGuard actionGuard;
     private final OrderAccessGuard accessGuard;
+    private final DeviceOrderGuard deviceOrderGuard;
     private final CustomerService customerService;
     private final DeviceService deviceService;
     private final CustomerMapper customerMapper;
@@ -134,6 +134,7 @@ public class OrderService {
                         OrderNoGenerator orderNoGenerator,
                         OrderActionGuard actionGuard,
                         OrderAccessGuard accessGuard,
+                        DeviceOrderGuard deviceOrderGuard,
                         CustomerService customerService,
                         DeviceService deviceService,
                         CustomerMapper customerMapper,
@@ -156,6 +157,7 @@ public class OrderService {
         this.orderNoGenerator = orderNoGenerator;
         this.actionGuard = actionGuard;
         this.accessGuard = accessGuard;
+        this.deviceOrderGuard = deviceOrderGuard;
         this.customerService = customerService;
         this.deviceService = deviceService;
         this.customerMapper = customerMapper;
@@ -200,6 +202,7 @@ public class OrderService {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_ORDER_CREATE, idemKey,
                 "POST", "/api/orders", rawBody, "repair_order");
         if (ticket.replay()) {
+            accessGuard.requireWrite(accessGuard.requireExisting(ticket.resourceId()), principal);
             return ticket.replayData();
         }
         JsonNode root = JsonBody.object(rawBody);
@@ -243,7 +246,7 @@ public class OrderService {
         // 顺序很重要——先锁设备行，再查活动工单。反过来就是典型的 check-then-insert 竞态：
         // 两个请求都查到"没有活动工单"，然后都插入成功。
         // 锁住设备行后，第二个请求会在这一行上等第一个事务提交，再查时就能看到刚插入的单。
-        requireNoActiveOrder(device.id);
+        deviceOrderGuard.requireNoActiveOrder(device.id, principal);
 
         String faultDesc = JsonBody.requiredStr(root, "faultDesc", 1000);
 
@@ -293,37 +296,6 @@ public class OrderService {
                 OrderStateMachine.allowedActionCodes(OrderStatus.RECEIVED));
         actionGuard.succeed(ticket, response, "repair_order", order.id);
         return response;
-    }
-
-    /**
-     * 断言这台设备没有未结束的工单（`ADR-0090` / `R115`）。
-     *
-     * <p><b>并发语义</b>：本方法在 {@code create} 的事务内先对 `device` 行取 `FOR UPDATE`，
-     * 再查 `repair_order`。同一设备的两个并发建单会在设备行上串行化：
-     * 后到者阻塞到先到者提交，随后一定能查到先到者插入的工单并拒绝。
-     *
-     * <p><b>为什么不是"先查后插"</b>：那样两个请求都能查到 0 行，然后双双插入成功——
-     * 这正是 R115 想解决的重复工单。
-     *
-     * <p><b>为什么不加唯一索引</b>：历史数据里已有两张同设备活动工单（审计见
-     * `db/verify/duplicate-active-orders.sql` 的输出），直接加唯一键会让迁移失败；
-     * 唯一的替代是"迁移时自动撤掉其中一张"，那等于用 DDL 改业务事实。见 ADR-0090 §4。
-     *
-     * @param deviceId 设备 id
-     * @throws ActiveOrderExistsException 已有未结束工单（409 + `ACTIVE_ORDER_EXISTS`）
-     */
-    private void requireNoActiveOrder(Long deviceId) {
-        Device locked = deviceMapper.lockActiveById(deviceId);
-        if (locked == null) {
-            // 设备刚被并发软删：当作参数问题，避免把 NPE 抛成 500
-            throw new BadRequestException("设备不存在或已删除");
-        }
-        RepairOrder active = repairOrderMapper.findActiveByDeviceId(deviceId);
-        if (active != null) {
-            OrderStatus status = OrderStatus.of(active.status);
-            throw new ActiveOrderExistsException(active.id, active.orderNo, status.getCode(),
-                    status.getLabel());
-        }
     }
 
     private void validateSourceOrder(Long sourceOrderId, Long customerId) {

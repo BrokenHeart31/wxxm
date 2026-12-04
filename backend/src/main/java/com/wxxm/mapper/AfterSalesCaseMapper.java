@@ -66,6 +66,9 @@ public interface AfterSalesCaseMapper {
     @Select("SELECT " + COLUMNS + " FROM after_sales_case WHERE id = #{id}")
     AfterSalesCase findEntityById(@Param("id") Long id);
 
+    @Select("SELECT " + COLUMNS + " FROM after_sales_case WHERE id = #{id} FOR UPDATE")
+    AfterSalesCase lockEntityById(@Param("id") Long id);
+
     /**
      * 按主键读取投影行（`ApprovalService` 的退款审批前置、`OrderService` 的 `sourceCaseId` 校验用）。
      *

@@ -37,6 +37,21 @@ class OrderCreateIT extends AbstractOrderItSupport {
         return login(USERNAME_CS);
     }
 
+    @Test
+    void duplicateAtAnotherBranchReturnsOnlyConflictReason() throws Exception {
+        String intake = csToken();
+        String request = createBody("13900010008", "SN-IT-OC-8");
+        mvc.perform(postJson("/orders", intake, newIdemKey(), request))
+                .andExpect(jsonPath("$.code").value(0));
+        createUser(USER_CS + 1, "it_oc_cs_other", 2L, "CS");
+        mvc.perform(postJson("/orders", login("it_oc_cs_other"), newIdemKey(), request))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.data.reason").value("ACTIVE_ORDER_EXISTS"))
+                .andExpect(jsonPath("$.data.orderId").doesNotExist())
+                .andExpect(jsonPath("$.data.orderNo").doesNotExist())
+                .andExpect(jsonPath("$.data.statusCode").doesNotExist());
+    }
+
     private static String createBody(String phone, String sn) {
         return """
                 {

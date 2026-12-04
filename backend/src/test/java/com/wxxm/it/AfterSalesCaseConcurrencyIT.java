@@ -47,16 +47,16 @@ class AfterSalesCaseConcurrencyIT extends AbstractOrderItSupport {
     @AfterEach
     void cleanup() {
         for (String key : idemKeys) {
-            jdbc.update("DELETE FROM idempotency_record WHERE scope LIKE 'case:%' AND idem_key = ?", key);
+            jdbc.update("DELETE FROM idempotency_record WHERE idem_key = ?", key);
         }
         idemKeys.clear();
         jdbc.update("""
                 DELETE FROM order_status_log
                  WHERE order_id = ?
-                    OR order_id IN (SELECT id FROM repair_order WHERE related_order_id = ?)
-                """, ORDER_ID, ORDER_ID);
+                    OR order_id IN (SELECT id FROM repair_order WHERE device_id = ?)
+                """, ORDER_ID, DEVICE_ID);
         jdbc.update("DELETE FROM after_sales_case WHERE order_id = ?", ORDER_ID);
-        jdbc.update("DELETE FROM repair_order WHERE id = ? OR related_order_id = ?", ORDER_ID, ORDER_ID);
+        jdbc.update("DELETE FROM repair_order WHERE device_id = ?", DEVICE_ID);
         jdbc.update("DELETE FROM device WHERE id = ?", DEVICE_ID);
         jdbc.update("DELETE FROM customer WHERE id = ?", CUSTOMER_ID);
         jdbc.update("DELETE FROM sys_user_role WHERE user_id = ?", USER_ID);
@@ -159,6 +159,34 @@ class AfterSalesCaseConcurrencyIT extends AbstractOrderItSupport {
 
     private static long countSuccess(List<Outcome> outcomes) {
         return outcomes.stream().filter(outcome -> outcome.code() == 0).count();
+    }
+
+    @Test
+    void regularIntakeAndReworkShareTheDeviceLock() throws Exception {
+        String token = prepare();
+        long caseId = openCase(token, "REWORK");
+        mvc.perform(postJson("/after-sales-cases/" + caseId + "/actions", token, newIdemKey(),
+                "{\"action\":\"START\",\"requestId\":\"req-as-race-start\"}")).andReturn();
+        String body = """
+                {"customerId":%d,"device":{"brand":"IT","model":"IT","sn":"SN-IT-AS-CONC-1"},
+                 "faultDesc":"同一设备普通报修","requestId":"req-as-race-order"}
+                """.formatted(CUSTOMER_ID);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        String key = newIdemKey();
+        idemKeys.add(key);
+        Callable<Outcome> intake = () -> {
+            ready.countDown();
+            go.await(10, TimeUnit.SECONDS);
+            return outcome(mvc.perform(postJson("/orders", token, key, body)).andReturn());
+        };
+        List<Outcome> outcomes = race(List.of(intake, actionTask(token, caseId,
+                "{\"action\":\"CLOSE\",\"closeNote\":\"确认返修\",\"requestId\":\"req-as-race-rework\"}", ready, go)), ready, go);
+        assertThat(countSuccess(outcomes)).as("并发写入结果：%s", outcomes).isEqualTo(1);
+        assertThat(outcomes).anyMatch(result -> result.httpStatus() == 409 && result.code() == 4202);
+        assertThat(jdbc.queryForObject(
+                "SELECT COUNT(*) FROM repair_order WHERE device_id = ? AND status NOT IN (70,80)",
+                Long.class, DEVICE_ID)).isEqualTo(1);
     }
 
     @Test

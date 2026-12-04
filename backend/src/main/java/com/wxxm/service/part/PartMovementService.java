@@ -106,14 +106,13 @@ public class PartMovementService {
     public Object reserve(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_PART_RESERVE, idemKey,
                 "POST", "/api/orders/" + orderId + "/parts/reservations", rawBody, "part_stock_txn");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, RESERVE_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireStatus(order, RESERVE_STATUS, false, "预留");
         Device device = deviceMapper.findActiveById(order.deviceId);
         Integer expectedVersion = JsonBody.intOrNull(root, "expectedVersion");
@@ -144,14 +143,13 @@ public class PartMovementService {
     public Object consume(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_PART_CONSUME, idemKey,
                 "POST", "/api/orders/" + orderId + "/parts/consumptions", rawBody, "part_stock_txn");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, CONSUME_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireStatus(order, CONSUME_STATUS, false, "消耗");
         List<Item> items = parseItems(root);
         List<PartMovementLine> lines = new ArrayList<>(items.size());
@@ -174,16 +172,15 @@ public class PartMovementService {
     public Object returnStock(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_PART_RETURN, idemKey,
                 "POST", "/api/orders/" + orderId + "/parts/returns", rawBody, "part_stock_txn");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, RETURN_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
         int reasonCode = requireReason(root, true);
         String reasonNote = requireReasonNote(root, reasonCode);
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireStatus(order, RETURN_STATUS, false, "退回");
         List<Item> items = parseItems(root);
         List<PartMovementLine> lines = new ArrayList<>(items.size());
@@ -209,17 +206,16 @@ public class PartMovementService {
     public Object release(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_PART_RELEASE, idemKey,
                 "POST", "/api/orders/" + orderId + "/parts/releases", rawBody, "part_stock_txn");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, RELEASE_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
         // 省略 → 4（其他）；显式传入必须 1~4
         int reasonCode = requireReason(root, false);
         String reasonNote = requireReasonNote(root, reasonCode);
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireStatus(order, RELEASE_STATUS, true, "释放");
         List<Item> items = parseItems(root);
         List<PartMovementLine> lines = new ArrayList<>(items.size());

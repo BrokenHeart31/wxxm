@@ -32,6 +32,8 @@
 | ⑬ | 自动化测试名 | `shouldCreateOrderAtS10`、`shouldReuseDeviceBySn`、`shouldCreateCustomerWhenPhoneAbsent`、`shouldRejectForeignAttachmentOnCreate`、`shouldDeriveOrderFromCancelledOrderWithin24h`、`shouldRejectDeriveWhenSourceNotCancelled`、`shouldReplaySameIdempotencyKeyWithoutSecondOrder`、`shouldRejectSameKeyDifferentBodyWith422` |
 | ⑭ | 字段映射 | `customer.name→customer.name`、`customer.phone→customer.phone`、`customer.type→customer.type`、`device.brand→device.brand`、`device.model→device.model`、`device.sn→device.sn`、`device.purchaseDate→device.purchase_date`、`device.purchaseChannel→device.purchase_channel`、`device.warrantyMonths→device.warranty_months`、`faultDesc→repair_order.fault_desc`、`sourceOrderId→repair_order.related_order_id`、`sourceCaseId→repair_order.source_case_id`、`orderNo→repair_order.order_no`、`statusCode→repair_order.status` |
 
+普通报修和售后返修派生共用设备级互斥。已有活动工单时返回 HTTP `409`、业务码 `4202` 和 `data.reason=ACTIVE_ORDER_EXISTS`。调用者在已有工单的读取范围内时，`data` 附带 `orderId`、`orderNo`、`statusCode` 和 `statusLabel`。其他调用者只收到原因和处理提示。
+
 **`order_no` 形态**：`WX` + `yyyyMMdd` + 6 位**全局**当日序号（`order_seq`，左补零），`VARCHAR(32)` 内（实际 16 字符）。**不解析、不排序、不复用已取消单的号**。序号是全局的而非按网点（`ADR-0084`）：`order_no` 有全局唯一键，按网点发号会让两个网点在同一天撞号。
 
 ---

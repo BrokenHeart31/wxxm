@@ -252,7 +252,7 @@ async function submit(): Promise<void> {
     emit("close");
     void router.push(`/orders/${created.orderId}`);
   } catch (ex) {
-    if (ex instanceof ApiError && ex.reason === "ACTIVE_ORDER_EXISTS" && ex.data) {
+    if (ex instanceof ApiError && ex.reason === "ACTIVE_ORDER_EXISTS" && typeof ex.data?.orderId === "number") {
       const data = ex.data as Record<string, unknown>;
       activeOrderConflict.value = {
         orderId: Number(data.orderId),

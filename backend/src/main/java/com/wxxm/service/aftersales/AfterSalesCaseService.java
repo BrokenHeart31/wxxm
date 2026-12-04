@@ -23,6 +23,7 @@ import com.wxxm.mapper.AttachmentMapper;
 import com.wxxm.mapper.RepairOrderMapper;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.approval.ApprovalService;
+import com.wxxm.service.order.DeviceOrderGuard;
 import com.wxxm.service.order.OrderAccessGuard;
 import com.wxxm.service.order.OrderActionGuard;
 import com.wxxm.service.order.OrderNoGenerator;
@@ -36,6 +37,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
@@ -110,6 +112,7 @@ public class AfterSalesCaseService {
     private final OrderNoGenerator orderNoGenerator;
     private final OrderActionGuard actionGuard;
     private final OrderAccessGuard accessGuard;
+    private final DeviceOrderGuard deviceOrderGuard;
     private final OrderStatusLogWriter logWriter;
 
     public AfterSalesCaseService(AfterSalesCaseMapper caseMapper,
@@ -119,6 +122,7 @@ public class AfterSalesCaseService {
                                  OrderNoGenerator orderNoGenerator,
                                  OrderActionGuard actionGuard,
                                  OrderAccessGuard accessGuard,
+                                 DeviceOrderGuard deviceOrderGuard,
                                  OrderStatusLogWriter logWriter) {
         this.caseMapper = caseMapper;
         this.repairOrderMapper = repairOrderMapper;
@@ -127,6 +131,7 @@ public class AfterSalesCaseService {
         this.orderNoGenerator = orderNoGenerator;
         this.actionGuard = actionGuard;
         this.accessGuard = accessGuard;
+        this.deviceOrderGuard = deviceOrderGuard;
         this.logWriter = logWriter;
     }
 
@@ -148,9 +153,6 @@ public class AfterSalesCaseService {
     public Object create(String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_CASE_CREATE, idemKey,
                 "POST", "/api/after-sales-cases", rawBody, "after_sales_case");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
 
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, CREATE_ALLOWED, "请求体");
@@ -174,6 +176,10 @@ public class AfterSalesCaseService {
         // ④ 权限：REFUND 另需 finance:refund（缺 → 真实 403，不是 200+code）
         if (type == TYPE_REFUND) {
             requirePermission(principal, "finance:refund", "创建退款事件");
+        }
+
+        if (ticket.replay()) {
+            return ticket.replayData();
         }
 
         // ⑤ 原单必须已交付/已取消（售后只在终态单上开）
@@ -317,13 +323,10 @@ public class AfterSalesCaseService {
      * @param principal 已认证主体
      * @return {@link CaseActionVO}，或幂等回放的首次响应
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Object act(Long caseId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_CASE_ACTION, idemKey,
                 "POST", "/api/after-sales-cases/" + caseId + "/actions", rawBody, "after_sales_case");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
 
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, ACTION_ALLOWED, "请求体");
@@ -337,6 +340,11 @@ public class AfterSalesCaseService {
         AfterSalesCase current = requireCase(caseId);
         RepairOrder original = accessGuard.requireExisting(current.orderId);
         accessGuard.requireWrite(original, principal);
+
+        if (ticket.replay()) {
+            requireClosePermission(action, current.type, principal);
+            return ticket.replayData();
+        }
 
         // ③ 终态：任何动作一律 4402（DB 触发器同时冻结，两道防线）
         CaseStatus from = CaseStatus.of(current.status);
@@ -366,13 +374,13 @@ public class AfterSalesCaseService {
         }
 
         // ⑥ 类型相关的额外权限与前置
+        requireClosePermission(action, current.type, principal);
         if (action == CaseAction.CLOSE && current.type == TYPE_REFUND) {
-            requirePermission(principal, "finance:refund", "关闭退款事件");
             requireRefundApproval(caseId, approvalId);
         }
         Long newOrderId = null;
         if (action == CaseAction.CLOSE && current.type == TYPE_REWORK) {
-            requirePermission(principal, "order:create", "关闭返修事件（派生新单）");
+            deviceOrderGuard.requireNoActiveOrder(original.deviceId, principal);
             // 新单必须先 INSERT 拿到 id：终态后触发器禁止再改本行，new_order_id 只能一次写全
             newOrderId = createReworkOrder(current, original, requestId);
         }
@@ -525,7 +533,7 @@ public class AfterSalesCaseService {
     // ================================================================ 辅助
 
     private AfterSalesCase requireCase(Long caseId) {
-        AfterSalesCase row = caseMapper.findEntityById(caseId);
+        AfterSalesCase row = caseMapper.lockEntityById(caseId);
         if (row == null) {
             throw new NotFoundException("售后事件不存在");
         }
@@ -542,6 +550,15 @@ public class AfterSalesCaseService {
     }
 
     /** 权限判定：`principal.perms()` 是令牌 claims 快照（`ADR-0048`），最坏 30 分钟延迟。 */
+    private static void requireClosePermission(CaseAction action, int type, AuthPrincipal principal) {
+        if (action == CaseAction.CLOSE && type == TYPE_REFUND) {
+            requirePermission(principal, "finance:refund", "关闭退款事件");
+        }
+        if (action == CaseAction.CLOSE && type == TYPE_REWORK) {
+            requirePermission(principal, "order:create", "关闭返修事件");
+        }
+    }
+
     private static void requirePermission(AuthPrincipal principal, String permission, String what) {
         if (principal == null || principal.perms() == null || !principal.perms().contains(permission)) {
             throw new ForbiddenException(what + "需要权限：" + permission);

@@ -161,7 +161,7 @@ public class ReservationReleaser {
             throw bizKeyConflict(bizKey);
         }
         PartStock stock = lockedStock != null ? lockedStock
-                : partStockMapper.findByPartAndBranch(partId, branchId);
+                : partStockMapper.findByPartAndBranchForUpdate(partId, branchId);
         if (stock == null) {
             // 有流水却无余额行：数据不一致，属于必须暴露的缺陷（不是静默跳过）
             throw new BusinessException(ApiCode.PRECONDITION_FAILED,

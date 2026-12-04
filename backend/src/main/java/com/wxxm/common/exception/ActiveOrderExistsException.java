@@ -24,6 +24,11 @@ public class ActiveOrderExistsException extends ApiException {
 
     private final Object data;
 
+    public ActiveOrderExistsException() {
+        super(ApiCode.DUPLICATE_OPERATION, "这台设备有未结束的工单，请联系服务经理核对处理进度后再建单");
+        data = Map.of("reason", REASON);
+    }
+
     /**
      * @param orderId    已有活动工单 id
      * @param orderNo    已有活动工单单号（业务可见标识）

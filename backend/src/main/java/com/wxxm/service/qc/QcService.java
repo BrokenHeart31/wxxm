@@ -96,9 +96,6 @@ public class QcService {
     public Object submit(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_ORDER_QC, idemKey,
                 "POST", "/api/orders/" + orderId + "/qc", rawBody, "qc_check");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
 
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, ALLOWED, "请求体");
@@ -107,8 +104,10 @@ public class QcService {
         List<Long> attachmentIds = readAttachmentIds(root);
 
         // ② 资源存在 + 数据范围（越权是 403，不泄露工单存在性给客户主体）
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
 
         // ⑥ 状态前置：只有 S50
         requireQcPending(order);

@@ -181,8 +181,7 @@ public class OrderActionService {
         JsonBody.rejectUnknown(payload, payloadAllowed(action), "payload");
 
         // ② 资源与写入范围。回放同样校验当前授权，合法重试仍可回放终态响应。
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
         if (ticket.replay()) {
             requirePermission(principal, action.getPermissionCode());
             return ticket.replayData();

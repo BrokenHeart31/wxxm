@@ -118,15 +118,14 @@ public class DiagnosisService {
     public Object create(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_ORDER_DIAGNOSIS, idemKey,
                 "POST", "/api/orders/" + orderId + "/diagnoses", rawBody, "diagnosis_revision");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
 
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         OrderStatus current = OrderStatus.of(order.status);
         if (current.isTerminal()) {
             // 非迁移端点：HTTP 200 + 4102（ADR-0052 不改变本行语义）

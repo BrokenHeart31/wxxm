@@ -42,7 +42,8 @@ class OrderFaultPartIT extends AbstractOrderItSupport {
         createCustomer(customerId, "IT 故障部件客户", "13988000001");
         long deviceId = 9_880_301L;
         createDevice(deviceId, customerId, "IT-FP-SN-0001", null, null, null);
-        jdbc.update("UPDATE device SET brand = ?, model = ? WHERE id = ?", "Apple", "iPhone 15", deviceId);
+        jdbc.update("UPDATE device SET brand = ?, model = ?, device_kind = ? WHERE id = ?",
+                "Apple", "iPhone 15", "PHONE", deviceId);
         return createOrder(ORDER, customerId, deviceId, BRANCH_MAIN, orderStatus, 0, null, 0);
     }
 

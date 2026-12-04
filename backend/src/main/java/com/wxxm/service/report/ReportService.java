@@ -124,9 +124,6 @@ public class ReportService {
     public Object generate(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_REPORT_GENERATE, idemKey,
                 "POST", "/api/orders/" + orderId + "/reports", rawBody, "report_version");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
 
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, GENERATE_ALLOWED, "请求体");
@@ -137,8 +134,10 @@ public class ReportService {
         }
         // templateCode 是只读字段：允许出现但**不读它的值**（服务端按 repair_order.nff 决定）
 
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireGeneratable(order);
 
         int currentVersion = order.version == null ? 0 : order.version;
@@ -279,14 +278,13 @@ public class ReportService {
     public Object issue(Long orderId, Long reportId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_REPORT_ISSUE, idemKey,
                 "POST", "/api/orders/" + orderId + "/reports/" + reportId + "/issue", rawBody, "report_version");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, ISSUE_ALLOWED, "请求体（签发为空体，不接受任何快照/内容字段）");
 
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireIssuable(order);
 
         ReportVersion report = reportId == null ? null : reportVersionMapper.findById(reportId);

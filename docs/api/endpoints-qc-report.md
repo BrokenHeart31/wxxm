@@ -189,6 +189,8 @@ generatedBy, generatedAt
 
 ---
 
+返修结案派生前锁定设备，并与普通报修共用活动工单前置。冲突返回 HTTP `409`、业务码 `4202` 和 `data.reason=ACTIVE_ORDER_EXISTS`，事件状态、派生链接、库存与业务流水保持原值。已有工单字段按[建单契约](endpoints-order.md#1-post-apiorders-建单s10)的读取权限裁剪。
+
 ## 8. `GET /api/after-sales-cases` 售后事件列表
 
 | # | 项 | 内容 |

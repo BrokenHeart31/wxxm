@@ -135,9 +135,6 @@ public class QuoteService {
     public Object create(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_QUOTE_CREATE, idemKey,
                 "POST", "/api/orders/" + orderId + "/quotes", rawBody, "quote_version");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, CREATE_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
@@ -146,8 +143,10 @@ public class QuoteService {
             throw new BadRequestException("expectedVersion 必填");
         }
 
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireState(order, OrderStatus.PENDING_APPROVAL, "只有 S30 才能创建报价");
         if (order.warrantyStatus == null || order.warrantyStatus == 0) {
             throw new BusinessException(ApiCode.PRECONDITION_FAILED, "保修状态未定，不得报价");
@@ -474,9 +473,6 @@ public class QuoteService {
     public Object send(Long orderId, Long versionId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_QUOTE_SEND, idemKey,
                 "POST", "/api/orders/" + orderId + "/quotes/" + versionId + "/send", rawBody, "quote_version");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, SEND_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
@@ -484,8 +480,10 @@ public class QuoteService {
         if (expectedVersion == null) {
             throw new BadRequestException("expectedVersion 必填");
         }
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireState(order, OrderStatus.PENDING_APPROVAL, "只有 S30 才能发送报价");
         QuoteVersion version = requireVersionOfOrder(orderId, versionId);
         if (version.status == null || version.status != 1) {
@@ -539,9 +537,6 @@ public class QuoteService {
     public Object reject(Long orderId, Long versionId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_QUOTE_REJECT, idemKey,
                 "POST", "/api/orders/" + orderId + "/quotes/" + versionId + "/reject", rawBody, "quote_version");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, REJECT_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
@@ -550,7 +545,7 @@ public class QuoteService {
         if (expectedVersion == null) {
             throw new BadRequestException("expectedVersion 必填");
         }
-        RepairOrder order = accessGuard.requireExisting(orderId);
+        RepairOrder order = accessGuard.lockExisting(orderId);
         // 员工持 quote:confirm 代客拒绝；客户本人持 quote:reject:self（令牌 scope）
         if (principal == null) {
             throw new ForbiddenException("未认证");
@@ -562,6 +557,9 @@ public class QuoteService {
             accessGuard.requireWrite(order, principal);
         } else if (!principal.id().equals(order.customerId)) {
             throw new ForbiddenException("客户只能拒绝自己的报价");
+        }
+        if (ticket.replay()) {
+            return ticket.replayData();
         }
         requireState(order, OrderStatus.PENDING_APPROVAL, "只有 S30 才能拒绝报价");
         QuoteVersion version = requireVersionOfOrder(orderId, versionId);

@@ -441,6 +441,8 @@ Content-Type: application/json;charset=UTF-8
 | 任一情形且 `expires_at < NOW(3)` | 窗口已过 | 同事务 `DELETE` 旧行 → 重新 `INSERT`（`PROCESSING`）→ 当新请求处理（`C-09`） |
 | `status=3 FAILED` | 业务失败 | **本设计从不写入**（只落 `SUCCEEDED`）；读到按 `IDEMPOTENCY_IN_PROGRESS` 处理（历史脏数据兜底） |
 
+历史成功响应仍受当前主体和数据范围约束。同键同体命中回放时，服务端按当前授权核对目标业务对象及端点所需的额外权限，再返回首次响应。建单回放使用幂等记录的资源指针。已经结束的合法业务可在去重窗口内回放。
+
 ### 5.5 与 `part_stock_txn.biz_key` 的双层关系（`C16`）
 
 - **外层**（整请求）：`idempotency_record(scope, idem_key)` —— 挡住"客户端重发同一请求"。
