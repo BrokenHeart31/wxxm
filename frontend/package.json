@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --port 5174 --strictPort",
     "build": "vue-tsc --noEmit && vite build",
+    "build:release": "node ../tools/models/check-release.mjs public/assets/repair-models && npm run build && node ../tools/models/check-release.mjs dist/assets/repair-models",
     "typecheck": "vue-tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

@@ -21,22 +21,22 @@ const PHONE_OFFSETS: Record<string, Offset> = {
 };
 
 const ASSETS: Record<DeviceKind, { name: string; offsets: Record<string, Offset> }> = {
-  PHONE: { name: "phone-generic-v1", offsets: PHONE_OFFSETS },
+  PHONE: { name: "phone-generic-v2", offsets: PHONE_OFFSETS },
   TABLET: {
-    name: "tablet-generic-v1",
+    name: "tablet-generic-v2",
     offsets: {
       display: [-11, 7, 11],
       "chassis-middle": [0, 0, -2],
       "back-cover": [12, -4, -9],
-      mainboard: [4, 9, 5],
-      battery: [1, -9, 7],
+      mainboard: [-4, 9, 5],
+      battery: [4, -6, 7],
       "tablet-speakers": [7, -6, -2],
       "charging-port": [-4, -8, 2],
       "rear-camera": [4, 9, 3],
     },
   },
   LAPTOP: {
-    name: "laptop-generic-v1",
+    name: "laptop-generic-v2",
     offsets: {
       "laptop-display": [-2, 11, -6],
       "chassis-bottom": [0, -7, 3],
@@ -65,8 +65,13 @@ export async function loadDeviceAsset(kind: DeviceKind, signal: AbortSignal): Pr
   const bytes = await response.arrayBuffer();
   if (bytes.byteLength < 20 || new DataView(bytes).getUint32(0, true) !== 0x46546c67) return null;
   const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
+  const loader = new GLTFLoader();
+  if (kind !== "PHONE") {
+    const { MeshoptDecoder } = await import("three/addons/libs/meshopt_decoder.module.js");
+    loader.setMeshoptDecoder(MeshoptDecoder);
+  }
   signal.throwIfAborted();
-  const { scene } = await new GLTFLoader().parseAsync(bytes, "");
+  const { scene } = await loader.parseAsync(bytes, "");
   try {
     signal.throwIfAborted();
     const asset = scene.getObjectByName(name);

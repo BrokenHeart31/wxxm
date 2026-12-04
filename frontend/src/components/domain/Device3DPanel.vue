@@ -12,7 +12,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { RouterLink } from "vue-router";
-import { laptopAssetCredit, PART_INDEX, partInfo } from "@/three/catalog3d";
+import { deviceAssetCredits, PART_INDEX, partInfo } from "@/three/catalog3d";
 import { deviceKindLabel, type DeviceKind } from "@/utils/deviceKind";
 import type { DeviceScene, ScreenPoint } from "@/three/DeviceScene";
 import { isLowPowerDevice } from "@/motion/gsap";
@@ -395,9 +395,12 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
       <div class="viewer__switches">
         <span class="viewer__kind">{{ kindLabel }}</span>
         <span class="viewer__badge" :data-asset-source="assetLoaded ? 'glb' : 'parts'">通用结构示意，部件布局以实际设备为准。</span>
-        <span v-if="assetLoaded && kind === 'LAPTOP'" class="viewer__kind">
-          改编自 <a :href="laptopAssetCredit.source" target="_blank" rel="noopener">Framework Computer CAD</a>
-          · <a :href="laptopAssetCredit.license" target="_blank" rel="noopener">CC BY 4.0</a>
+        <span v-if="assetLoaded" class="viewer__kind">
+          改编自
+          <template v-for="source in deviceAssetCredits[kind].sources" :key="source.url">
+            <a :href="source.url" target="_blank" rel="noopener">{{ source.label }}</a> ·
+          </template>
+          <a :href="deviceAssetCredits[kind].license.url" target="_blank" rel="noopener">{{ deviceAssetCredits[kind].license.label }}</a>
         </span>
       </div>
     </header>
@@ -480,7 +483,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
         </div>
 
         <!-- 热点：由 3D 投影驱动，随相机变化 -->
-        <template v-if="!loading && !failed">
+        <template v-if="!loading && !failed && !isolated">
           <button
             v-for="id in hotspotIds"
             :key="id"
@@ -697,7 +700,6 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 
 <style scoped>
 .viewer {
-  --stage-bg: #070d0e;
   display: flex;
   flex-direction: column;
   background: var(--color-surface);
@@ -728,7 +730,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   font-family: var(--font-mono);
   font-size: 10px;
 }
-.viewer__switches { display: flex; align-items: center; gap: var(--space-3); }
+.viewer__switches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .viewer__kind { color: var(--color-text-secondary); font-size: var(--text-xs); white-space: nowrap; }
 .viewer__badge {
   padding: 3px 8px;
@@ -744,7 +746,10 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   grid-template-columns: 210px minmax(0, 1fr) 304px;
   min-height: 520px;
 }
-.viewer--compact .viewer__grid { min-height: 420px; }
+.viewer--compact .viewer__grid {
+  grid-template-columns: minmax(132px, 1fr) minmax(0, 3fr) minmax(168px, 1.3fr);
+  min-height: 420px;
+}
 
 /* ---------------- 部件清单 ---------------- */
 .parts {
@@ -919,25 +924,15 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 /* ---------------- 3D 视口 ---------------- */
 .stage {
   position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   min-height: 480px;
-  background:
-    radial-gradient(120% 90% at 50% 8%, rgba(47, 208, 178, 0.16), transparent 62%),
-    linear-gradient(180deg, #0b1415 0%, var(--stage-bg) 100%);
+  background: var(--device-stage-backdrop);
   overflow: hidden;
   touch-action: none;
 }
-.stage::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(rgba(111, 227, 203, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(111, 227, 203, 0.055) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, transparent 78%);
-  pointer-events: none;
-}
-.stage__canvas { position: absolute; inset: 0; }
-.stage__canvas :deep(canvas) { display: block; width: 100% !important; height: 100% !important; outline: none; }
+.stage__canvas { position: relative; min-height: 0; }
+.stage__canvas :deep(canvas) { position: absolute; inset: 0; display: block; width: 100% !important; height: 100% !important; outline: none; }
 .stage__canvas.is-loading { opacity: 0; }
 
 .stage__loading {
@@ -948,7 +943,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   align-items: center;
   justify-content: center;
   gap: 10px;
-  color: var(--scene-text-muted);
+  color: var(--device-stage-ink);
   font-size: var(--text-xs);
   letter-spacing: 0.04em;
 }
@@ -968,7 +963,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   justify-content: center;
   gap: 8px;
   padding: var(--space-8);
-  color: #c3d3d2;
+  color: var(--device-stage-ink);
   text-align: center;
   font-size: var(--text-sm);
 }
@@ -978,12 +973,14 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   top: 12px;
   right: 12px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100% - var(--space-6));
   gap: 6px;
   padding: 4px;
   border-radius: var(--radius-md);
-  background: rgba(8, 15, 16, 0.55);
+  background: var(--device-stage-controls);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
 }
 .tool {
   display: grid;
@@ -992,22 +989,19 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: #a3b6b6;
+  color: var(--device-stage-control-text);
   transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 .tool:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
 .tool.is-on { background: rgba(47, 208, 178, 0.18); color: var(--jade-300); }
 
 .stage__dock {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
+  grid-row: 2;
+  margin: 0 var(--space-3) var(--space-3);
   padding: 10px 14px 9px;
   border-radius: var(--radius-lg);
-  background: rgba(8, 15, 16, 0.6);
+  background: var(--device-stage-controls);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(12px);
 }
 .dock__row { display: flex; align-items: center; gap: 14px; }
 .dock__btn {
@@ -1051,17 +1045,29 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px 3px 4px;
+  padding: var(--space-1);
   border: 1px solid rgba(111, 227, 203, 0.35);
   border-radius: var(--radius-pill);
-  background: rgba(6, 20, 19, 0.72);
+  background: var(--device-stage-controls);
   color: #d9efec;
   font-size: 10px;
   white-space: nowrap;
-  backdrop-filter: blur(6px);
   transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
   z-index: 2;
 }
+.hotspot__label {
+  display: none;
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--device-stage-control-text);
+  background: var(--device-stage-controls);
+}
+.hotspot:hover .hotspot__label,
+.hotspot:focus-visible .hotspot__label { display: inline; }
 .hotspot:hover, .hotspot.is-hover { background: rgba(10, 139, 118, 0.85); border-color: var(--jade-300); }
 .hotspot.is-active { background: var(--jade-400); border-color: var(--jade-300); color: #04100e; font-weight: var(--weight-semibold); }
 .hotspot__pulse {
@@ -1173,7 +1179,8 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   .viewer__grid { grid-template-columns: 180px minmax(0, 1fr) 268px; }
 }
 @media (max-width: 1080px) {
-  .viewer__grid { grid-template-columns: 1fr; }
+  .viewer__grid,
+  .viewer--compact .viewer__grid { grid-template-columns: 1fr; }
   .parts {
     order: 2;
     max-height: none;

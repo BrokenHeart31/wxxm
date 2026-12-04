@@ -10,9 +10,9 @@ if (!toolDirectory || !paths.length) {
 const require = createRequire(resolve(toolDirectory, "package.json"));
 const { validateBytes } = require("gltf-validator");
 const expectedParts = {
-  "phone-generic-v1": 11,
-  "tablet-generic-v1": 8,
-  "laptop-generic-v1": 15,
+  phone: 11,
+  tablet: 8,
+  laptop: 15,
 };
 
 for (const path of paths) {
@@ -27,7 +27,7 @@ for (const path of paths) {
   const document = JSON.parse(bytes.toString("utf8", 20, 20 + jsonLength));
   const root = document.nodes.find((node) => node.name === name);
   const children = (root?.children ?? []).map((idx) => document.nodes[idx].name);
-  if (!children.length || children.length !== expectedParts[name] || new Set(children).size !== children.length) {
+  if (!children.length || children.length !== expectedParts[name.split("-")[0]] || new Set(children).size !== children.length) {
     throw new Error(`Missing or duplicate assembly parts: ${path}`);
   }
   console.log(JSON.stringify({

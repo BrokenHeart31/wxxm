@@ -39,7 +39,7 @@ await page.addInitScript(() => {
 
 const button = (name) => page.getByRole("button", { name, exact: true });
 const slider = page.getByRole("slider", { name: /拆解/ });
-const assetPath = (kind) => `/assets/repair-models/${kind}-generic-v1.glb`;
+const assetPath = (kind) => `/assets/repair-models/${kind}-generic-v2.glb`;
 const asset = (kind) => page.waitForResponse((response) => new URL(response.url()).pathname === assetPath(kind));
 const snap = async (kind, name) => {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));

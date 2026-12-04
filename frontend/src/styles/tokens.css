@@ -73,6 +73,11 @@
   --scene-text-faint: #74888a;
   --scene-glow: rgba(47, 208, 178, 0.45);
 
+  --device-stage-backdrop: radial-gradient(ellipse at 42% 35%, #eef0f3 0%, #cdd3dc 54%, #929dac 100%);
+  --device-stage-controls: #202833;
+  --device-stage-control-text: #edf0f4;
+  --device-stage-ink: #26313e;
+
   /* ---------- 主色（由 v1 深青升级为信号玉） ---------- */
   --color-primary: #066a59;
   --color-primary-hover: #05594b;

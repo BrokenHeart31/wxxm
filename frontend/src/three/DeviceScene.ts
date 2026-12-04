@@ -102,7 +102,7 @@ export class DeviceScene {
     container.appendChild(canvas);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 0.96;
     this.renderer.shadowMap.enabled = !lowPower;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -152,11 +152,11 @@ export class DeviceScene {
   /* ----------------------------- 初始化 ----------------------------- */
 
   private setupLights(): void {
-    const hemi = new THREE.HemisphereLight(0xbfe9e2, 0x0a1214, 0.65);
+    const hemi = new THREE.HemisphereLight(0xf5f7fb, 0x858c99, 0.84);
     this.scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xffffff, 2.1);
-    key.position.set(18, 26, 18);
+    const key = new THREE.DirectionalLight(0xfff7eb, 2.35);
+    key.position.set(-10, 30, 11);
     key.castShadow = !this.lowPower;
     if (key.shadow) {
       key.shadow.mapSize.set(1024, 1024);
@@ -167,15 +167,16 @@ export class DeviceScene {
       key.shadow.camera.top = 30;
       key.shadow.camera.bottom = -30;
       key.shadow.bias = -0.0006;
+      key.shadow.normalBias = 0.018;
     }
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0x9fe6da, 2.0);
-    rim.position.set(-16, 10, -14);
+    const rim = new THREE.DirectionalLight(0xdce8ff, 1.08);
+    rim.position.set(18, 13, -17);
     this.scene.add(rim);
 
-    const fill = new THREE.DirectionalLight(0xffffff, 0.55);
-    fill.position.set(4, -8, 12);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.68);
+    fill.position.set(9, 2, 18);
     this.scene.add(fill);
   }
 
@@ -184,7 +185,7 @@ export class DeviceScene {
       const room = new RoomEnvironment();
       this.environment = this.pmrem.fromScene(room, 0.04);
       this.scene.environment = this.environment.texture;
-      this.scene.environmentIntensity = 0.55;
+      this.scene.environmentIntensity = 0.78;
       room.dispose();
     } catch {
       // 环境贴图失败不影响可用性：还有方向光
@@ -253,7 +254,7 @@ export class DeviceScene {
     const box = new THREE.Box3().setFromObject(build.root);
     const minY = box.min.y;
     const geo = new THREE.PlaneGeometry(160, 160);
-    const mat = new THREE.ShadowMaterial({ color: 0x05100f, opacity: 0.26 });
+    const mat = new THREE.ShadowMaterial({ color: 0x1a2029, opacity: 0.14 });
     this.shadowPlane = new THREE.Mesh(geo, mat);
     this.shadowPlane.rotation.x = -Math.PI / 2;
     this.shadowPlane.position.y = minY - 0.35;

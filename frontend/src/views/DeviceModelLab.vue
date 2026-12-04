@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
-import { laptopAssetCredit, PART_INDEX } from "@/three/catalog3d";
+import { deviceAssetCredits, PART_INDEX } from "@/three/catalog3d";
 import type { DeviceScene } from "@/three/DeviceScene";
 import type { DeviceKind } from "@/three/types";
 
@@ -113,9 +113,12 @@ onBeforeUnmount(() => {
         <p class="lab__eyebrow">Round-3 · 设备模型实验台</p>
         <h1 class="lab__title">装配体自检</h1>
         <p class="lab__note" :data-asset-source="source === 'asset' ? 'glb' : 'parts'">{{ assetStatus }}</p>
-        <p v-if="source === 'asset' && kind === 'LAPTOP'" class="lab__note">
-          改编自 <a :href="laptopAssetCredit.source" target="_blank" rel="noopener">Framework Computer CAD</a>
-          · <a :href="laptopAssetCredit.license" target="_blank" rel="noopener">CC BY 4.0</a>
+        <p v-if="source === 'asset'" class="lab__note">
+          改编自
+          <template v-for="asset of deviceAssetCredits[kind].sources" :key="asset.url">
+            <a :href="asset.url" target="_blank" rel="noopener">{{ asset.label }}</a> ·
+          </template>
+          <a :href="deviceAssetCredits[kind].license.url" target="_blank" rel="noopener">{{ deviceAssetCredits[kind].license.label }}</a>
         </p>
       </div>
       <div class="lab__stats">
@@ -179,7 +182,7 @@ onBeforeUnmount(() => {
 .lab__stats { display: flex; gap: var(--space-5); color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .lab__stats strong { color: var(--color-text); font-size: var(--text-md); }
 .lab__body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--space-4); padding: var(--space-4) var(--space-6) var(--space-6); min-height: 0; }
-.lab__stage { position: relative; display: flex; flex-direction: column; min-height: 560px; border: var(--border-default); border-radius: var(--radius-lg); background: #0d1214; overflow: hidden; }
+.lab__stage { position: relative; display: flex; flex-direction: column; min-height: 560px; border: var(--border-default); border-radius: var(--radius-lg); background: var(--device-stage-backdrop); overflow: hidden; }
 .lab__canvas { position: relative; flex: 1; min-height: 380px; }
 .lab__canvas :deep(canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .lab__error { position: absolute; inset: auto 16px 16px 16px; margin: 0; padding: 10px 12px; border-radius: 8px; background: rgba(204, 66, 52, 0.9); color: #fff; font-size: var(--text-xs); }

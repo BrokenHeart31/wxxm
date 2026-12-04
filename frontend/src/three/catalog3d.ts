@@ -6,9 +6,25 @@
  */
 import type { DeviceKind } from "./types";
 
-export const laptopAssetCredit = {
-  source: "https://github.com/FrameworkComputer/Framework-Laptop-13/tree/9680262347b80efe2314673bf1f26eb955165fca",
-  license: "https://creativecommons.org/licenses/by/4.0/",
+export const deviceAssetCredits: Record<DeviceKind, {
+  sources: { label: string; url: string }[];
+  license: { label: string; url: string };
+}> = {
+  LAPTOP: {
+    sources: [
+      { label: "Framework Laptop 13 CAD", url: "https://github.com/FrameworkComputer/Framework-Laptop-13/tree/9680262347b80efe2314673bf1f26eb955165fca" },
+      { label: "Framework Expansion Bay 风扇 CAD", url: "https://github.com/FrameworkComputer/ExpansionBay" },
+    ],
+    license: { label: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+  },
+  PHONE: {
+    sources: [{ label: "Tevy 手机外壳", url: "https://tevy.dev/models/smartphone" }],
+    license: { label: "CC0 1.0（外壳）", url: "https://creativecommons.org/publicdomain/zero/1.0/" },
+  },
+  TABLET: {
+    sources: [{ label: "Penk Chen · CutiePi CAD", url: "https://github.com/cutiepi-io/cutiepi-enclosure/tree/33b5b9ca5defda585becf66d2e1f2cc026b413a5" }],
+    license: { label: "CC BY-SA 4.0", url: "https://creativecommons.org/licenses/by-sa/4.0/" },
+  },
 };
 
 export interface PartInfo {
@@ -306,9 +322,9 @@ export const PART_INFO: Record<string, PartInfo> = {
   },
   "tablet-speakers": {
     id: "tablet-speakers",
-    name: "四扬声器系统",
-    summary: "平板常见的四角扬声器布局。",
-    role: "横竖屏切换时声道会重排，单侧无声需先排除系统设置。",
+    name: "扬声器模组",
+    summary: "由扬声单元、音腔和连接线组成。",
+    role: "通过外壳开孔出声，无声或音量偏低时先排除系统设置。",
     faults: ["单侧无声", "破音", "音量不平衡"],
     cautions: ["先做声道测试再拆机", "扬声器腔体与中框密封相关"],
     relatedParts: ["扬声器", "音腔"],
@@ -360,7 +376,7 @@ export const PART_INDEX: Record<DeviceKind, PartIndexEntry[]> = {
     { id: "back-cover", name: "后盖", stage: 1 },
     { id: "mainboard", name: "主板", stage: 3 },
     { id: "battery", name: "电池", stage: 3 },
-    { id: "tablet-speakers", name: "四扬声器", stage: 4 },
+    { id: "tablet-speakers", name: "扬声器模组", stage: 4 },
     { id: "charging-port", name: "充电接口", stage: 4 },
     { id: "rear-camera", name: "后置摄像头", stage: 4 }
   ]
