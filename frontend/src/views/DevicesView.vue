@@ -41,6 +41,7 @@ const router = useRouter();
 
 const selectedDeviceId = ref<number | null>(null);
 const selectedDevice = computed(() => records.value.find((item) => item.deviceId === selectedDeviceId.value));
+const selectedStructureKind = computed(() => selectedDevice.value?.deviceKind ?? selectedDevice.value?.structureKind);
 
 const hasFilters = computed(() => sn.value.trim() !== "" || customerId.value.trim() !== "" || brand.value.trim() !== "");
 
@@ -113,10 +114,10 @@ onMounted(load);
       </template>
     </PageHeader>
 
-    <AppModal :open="!!selectedDevice" title="3D 结构" size="lg" @close="selectedDeviceId = null">
-      <Device3DPanel v-if="selectedDevice?.deviceKind" :key="selectedDevice.deviceId" compact
-        :brand="selectedDevice.brand" :model="selectedDevice.model" :device-kind="selectedDevice.deviceKind" />
-      <EmptyState v-else title="设备类型待确认" description="请由有权限的人员在可编辑工单中核对设备资料。" />
+    <AppModal :open="!!selectedStructureKind" title="3D 结构" size="lg" @close="selectedDeviceId = null">
+      <Device3DPanel v-if="selectedDevice && selectedStructureKind" :key="selectedDevice.deviceId" compact
+        :brand="selectedDevice.brand" :model="selectedDevice.model" :device-kind="selectedStructureKind"
+        :catalog-preview="!selectedDevice.deviceKind" />
     </AppModal>
 
     <FilterBar label="设备筛选" @submit="apply">
@@ -155,9 +156,11 @@ onMounted(load);
         <td>{{ device.purchaseChannel ?? "—" }}</td>
         <td class="num">{{ device.warrantyMonths ?? "—" }} 个月</td>
         <td>
-          <AppButton variant="link" size="sm" :aria-label="`查看 ${device.model} 的 3D 结构`" @click="selectedDeviceId = device.deviceId">
+          <AppButton v-if="device.deviceKind || device.structureKind"
+            variant="link" size="sm" :aria-label="`查看 ${device.model} 的 3D 结构`" @click="selectedDeviceId = device.deviceId">
             3D 结构
           </AppButton>
+          <span v-else class="muted">待确认类型</span>
         </td>
       </tr>
       <template #footer>

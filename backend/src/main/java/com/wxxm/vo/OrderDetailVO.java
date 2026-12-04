@@ -77,6 +77,8 @@ public class OrderDetailVO {
         public String brand;
         public String model;
         public DeviceKind deviceKind;
+        /** 仅用于设备结构展示，不改变档案中的已确认类型。 */
+        public DeviceKind structureKind;
         public String sn;
         public String purchaseDate;
         public String purchaseChannel;

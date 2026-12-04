@@ -76,14 +76,22 @@ test("无匹配可手选，同名需选择，冲突需确认，设备更正刷�
   await expect(panel.locator('[data-asset-source="parts"]')).toBeVisible();
 });
 
-test("未确认类型的存量数据显示提示而不展示平板", async ({ page }) => {
+test("未匹配类型的档案没有空结构弹窗，工单提示核对类型", async ({ page }) => {
   const api = await apiFor("admin");
   try {
-    const order = await createOrder(api, uniqueSuffix());
+    const suffix = uniqueSuffix();
+    const order = await createOrder(api, suffix);
     await loginAs(page, "admin");
     const panel = await openStructure(page, `/orders/${order.orderId}`);
     await expect(page.getByText("设备类型待确认", { exact: true }).last()).toBeVisible();
     await expect(panel).toHaveCount(0);
+    await page.goto("/devices");
+    await page.locator("#device-sn").fill(`E2E-SN-${suffix}`);
+    await page.getByRole("button", { name: "查询", exact: true }).click();
+    const row = page.getByRole("row").filter({ hasText: `E2E-SN-${suffix}` });
+    await expect(row.getByText("待确认类型", { exact: true })).toBeVisible();
+    await expect(row.getByRole("button", { name: /3D 结构/ })).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   } finally {
     await api.dispose();
   }

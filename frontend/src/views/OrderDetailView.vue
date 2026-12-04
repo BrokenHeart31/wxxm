@@ -205,6 +205,7 @@ function onDiagnosisSubmitted(): void {
 /** 本单已标记的故障部件 id（3D 面板据此高亮与打标）。 */
 const faultPartIds = computed(() => (detail.value?.faultParts ?? [])
   .filter((item) => item.deviceKind === detail.value?.device.deviceKind).map((item) => item.partId));
+const structureKind = computed(() => detail.value?.device.deviceKind ?? detail.value?.device.structureKind);
 const canEditDevice = computed(() => !!detail.value && [10, 20].includes(detail.value.statusCode)
   && auth.hasPerm("order:update") && auth.hasPerm("device:write"));
 const deviceEditOpen = ref(false);
@@ -751,11 +752,12 @@ watch(orderId, () => void load());
               </template>
             </AppModal>
             <Device3DPanel
-              v-if="detail.device.deviceKind"
+              v-if="structureKind"
               :brand="detail.device.brand"
               :model="detail.device.model"
-              :device-kind="detail.device.deviceKind"
-              :order-id="orderId"
+              :device-kind="structureKind"
+              :catalog-preview="!detail.device.deviceKind"
+              :order-id="detail.device.deviceKind ? orderId : null"
               :order-status="detail.statusCode"
               :diagnosis-result="detail.currentDiagnosis?.symptom ?? null"
               :fault-parts="faultPartIds"
@@ -763,7 +765,9 @@ watch(orderId, () => void load());
               @assist="onDeviceAssist"
               @toggle-fault-part="onToggleFaultPart"
             />
-            <EmptyState v-else title="设备类型待确认" description="请由有权限的人员核对设备资料后查看结构。" />
+            <EmptyState v-else title="设备类型待确认" :description="canEditDevice
+              ? '请点击「修改设备型号与类型」，核对并保存后即可查看结构。'
+              : '请联系工单负责人核对设备类型，确认后即可查看结构。'" />
           </section>
 
           <!-- 报价与配件 -->

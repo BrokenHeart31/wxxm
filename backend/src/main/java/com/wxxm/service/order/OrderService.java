@@ -509,6 +509,9 @@ public class OrderService {
             OrderDetailVO.DeviceView view = new OrderDetailVO.DeviceView();
             view.deviceId = device.id;
             view.deviceKind = device.deviceKind;
+            if (!customerView && principal.perms() != null && principal.perms().contains("device:read")) {
+                view.structureKind = DeviceModelCatalog.structureKind(device.deviceKind, device.brand, device.model);
+            }
             view.brand = device.brand;
             view.model = device.model;
             view.sn = device.sn;

@@ -93,6 +93,7 @@ export interface CustomerView {
 
 export interface DeviceView {
   deviceKind: DeviceKind | null;
+  structureKind?: DeviceKind | null;
   deviceId: number;
   brand: string;
   model: string;
@@ -381,6 +382,7 @@ export interface CustomerItem {
 
 export interface DeviceItem {
   deviceKind: DeviceKind | null;
+  structureKind?: DeviceKind | null;
   deviceId: number;
   customerId: number;
   brand: string;

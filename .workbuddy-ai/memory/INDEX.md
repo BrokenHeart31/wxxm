@@ -11,7 +11,7 @@
 |---|---|---|
 | 1 | `STATUS.md` §1~§3 | 现在什么状态？测试基线？有哪些阻塞？ |
 | 2 | `HANDOFF.md` | 上一轮停在哪？下一轮第一件事？ |
-| 3 | `docs/journal/2026-12-04-codex-role-workspaces.md` | 默认角色矩阵、入口显隐与阶段交付 |
+| 3 | `docs/journal/2026-12-04-codex-legacy-device-structure.md` | 存量档案与结构模板的读写边界 |
 | 3 | `DECISIONS.md`（只看 `Status: Accepted`） | 有哪些不能违反的约束？ |
 | 4 | `TODO.md`（只找本轮任务 ID） | 依赖满足吗？改哪些文件？验收标准？ |
 | 5 | `AGENTS.md` §7 / §10 / §14 | 状态机、模型边界、测试门禁、命名规范 |

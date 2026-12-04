@@ -18,7 +18,8 @@ public final class DeviceModelCatalog {
     private static final List<Entry> MODELS = List.of(
             new Entry("apple", "iphone 13", PHONE), new Entry("apple", "iphone 14", PHONE),
             new Entry("apple", "iphone 15", PHONE), new Entry("apple", "iphone 15 pro", PHONE),
-            new Entry("apple", "ipad air 5", TABLET), new Entry("apple", "ipad pro 12.9", TABLET),
+            new Entry("apple", "ipad air 5", TABLET), new Entry("apple", "ipad pro 11", TABLET),
+            new Entry("apple", "ipad pro 12.9", TABLET),
             new Entry("apple", "macbook air m2", LAPTOP), new Entry("apple", "macbook pro 14", LAPTOP),
             new Entry("huawei", "matepad 11", TABLET), new Entry("huawei", "mate 60 pro", PHONE),
             new Entry("huawei", "matebook 14", LAPTOP), new Entry("lenovo", "thinkpad x1 carbon", LAPTOP),
@@ -35,6 +36,10 @@ public final class DeviceModelCatalog {
         List<Entry> matches = MODELS.stream()
                 .filter(entry -> entry.brand.equals(key) && (entry.model.equals(name) || name.equals(entry.alias))).toList();
         return new Match(matches.size(), matches.size() == 1 ? matches.get(0).kind : null);
+    }
+
+    public static DeviceKind structureKind(DeviceKind confirmed, String brand, String model) {
+        return confirmed != null ? confirmed : match(brand, model).deviceKind();
     }
 
     public static boolean sameModel(String brand, String model, String otherBrand, String otherModel) {

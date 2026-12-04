@@ -149,7 +149,8 @@ public class DeviceService {
         List<DeviceItem> records = deviceMapper
                 .findPage(normalizedSn, customerId, normalizedBrand, page.offset(), (int) size)
                 .stream()
-                .map(row -> new DeviceItem(row.id, row.customerId, row.brand, row.model, row.deviceKind, row.sn,
+                .map(row -> new DeviceItem(row.id, row.customerId, row.brand, row.model, row.deviceKind,
+                        DeviceModelCatalog.structureKind(row.deviceKind, row.brand, row.model), row.sn,
                         TimeFormats.date(row.purchaseDate), row.purchaseChannel, row.warrantyMonths))
                 .toList();
         return PageResult.of(records, total, current, size);

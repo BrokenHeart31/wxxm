@@ -29,6 +29,7 @@ const props = withDefaults(
     orderId?: number | null;
     /** 紧凑模式：用于列表页弹窗，降低视口高度。 */
     compact?: boolean;
+    catalogPreview?: boolean;
     /** 工单当前状态由后端提供，录入按钮仅在诊断阶段显示。 */
     orderStatus?: number | null;
     /** 已提交的故障现象（用于标注"本单诊断提及"，关键词匹配，不是结论）。 */
@@ -37,7 +38,7 @@ const props = withDefaults(
     faultParts?: string[];
   }>(),
   {
-    brand: "", model: "", orderId: null, compact: false,
+    brand: "", model: "", orderId: null, compact: false, catalogPreview: false,
     orderStatus: null, diagnosisResult: null, faultParts: () => []
   }
 );
@@ -69,6 +70,8 @@ const projection = ref<Record<string, ScreenPoint>>({});
 const hidden = ref<Set<string>>(new Set());
 
 const kindLabel = computed(() => deviceKindLabel(kind.value));
+const canDraft = computed(() => !!props.orderId && auth.hasPerm("diagnosis:write"));
+const canAskAssistant = computed(() => !!props.orderId && auth.hasPerm("assistant:use"));
 const canMarkPart = computed(() =>
   !!props.orderId && props.orderStatus === 20 && auth.hasPerm("diagnosis:write")
 );
@@ -356,7 +359,7 @@ function toggleFault(partId: string): void {
 /** 把当前部件的要点带进诊断草稿（只预填，不提交）。 */
 function draftFromSelected(): void {
   const info = selected.value;
-  if (!info) {
+  if (!info || !canDraft.value) {
     return;
   }
   const text = [
@@ -371,7 +374,7 @@ function draftFromSelected(): void {
 /** 带着部件上下文去问助手（不自动发送）。 */
 function askAssistant(): void {
   const info = selected.value;
-  if (!info) {
+  if (!info || !canAskAssistant.value) {
     return;
   }
   emit("assist", `设备：${deviceLabel.value}。故障部件：${info.name}。常见表现：${info.faults.join("、")}。请给出排查顺序与拆检注意。`);
@@ -395,6 +398,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
       <div class="viewer__switches">
         <span class="viewer__kind">{{ kindLabel }}</span>
         <span class="viewer__badge" :data-asset-source="assetLoaded ? 'glb' : 'parts'">通用结构示意，部件布局以实际设备为准。</span>
+        <span v-if="catalogPreview" class="viewer__kind">档案类型待确认，当前按型号目录预览。</span>
         <span v-if="assetLoaded" class="viewer__kind">
           改编自
           <template v-for="source in deviceAssetCredits[kind].sources" :key="source.url">
@@ -613,7 +617,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             </ul>
           </div>
 
-          <div class="info__block">
+          <div v-if="orderId && diagnosisResult" class="info__block">
             <h4>诊断记录</h4>
             <p v-if="mentionedInDiagnosis(selected.id)" class="info__hit">
               本单已提交的故障现象提到了该部件或相关关键词。
@@ -640,7 +644,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             <p class="info__muted">选件前请核对机型与配件规格。</p>
           </div>
 
-          <div class="info__block">
+          <div v-if="orderId" class="info__block">
             <h4>当前工单</h4>
             <p v-if="faultSet.has(selected.id)" class="info__hit">
               已记录为故障位置，诊断、质检与交付会读到这条记录。
@@ -660,7 +664,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             </p>
           </div>
 
-          <div class="info__block">
+          <div v-if="orderId" class="info__block">
             <h4>历史维修</h4>
             <p class="info__muted">
               同一设备的历史维修与质保记录在「售后」分区按设备查询，本页不重复展示。
@@ -668,8 +672,8 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           </div>
 
           <div class="info__actions">
-            <button type="button" class="info__link" @click="draftFromSelected">生成诊断草稿</button>
-            <button type="button" class="info__link" @click="askAssistant">问助手</button>
+            <button v-if="canDraft" type="button" class="info__link" @click="draftFromSelected">生成诊断草稿</button>
+            <button v-if="canAskAssistant" type="button" class="info__link" @click="askAssistant">问助手</button>
             <span class="info__tags-line">{{ selected.tags.slice(0, 4).join(" / ") }}</span>
           </div>
         </template>

@@ -118,6 +118,8 @@
 
 有 `device:write` 权限的员工可在已受理或检测中更正 `device.deviceKind`。更正保留版本和数据范围校验。当前工单有报价或配件流水时拒绝修改型号或类型，报 `4103` 并保留历史记录。详情 `device.deviceKind` 可为 `null`，表示待确认。
 
+有 `device:read` 权限时，详情另返回 `device.structureKind`。它优先使用已确认类型，存量未确认时仅接受目录中品牌与型号的唯一精确匹配。该字段只用于结构示意。故障部件写入、配件适配与档案确认仍以 `deviceKind` 为准。
+
 | # | 项 | 内容 |
 |---|---|---|
 | ① | 方法与路径 | `PATCH /api/orders/{id}`（`expectedVersion` 必填；**无** `Idempotency-Key` 要求） |

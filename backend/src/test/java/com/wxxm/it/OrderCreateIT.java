@@ -6,6 +6,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -62,6 +63,38 @@ class OrderCreateIT extends AbstractOrderItSupport {
                   "requestId": "req-oc-000001"
                 }
                 """.formatted(phone, sn);
+    }
+
+    @Test
+    void legacyDeviceStructureUsesUniqueCatalogMatchWithoutConfirmingType() throws Exception {
+        String token = csToken();
+        String sn = "SN-IT-OC-LEGACY-STRUCTURE";
+        MvcResult created = mvc.perform(postJson("/orders", token, newIdemKey(), createBody("13900010009", sn)))
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        Number orderId = body(created, "$.data.orderId");
+        jdbc.update("UPDATE device SET brand = 'Apple', model = 'iPad Pro 11' WHERE sn = ?", sn);
+
+        mvc.perform(getJson("/orders/" + orderId, token))
+                .andExpect(jsonPath("$.data.device.deviceKind").value(nullValue()))
+                .andExpect(jsonPath("$.data.device.structureKind").value("TABLET"));
+        mvc.perform(getJson("/devices", token).param("sn", sn))
+                .andExpect(jsonPath("$.data.records[0].deviceKind").value(nullValue()))
+                .andExpect(jsonPath("$.data.records[0].structureKind").value("TABLET"));
+        assertThat(jdbc.queryForObject("SELECT device_kind FROM device WHERE sn = ?", String.class, sn)).isNull();
+        createUser(USER_CS + 2, "it_oc_warehouse", BRANCH_MAIN, "WH");
+        String warehouse = login("it_oc_warehouse");
+        mvc.perform(getJson("/orders/" + orderId, warehouse))
+                .andExpect(jsonPath("$.data.device.structureKind").value(nullValue()));
+        mvc.perform(getJson("/devices", warehouse).param("sn", sn)).andExpect(status().isForbidden());
+
+        jdbc.update("UPDATE device SET brand = 'Microsoft', model = 'Surface Pro' WHERE sn = ?", sn);
+        mvc.perform(getJson("/devices", token).param("sn", sn))
+                .andExpect(jsonPath("$.data.records[0].structureKind").value(nullValue()));
+
+        jdbc.update("UPDATE device SET device_kind = 'LAPTOP' WHERE sn = ?", sn);
+        mvc.perform(getJson("/orders/" + orderId, token))
+                .andExpect(jsonPath("$.data.device.structureKind").value("LAPTOP"));
     }
 
     @Test

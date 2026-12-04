@@ -274,6 +274,8 @@ generatedBy, generatedAt
 
 列表返回已保存的 `deviceKind`，未确认时为 `null`。`GET /api/devices/model-match?brand=…&model=…` 返回 `{count,deviceKind}`，仅唯一精确匹配时返回类型。该查询允许持 `device:read`、`order:create` 或 `device:write` 的员工读取公开型号目录。
 
+列表的 `structureKind` 为只读展示模板。已确认类型优先，未确认时按品牌与型号的唯一精确目录匹配生成。无匹配或有多个匹配时返回 `null`，档案不显示结构按钮。
+
 | # | 项 | 内容 |
 |---|---|---|
 | ① | 方法与路径 | `GET /api/devices?current&size&sn&customerId&brand` |
