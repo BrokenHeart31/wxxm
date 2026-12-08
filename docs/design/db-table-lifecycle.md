@@ -6,7 +6,7 @@
 
 ## 全部对象及运行依赖
 
-【已核实·静态】依赖入口按 [Mapper 目录](../../backend/src/main/java/com/wxxm/mapper/)、领域服务、种子和运维脚本核对。现存表均有业务用途并保留。台账以 V21 升级库为准，行数包含演示种子和明确隔离的 20,000 条性能夹具。留存期未定的历史记录保持原样。第一次创建与后续变更均以迁移链为准。
+【已核实·静态】依赖入口按 [Mapper 目录](../../backend/src/main/java/com/wxxm/mapper/)、领域服务、种子和运维脚本核对。现存表均有业务用途并保留。历史行数以 V21 升级库为准，V25 新会话表单独标注实际隔离库，行数包含演示种子和明确隔离的 20,000 条性能夹具。留存期未定的历史记录保持原样。第一次创建与后续变更均以迁移链为准。
 
 | 表 | 首次迁移 | 类型与用途 | 关键依赖或保留依据 | 生命周期 / 处置 | 隔离库行数 |
 |---|---|---|---|---|---:|
@@ -33,6 +33,7 @@
 | `sys_config_history` | V17 | 审计 · 配置版本 | `SysConfigHistoryMapper`，配置键、历次值与回退事件 | 配置变更时追加，支持已记录版本回读 | 0 |
 | `model_call_log` | V13 | 审计 · 模型调用 | `ModelCallLogMapper`，对话、预算、路由与助手统计 | 调用后追加，预算、统计及溯源使用 | 0 |
 | `sys_user` | V1 | RBAC · 账号 | `SysUserMapper`、`RbacMapper`、`AdminQueryMapper`，授权代次与行版本各自独立 | 入职或置备，变更、停用及逻辑删除 | 5 |
+| `sys_auth_session` | V25 | 安全基础设施 · 员工会话 | `AuthSessionMapper` × `sys_user` 逻辑关联；原账号级代次不能单独撤销一个会话或阻断刷新重放 | 登录创建，刷新原子轮换，登出或强制下线撤销；到期索引供运维受控清理，本轮不自动清除 | 0（902 V25） |
 | `sys_role` | V1 | RBAC · 角色 | `RbacMapper`、`AdminQueryMapper`，运行时权限、角色成员、种子 | 种子和管理维护，变更时更新授权 | 7 |
 | `sys_menu` | V1 | RBAC · 权限注册 | `RbacMapper`、`AdminQueryMapper`，前端路由注册表存在时仍由此加载后端权限 | 迁移种子维护，语义变更核对权限消费者 | 54 |
 | `sys_user_role` | V1 | RBAC · 人员角色 | `RbacMapper`、`AdminQueryMapper`，角色调整和鉴权均读写 | 授予与撤销时维护关系 | 5 |

@@ -62,16 +62,16 @@
 
 | ID | 端点 | 场景 | 角色 | 前置状态 | 关键输入 | 期望 HTTP/code | 期望 DB 变更 | 审计断言 | 自动化测试名 |
 |---|---|---|---|---|---|---|---|---|---|
-| M-AUTH-01 | POST `/auth/login` | 正例：口令正确签发双 token 并返回 `perms[]` | CS | — | `cs01` + 置备口令 | 200 / 0 | 只读 5 表，**0 行** | 无业务流水；应用日志含 `username`/`result` | `shouldLoginAndReturnPerms` |
+| M-AUTH-01 | POST `/auth/login` | 正例：口令正确签发双 token 并返回 `perms[]` | CS | — | `cs01` + 置备口令 | 200 / 0 | 读 RBAC 5 表，成功创建会话 1 行及登录痕迹 | 无业务流水；应用日志含 `username`/`result` | `shouldLoginAndReturnPerms` |
 | M-AUTH-02 | POST `/auth/login` | 反例·参数：`password` 缺失或 <8 | CS | — | `{username}` | 400 / 400 | 0 行 | 无 | `shouldRejectLoginWithoutPassword`（自拟） |
 | M-AUTH-03 | POST `/auth/login` | 反例·认证：种子 `CHANGE_ME` 必须 `401` 而非 500 | CS | — | seed 账号 + 任意口令 | 401 / 401 | 0 行（**不得**因 `BCrypt.matches` 抛异常走 500） | 应用日志 `result=BAD_CREDENTIAL` | `shouldRejectPlaceholderPassword` |
-| M-AUTH-04 | POST `/auth/refresh` | 正例：换新对且 refresh 轮换（新旧 `jti` 不同） | CS | — | 有效 refresh | 200 / 0 | 0 行（无令牌表） | 日志含旧/新 `jti` | `shouldRotateRefreshToken` |
+| M-AUTH-04 | POST `/auth/refresh` | 正例：换新对且 refresh 轮换（新旧 `jti` 不同） | CS | — | 有效 refresh | 200 / 0 | 1 行会话 jti 条件更新 | 日志含旧/新 `jti` | `shouldRotateRefreshToken` |
 | M-AUTH-05 | POST `/auth/refresh` | 反例·参数：`refreshToken` 缺失 | — | — | `{}` | 400 / 400 | 0 行 | 无 | `shouldRejectRefreshWithoutToken`（自拟） |
 | M-AUTH-06 | POST `/auth/refresh` | 反例·认证：过期 refresh / 把 access 当 refresh（`typ` 不符） | CS | — | 过期 token | 401 / 401 | 0 行 | 无 | `shouldRejectExpiredRefresh` |
 | M-AUTH-07 | GET `/auth/me` | 正例：`perms[]` **实时查库**（改 `sys_role_menu` 后立刻变） | CS | — | — | 200 / 0 | 0 行；`sys_role_menu` 被外部改后 `perms` 立即反映 | 无 | `shouldReturnRealtimePerms` |
 | M-AUTH-08 | GET `/auth/me` | 反例·认证：无 `Authorization` | — | — | — | 401 / 401 | 0 行 | 无 | `shouldRejectMeWithoutToken`（自拟） |
 | M-AUTH-09 | GET `/auth/me` | 反例·权限：`CUST` 主体返回 `perms` 恰为 2 个 `*:self`，**不得**含任何员工码 | CUST | — | — | 200 / 0（`ptype=CUSTOMER`） | 只读 `customer` | 无 | `shouldReturnSelfScopeForCustomerSubject` |
-| M-AUTH-10 | POST `/auth/logout` | 正例：返回 `{}` 且**不吊销**（同 token 仍可调 `/me`） | CS | — | — | 200 / 0 | **0 行、0 读** | 日志含 `jti` | `shouldLogoutWithoutServerSideRevocation` |
+| M-AUTH-10 | POST `/auth/logout` | 正例：返回空结果且撤销当前 sid（旧双令牌 401，另一会话仍可用） | CS | — | — | 200 / 0 | 当前会话更新 1 行 | 日志含 `jti` | `shouldRevokeOnlyCurrentSessionOnLogout` |
 | M-AUTH-11 | POST `/auth/logout` | 反例·参数：传 `allDevices` | CS | — | `{allDevices:true}` | 400 / 400 | 0 行 | 无 | `shouldRejectAllDevicesOnLogout`（自拟） |
 | M-AUTH-12 | POST `/auth/logout` | 反例·认证：无 token | — | — | — | 401 / 401 | 0 行 | 无 | `shouldRejectLogoutWithoutToken`（自拟） |
 

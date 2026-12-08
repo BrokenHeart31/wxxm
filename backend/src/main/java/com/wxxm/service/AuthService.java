@@ -6,6 +6,8 @@ import com.wxxm.common.exception.UnauthorizedException;
 import com.wxxm.dto.LoginRequest;
 import com.wxxm.entity.SysUser;
 import com.wxxm.mapper.CustomerMapper;
+import com.wxxm.mapper.AuthSessionMapper;
+import java.util.UUID;
 import com.wxxm.mapper.SysUserMapper;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.security.JwtService;
@@ -34,7 +36,7 @@ import java.util.regex.Pattern;
  *   <li>口令只比对、不落库、不进日志；用户不存在 / 口令错 / 停用一律同一文案 401（不泄露存在性）；</li>
  *   <li>password_hash 不是合法 BCrypt（如种子占位 CHANGE_ME）时**直接 401**，绝不跳过校验；</li>
  *   <li>/auth/me 的 perms **每次实时查库**（不信任令牌内 claims），权限变更立即生效；</li>
- *   <li>端点鉴权用令牌 claims 中的 perms（无状态 JWT 既定口径，最坏 30 分钟延迟，ADR-0048）。</li>
+ *   <li>端点鉴权使用签名 claims，并实时验证授权代次和员工会话（ADR-0097）。</li>
  * </ul>
  */
 @Service
@@ -54,6 +56,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuditRecorder auditRecorder;
+    private final AuthSessionMapper sessions;
     private final com.wxxm.service.account.AccountStatusChecker statusChecker;
 
     public AuthService(SysUserMapper sysUserMapper,
@@ -62,7 +65,7 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        JwtService jwtService,
                        AuditRecorder auditRecorder,
-                       com.wxxm.service.account.AccountStatusChecker statusChecker) {
+                       com.wxxm.service.account.AccountStatusChecker statusChecker, AuthSessionMapper sessions) {
         this.sysUserMapper = sysUserMapper;
         this.customerMapper = customerMapper;
         this.permissionService = permissionService;
@@ -70,6 +73,7 @@ public class AuthService {
         this.jwtService = jwtService;
         this.auditRecorder = auditRecorder;
         this.statusChecker = statusChecker;
+        this.sessions = sessions;
     }
 
     public LoginResponse login(LoginRequest request, String ip) {
@@ -91,15 +95,29 @@ public class AuthService {
             throw denied(username, "BAD_CREDENTIAL", ip);
         }
 
+        var state = statusChecker.freshState(user.getId());
+        if (!state.active()) throw new UnauthorizedException();
+        // 校验账号快照在验证口令期间没有改变，避免密码重置后的旧口令成功。
+        SysUser currentUser = sysUserMapper.selectById(user.getId());
+        if (currentUser == null || !java.util.Objects.equals(user.getRowVersion(), currentUser.getRowVersion())
+                || !java.util.Objects.equals(user.getPasswordHash(), currentUser.getPasswordHash())) {
+            throw new UnauthorizedException();
+        }
         List<RoleItem> roles = permissionService.loadRoles(user.getUsername());
         List<String> perms = permissionService.loadPermCodes(user.getUsername());
+        if (!state.equals(statusChecker.freshState(user.getId()))) throw new UnauthorizedException();
+        String sid = UUID.randomUUID().toString();
         List<String> roleCodes = roles.stream().map(RoleItem::getCode).toList();
 
         AuthPrincipal principal = new AuthPrincipal(AuthPrincipal.PTYPE_STAFF, user.getId(), user.getUsername(),
                 user.getRealName(), user.getBranchId(), roleCodes, new java.util.LinkedHashSet<>(perms), null,
-                statusChecker.freshVersion(user.getId()));
+                state.version(), sid);
         String access = jwtService.issueAccess(principal);
         String refresh = jwtService.issueRefresh(principal);
+        String refreshJti = jwtService.parse(refresh, JwtService.TYP_REFRESH).jti();
+        if (sessions.create(sid, user.getId(), refreshJti, jwtService.refreshExpiresInSeconds(), user.getUsername()) != 1) {
+            throw new IllegalStateException("创建会话失败");
+        }
 
         // 最后登录痕迹（V16）：失败不影响登录本身，仅记录
         try {
@@ -125,7 +143,7 @@ public class AuthService {
             auditRecorder.record(new AuditEvent("anonymous", "auth.refresh", null, Map.of("result", "BAD_TOKEN")));
             throw new UnauthorizedException("刷新令牌无效或已过期");
         }
-        if (!parsed.isStaff()) {
+        if (!parsed.isStaff() || parsed.sid() == null || parsed.authVersion() == null || parsed.jti() == null) {
             // CUSTOMER 的刷新属 POST /api/mini/auth/*（T-P701），骨架期不提供
             throw new UnauthorizedException("刷新令牌无效或已过期");
         }
@@ -133,17 +151,29 @@ public class AuthService {
         if (user == null || user.getDeletedAt() != null || user.getStatus() == null || user.getStatus() != 1) {
             throw new UnauthorizedException("刷新令牌无效或已过期");
         }
+        var state = statusChecker.freshState(user.getId());
+        if (!state.active() || !parsed.authVersion().equals(state.version())) {
+            throw new UnauthorizedException("刷新令牌无效或已过期");
+        }
         List<RoleItem> roles = permissionService.loadRoles(user.getUsername());
         List<String> perms = permissionService.loadPermCodes(user.getUsername());
+        if (!state.equals(statusChecker.freshState(user.getId()))) {
+            throw new UnauthorizedException("刷新令牌无效或已过期");
+        }
         AuthPrincipal principal = new AuthPrincipal(AuthPrincipal.PTYPE_STAFF, user.getId(), user.getUsername(),
                 user.getRealName(), user.getBranchId(), roles.stream().map(RoleItem::getCode).toList(),
-                new java.util.LinkedHashSet<>(perms), null, statusChecker.freshVersion(user.getId()));
+                new java.util.LinkedHashSet<>(perms), null, state.version(), parsed.sid());
         String access = jwtService.issueAccess(principal);
         String refresh = jwtService.issueRefresh(principal);
+        String newJti = jwtService.parse(refresh, JwtService.TYP_REFRESH).jti();
+        if (sessions.rotate(parsed.sid(), user.getId(), parsed.jti(), newJti,
+                jwtService.refreshExpiresInSeconds(), user.getUsername()) != 1) {
+            throw new UnauthorizedException("刷新令牌无效或已过期");
+        }
         auditRecorder.record(new AuditEvent(user.getUsername(), "auth.refresh", user.getUsername(),
                 Map.of("userId", orDash(user.getId()),
                         "oldJti", nullToDash(parsed.jti()),
-                        "newJti", jtiOf(refresh),
+                        "newJti", newJti,
                         "ip", nullToDash(ip))));
         return new TokenPairResponse(access, refresh, jwtService.accessExpiresInSeconds());
     }
@@ -171,7 +201,7 @@ public class AuthService {
     }
 
     /**
-     * 登出只记审计，服务端不吊销（api-spec 第 2 节已知限制 3）。
+     * 员工登出撤销当前 sid 并保留审计（ADR-0097）。
      *
      * <p>审计口径按 api-spec §2.1 logout ⑫ 逐字落实：`userId`、`jti`、`ip`。
      * `actor` 必须可识别主体 —— 令牌 claims 不含 username（`ADR-0048`），因此用
@@ -182,6 +212,9 @@ public class AuthService {
             return;
         }
         String actor = subjectLabel(principal);
+        if (principal.isStaff() && principal.sid() != null) {
+            sessions.revoke(principal.sid(), principal.id(), actor);
+        }
         auditRecorder.record(new AuditEvent(actor, "auth.logout", actor,
                 Map.of("userId", orDash(principal.id()),
                         "jti", nullToDash(principal.jti()),
@@ -222,17 +255,4 @@ public class AuthService {
         return value == null ? "-" : value;
     }
 
-    /**
-     * 读回刚签发的 refresh 的 jti（契约 §2.1 refresh ⑫ 要求记 `newJti`）。
-     *
-     * <p>claims 结构未变（`ADR-0048` 口径表不加字段），所以只能从令牌自身读回；
-     * 解析失败在正常路径不可达（令牌是本方法刚签发的），此时退化为 `-`，绝不因审计失败影响刷新成功。
-     */
-    private String jtiOf(String token) {
-        try {
-            return nullToDash(jwtService.parse(token, JwtService.TYP_REFRESH).jti());
-        } catch (JwtException | IllegalArgumentException ex) {
-            return "-";
-        }
-    }
 }

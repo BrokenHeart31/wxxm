@@ -108,6 +108,16 @@ public class SchemaReadinessChecker implements ApplicationRunner {
                     + "请按 db/README.md 第 5 节 runbook 处理（清理半成品 -> flyway:repair -> migrate.sh）");
         }
 
+        // RC1：V25 是员工认证的硬依赖。旧 schema 不能启动后才在首次登录返回 500。
+        Integer authMigration = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE version='25' AND success=1",
+                Integer.class);
+        if (authMigration == null || authMigration != 1) {
+            throw new IllegalStateException("数据库缺少 V25 员工会话迁移，拒绝启动：请先执行 db/scripts/migrate.sh");
+        }
+        // 实际表存在、应用账号可读；防止迁移历史与当前结构不一致。
+        jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sys_auth_session WHERE 1=0", Integer.class);
+
         // 附件存储：**委托给 provider**（T-P317）。本类不再自己碰 Path/Files——
         // 否则"启动自检认识本地盘"就成了第二处业务层与本地文件系统的耦合。
         try {

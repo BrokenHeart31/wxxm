@@ -50,7 +50,7 @@ import java.util.regex.Pattern;
  *   <li>不能停用自己；不能改自己的角色（防自我提权）；</li>
  *   <li>不能停用"最后一个在用管理员"，也不能把最后一个管理员降级；</li>
  *   <li>停用后：刷新令牌立即失效（AuthService 已校验状态），访问令牌由
- *       {@link AccountStatusChecker} 在 5 秒内切断——如实说明是"秒级"而非"瞬时"。</li>
+ *       {@link AccountStatusChecker} 在下次受保护请求实时切断（已在执行的请求不回撤）。</li>
  * </ol>
  *
  * <p><b>并发纪律（`T-P620` / P0-1）</b>：会改变"有效 ADMIN 数量"的写操作
@@ -86,16 +86,19 @@ public class AdminUserService {
     private final AccountStatusChecker statusChecker;
     private final TransactionTemplate txTemplate;
     private final LastAdminGuard lastAdminGuard;
+    private final com.wxxm.mapper.AuthSessionMapper sessions;
 
     public AdminUserService(SysUserMapper userMapper, AdminQueryMapper query, BranchMapper branchMapper,
                             PasswordEncoder passwordEncoder, AuditRecorder audit,
-                            AccountStatusChecker statusChecker, PlatformTransactionManager txManager) {
+                            AccountStatusChecker statusChecker, PlatformTransactionManager txManager,
+                            com.wxxm.mapper.AuthSessionMapper sessions) {
         this.userMapper = userMapper;
         this.query = query;
         this.branchMapper = branchMapper;
         this.passwordEncoder = passwordEncoder;
         this.audit = audit;
         this.statusChecker = statusChecker;
+        this.sessions = sessions;
         this.lastAdminGuard = new LastAdminGuard(query);
         this.txTemplate = new TransactionTemplate(txManager);
     }
@@ -468,6 +471,7 @@ public class AdminUserService {
             throw new BadRequestException("不能强制自己下线；如需退出请使用登出");
         }
         bumpAuthVersion(user.getId());
+        sessions.revokeAll(user.getId(), AuditActor.current());
         audit.record(new AuditEvent(AuditActor.current(), "sys.user.revoke_sessions", user.getUsername(),
                 Map.of("userId", user.getId())));
     }

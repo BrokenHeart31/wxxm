@@ -79,9 +79,17 @@ class AuthLiveHttpIT {
         });
     }
 
+    @org.junit.jupiter.api.BeforeEach
+    void requireIsolatedSchema() {
+        IsolatedSchemaGuard.require(jdbc, getClass().getSimpleName());
+    }
+
     @AfterEach
     void cleanFixtures() {
         tx().execute(status -> {
+            IsolatedSchemaGuard.require(jdbc, getClass().getSimpleName());
+            jdbc.update("DELETE s FROM sys_auth_session s JOIN sys_user u ON u.id=s.user_id "
+                    + "WHERE u.username LIKE 'itlive\\_%'");
             jdbc.update("""
                     DELETE ur FROM sys_user_role ur JOIN sys_user u ON u.id = ur.user_id
                      WHERE u.username LIKE 'itlive\\_%'
@@ -209,4 +217,33 @@ class AuthLiveHttpIT {
         assertThat(missing.headers().firstValue("Content-Type").orElse("")).contains("application/json");
         assertThat((Integer) JsonPath.read(missing.body(), "$.code")).isEqualTo(404);
     }
+    @Test
+    @DisplayName("真 socket：同一 refresh 并发重放恰有一支成功")
+    void shouldRotateRefreshExactlyOnceOverRealHttp() throws Exception {
+        commitUser(9104L, "itlive_rotate", encoder.encode(TEST_PASSWORD), "CS");
+        HttpResponse<String> login = call("POST", "/auth/login",
+                "{\"username\":\"itlive_rotate\",\"password\":\"" + TEST_PASSWORD + "\"}", null);
+        assertThat(login.statusCode()).isEqualTo(200);
+        String refresh = JsonPath.read(login.body(), "$.data.refreshToken");
+        String body = "{\"refreshToken\":\"" + refresh + "\"}";
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<HttpResponse<String>> attempt = () -> {
+                gate.await();
+                return call("POST", "/auth/refresh", body, null);
+            };
+            var first = executor.submit(attempt);
+            var second = executor.submit(attempt);
+            gate.countDown();
+            var a = first.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            var b = second.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(List.of(a.statusCode(), b.statusCode())).containsExactlyInAnyOrder(200, 401);
+            String next = JsonPath.read(a.statusCode() == 200 ? a.body() : b.body(), "$.data.refreshToken");
+            assertThat(call("POST", "/auth/refresh", "{\"refreshToken\":\"" + next + "\"}", null).statusCode()).isEqualTo(200);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
 }

@@ -126,7 +126,7 @@ class ReservationReleaserTest {
         // 快照读（预检）看不到并发行；插入撞 1062 后用**当前读**回读，才拿到同参行
         when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
         when(ledger.findTxnByBizKeyForUpdate(BIZ_KEY)).thenReturn(existing(1, "2.00"));
-        when(stockMapper.findByPartAndBranch(PART_ID, BRANCH_ID)).thenReturn(stock());
+        when(stockMapper.findByPartAndBranchForUpdate(PART_ID, BRANCH_ID)).thenReturn(stock());
         when(ledger.releaseStock(eq(PART_ID), eq(BRANCH_ID), any(), any())).thenReturn(1);
         when(ledger.insertReleaseTxn(any())).thenThrow(new DataIntegrityViolationException("uk_pst_biz_key"));
 
@@ -140,7 +140,7 @@ class ReservationReleaserTest {
     void shouldMapConcurrentMismatchToBizKeyConflict() {
         when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
         when(ledger.findTxnByBizKeyForUpdate(BIZ_KEY)).thenReturn(existing(2, "2.00"));
-        when(stockMapper.findByPartAndBranch(PART_ID, BRANCH_ID)).thenReturn(stock());
+        when(stockMapper.findByPartAndBranchForUpdate(PART_ID, BRANCH_ID)).thenReturn(stock());
         when(ledger.releaseStock(eq(PART_ID), eq(BRANCH_ID), any(), any())).thenReturn(1);
         when(ledger.insertReleaseTxn(any())).thenThrow(new DataIntegrityViolationException("uk_pst_biz_key"));
 
@@ -152,7 +152,7 @@ class ReservationReleaserTest {
     @DisplayName("并发回读遇死锁（MySQL 1213）-> 仍映射 409/4202，不落 500")
     void shouldMapDeadlockDuringRereadToConcurrentInsertConflict() {
         when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
-        when(stockMapper.findByPartAndBranch(PART_ID, BRANCH_ID)).thenReturn(stock());
+        when(stockMapper.findByPartAndBranchForUpdate(PART_ID, BRANCH_ID)).thenReturn(stock());
         when(ledger.releaseStock(eq(PART_ID), eq(BRANCH_ID), any(), any())).thenReturn(1);
         when(ledger.insertReleaseTxn(any())).thenThrow(new DataIntegrityViolationException("uk_pst_biz_key"));
         // 1062 的失败 INSERT 留下共享锁；FOR UPDATE 求排他锁时与并发方互等 → 1213
@@ -168,7 +168,7 @@ class ReservationReleaserTest {
     @DisplayName("正常路径：无既有流水时扣减预留并写 1 条 RELEASE 流水")
     void shouldReleaseOnceWhenNoExistingTxn() {
         when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
-        when(stockMapper.findByPartAndBranch(PART_ID, BRANCH_ID)).thenReturn(stock());
+        when(stockMapper.findByPartAndBranchForUpdate(PART_ID, BRANCH_ID)).thenReturn(stock());
         when(ledger.releaseStock(eq(PART_ID), eq(BRANCH_ID), any(), any())).thenReturn(1);
 
         List<Long> released = releaser.releaseAll(ORDER_ID, BRANCH_ID, 1, REQUEST_ID);
@@ -181,7 +181,7 @@ class ReservationReleaserTest {
     @DisplayName("条件更新 0 行（预留不足）-> 4201，不写流水")
     void shouldFailLoudWhenReservedInsufficient() {
         when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
-        when(stockMapper.findByPartAndBranch(PART_ID, BRANCH_ID)).thenReturn(stock());
+        when(stockMapper.findByPartAndBranchForUpdate(PART_ID, BRANCH_ID)).thenReturn(stock());
         when(ledger.releaseStock(eq(PART_ID), eq(BRANCH_ID), any(), any())).thenReturn(0);
 
         assertThatThrownBy(() -> releaser.releaseAll(ORDER_ID, BRANCH_ID, 1, REQUEST_ID))
@@ -189,4 +189,16 @@ class ReservationReleaserTest {
                 .hasMessageContaining("预留量不足");
         verify(ledger, never()).insertReleaseTxn(any());
     }
+    @Test
+    @DisplayName("有未结预留但无库存余额行：fail-loud 且无库存变动")
+    void shouldFailLoudWhenStockRowMissing() {
+        when(ledger.findTxnByBizKey(BIZ_KEY)).thenReturn(null);
+        when(stockMapper.findByPartAndBranchForUpdate(PART_ID, BRANCH_ID)).thenReturn(null);
+        assertThatThrownBy(() -> releaser.releaseAll(ORDER_ID, BRANCH_ID, 1, REQUEST_ID))
+                .isInstanceOf(com.wxxm.common.exception.BusinessException.class)
+                .hasMessageContaining("缺少库存余额行");
+        verify(ledger, never()).releaseStock(anyLong(), anyLong(), any(), any());
+        verify(ledger, never()).insertReleaseTxn(any());
+    }
+
 }

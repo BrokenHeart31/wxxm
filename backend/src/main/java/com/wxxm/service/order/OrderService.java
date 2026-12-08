@@ -11,6 +11,7 @@ import com.wxxm.common.audit.AuditActor;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.BusinessException;
 import com.wxxm.common.exception.ConflictException;
+import com.wxxm.common.exception.NotFoundException;
 import com.wxxm.domain.order.OrderStateMachine;
 import com.wxxm.domain.order.OrderStatus;
 import com.wxxm.entity.ApprovalRecord;
@@ -911,7 +912,9 @@ public class OrderService {
         }
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
 
-        RepairOrder order = accessGuard.requireExisting(orderId);
+        // 与故障部件写入保持 order -> device -> fault_part 的锁顺序。
+        RepairOrder order = repairOrderMapper.lockById(orderId);
+        if (order == null) throw new NotFoundException("工单不存在");
         accessGuard.requireWrite(order, principal);
         OrderStatus current = OrderStatus.of(order.status);
         if (current.isTerminal()) {
@@ -962,7 +965,31 @@ public class OrderService {
             }
         }
 
-        // 先把 repair_order 的条件更新做掉（拿版本锁，0 行 → 4106）
+        if (!java.util.Objects.equals(order.version, expectedVersion)) {
+            throw ConflictException.staleVersion(order.version);
+        }
+
+        // 历史设备形态不允许被覆盖。先取得设备锁并检查前置，再做任何写入。
+        Device previous = null;
+        boolean kindChanged = false;
+        if (deviceNode != null) {
+            previous = deviceMapper.lockActiveById(order.deviceId);
+            if (previous == null) throw new NotFoundException("设备不存在");
+            boolean modelChanged = (brand != null || model != null) && !DeviceModelCatalog.sameModel(
+                    previous.brand, previous.model, brand == null ? previous.brand : brand,
+                    model == null ? previous.model : model);
+            kindChanged = deviceKind != null && deviceKind != previous.deviceKind;
+            if (kindChanged && faultPartMapper.findAnyIdByDevice(order.deviceId) != null) {
+                throw new BusinessException(ApiCode.PRECONDITION_FAILED,
+                        "该设备已有故障部件记录，请联系服务经理核对档案并保留历史记录。");
+            }
+            if ((modelChanged || kindChanged) && repairOrderMapper.hasQuoteOrPartMovement(orderId)) {
+                throw new BusinessException(ApiCode.PRECONDITION_FAILED,
+                        "本单已有报价或配件记录。请联系服务经理核对设备资料和现有记录。");
+            }
+        }
+
+        // 条件更新仍校验客户端版本（0 行 → 4106）
         String actor = AuditActor.current();
         List<String> changedFields = new ArrayList<>();
         RepairOrderUpdate update = new RepairOrderUpdate();
@@ -982,15 +1009,6 @@ public class OrderService {
         }
 
         if (deviceNode != null) {
-            Device previous = deviceService.requireActive(order.deviceId);
-            boolean modelChanged = (brand != null || model != null) && !DeviceModelCatalog.sameModel(
-                    previous.brand, previous.model, brand == null ? previous.brand : brand,
-                    model == null ? previous.model : model);
-            boolean kindChanged = deviceKind != null && deviceKind != previous.deviceKind;
-            if ((modelChanged || kindChanged) && repairOrderMapper.hasQuoteOrPartMovement(orderId)) {
-                throw new BusinessException(ApiCode.PRECONDITION_FAILED,
-                        "本单已有报价或配件记录。请联系服务经理核对设备资料和现有记录。");
-            }
             try {
                 deviceMapper.patchDevice(order.deviceId, brand, model, sn, deviceKind, purchaseDate, purchaseChannel,
                         warrantyMonths, actor);

@@ -85,7 +85,7 @@ public class OrderFaultPartService {
         RepairOrder order = requireDiagnosisWrite(orderId, principal);
         String safePartId = requireText(partId, "部件标识", MAX_PART_NAME);
         requireText(partName, "部件名", MAX_PART_NAME);
-        Device device = deviceMapper.findActiveById(order.deviceId);
+        Device device = deviceMapper.lockActiveById(order.deviceId);
         FaultPartCatalog catalog = device == null || device.deviceKind == null ? null : FaultPartCatalog.valueOf(device.deviceKind.name());
         if (catalog == null) {
             throw new BadRequestException("设备类型待确认，请先由有权限的人员核对设备资料");
@@ -100,8 +100,12 @@ public class OrderFaultPartService {
         String safeNote = note == null ? null : (note.trim().length() > MAX_NOTE
                 ? note.trim().substring(0, MAX_NOTE) : note.trim());
 
-        if (mapper.countByOrderAndPart(orderId, safePartId) > 0) {
-            // 已标记：直接返回现状（幂等），不改备注，避免覆盖上一位技师写的现象
+        OrderFaultPart existing = mapper.findByOrderAndPart(orderId, safePartId);
+        if (existing != null) {
+            if (!catalog.name().equals(existing.getDeviceKind())) {
+                throw new BadRequestException("该部件已有不同设备形态的历史记录，请先核对设备档案");
+            }
+            // 同形态幂等，不覆盖上一位技师的记录。
             return list(orderId, principal);
         }
         OrderFaultPart row = new OrderFaultPart();

@@ -116,7 +116,7 @@
 
 ## 5. `PATCH /api/orders/{id}` 改基础信息
 
-有 `device:write` 权限的员工可在已受理或检测中更正 `device.deviceKind`。更正保留版本和数据范围校验。当前工单有报价或配件流水时拒绝修改型号或类型，报 `4103` 并保留历史记录。详情 `device.deviceKind` 可为 `null`，表示待确认。
+有 `device:write` 权限的员工可在已受理或检测中更正 `device.deviceKind`。更正保留版本和数据范围校验。当前工单有报价或配件流水时拒绝修改型号或类型；同一设备任一历史工单仍有已标记故障部件时拒绝更改类型。均报 `4103` 并保留历史记录。详情 `device.deviceKind` 可为 `null`，表示待确认。
 
 有 `device:read` 权限时，详情另返回 `device.structureKind`。它优先使用已确认类型，存量未确认时仅接受目录中品牌与型号的唯一精确匹配。该字段只用于结构示意。故障部件写入、配件适配与档案确认仍以 `deviceKind` 为准。
 
@@ -125,10 +125,10 @@
 | ① | 方法与路径 | `PATCH /api/orders/{id}`（`expectedVersion` 必填；**无** `Idempotency-Key` 要求） |
 | ② | 职责 | 按状态白名单修改基础信息，逐字段写审计流水 |
 | ③ | 认证与权限 | 员工 `order:update`（**客户不可调**，`403`） |
-| ④ | 请求字段 | `expectedVersion 必填`、`faultDesc?≤1000`、`device{brand?,model?,sn?,purchaseDate?,purchaseChannel?,warrantyMonths?}`、`appendAttachmentIds?[]≤9`、`requestId 必填`。**客户信息字段不存在**（`customerName`/`phone` 一律 `400`）**禁止**：`status`、`quoteStatus`、`warrantyStatus`、`paidAmount`、`inspectionFee`、`branchId`、`customerPhone`（改手机号=换客户身份，需新建客户）、诊断/报价/质检/报告字段 |
-| ⑤ | 服务端业务校验 | **按 `07 §3.5` G1 的三段白名单**（`C-06`）：**`S10`** → `faultDesc`、`appendAttachmentIds`、`device{brand,model,sn,purchaseDate,purchaseChannel,warrantyMonths}`（改 `sn` 需 `device:write`）；**`S20`** → 仅 `faultDesc`、`appendAttachmentIds`、`device{sn,model}`（**必须 `device:write`**）；**`S30+`** → 一律 `4103`；`70`/`80` → `4102`。**客户信息在任何状态都不可改**（改手机号=换客户身份，须新建 `customer`）。空 PATCH → `400`；`sn` 撞 `uk_device_sn` → `4103`；附件只接受 `biz_type=1 AND biz_id=0 AND uploaded_by=本人`（否则 `403`） |
+| ④ | 请求字段 | `expectedVersion 必填`、`faultDesc?≤1000`、`device{brand?,model?,sn?,deviceKind?,purchaseDate?,purchaseChannel?,warrantyMonths?}`、`appendAttachmentIds?[]≤9`、`requestId 必填`。**客户信息字段不存在**（`customerName`/`phone` 一律 `400`）**禁止**：`status`、`quoteStatus`、`warrantyStatus`、`paidAmount`、`inspectionFee`、`branchId`、`customerPhone`（改手机号=换客户身份，需新建客户）、诊断/报价/质检/报告字段 |
+| ⑤ | 服务端业务校验 | **按 `07 §3.5` G1 的三段白名单**（`C-06`）：**`S10`** → `faultDesc`、`appendAttachmentIds`、`device{brand,model,sn,deviceKind,purchaseDate,purchaseChannel,warrantyMonths}`（改 sn 或 deviceKind 需 `device:write`）；**`S20`** → 仅 `faultDesc`、`appendAttachmentIds`、`device{sn,model,deviceKind}`（设备资料修改**必须 `device:write`**）；任一历史工单已有故障部件时禁止更改形态；**`S30+`** → 一律 `4103`；`70`/`80` → `4102`。**客户信息在任何状态都不可改**（改手机号=换客户身份，须新建 `customer`）。空 PATCH → `400`；`sn` 撞 `uk_device_sn` → `4103`；附件只接受 `biz_type=1 AND biz_id=0 AND uploaded_by=本人`（否则 `403`） |
 | ⑥ | 状态与动作前置 | 见 ⑤；`expectedVersion` 不匹配 → `409`+`4106`（`data.currentVersion`） |
-| ⑦ | 涉及表与预期变更 | `repair_order`（`fault_desc`/`updated_*`/`version+1`；有 `device` 变更时不动本表）、`device`（`sn`/`model`/`brand`/`purchase_*`/`warranty_months`）、`customer`（`name`）、`attachment`（`biz_id: 0 → order.id`）、`order_status_log`（**每个变更字段 1 行**，`event_type=6`） |
+| ⑦ | 涉及表与预期变更 | `repair_order`（`fault_desc`/`updated_*`/`version+1`；有 `device` 变更时不动本表）、`device`（`sn`/`model`/`brand`/`device_kind`/`purchase_*`/`warranty_months`）、`customer`（`name`）、`attachment`（`biz_id: 0 → order.id`）、`order_status_log`（**每个变更字段 1 行**，`event_type=6`） |
 | ⑧ | 事务边界 | 单事务；**N 个字段 → N 行流水**（`order_status_log` 无唯一键，不会 `1062`） |
 | ⑨ | 幂等 / 并发 / 重试 | 靠 `expectedVersion`（`UPDATE ... WHERE id=? AND version=?`，0 行 → `4106`）。不要求幂等键；客户端重试必须带新版本号 |
 | ⑩ | 返回结构 | `{orderId,version,changedFields:["faultDesc","device.sn"]}` |

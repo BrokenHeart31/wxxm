@@ -170,6 +170,44 @@ class OrderFaultPartIT extends AbstractOrderItSupport {
     }
 
     @Test
+    @DisplayName("历史记录部件 ID 冲突但设备形态不同：拒绝伪幂等成功")
+    void shouldRejectWrongKindHistoricalCollision() throws Exception {
+        long orderId = prepare();
+        String token = login("it_fp_tech");
+        jdbc.update("""
+                INSERT INTO order_fault_part(order_id,part_id,part_name,device_kind,created_by)
+                VALUES (?, 'display','旧平板屏幕','TABLET','it')
+                """, orderId);
+        mvc.perform(post("/orders/" + orderId + "/fault-parts").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"partId\":\"display\",\"partName\":\"屏幕\",\"deviceKind\":\"PHONE\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT device_kind FROM order_fault_part WHERE order_id=? AND part_id='display'",
+                String.class, orderId)).isEqualTo("TABLET");
+    }
+
+    @Test
+    @DisplayName("同设备有故障部件历史：更改设备形态被拒绝且订单版本不变")
+    void shouldRejectDeviceKindChangeWithHistoricalFault() throws Exception {
+        long orderId = prepare();
+        String tech = login("it_fp_tech");
+        mvc.perform(post("/orders/" + orderId + "/fault-parts").header("Authorization", "Bearer " + tech)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"partId\":\"display\",\"partName\":\"屏幕\",\"deviceKind\":\"PHONE\"}"))
+                .andExpect(status().isOk());
+        createUser(9_880_003L, "it_fp_admin", BRANCH_MAIN, "ADMIN");
+        String admin = login("it_fp_admin");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/orders/" + orderId)
+                        .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedVersion\":0,\"requestId\":\"" + java.util.UUID.randomUUID().toString().replace("-", "")
+                                + "\",\"device\":{\"deviceKind\":\"TABLET\"}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(4103));
+        assertThat(jdbc.queryForObject("SELECT device_kind FROM device WHERE id=?", String.class, 9_880_301L))
+                .isEqualTo("PHONE");
+        assertThat(jdbc.queryForObject("SELECT version FROM repair_order WHERE id=?", Integer.class, orderId)).isZero();
+    }
+
+    @Test
     @DisplayName("受理阶段可查询故障部件，写入和取消均要求进入诊断")
     void onlyDiagnosisCanChangeRecords() throws Exception {
         long orderId = prepare(10);
