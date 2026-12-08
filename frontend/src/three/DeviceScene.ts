@@ -326,7 +326,10 @@ export class DeviceScene {
     if (!part) return;
     const box = new THREE.Box3().setFromObject(part);
     if (!box.isEmpty()) {
-      this.fitBounds(box.expandByScalar(1.2), this.viewDirection(), true);
+      const boardDetail = this.currentKind === "LAPTOP" &&
+        ["laptop-mainboard", "heatsink", "fan-left", "fan-right", "ssd", "memory"].includes(partId);
+      const direction = boardDetail ? new THREE.Vector3(0.26, 1, 0.48) : this.viewDirection();
+      this.fitBounds(box.expandByScalar(0.8), direction, true);
     }
   }
 

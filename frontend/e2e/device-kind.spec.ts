@@ -68,7 +68,7 @@ test("无匹配可手选，同名需选择，冲突需确认，设备更正刷�
   await dialog.getByRole("checkbox", { name: /已核对实际设备/ }).check();
   await expect(save).toBeEnabled();
   await dialog.getByRole("combobox", { name: /^设备类型/ }).selectOption("TABLET");
-  await page.route("**/tablet-generic-v2.glb", (route) => route.abort());
+  await page.route(/\/assets\/repair-models\/tablet-generic-v\d+\.glb(?:\?.*)?$/, (route) => route.abort());
   await save.click();
   const panel = page.getByRole("region", { name: "设备三维结构", exact: true });
   await expect(panel).toHaveAttribute("data-device-kind", "TABLET");

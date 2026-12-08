@@ -101,8 +101,11 @@ export function setHighlight(object: THREE.Object3D, on: boolean): void {
         continue;
       }
       if (on) {
-        material.emissive.copy(material.color).lerp(highlightTint, 0.14);
-        material.emissiveIntensity = 0.36;
+        // Do not fill over a textured PCB with a large flat emissive colour.
+        // Keep the source emission and add a restrained tint, preserving solder mask and silkscreen.
+        const factor = material.map ? 0.035 : 0.12;
+        material.emissive.setHex(original.hex).lerp(highlightTint, factor);
+        material.emissiveIntensity = Math.max(original.intensity, 0.3);
       } else {
         material.emissive.setHex(original.hex);
         material.emissiveIntensity = original.intensity;

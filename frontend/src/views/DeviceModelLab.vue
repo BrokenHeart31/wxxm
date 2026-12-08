@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getAssetNoticeName } from "../three/assetRelease";
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { deviceAssetCredits, PART_INDEX } from "@/three/catalog3d";
 import type { DeviceScene } from "@/three/DeviceScene";
@@ -21,7 +22,7 @@ const kind = ref<DeviceKind>("TABLET");
 const explode = ref(0);
 const selected = ref<string | null>(null);
 const inspectionHidden = new Set<string>();
-const assetNotice = `${import.meta.env.BASE_URL}assets/repair-models/NOTICE-v3.txt`;
+const assetNotice = `${import.meta.env.BASE_URL}assets/repair-models/${getAssetNoticeName()}`;
 const error = ref<string | null>(null);
 const source = ref<"asset" | null>(null);
 const stats = ref<{ meshes: number; triangles: number; parts: number }>({ meshes: 0, triangles: 0, parts: 0 });

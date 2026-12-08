@@ -50,3 +50,7 @@ Librem 5 的 STEP 已由用户提供并实际导入。该文件的许可依据�
 2. GPL/AGPL 模型只能借鉴比例与拆解顺序，**不得**把几何/贴图直接并入本项目；
 3. CC-BY 必须在本文件与产品"关于"页同时署名；
 4. 单个交付 GLB ≤ 8 MB，超限需在该模型 README 说明原因。
+
+## V4 candidate (2026-12-08)
+
+Same licensed sources and KiCad 9.0.0 package source lock as v3; no independently fetched or paid geometry. Phone uses original illustrative PCB art/UV; tablet uses existing CutiePi CAM with original PBR finishes and triangulated pouch tangent basis; laptop uses original population/layout with 545 placements from the same package library. Generic structures, not OEM circuit drawings. Independent visual review: relative improvement only, absolute commercial target not met. Raw source GLB SHA-256 is recorded per asset in the v4 lock; the production scripts are tools/models/v4-*.py.

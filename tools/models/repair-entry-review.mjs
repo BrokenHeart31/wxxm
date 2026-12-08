@@ -1,3 +1,5 @@
+import { readFileSync as readReleaseLock } from "node:fs";
+const releaseLock = JSON.parse(readReleaseLock(new URL("../release/asset-active.lock.json", import.meta.url), "utf8"));
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -130,7 +132,7 @@ try {
   }
   if (revision === "v2") {
     for (const { kind, orderId, model, sn } of fixtures) {
-      const pattern = `**/${kind.toLowerCase()}-generic-v2.glb`;
+      const pattern = `**/${releaseLock.assets.find(a => a.kind === kind.toLowerCase()).fileName}*`;
       await page.route(pattern, (route) => route.abort());
       await page.goto(`/orders/${orderId}`);
       await page.getByRole("tab", { name: "设备结构", exact: true }).click();

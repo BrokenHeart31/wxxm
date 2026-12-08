@@ -1,6 +1,7 @@
 import { Box3, Mesh, Texture, Vector3 } from "three";
 import type { BufferGeometry, Material, Object3D } from "three";
 import { PART_INDEX } from "./catalog3d";
+import { getAssetRelease, validateAssetHash, validateAssetPayload } from "./assetRelease";
 import type { DeviceBuild, DeviceKind } from "./types";
 
 type Offset = [number, number, number];
@@ -20,10 +21,9 @@ const PHONE_OFFSETS: Record<string, Offset> = {
   speaker: [-1.6, 8.8, 2.8],
 };
 
-const ASSETS: Record<DeviceKind, { name: string; offsets: Record<string, Offset> }> = {
-  PHONE: { name: "phone-generic-v2", offsets: PHONE_OFFSETS },
+const ASSETS: Record<DeviceKind, { offsets: Record<string, Offset> }> = {
+  PHONE: { offsets: PHONE_OFFSETS },
   TABLET: {
-    name: "tablet-generic-v2",
     offsets: {
       display: [-11, 7, 11],
       "chassis-middle": [0, 0, -2],
@@ -36,7 +36,6 @@ const ASSETS: Record<DeviceKind, { name: string; offsets: Record<string, Offset>
     },
   },
   LAPTOP: {
-    name: "laptop-generic-v2",
     offsets: {
       "laptop-display": [-2, 11, -6],
       "chassis-bottom": [0, -7, 3],
@@ -58,23 +57,23 @@ const ASSETS: Record<DeviceKind, { name: string; offsets: Record<string, Offset>
 };
 
 export async function loadDeviceAsset(kind: DeviceKind, signal: AbortSignal): Promise<DeviceBuild | null> {
-  const { name, offsets } = ASSETS[kind];
-  const uri = `${import.meta.env.BASE_URL}assets/repair-models/${name}.glb`;
-  const response = await fetch(uri, { signal });
+  const { offsets } = ASSETS[kind];
+  const entry = getAssetRelease(kind);
+  const uri = `${import.meta.env.BASE_URL}assets/repair-models/${entry.fileName}?sha=${entry.sha256.slice(0, 16)}`;
+  const response = await fetch(uri, { signal, cache: "no-cache" });
   if (!response.ok) return null;
   const bytes = await response.arrayBuffer();
-  if (bytes.byteLength < 20 || new DataView(bytes).getUint32(0, true) !== 0x46546c67) return null;
+  if (!validateAssetPayload(bytes, entry) || !(await validateAssetHash(bytes, entry))) return null;
+  signal.throwIfAborted();
   const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
   const loader = new GLTFLoader();
-  if (kind !== "PHONE") {
-    const { MeshoptDecoder } = await import("three/addons/libs/meshopt_decoder.module.js");
-    loader.setMeshoptDecoder(MeshoptDecoder);
-  }
+  const { MeshoptDecoder } = await import("three/addons/libs/meshopt_decoder.module.js");
+  loader.setMeshoptDecoder(MeshoptDecoder);
   signal.throwIfAborted();
   const { scene } = await loader.parseAsync(bytes, "");
   try {
     signal.throwIfAborted();
-    const asset = scene.getObjectByName(name);
+    const asset = scene.getObjectByName(entry.rootName);
     const directory = PART_INDEX[kind];
     if (!asset || asset.children.length !== directory.length) throw new Error("Invalid device asset part count");
     const parts: DeviceBuild["parts"] = new Map();

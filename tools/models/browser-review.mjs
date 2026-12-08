@@ -1,3 +1,5 @@
+import { readFileSync as readReleaseLock } from "node:fs";
+const releaseLock = JSON.parse(readReleaseLock(new URL("../release/asset-active.lock.json", import.meta.url), "utf8"));
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -39,7 +41,7 @@ await page.addInitScript(() => {
 
 const button = (name) => page.getByRole("button", { name, exact: true });
 const slider = page.getByRole("slider", { name: /拆解/ });
-const assetPath = (kind) => `/assets/repair-models/${kind}-generic-v2.glb`;
+const assetPath = (kind) => `/assets/repair-models/${releaseLock.assets.find(a => a.kind === kind.toLowerCase()).fileName}`;
 const asset = (kind) => page.waitForResponse((response) => new URL(response.url()).pathname === assetPath(kind));
 const snap = async (kind, name) => {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));

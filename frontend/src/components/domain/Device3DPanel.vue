@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getAssetNoticeName } from "../../three/assetRelease";
 /**
  * 设备 3D 结构面板（笔记本 / 平板 / 手机共用）。
  *
@@ -69,7 +70,7 @@ const ortho = ref(false);
 const projection = ref<Record<string, ScreenPoint>>({});
 const hidden = ref<Set<string>>(new Set());
 const inspectionHidden = new Set<string>();
-const assetNotice = `${import.meta.env.BASE_URL}assets/repair-models/NOTICE-v3.txt`;
+const assetNotice = `${import.meta.env.BASE_URL}assets/repair-models/${getAssetNoticeName()}`;
 
 const kindLabel = computed(() => deviceKindLabel(kind.value));
 const canDraft = computed(() => !!props.orderId && auth.hasPerm("diagnosis:write"));

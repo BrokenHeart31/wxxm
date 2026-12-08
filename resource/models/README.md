@@ -1,10 +1,18 @@
 # 三维设备资产生产
 
-当前网页通过原有 `generic-v2` URL/根节点契约加载三套 **v3** 通用装配体；实际 `asset.extras.productionRevision` 为 `{kind}-generic-v3`，不以文件名冒充生产版本。来源、版本、许可和修改见 [资产登记](ASSET-LICENSES.md)。生产或验收前将处理后的 GLB 放入 `frontend/public/assets/repair-models/`，由 Vite 复制给发布包。GLB、原始 CAD 和 Blender 工程保存在本地忽略目录。资源缺失时可继续使用二维部件清单、记录和诊断草稿。
+当前网页使用 [资产版本锁](../../tools/release/asset-active.lock.json) 指定的内容哈希 URL、GLB 根名与生产修订号；当前 RC1 候选三类为 v4。稳定部件 ID 不随文件版本变化。实际 GLB 和 Blender 工程留在忽略目录，来源与许可见[资产登记](ASSET-LICENSES.md)。资源不可用时可继续使用二维部件清单、故障记录和诊断草稿。
 
-发布三维资产时，从仓库根运行 `npm --prefix frontend run build:release`。命令检查三套 GLB 的版本、文件头和体积，再验证它们已进入构建目录。
+发布前按[恢复说明](../../tools/release/README.md)安装锁定资产，再运行 `npm --prefix frontend run build:release`，验证请求文件、元数据、哈希、完整部件和构建产物。v4 未达到商业参考图绝对标准，只是候选，历史 v3 仍保留。
 
-## v3 可复现生产与回退
+## v4 候选加工与校验
+
+- 手机：`tools/models/v4-phone.py` 基于 editable v3 .blend（`--output-dir`），新增原创建模、PCB 贴图和修正 UV 通道；不是厂商原始网表。
+- 平板：`tools/models/v4-tablet.py -- --work <work>` 使用既有 CutiePi 真 CAM/SMT、CAD 和共享 KiCad 组件，修改贴图与电池切线导出。
+- 笔记本：`tools/models/v4-laptop.py -- <v3.blend> <output>` 重用 Framework CAD 和同一 KiCad 9.0.0 package 库。
+- 导出后量化、裁剪与可选 Meshopt（当前三类加载器均支持），用 `verify-models.mjs` 检验；实际 Blender 重导入和独立目视通过后，`node tools/models/stage-v4.mjs <输出目录> <phone.glb> <tablet.glb> <laptop.glb>` 生成真实 v4 元数据，不改业务 ID 或原文件。
+- 当前三类候选重导入与 SHA-256 验证通过，绝对视觉门禁仍未通过；详见本轮 journal 与资产锁。
+
+## 历史 v3 可复现生产与回退（兼容 v2 根名，不是当前加载方式）
 
 本轮 Blender 4.5.17 LTS + 既有 glTF Transform 4.5.1/OCP 工具。先按 [共享封装管线](../../tools/models/v3-components/README.md) 下载固定 KiCad 9.0.0 源件并生成 `meshes.json`、验证 STEP/WRL。保留旧 v2 装配源；平板按 [真实 PCB/CAD 生产手册](../../tools/models/v3-tablet/README.md) 处理 Gerber、SMT 坐标及 CAD。手机、笔记本在仓库根的示例命令如下（需已准备 v2 基线及共享组件）。
 
@@ -18,7 +26,7 @@ node $cli quantize "$out/laptop/laptop-generic-v3-full.glb" "$out/laptop/laptop-
 node $cli meshopt "$out/laptop/laptop-quant.glb" "$out/laptop/laptop-generic-v3.glb" --level medium
 ```
 
-手机加载器当前不启用 MeshoptDecoder，故只量化不使用 meshopt。渲染和独立 QA 通过相对质量门禁后，先 `check` 生成兼容资产，再验证，确认后 `activate`，不覆盖最初的 v2 字节备份。
+历史 v3 手机加载器不启用 MeshoptDecoder，故只量化不使用 meshopt。渲染和独立 QA 通过相对质量门禁后，先 `check` 生成兼容资产，再验证，确认后 `activate`，不覆盖最初的 v2 字节备份。
 
 ```powershell
 foreach ($kind in @('phone','tablet','laptop')) {
@@ -30,7 +38,7 @@ foreach ($kind in @('phone','tablet','laptop')) {
 node tools/models/check-release.mjs frontend/public/assets/repair-models
 ```
 
-回退：将 `_logs/model-v3/baseline-assets/{kind}-generic-v2.glb` 恢复至原 public 资源路径后重新构建。署名随 GLB 元数据和 `NOTICE-v3.txt` 公开，业务面板有资产许可入口。现行 `deviceAssets.ts` 文件写权限受限，所以保留既有 URL；后续应在可写环境实施正式 URL 版本升级，避免强缓存部署沿用旧内容。三类进一步改善仍不等同商业参考照片的完全还原。
+回退：将 `_logs/model-v3/baseline-assets/{kind}-generic-v2.glb` 恢复至原 public 资源路径后重新构建。署名随 GLB 元数据和 `NOTICE-v3.txt` 公开，业务面板有资产许可入口。当时 `deviceAssets.ts` 文件写权限受限，故历史 v3 保留旧 URL；RC1 独立工作区已引入版本锁和内容哈希 URL。三类进一步改善仍不等同商业参考照片的完全还原。
 
 ## 复现 v1 基础资产
 
