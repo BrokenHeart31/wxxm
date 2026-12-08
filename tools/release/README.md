@@ -1,5 +1,11 @@
 # 设备模型资产包：版本化发布、校验和恢复
 
+## 当前 v4 候选资产恢复与可编辑工程
+
+`asset-active.lock.json` 与当前 v4 候选锁一致。使用本机 `_logs/rc1/release/wxxm-assets-v4-candidate.zip`，在下文 verify/install/verify-installed 命令中指定 `--lock tools/release/asset-active.lock.json`。runtime ZIP SHA-256: `0db8cd2f0d520b8bb2790d8942dff3f49378ab3134d1a45c1cfce47332820c6c`。
+
+`wxxm-editable-v4-candidate.zip` 含三套 .blend、同源许可与 EDITABLE-MANIFEST.json；三份工程实际打开、pack_all 另存，零外链库、零缺失文件图像。ZIP 成员按 [可编辑资产锁](asset-editable-v4.lock.json) 校验字节/ SHA-256；33,204,397 字节，SHA-256 `dc5f717880f7d84bfa96dd982d57781a0f980f9935f8bd45cea0e81327c116a9`。两包作为候选发布附件，不进源码 Git 历史。绝对商业视觉未通过。
+
 本目录只管理可发布的运行时 GLB 和许可证据；建模与加工流程见 [模型制备说明](../../resource/models/README.md)。工具仅需 Python 3.10+ 标准库，不依赖 Blender、npm、网络或旧机器绝对路径。
 
 ## 为什么单独发布

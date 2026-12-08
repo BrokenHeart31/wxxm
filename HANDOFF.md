@@ -1,8 +1,8 @@
-# HANDOFF.md · 三类设备 v3 本地集成
+# HANDOFF · RC1 候选交接
 
-2026-12-04 · `codex/stage2-integration` · `T-P729`
+2026-12-08 · T-P729、T-P734。原 D:\wxxm 工作区及旧 .git 未覆盖；本轮候选在 D:\wxxm\_logs\rc1\release-checkout（feat/rc1-release）。
 
-- 【已核实】三类 v3 装配已实际 Blender 加工、独立目视复审、GLB 验证、真实 Edge 两入口验收和生产构建；稳定结构 ID 未变。三类 S20 故障标记、重进回读、取消和临时显隐复位通过。见 [本轮日记](docs/journal/2026-12-04-codex-device-assets-v3.md) 与 [制备说明](resource/models/README.md)。
-- 可编辑工程 `_logs/model-v3/{phone,tablet,laptop}/`，现场演示 `_logs/model-v3/live-demo.blend`，用户原 Blender 场景保留。原 v2 字节 `_logs/model-v3/baseline-assets/`，可用原路径回退。共享 KiCad 源锁、转换及放置 API 在 `tools/models/v3-components/`。
-- 【已核实】`frontend/src/three` 的现有源码 ACL 拒绝改写，因此 public 资源继续走 v2 名称但实际内含 v3 revision；可写的业务组件和实验台已补平板板卡后视检查与授权入口。没有 DB 迁移、业务状态机/金额/库存改动，未提交或推送。
-- 【待确认】仍未达参考商业图的绝对视觉水准：进一步提高真实 PCB 功能簇与微件、EMI/接口精度和选中材质、爆炸构图，并在可写环境更新资产 URL。禁止因 v3 相对提升而关闭 T-P729；继续走独立 QA，不重启单一 Librem 文件等待。
+- 【已核实】当前 v4 三类可编辑与运行时资产完成、包与锁已校验。参考图绝对视觉仍未达标，不宣称商业级照片模型；源码/许可/锁为 Git 交付，二进制单独发布。
+- 【已核实】前端类型/发布构建/90 单测/0 lint 错误；后端 367 单测（1 skip）及 46 定向 IT；新旧 V25 隔离环境各 3/3 资产、9/9 角色、9/9 配件/设备回归、1/1 全业务链。参见 [本轮日记](docs/journal/2026-12-08-codex-rc1-candidate.md)。
+- 演示环境 127.0.0.1:15407，API 18207 / MySQL 13377 新库 wxxm_e2e_20261207_900，使用本机忽略文件 _logs/product-stage2/preview-login.env 演示凭据。模型样例工单 8200022/23/24，全业务 8200025；假扫描/假助手/Hashing 仅隔离演示。
+- [资产恢复](tools/release/README.md)；包保存在 _logs/rc1/release。待确认远端实际合并与资产上传，完成后以远端 commit/PR 与包 SHA 为证据；不强推。全量 IT/真实 ClamAV/全路由浏览器未执行。

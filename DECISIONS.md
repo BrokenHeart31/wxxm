@@ -9,7 +9,6 @@
 
 > `0001→0020`（后端栈）· `0005`（不建 overview）· `0009→0028`（前端不并存双 UI 栈）· `0013`（临时 Git 身份）· `0014→0029`（3D）· `0015→0030`（小程序）· `0027→0032+0036`（报告快照）· `0002`/`0012`/`0026`/`0029`/`0030`（后置阶段，`T-P104` 归档）。**正文不再重复**；需要细节查归档文件。
 > `0010`（前端端口）/`0016`（凭据）/`0018`（后端端口）/`0019`（禁 `ai` 命名）/`0028`（UI 分阶段）/`0033`（表计数）：**已落地为事实或被长期规则覆盖**，2026-10-28 P2 前归档 → `docs/archive/decisions/deferred-0010-0016-0018-0019-0028-0033.md`。**状态仍为 Accepted**，仅移出正文省预算。
-
 ## ADR-0003 · 状态机：继承机制，重设值域（**已落地，正文归档** `docs/archive/decisions/implemented-0003-0004.md`）
 - **Status**: Accepted · **Date**: 2026-10-27 · 实现：`OrderStateMachine`（13 码/17 边，`T-P214`）。
 ## ADR-0004 · 规则判定：闭集白名单矩阵 + BigDecimal，禁止规则引擎（**已落地，正文归档** 同上）
@@ -298,3 +297,4 @@
 ## ADR-0094 · [设备档案类型与模板](docs/decisions/ADR-0094-device-kind.md) · Accepted · T-P726
 ## ADR-0095 · [配件分类、适配与历史库存](docs/decisions/ADR-0095-part-fit.md) · Accepted · T-P728
 ## ADR-0096 · [保修裁决证据归属](docs/decisions/ADR-0096-warranty-evidence.md) · Accepted · T-P723
+## ADR-0097 · [员工会话撤销与权限版本](docs/decisions/ADR-0097-session-revocation.md) · Accepted · T-P734
