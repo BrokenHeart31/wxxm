@@ -68,6 +68,8 @@ const autoRotate = ref(false);
 const ortho = ref(false);
 const projection = ref<Record<string, ScreenPoint>>({});
 const hidden = ref<Set<string>>(new Set());
+const inspectionHidden = new Set<string>();
+const assetNotice = `${import.meta.env.BASE_URL}assets/repair-models/NOTICE-v3.txt`;
 
 const kindLabel = computed(() => deviceKindLabel(kind.value));
 const canDraft = computed(() => !!props.orderId && auth.hasPerm("diagnosis:write"));
@@ -196,6 +198,7 @@ async function boot(): Promise<void> {
         }
       },
       onSelect: (partId) => {
+        if (partId !== selectedId.value) restoreInspection();
         selectedId.value = partId;
         if (partId) {
           isolated.value = false;
@@ -223,6 +226,7 @@ onBeforeUnmount(() => {
 });
 
 watch(kind, (value) => {
+  inspectionHidden.clear();
   selectedId.value = null;
   explode.value = 0;
   isolated.value = false;
@@ -235,7 +239,19 @@ watch(kind, (value) => {
   }
 });
 
+function restoreInspection(): void {
+  if (!inspectionHidden.size) return;
+  const next = new Set(hidden.value);
+  for (const id of inspectionHidden) {
+    next.delete(id);
+    scene.value?.setPartVisible(id, true);
+  }
+  inspectionHidden.clear();
+  hidden.value = next;
+}
+
 function choose(partId: string): void {
+  restoreInspection();
   if (selectedId.value === partId) {
     selectedId.value = null;
     scene.value?.select(null, false);
@@ -247,10 +263,25 @@ function choose(partId: string): void {
     scene.value?.setExplode(1, false, false);
   }
   scene.value?.select(partId, false);
+  if (assetLoaded.value && kind.value === "TABLET" && partId === "mainboard") {
+    const next = new Set(hidden.value);
+    next.delete(partId);
+    scene.value?.setPartVisible(partId, true);
+    for (const part of parts.value) {
+      if (part.id === partId || next.has(part.id)) continue;
+      inspectionHidden.add(part.id);
+      next.add(part.id);
+      scene.value?.setPartVisible(part.id, false);
+    }
+    hidden.value = next;
+    scene.value?.resetView("back");
+    return;
+  }
   scene.value?.focus(partId);
 }
 
 function setExplode(value: number, animate = true): void {
+  restoreInspection();
   explode.value = value;
   scene.value?.setExplode(value, animate);
 }
@@ -260,6 +291,7 @@ function toggleExplode(): void {
 }
 
 function resetView(): void {
+  restoreInspection();
   scene.value?.setExplode(0, false, false);
   scene.value?.resetView("iso");
   explode.value = 0;
@@ -283,6 +315,7 @@ function toggleProjection(): void {
 }
 
 function toggleVisibility(partId: string): void {
+  inspectionHidden.delete(partId);
   const next = new Set(hidden.value);
   if (next.has(partId)) {
     next.delete(partId);
@@ -302,6 +335,7 @@ function viewFrom(preset: "front" | "back"): void {
 
 /** 显示全部：一次清掉隐藏与隔离，回到"完整设备"状态。 */
 function showAll(): void {
+  inspectionHidden.clear();
   const ids = new Set(hidden.value);
   hidden.value = new Set();
   for (const partId of ids) {
@@ -405,6 +439,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             <a :href="source.url" target="_blank" rel="noopener">{{ source.label }}</a> ·
           </template>
           <a :href="deviceAssetCredits[kind].license.url" target="_blank" rel="noopener">{{ deviceAssetCredits[kind].license.label }}</a>
+          · <a :href="assetNotice" target="_blank" rel="noopener">KiCad 元器件与资产许可</a>
         </span>
       </div>
     </header>

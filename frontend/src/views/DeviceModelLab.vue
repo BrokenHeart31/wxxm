@@ -20,6 +20,8 @@ const scene = shallowRef<DeviceScene | null>(null);
 const kind = ref<DeviceKind>("TABLET");
 const explode = ref(0);
 const selected = ref<string | null>(null);
+const inspectionHidden = new Set<string>();
+const assetNotice = `${import.meta.env.BASE_URL}assets/repair-models/NOTICE-v3.txt`;
 const error = ref<string | null>(null);
 const source = ref<"asset" | null>(null);
 const stats = ref<{ meshes: number; triangles: number; parts: number }>({ meshes: 0, triangles: 0, parts: 0 });
@@ -64,6 +66,7 @@ async function mountScene(): Promise<void> {
 
 function switchKind(next: DeviceKind): void {
   if (kind.value === next) return;
+  inspectionHidden.clear();
   kind.value = next;
   selected.value = null;
   source.value = null;
@@ -74,21 +77,40 @@ function switchKind(next: DeviceKind): void {
 }
 
 function onExplode(value: number): void {
+  restoreInspection();
   explode.value = value;
   scene.value?.setExplode(value, false);
 }
 
+function restoreInspection(): void {
+  for (const id of inspectionHidden) scene.value?.setPartVisible(id, true);
+  inspectionHidden.clear();
+}
+
 function pick(partId: string): void {
+  restoreInspection();
   selected.value = partId;
   if (source.value === "asset" && explode.value === 0 && parts.value.find((part) => part.id === partId)?.stage !== 1) {
     explode.value = 1;
     scene.value?.setExplode(1, false, false);
   }
   scene.value?.select(partId);
+  // The CutiePi-derived board has its populated side toward the rear. Temporarily
+  // show it alone and frame that side instead of focusing through the display.
+  if (source.value === "asset" && kind.value === "TABLET" && partId === "mainboard") {
+    for (const part of parts.value) {
+      if (part.id === partId) continue;
+      inspectionHidden.add(part.id);
+      scene.value?.setPartVisible(part.id, false);
+    }
+    scene.value?.resetView("back");
+    return;
+  }
   scene.value?.focus(partId);
 }
 
 function reset(): void {
+  restoreInspection();
   explode.value = 0;
   selected.value = null;
   scene.value?.select(null);
@@ -119,6 +141,7 @@ onBeforeUnmount(() => {
             <a :href="asset.url" target="_blank" rel="noopener">{{ asset.label }}</a> ·
           </template>
           <a :href="deviceAssetCredits[kind].license.url" target="_blank" rel="noopener">{{ deviceAssetCredits[kind].license.label }}</a>
+          · <a :href="assetNotice" target="_blank" rel="noopener">KiCad 元器件与资产许可</a>
         </p>
       </div>
       <div class="lab__stats">
