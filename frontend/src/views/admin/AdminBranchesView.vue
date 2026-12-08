@@ -86,7 +86,7 @@ async function load() {
   try {
     branches.value = await adminApi.branches();
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "加载服务网点" });
   } finally {
     loading.value = false;
   }
@@ -100,7 +100,7 @@ async function openStaff(branch: AdminBranchView) {
     const page = await adminApi.branchUsers(branch.id);
     staff.value = page.records;
   } catch (ex) {
-    staffError.value = errorMessage(ex);
+    staffError.value = errorMessage(ex, { operation: "加载网点员工" });
   } finally {
     staffLoading.value = false;
   }
@@ -129,7 +129,7 @@ async function submitCreate(): Promise<void> {
     createOpen.value = false;
     await load();
   } catch (ex) {
-    createError.value = errorMessage(ex);
+    createError.value = errorMessage(ex, { operation: "新建网点", write: true });
   } finally {
     creating.value = false;
   }
@@ -153,7 +153,7 @@ async function submitRename(): Promise<void> {
     renameTarget.value = null;
     await load();
   } catch (ex) {
-    renameError.value = errorMessage(ex);
+    renameError.value = errorMessage(ex, { operation: "修改网点名称", write: true });
   } finally {
     renaming.value = false;
   }
@@ -180,7 +180,7 @@ async function submitStatus(): Promise<void> {
     statusTarget.value = null;
     await load();
   } catch (ex) {
-    statusError.value = errorMessage(ex);
+    statusError.value = errorMessage(ex, { operation: "更新网点状态", write: true });
   } finally {
     statusBusy.value = false;
   }
@@ -194,7 +194,6 @@ onMounted(load);
     <PageHeader
       title="网点管理"
       eyebrow="系统管理"
-      description="网点是数据范围维度：员工只能看到本网点的工单/质检/库存。停用网点不等于删除：历史工单、库存与审计仍保留原网点归属。"
     >
       <template #actions>
         <AppButton v-if="canWrite" variant="primary" icon="plus" @click="openCreate">新建网点</AppButton>
@@ -277,7 +276,7 @@ onMounted(load);
     </section>
 
     <!-- 新建 -->
-    <AppModal :open="createOpen" title="新建网点" description="编码进入单号序列，创建后不可修改、不可复用。" size="sm" @close="createOpen = false">
+    <AppModal :open="createOpen" title="新建网点" description="网点编码用于生成工单号，创建后不能修改。" size="sm" @close="createOpen = false">
       <div class="form">
         <FormField label="网点编码" for-id="branch-code" required hint="2~16 位大写字母/数字/下划线，以字母开头，例如 BR3">
           <input id="branch-code" v-model="createCode" class="input mono" maxlength="16" placeholder="BR3" />
@@ -299,7 +298,7 @@ onMounted(load);
     <AppModal
       :open="!!renameTarget"
       :title="renameTarget ? `改名 · ${renameTarget.code}` : '改名'"
-      description="只改显示名称。历史工单存的是网点 id，改名不会改写任何历史归属。"
+      description="历史工单仍归属该网点。"
       size="sm"
       @close="renameTarget = null"
     >

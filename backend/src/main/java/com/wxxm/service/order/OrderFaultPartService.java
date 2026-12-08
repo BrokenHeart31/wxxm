@@ -5,12 +5,18 @@ import com.wxxm.common.audit.AuditActor;
 import com.wxxm.common.audit.AuditEvent;
 import com.wxxm.common.audit.AuditRecorder;
 import com.wxxm.common.exception.BadRequestException;
+import com.wxxm.common.exception.ForbiddenException;
+import com.wxxm.common.exception.NotFoundException;
+import com.wxxm.domain.order.FaultPartCatalog;
+import com.wxxm.domain.order.OrderStatus;
+import com.wxxm.entity.Device;
 import com.wxxm.entity.OrderFaultPart;
 import com.wxxm.entity.RepairOrder;
 import com.wxxm.mapper.OrderFaultPartMapper;
+import com.wxxm.mapper.DeviceMapper;
+import com.wxxm.mapper.RepairOrderMapper;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.vo.FaultPartVO;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,12 +43,16 @@ public class OrderFaultPartService {
     private static final int MAX_NOTE = 200;
 
     private final OrderFaultPartMapper mapper;
+    private final RepairOrderMapper orderMapper;
+    private final DeviceMapper deviceMapper;
     private final OrderAccessGuard accessGuard;
     private final AuditRecorder audit;
 
-    public OrderFaultPartService(OrderFaultPartMapper mapper, OrderAccessGuard accessGuard,
-                                 AuditRecorder audit) {
+    public OrderFaultPartService(OrderFaultPartMapper mapper, RepairOrderMapper orderMapper, DeviceMapper deviceMapper,
+                                 OrderAccessGuard accessGuard, AuditRecorder audit) {
         this.mapper = mapper;
+        this.orderMapper = orderMapper;
+        this.deviceMapper = deviceMapper;
         this.accessGuard = accessGuard;
         this.audit = audit;
     }
@@ -72,35 +82,40 @@ public class OrderFaultPartService {
     @Transactional
     public List<FaultPartVO> mark(Long orderId, String partId, String partName, String deviceKind,
                                   String note, AuthPrincipal principal) {
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
-        if (principal == null || principal.perms() == null
-                || !principal.perms().contains("diagnosis:write")) {
-            throw new com.wxxm.common.exception.ForbiddenException("只有具备诊断录入权限的岗位可以标记故障部件");
-        }
+        RepairOrder order = requireDiagnosisWrite(orderId, principal);
         String safePartId = requireText(partId, "部件标识", MAX_PART_NAME);
-        String safeName = requireText(partName, "部件名", MAX_PART_NAME);
-        String kind = normalizeKind(deviceKind);
+        requireText(partName, "部件名", MAX_PART_NAME);
+        Device device = deviceMapper.lockActiveById(order.deviceId);
+        FaultPartCatalog catalog = device == null || device.deviceKind == null ? null : FaultPartCatalog.valueOf(device.deviceKind.name());
+        if (catalog == null) {
+            throw new BadRequestException("设备类型待确认，请先由有权限的人员核对设备资料");
+        }
+        if (deviceKind == null || !catalog.name().equalsIgnoreCase(deviceKind.trim())) {
+            throw new BadRequestException("设备形态和工单设备不一致");
+        }
+        String safeName = catalog.nameOf(safePartId);
+        if (safeName == null) {
+            throw new BadRequestException("部件不属于当前设备目录");
+        }
         String safeNote = note == null ? null : (note.trim().length() > MAX_NOTE
                 ? note.trim().substring(0, MAX_NOTE) : note.trim());
 
-        if (mapper.countByOrderAndPart(orderId, safePartId) > 0) {
-            // 已标记：直接返回现状（幂等），不改备注，避免覆盖上一位技师写的现象
+        OrderFaultPart existing = mapper.findByOrderAndPart(orderId, safePartId);
+        if (existing != null) {
+            if (!catalog.name().equals(existing.getDeviceKind())) {
+                throw new BadRequestException("该部件已有不同设备形态的历史记录，请先核对设备档案");
+            }
+            // 同形态幂等，不覆盖上一位技师的记录。
             return list(orderId, principal);
         }
         OrderFaultPart row = new OrderFaultPart();
         row.setOrderId(orderId);
         row.setPartId(safePartId);
         row.setPartName(safeName);
-        row.setDeviceKind(kind);
+        row.setDeviceKind(catalog.name());
         row.setNote(safeNote);
         row.setCreatedBy(AuditActor.current());
-        try {
-            mapper.insert(row);
-        } catch (DuplicateKeyException duplicate) {
-            // 并发重复标记：唯一键已经保证只有一行，按幂等处理
-            return list(orderId, principal);
-        }
+        mapper.insert(row);
         audit.record(new AuditEvent(AuditActor.current(), "order.fault_part.mark",
                 order.orderNo, Map.of("partId", safePartId, "partName", safeName)));
         return list(orderId, principal);
@@ -109,11 +124,12 @@ public class OrderFaultPartService {
     /** 取消标记（幂等：不存在也返回成功语义）。 */
     @Transactional
     public List<FaultPartVO> unmark(Long orderId, String partId, AuthPrincipal principal) {
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
-        mapper.deleteByOrderAndPart(orderId, requireText(partId, "部件标识", MAX_PART_NAME));
-        audit.record(new AuditEvent(AuditActor.current(), "order.fault_part.unmark",
-                order.orderNo, Map.of("partId", partId)));
+        RepairOrder order = requireDiagnosisWrite(orderId, principal);
+        String safePartId = requireText(partId, "部件标识", MAX_PART_NAME);
+        if (mapper.deleteByOrderAndPart(orderId, safePartId) > 0) {
+            audit.record(new AuditEvent(AuditActor.current(), "order.fault_part.unmark",
+                    order.orderNo, Map.of("partId", safePartId)));
+        }
         return list(orderId, principal);
     }
 
@@ -133,11 +149,16 @@ public class OrderFaultPartService {
         return trimmed;
     }
 
-    private static String normalizeKind(String raw) {
-        String value = raw == null ? "" : raw.trim().toUpperCase(java.util.Locale.ROOT);
-        return switch (value) {
-            case "LAPTOP", "PHONE", "TABLET" -> value;
-            default -> "PHONE";
-        };
+    private RepairOrder requireDiagnosisWrite(Long orderId, AuthPrincipal principal) {
+        if (principal == null || principal.perms() == null || !principal.perms().contains("diagnosis:write")) {
+            throw new ForbiddenException("只有具备诊断录入权限的岗位可以修改故障部件");
+        }
+        RepairOrder order = orderMapper.lockById(orderId);
+        if (order == null) throw new NotFoundException("工单不存在");
+        accessGuard.requireWrite(order, principal);
+        if (OrderStatus.ofNullable(order.status) != OrderStatus.DIAGNOSING) {
+            throw new BadRequestException("仅诊断中的工单可以修改故障部件");
+        }
+        return order;
     }
 }

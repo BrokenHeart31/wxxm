@@ -10,11 +10,13 @@
  *   <li>**失败不伪造成功**：任何非 0 响应都渲染后端 `msg`，不写"已保存"。</li>
  * </ol>
  */
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import AppButton from "../ui/AppButton.vue";
 import FormField from "../ui/FormField.vue";
 import ConfirmDialog from "../ui/ConfirmDialog.vue";
-import type { QuoteVersion } from "../../api/types";
+import { partApi } from "@/api/endpoints";
+import { partChoiceLabel } from "@/utils/partFit";
+import type { PartItem, QuoteVersion } from "../../api/types";
 import { quoteApi } from "../../api/write";
 import { ApiError, errorMessage } from "../../api/errors";
 import { newIdempotencyKey, newRequestId } from "../../utils/ids";
@@ -27,13 +29,18 @@ const props = defineProps<{
   quoteStatusCode: number;
   allowedActions: string[];
   quotes: QuoteVersion[];
-  canWrite: boolean;
+  canDraft: boolean;
+  canReadParts: boolean;
+  canSend: boolean;
+  canConfirmCustomer: boolean;
 }>();
 
 const emit = defineEmits<{ refresh: []; confirmed: [] }>();
 const ui = useUiStore();
 
 interface DraftLine {
+  itemType?: number;
+  partId?: number;
   name: string;
   unit: string;
   unitPrice: string;
@@ -49,6 +56,39 @@ const rejectOpen = ref(false);
 const rejectReason = ref("");
 const lines = reactive<DraftLine[]>([{ name: "", unit: "个", unitPrice: "", qty: "1.00" }]);
 const taxRate = ref("0.13");
+const partChoices = ref<PartItem[]>([]);
+const partChoice = ref<number | null>(null);
+const partLoadError = ref<string | null>(null);
+const partFilter = ref("");
+const visiblePartChoices = computed(() => {
+  const query = partFilter.value.trim().toLowerCase();
+  return partChoices.value.filter((part) => partChoiceLabel(part).toLowerCase().includes(query)
+    || part.code.toLowerCase().includes(query));
+});
+
+watch([draftOpen, () => props.orderId, () => props.orderVersion], async ([open, order], _, onCleanup) => {
+  partLoadError.value = null;
+  if (!open || !props.canReadParts) return;
+  let current = true;
+  onCleanup(() => { current = false; });
+  partChoices.value = [];
+  partChoice.value = null;
+  try {
+    const result = await partApi.list({ current: 1, size: 100, orderId: order });
+    if (current) partChoices.value = result.records;
+  } catch (caught) {
+    if (current) partLoadError.value = errorMessage(caught, { operation: "加载报价配件" });
+  }
+});
+
+function addPartLine(): void {
+  const part = partChoices.value.find((row) => row.partId === partChoice.value && row.selectable);
+  if (!part) return;
+  const line: DraftLine = { itemType: 2, partId: part.partId, name: part.name, unit: part.unit, unitPrice: part.refPrice, qty: "1.00" };
+  if (lines.length === 1 && !lines[0].name && !lines[0].unitPrice) lines.splice(0, 1, line);
+  else lines.push(line);
+  partChoice.value = null;
+}
 
 /** 当前活跃版本（草稿或已发送）——同一时刻至多一个（`uk_qv_active`）。 */
 const activeQuote = computed<QuoteVersion | null>(
@@ -56,8 +96,8 @@ const activeQuote = computed<QuoteVersion | null>(
 );
 const draftQuote = computed<QuoteVersion | null>(() => props.quotes.find((quote) => quote.status === "DRAFT") ?? null);
 const sentQuote = computed<QuoteVersion | null>(() => props.quotes.find((quote) => quote.status === "SENT") ?? null);
-const canConfirm = computed(() => props.allowedActions.includes("CONFIRM_QUOTE") && !!sentQuote.value);
-const canCreate = computed(() => props.canWrite && props.quoteStatusCode !== 3);
+const canConfirm = computed(() => props.canConfirmCustomer && props.allowedActions.includes("CONFIRM_QUOTE"));
+const canCreate = computed(() => props.canDraft && props.quoteStatusCode !== 3);
 
 /** 前端预览金额（与后端 `AmountCalculator` 同口径：行级 2 位后汇总，税后 2 位）。 */
 const preview = computed(() => {
@@ -91,6 +131,8 @@ function openDraft(): void {
   const source = draftQuote.value;
   if (source && source.items.length > 0) {
     lines.splice(0, lines.length, ...source.items.map((item) => ({
+      itemType: item.itemType,
+      partId: item.partId ?? undefined,
       name: item.name,
       unit: item.unit,
       unitPrice: item.unitPrice,
@@ -133,7 +175,8 @@ async function submitDraft(): Promise<void> {
       props.orderId,
       {
         items: lines.map((line) => ({
-          itemType: 1,
+          itemType: line.itemType ?? 1,
+          partId: line.partId,
           name: line.name.trim(),
           unit: line.unit.trim() || "个",
           unitPrice: line.unitPrice,
@@ -250,7 +293,7 @@ function handleError(caught: unknown, action: string): void {
     emit("refresh");
     return;
   }
-  error.value = `${action}失败：${errorMessage(caught)}`;
+  error.value = errorMessage(caught, { operation: action, write: true });
 }
 </script>
 
@@ -270,11 +313,10 @@ function handleError(caught: unknown, action: string): void {
           {{ draftQuote ? "修改草稿" : sentQuote ? "重新报价（取代当前版）" : "新建报价" }}
         </AppButton>
         <AppButton
-          v-if="draftQuote"
+          v-if="draftQuote && canSend"
           variant="primary"
           size="sm"
           :loading="submitting"
-          :disabled="!canWrite"
           @click="sendDraft"
         >
           发送给客户
@@ -282,32 +324,44 @@ function handleError(caught: unknown, action: string): void {
         <AppButton v-if="canConfirm && sentQuote" variant="primary" size="sm" :disabled="submitting" @click="askConfirm(sentQuote)">
           记录客户确认
         </AppButton>
-        <AppButton v-if="sentQuote && canWrite" variant="danger" size="sm" :disabled="submitting" @click="rejectOpen = true">
+        <AppButton v-if="sentQuote && canConfirmCustomer" variant="danger" size="sm" :disabled="submitting" @click="rejectOpen = true">
           客户拒绝
         </AppButton>
       </div>
     </div>
 
-    <p v-if="!canWrite" class="hint hint--warn">
-      当前角色对本报废点只有只读权限，报价写操作不可用（后端仍是安全边界）。
-    </p>
     <p v-if="quoteStatusCode === 3" class="hint">
-      报价已确认。确认后不可改价；如需变更，须先回退到维修前（`ROLLBACK_STEP`）作废本版再重报。
+      报价已确认。如需改价，请联系有权限的同事将工单退回报价确认，再重新报价。
     </p>
 
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
 
     <form v-if="draftOpen" class="draft-form" @submit.prevent="submitDraft">
+      <div v-if="canReadParts" class="draft-foot">
+        <FormField label="搜索配件" for-id="q-part-search">
+          <input id="q-part-search" v-model="partFilter" class="control" placeholder="配件或子类" />
+        </FormField>
+        <FormField label="工单配件" for-id="q-part">
+          <select id="q-part" v-model="partChoice" class="control">
+            <option :value="null">选择适配配件</option>
+            <option v-for="part in visiblePartChoices" :key="part.partId" :value="part.partId" :disabled="!part.selectable">
+              {{ partChoiceLabel(part) }}
+            </option>
+          </select>
+        </FormField>
+        <AppButton variant="secondary" size="sm" :disabled="!partChoice" @click="addPartLine">加入配件</AppButton>
+        <p v-if="partLoadError" class="form-error" role="alert">{{ partLoadError }}</p>
+      </div>
       <div class="draft-lines">
         <div class="draft-line draft-line--head" aria-hidden="true">
           <span>名称</span><span>单位</span><span>单价</span><span>数量</span><span>金额</span><span></span>
         </div>
         <div v-for="(line, index) in lines" :key="index" class="draft-line">
           <FormField :label="`第 ${index + 1} 行名称`" :for-id="`q-name-${index}`" required>
-            <input :id="`q-name-${index}`" v-model="line.name" type="text" maxlength="128" placeholder="更换电源键组件" />
+            <input :id="`q-name-${index}`" v-model="line.name" :readonly="!!line.partId" type="text" maxlength="128" placeholder="更换电源键组件" />
           </FormField>
           <FormField :label="`第 ${index + 1} 行单位`" :for-id="`q-unit-${index}`">
-            <input :id="`q-unit-${index}`" v-model="line.unit" type="text" maxlength="16" />
+            <input :id="`q-unit-${index}`" v-model="line.unit" :readonly="!!line.partId" type="text" maxlength="16" />
           </FormField>
           <FormField :label="`第 ${index + 1} 行单价`" :for-id="`q-price-${index}`" required>
             <input :id="`q-price-${index}`" v-model="line.unitPrice" type="text" inputmode="decimal" placeholder="100.00" />
@@ -372,7 +426,6 @@ function handleError(caught: unknown, action: string): void {
 .quote-writer { padding: var(--space-4) var(--space-5); display: flex; flex-direction: column; gap: var(--space-3); }
 .quote-writer__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .hint { color: var(--color-text-tertiary); font-size: var(--text-xs); }
-.hint--warn { color: var(--color-warning-text); }
 .form-error { color: var(--color-danger); font-size: var(--text-sm); }
 .draft-form { display: flex; flex-direction: column; gap: var(--space-4); border-top: var(--border-width) solid var(--color-border); padding-top: var(--space-4); }
 .draft-lines { display: flex; flex-direction: column; gap: var(--space-2); }

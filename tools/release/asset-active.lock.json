@@ -1,0 +1,108 @@
+{
+  "assets": [
+    {
+      "attribution": "Tevy Smartphone v1, CC0 1.0 (external shell); wxxm original internal structure.",
+      "bytes": 7415168,
+      "copyright": "Tevy Smartphone v1, CC0 1.0 (external shell); wxxm original internal structure. KiCad library contributors, CC BY-SA 4.0 with electronic design exception.",
+      "fileName": "phone-generic-v4.glb",
+      "kind": "phone",
+      "parts": [
+        "battery",
+        "buttons",
+        "charging-port",
+        "chassis-middle",
+        "display",
+        "front-camera",
+        "haptic",
+        "mainboard",
+        "rear-camera",
+        "speaker",
+        "speaker-module"
+      ],
+      "revision": "phone-generic-v4",
+      "rootName": "phone-generic-v4",
+      "sha256": "36bee9dfbf0312cc79af705139cc38f316e21984f0b6856f9336e4052efb8a77",
+      "sourceSha256": "5da836c47d749fd17c5a2f64f36425afc3d2897f061d7810dfb83f92d7be07f8"
+    },
+    {
+      "attribution": "Penk Chen / CutiePi enclosure, CC BY-SA 4.0; Zhang Hogan and Raspberry Pi (Trading) Ltd, CutiePi board design, modified BSD.",
+      "bytes": 7741376,
+      "copyright": "Penk Chen / CutiePi enclosure, CC BY-SA 4.0; Zhang Hogan and Raspberry Pi (Trading) Ltd, CutiePi board design, modified BSD. KiCad library contributors, CC BY-SA 4.0 with electronic design exception.",
+      "fileName": "tablet-generic-v4.glb",
+      "kind": "tablet",
+      "parts": [
+        "back-cover",
+        "battery",
+        "charging-port",
+        "chassis-middle",
+        "display",
+        "mainboard",
+        "rear-camera",
+        "tablet-speakers"
+      ],
+      "revision": "tablet-generic-v4",
+      "rootName": "tablet-generic-v4",
+      "sha256": "e5bfb43cc9a45ce7a80fc90c9ea372171b3850c2957ac4148788cc1c82756f3a",
+      "sourceSha256": "289495b57599f10645a3e8860095b2661a6a40cb207d2879946866e46d61b6b5"
+    },
+    {
+      "attribution": "Framework Computer Inc. Laptop 13 and Expansion Bay CAD, CC BY 4.0; wxxm original service component reconstruction.",
+      "bytes": 7205868,
+      "copyright": "Framework Computer Inc. Laptop 13 and Expansion Bay CAD, CC BY 4.0; wxxm original service component reconstruction. KiCad library contributors, CC BY-SA 4.0 with electronic design exception.",
+      "fileName": "laptop-generic-v4.glb",
+      "kind": "laptop",
+      "parts": [
+        "chassis-bottom",
+        "fan-left",
+        "fan-right",
+        "heatsink",
+        "io-ports",
+        "keyboard",
+        "laptop-battery",
+        "laptop-display",
+        "laptop-mainboard",
+        "laptop-speakers",
+        "memory",
+        "power-button",
+        "ssd",
+        "trackpad",
+        "webcam"
+      ],
+      "revision": "laptop-generic-v4",
+      "rootName": "laptop-generic-v4",
+      "sha256": "4862db56809cd584149a49bbec4dd6ac1c6b7a624397a3d998fd4d810448e709",
+      "sourceSha256": "9bd30c1fb24781949c2abe08cc5dfe0c8fcc0e27e31263055177c6e3f317902d"
+    }
+  ],
+  "compatibility": 4,
+  "fileRevision": 4,
+  "notice": {
+    "bytes": 4291,
+    "name": "NOTICE-v4.txt",
+    "sha256": "a65a113a5bea78a74ea39f1474d1963acdabea4a2b0a4ee1bef83db3d13495c5"
+  },
+  "provenance": [
+    {
+      "bytes": 9190,
+      "name": "ASSET-LICENSES.md",
+      "sha256": "25b6e392aad7611abc195aa78c4ba1827c9a8589625a4419974356278b0cdd5f"
+    },
+    {
+      "bytes": 2101,
+      "name": "KiCad-LICENSE.md",
+      "sha256": "45d2bce75e5a4208f5afb01b8fb2c406e700371c4fe2b5f5cd5c443d46db4d8f"
+    },
+    {
+      "bytes": 10197,
+      "name": "source-lock.json",
+      "sha256": "6f3158f10507ece4e7210b68376edadd99990e09d099583073b3526e04cae957"
+    }
+  ],
+  "review": {
+    "distribution": "reviewed-source-provenance",
+    "quality": "relative-only",
+    "evidence": "2026-12-08 independent asset QA: existing v3 licensed sources and KiCad 9.0.0; actual three stable-ID GLB imports and strict Khronos checks. Corrected phone UV and tablet tangent basis. Relative improvements accepted; absolute commercial visual target NOT accepted. Generic structures only. Corrected phone assembled/internals renders completed; remaining corrected phone and tablet rerenders blocked by memory pressure."
+  },
+  "revision": 4,
+  "schema": "wxxm.asset-bundle/v1"
+}

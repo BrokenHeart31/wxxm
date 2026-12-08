@@ -204,7 +204,7 @@ class P2ConcurrencyIT extends AbstractOrderItSupport {
     }
 
     @Test
-    @DisplayName("同报价双确认 -> 恰一方成功，另一方 4105/409；报价确认一次、订单只前进一格")
+    @DisplayName("同报价双确认：报价确认一次，落后请求按当前阶段或版本拒绝")
     void shouldAllowOnlyOneConcurrentQuoteConfirm() throws Exception {
         String token = prepare(2, 30, 2, 2);
         int version = versionOf(lastOrderId);
@@ -221,7 +221,10 @@ class P2ConcurrencyIT extends AbstractOrderItSupport {
 
         assertThat(countSuccess(outcomes)).as("恰一方成功：%s", outcomes).isEqualTo(1);
         Outcome loser = outcomes.stream().filter(outcome -> outcome.code() != 0).findFirst().orElseThrow();
-        assertThat(loser.code()).isIn(4105, 4106);
+        assertThat(loser.code()).isIn(4101, 4105, 4106);
+        if (loser.code() == 4101) {
+            assertThat(loser.httpStatus()).isEqualTo(400);
+        }
         assertThat(statusOf(lastOrderId)).isEqualTo(40);
         assertThat(jdbc.queryForObject("SELECT status FROM quote_version WHERE id = ?", Integer.class, lastQuoteId))
                 .isEqualTo(3);

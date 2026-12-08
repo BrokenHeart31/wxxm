@@ -239,10 +239,19 @@ public interface AttachmentMapper {
                        <foreach collection="revisionIds" item="rid" open="(" separator="," close=")">#{rid}</foreach>
                      </if>
                     ))
-                OR (biz_type = 3 AND biz_id = #{orderId})
+                OR (biz_type IN (3, 6) AND biz_id = #{orderId})
              ORDER BY id ASC
             </script>
             """)
     List<Attachment> findByOrder(@Param("orderId") Long orderId,
                                  @Param("revisionIds") List<Long> revisionIds);
+
+    @Select("""
+            <script>
+            SELECT COUNT(*) FROM attachment
+            WHERE biz_type = 6 AND biz_id = #{orderId} AND id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    long countWarrantyEvidence(@Param("orderId") Long orderId, @Param("ids") List<Long> ids);
 }

@@ -40,8 +40,8 @@ describe("阶段分区收敛", () => {
     expect(tabs).not.toContain("quote");
   });
 
-  it("已取消只剩记录", () => {
-    expect(stageTabs(80)).toEqual(["overview", "timeline", "attachments"]);
+  it("已取消保留记录与售后入口", () => {
+    expect(stageTabs(80)).toEqual(["overview", "timeline", "attachments", "aftersales"]);
   });
 
   it("未知状态返回 null，页面按全部显示降级", () => {

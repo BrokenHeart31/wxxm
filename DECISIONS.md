@@ -3,14 +3,12 @@
 > **只放现行有效的决策**。被取代的移入 `docs/archive/decisions/`，正文留一行 `ADR-xxxx → superseded by ADR-yyyy`。
 > 每条必须含：`Status / Date / Context / Decision / Consequences / 排除了什么`。规模预算 ≤ 300 行。
 > **Status 语义**：`Accepted`＝现行约束，违反须先改本文件；`Proposed`＝建议，未获用户确认；`Superseded`＝已被取代；`Rejected`＝明确不采用（防反复提出）。
-
 ---
 
 ## 已归档索引（`superseded` / 失效，原文在 `docs/archive/decisions/`）
 
 > `0001→0020`（后端栈）· `0005`（不建 overview）· `0009→0028`（前端不并存双 UI 栈）· `0013`（临时 Git 身份）· `0014→0029`（3D）· `0015→0030`（小程序）· `0027→0032+0036`（报告快照）· `0002`/`0012`/`0026`/`0029`/`0030`（后置阶段，`T-P104` 归档）。**正文不再重复**；需要细节查归档文件。
 > `0010`（前端端口）/`0016`（凭据）/`0018`（后端端口）/`0019`（禁 `ai` 命名）/`0028`（UI 分阶段）/`0033`（表计数）：**已落地为事实或被长期规则覆盖**，2026-10-28 P2 前归档 → `docs/archive/decisions/deferred-0010-0016-0018-0019-0028-0033.md`。**状态仍为 Accepted**，仅移出正文省预算。
-
 ## ADR-0003 · 状态机：继承机制，重设值域（**已落地，正文归档** `docs/archive/decisions/implemented-0003-0004.md`）
 - **Status**: Accepted · **Date**: 2026-10-27 · 实现：`OrderStateMachine`（13 码/17 边，`T-P214`）。
 ## ADR-0004 · 规则判定：闭集白名单矩阵 + BigDecimal，禁止规则引擎（**已落地，正文归档** 同上）
@@ -270,13 +268,11 @@
 - **Decision**: `sys_user.auth_version` 与 `sys_role.auth_version` 组合成授权代次 `u{userVer}r{roleVer}` 写进 JWT `ver`；每请求比对（缓存 3s，写操作主动失效），不符 → **401 + `X-Auth-Reason: AUTH_VERSION_CHANGED`**，前端**跳过续期**、清会话、回登录页说明原因。改角色授权/员工角色/网点/口令/启停/强制下线均 +1。守卫：不能编辑自己持有的角色、`sys:*` 只授 ADMIN、ADMIN 必须保留 4 个写权限、`expectedVersion` 防并发。
 - **Consequences**: 撤销与新增都要求重登（比"新增静默生效"更安全、更少歧义）；多实例靠同表 + 3s 缓存收敛；上线前签发、无 `ver` 的旧令牌会被跳过校验（最长一个 access TTL 的兼容窗口，如实登记）。
 - **排除**: 全局单一代次（改一个角色踢全公司）；令牌黑名单/Redis（引入新中间件，`ADR-0035` 禁止）；只改前端菜单。
-
 ## ADR-0082 · 配置中心只承载"即时生效、无密钥"的运行期配置
 - **Status**: Accepted · **Date**: 2026-11-06 · 实施 `V17 sys_config/sys_config_history` + `ConfigCenterService`
 - **Decision**: 表**没有** `sensitive` 列，密钥类键名在服务层被黑名单拒绝；只收 5 个由 `AssistantProperties` 运行期读取的键；DB 覆盖 ENV（页面标 `source=DB`；**该优先级条款已被 `ADR-0087` 取代**）；每次修改 `value_version+1` + 只追加历史 + 审计；回滚 = 用旧值再写一次（版本继续递增）。需要重启的配置（端口/数据源/multipart）不进表，页面只读。
 - **Consequences**: 多实例 5 秒调度收敛；"改了没生效"的假入口不存在；代价是每次配置变更多两次写（配置行 + 历史行）。
 - **排除**: 把数据库口令/JWT 密钥/模型 Key 放进配置中心；用环境变量当唯一真相（无法审计与回滚）；做"能改但要重启"的在线编辑。
-
 ## ADR-0083 · 设备结构图走"静态版本化 SVG + 代码图谱"，第一版不建表（**已落地，正文归档** `docs/archive/decisions/implemented-0083.md`）
 - **Status**: Accepted · **Date**: 2026-11-06 · 实施：`device-graph/*` + `DeviceDiagram`；组件 ID 稳定、热点为多边形且与 SVG 共用 `viewBox`，页面必须标注"通用结构图，不代表精确拆机顺序"。
 # 第二十二轮：P6 四轮 并发一致性 / 最小权限 / 迁移可演进（2026-11-09）
@@ -290,10 +286,15 @@
 # 第二十三轮：UI/UX 视觉系统重构（2026-11-09）
 ## ADR-0088 · 前端引入 `three` 与 `gsap`（按需异步加载，不进主包）
 - **Status**: Accepted · **Date**: 2026-11-09 · **Decision**: 3D 设备结构用 `three@0.181`（MIT），镜头/拆解/计数的编排用 `gsap@3.13`（标准版，未用 Club 插件）；两者均**动态 import**，只在登录页、设备结构分区、Dashboard 首屏加载；`prefers-reduced-motion` 与低性能设备降级，WebGL 不可用时回退 2D 结构图。**排除**: 用图片序列冒充 3D（业务要求真实拾取与拆解）、引入 R3F（主项目非 React）、为动画引入 UI 框架（现有自研组件已够用）。
-
 # 第二十四轮：业务流程闭环 + 双模型 + 全站 UX（2026-11-10）
 ## ADR-0089 · 密钥加密落库 + Provider 可热更新 + 操作能力模型（**已落地，正文归档** `docs/archive/decisions/implemented-0089.md`）
 - **Status**: Accepted · **Date**: 2026-11-10 · 实施：`V19`/`V20`、`SecretVault`、`AiProviderService`、`Reloadable*ChatProvider`、`OrderCapabilityPlanner`；密钥只写不读、Provider 热更新、能力计划由服务端下发。
-
 ## ADR-0090 · 同一设备只允许一张未结束工单：设备行锁 + 事务内断言（**已落地，正文归档** `docs/decisions/ADR-0090-active-order-uniqueness.md`）
 - **Status**: Accepted（2026-11-16 修订）· **Date**: 2026-11-13 · 关闭 `R115`：建单事务内 `SELECT device ... FOR UPDATE` 再查活动工单，冲突返回 409 + `4202` + `reason=ACTIVE_ORDER_EXISTS`；**Round-4 双实例实测后追加：建单事务必须 `READ_COMMITTED`（RR 下加锁读不刷新快照，会双双插入），详见 §9**；生成列+唯一索引仍作为目标态挂账。
+## ADR-0091 · [工单状态动作按写入范围鉴权](docs/decisions/ADR-0091-order-action-scope.md) · Accepted · T-P721
+## ADR-0092 · [工单网点时间索引](docs/decisions/ADR-0092-order-branch-created-index.md) · Accepted · T-P724
+## ADR-0093 · [设备资产离线生产与发布](docs/decisions/ADR-0093-device-asset-build.md) · Accepted · T-P722
+## ADR-0094 · [设备档案类型与模板](docs/decisions/ADR-0094-device-kind.md) · Accepted · T-P726
+## ADR-0095 · [配件分类、适配与历史库存](docs/decisions/ADR-0095-part-fit.md) · Accepted · T-P728
+## ADR-0096 · [保修裁决证据归属](docs/decisions/ADR-0096-warranty-evidence.md) · Accepted · T-P723
+## ADR-0097 · [员工会话撤销与权限版本](docs/decisions/ADR-0097-session-revocation.md) · Accepted · T-P734

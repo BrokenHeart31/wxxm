@@ -144,7 +144,6 @@ export interface PartUsageSummary {
   reservedQty: string;
   consumedQty: string;
   returnedQty: string;
-  outstandingQty: string;
 }
 
 /** 未结预留行（`RELEASE` 响应的 `outstanding`）。 */
@@ -203,6 +202,8 @@ export const partLedgerApi = {
     body: {
       items: Array<{ partId: number; qty: string }>;
       reasonCode?: number;
+      reasonNote?: string;
+      expectedVersion?: number;
       requestId: string;
     },
     idempotencyKey: string
@@ -236,6 +237,9 @@ export interface AfterSalesCaseView {
   closedAt: string | null;
   newOrderId: number | null;
   isActive: boolean;
+  approvedRefundId: number | null;
+  refundApprovalDecision: "APPROVED" | "REJECTED" | null;
+  canDecideRefund: boolean;
 }
 
 /** 售后事件创建回执。 */
@@ -264,6 +268,10 @@ export interface CaseActionView {
 
 /** 售后事件写/读。 */
 export const afterSalesApi = {
+  decideRefund(caseId: number, decision: "APPROVED" | "REJECTED", comment: string): Promise<{ approvalId: number }> {
+    return request("/approvals", { method: "POST", body: { bizType: 3, bizId: caseId, decision, comment } });
+  },
+
   create(
     body: {
       orderId: number;

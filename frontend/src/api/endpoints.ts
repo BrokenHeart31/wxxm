@@ -1,3 +1,4 @@
+import type { DeviceKind } from "@/utils/deviceKind";
 import { postPublic, request, requestBlob, type Query } from "./client";
 import type {
   ActionResponse,
@@ -14,7 +15,10 @@ import type {
   QuoteVersion,
   ReportDetail,
   TimelineItem,
-  TokenPair
+  TokenPair,
+  WarrantyDecision,
+  WarrantyDecisionResult,
+  WarrantyEvaluation
 } from "./types";
 
 /** 认证。 */
@@ -54,6 +58,7 @@ export interface CreateOrderPayload {
     brand: string;
     model: string;
     sn: string;
+    deviceKind?: DeviceKind;
     purchaseDate?: string;
     purchaseChannel?: string;
     warrantyMonths?: number;
@@ -83,14 +88,32 @@ export const orderApi = {
   create(body: CreateOrderPayload, idempotencyKey: string): Promise<CreateOrderResult> {
     return request<CreateOrderResult>("/orders", { method: "POST", body, idempotencyKey });
   },
+  updateDevice(orderId: number, body: { expectedVersion: number; device: { model: string; deviceKind: DeviceKind }; requestId: string }, idempotencyKey: string): Promise<{ version: number }> {
+    return request(`/orders/${orderId}`, { method: "PATCH", body, idempotencyKey });
+  },
   list(query: OrderQuery): Promise<PageResult<OrderListItem>> {
     return request<PageResult<OrderListItem>>("/orders", { query });
   },
   detail(orderId: number): Promise<OrderDetail> {
     return request<OrderDetail>(`/orders/${orderId}`);
   },
-  timeline(orderId: number, query: { current?: number; size?: number; eventType?: number[] }): Promise<PageResult<TimelineItem>> {
+  timeline(orderId: number, query: { current?: number; size?: number; eventType?: number[]; action?: string }): Promise<PageResult<TimelineItem>> {
     return request<PageResult<TimelineItem>>(`/orders/${orderId}/timeline`, { query });
+  },
+  evaluateWarranty(orderId: number): Promise<WarrantyEvaluation> {
+    return request<WarrantyEvaluation>(`/orders/${orderId}/warranty-evaluations`, { method: "POST", body: {} });
+  },
+  decideWarranty(
+    orderId: number,
+    body: { decision: WarrantyDecision; reason: string; expectedVersion: number; requestId: string; approvalId?: number; evidenceAttachmentIds?: number[] },
+    idempotencyKey: string
+  ): Promise<WarrantyDecisionResult> {
+    return request<WarrantyDecisionResult>(`/orders/${orderId}/warranty-decisions`, { method: "POST", body, idempotencyKey });
+  },
+  approveWarrantyWaiver(orderId: number, comment: string): Promise<{ approvalId: number }> {
+    return request<{ approvalId: number }>("/approvals", {
+      method: "POST", body: { bizType: 4, bizId: orderId, decision: "APPROVED", comment }
+    });
   },
   quotes(orderId: number, query: { current?: number; size?: number }): Promise<PageResult<QuoteVersion>> {
     return request<PageResult<QuoteVersion>>(`/orders/${orderId}/quotes`, { query });
@@ -140,6 +163,10 @@ export interface PartQuery extends Query {
   size?: number;
   keyword?: string;
   status?: number;
+  deviceKind?: DeviceKind;
+  category?: string;
+  orderId?: number;
+  settlement?: boolean;
 }
 
 /** 配件与库存。 */
@@ -153,7 +180,15 @@ export const partApi = {
 };
 
 /** 主数据。 */
+export interface DeviceModelMatch {
+  count: number;
+  deviceKind: DeviceKind | null;
+}
+
 export const masterDataApi = {
+  deviceModelMatch(brand: string, model: string): Promise<DeviceModelMatch> {
+    return request("/devices/model-match", { query: { brand, model } });
+  },
   customers(query: { current?: number; size?: number; keyword?: string; phone?: string }): Promise<PageResult<CustomerItem>> {
     return request<PageResult<CustomerItem>>("/customers", { query });
   },

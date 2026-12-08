@@ -1,0 +1,13 @@
+{
+  "alignment": { "axes": [1, 2, 3], "origin": [0, -7.5, 35.15], "scale": 0.68 },
+  "pieces": [
+    { "occurrence": "UMA_FAN_1202_ASM/COMPOUND", "instance": 1, "solid": 0, "part": "fan-left", "material": "polymer", "name": "Left motor socket", "anchor": [-20, 7.4, -67] },
+    { "occurrence": "UMA_FAN_1202_ASM/COMPOUND", "instance": 1, "solid": 1, "part": "fan-right", "material": "polymer", "name": "Right motor socket", "anchor": [20, 7.4, -67] },
+    { "occurrence": "UMA_FAN_1202_ASM/COMPOUND", "instance": 1, "solid": 2, "part": "fan-left", "material": "steel", "name": "Left scroll housing and tangential outlet", "anchor": [-20, 7.4, -67], "deflection": 0.14 },
+    { "occurrence": "UMA_FAN_1202_ASM/COMPOUND", "instance": 1, "solid": 3, "part": "fan-right", "material": "steel", "name": "Right scroll housing and tangential outlet", "anchor": [20, 7.4, -67], "deflection": 0.14 },
+    { "occurrence": "UMA_FAN_1202_ASM/COMPOUND", "instance": 1, "solid": 4, "part": "fan-left", "material": "polymer", "name": "Left impeller", "anchor": [-20, 7.4, -67], "deflection": 0.10 },
+    { "occurrence": "UMA_FAN_1202_ASM/COMPOUND", "instance": 1, "solid": 4, "part": "fan-right", "material": "polymer", "name": "Mirrored right impeller", "axes": [-1, 2, 3], "anchor": [20, 7.4, -67], "deflection": 0.10 },
+    { "occurrence": "UMA_FAN_1202_ASM/COMPOUND", "instance": 1, "solid": 8, "part": "fan-left", "material": "rubber", "name": "Left vibration damper", "anchor": [-20, 7.4, -67] },
+    { "occurrence": "UMA_FAN_1202_ASM/COMPOUND", "instance": 1, "solid": 5, "part": "fan-right", "material": "rubber", "name": "Right vibration damper", "anchor": [20, 7.4, -67] }
+  ]
+}

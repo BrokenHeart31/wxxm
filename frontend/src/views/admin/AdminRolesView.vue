@@ -7,6 +7,7 @@ import {
   type AdminRoleView
 } from "@/api/admin";
 import { errorMessage } from "@/api/errors";
+import { navItems } from "@/router/routes";
 import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import AppButton from "@/components/ui/AppButton.vue";
@@ -15,7 +16,6 @@ import ErrorState from "@/components/ui/ErrorState.vue";
 import FormField from "@/components/ui/FormField.vue";
 import LoadingState from "@/components/ui/LoadingState.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
-import StatusBadge from "@/components/ui/StatusBadge.vue";
 
 /**
  * 角色与权限（`P6` 一轮只读矩阵；二轮 `T-P615` 在线改授权）。
@@ -39,6 +39,26 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 
 const canWrite = computed(() => auth.hasPerm("sys:role:write"));
+
+const menuNames = new Map([
+  ...navItems.map(({ path, title }) => [path, title] as const),
+  ["/qc", "质检"],
+  ["/after-sales", "售后处理"],
+  ["/reports", "维修报告"]
+]);
+const moduleNames: Record<string, string> = {
+  ORDER: "工单", DIAGNOSIS: "故障诊断", QUOTE: "报价", QC: "质检", REPORT: "报告",
+  PART: "配件库存", AFTER_SALES: "售后事件", REPAIR: "维修", CUSTOMER: "客户档案", DEVICE: "设备档案",
+  KB: "知识库", ASSISTANT: "故障助手", SYS: "系统管理", ATTACHMENT: "附件", FINANCE: "财务"
+};
+
+const permissionNames = computed(() => new Map(
+  groups.value.flatMap((group) => group.items.map(({ code, name }) => [code, name] as const))
+));
+
+function menuLabels(paths: string[]): string[] {
+  return [...new Set(paths.map((path) => menuNames.get(path) ?? "其他页面"))];
+}
 
 const matrix = computed(() =>
   groups.value.map((group) => ({
@@ -114,7 +134,7 @@ async function doPreview(): Promise<void> {
   try {
     preview.value = await adminApi.previewRolePermissions(editing.value.code, draft.value);
   } catch (ex) {
-    editError.value = errorMessage(ex);
+    editError.value = errorMessage(ex, { operation: "保存角色权限", write: true });
   } finally {
     previewing.value = false;
   }
@@ -137,7 +157,7 @@ async function submit(): Promise<void> {
     preview.value = null;
     await load();
   } catch (ex) {
-    editError.value = errorMessage(ex);
+    editError.value = errorMessage(ex, { operation: "更新角色状态", write: true });
   } finally {
     submitting.value = false;
   }
@@ -151,7 +171,7 @@ async function load() {
     roles.value = roleList;
     groups.value = catalog;
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "加载角色权限" });
   } finally {
     loading.value = false;
   }
@@ -165,7 +185,6 @@ onMounted(load);
     <PageHeader
       title="角色与权限"
       eyebrow="系统管理"
-      description="七个岗位的权限矩阵。权限码决定后端接口是否放行；菜单只是入口，隐藏菜单不等于安全。"
     />
 
     <ErrorState v-if="error" :message="error" @retry="load" />
@@ -176,11 +195,10 @@ onMounted(load);
         <article v-for="role in roles" :key="role.code" class="summary__card">
           <header>
             <h2>{{ role.name }}</h2>
-            <StatusBadge :label="role.code" tone="neutral" :dot="false" />
           </header>
           <p class="summary__meta">{{ role.staffCount }} 名在用员工 · {{ role.permCount }} 项权限</p>
           <p class="summary__menus">
-            <span v-for="menu in role.menus" :key="menu" class="chip">{{ menu }}</span>
+            <span v-for="menu in menuLabels(role.menus)" :key="menu" class="chip">{{ menu }}</span>
             <span v-if="role.menus.length === 0" class="muted">无页面入口</span>
           </p>
           <div v-if="canWrite" class="summary__actions">
@@ -188,7 +206,7 @@ onMounted(load);
               size="sm"
               variant="secondary"
               :disabled="holdsRole(role.code)"
-              :title="holdsRole(role.code) ? '不能编辑自己持有的角色（防自我提权）' : '编辑该角色的权限集'"
+              :title="holdsRole(role.code) ? '你持有该角色，请由另一位管理员编辑' : '编辑该角色的权限集'"
               @click="openEdit(role)"
             >
               编辑授权
@@ -201,26 +219,25 @@ onMounted(load);
       <section class="matrix">
         <header class="matrix__head">
           <h2>权限矩阵</h2>
-          <p>共 {{ totalPerms }} 个权限码 / {{ roles.length }} 个角色。勾选 = 该角色持有该权限码，后端按此放行。</p>
+          <p>{{ roles.length }} 个角色 · {{ totalPerms }} 项权限</p>
         </header>
         <div class="matrix__scroll" role="region" aria-label="权限矩阵（可横向滚动）" tabindex="0">
           <table>
-            <caption class="visually-hidden">角色 × 权限码矩阵</caption>
+            <caption class="visually-hidden">角色权限表</caption>
             <thead>
               <tr>
-                <th scope="col" class="matrix__perm">权限码</th>
-                <th v-for="role in roles" :key="role.code" scope="col">{{ role.code }}</th>
+                <th scope="col" class="matrix__perm">权限</th>
+                <th v-for="role in roles" :key="role.code" scope="col">{{ role.name }}</th>
               </tr>
             </thead>
             <tbody>
               <template v-for="group in matrix" :key="group.module">
                 <tr class="matrix__group">
-                  <th scope="rowgroup" :colspan="roles.length + 1">{{ group.module }}</th>
+                  <th scope="rowgroup" :colspan="roles.length + 1">{{ moduleNames[group.module] ?? "其他权限" }}</th>
                 </tr>
                 <tr v-for="item in group.items" :key="item.code">
                   <th scope="row" class="matrix__perm">
-                    <span class="mono">{{ item.code }}</span>
-                    <em>{{ item.name }}</em>
+                    <span>{{ item.name || "未命名权限" }}</span>
                   </th>
                   <td v-for="role in roles" :key="role.code" :class="{ yes: item.granted[role.code] }">
                     <span v-if="item.granted[role.code]" aria-label="已授权">✓</span>
@@ -232,14 +249,13 @@ onMounted(load);
           </table>
         </div>
         <p class="matrix__note">
-          修改角色授权会让**所有持有该角色的账号**在 3 秒内被要求重新登录（旧令牌不再携带旧权限）。
-          角色分配（给某个人换岗位）请到「员工账户」页操作，两者各自独立守卫与审计。
+          更改授权后，持有该角色的员工需要重新登录。
         </p>
       </section>
 
       <AppModal
         :open="!!editing"
-        :title="editing ? `编辑授权 · ${editing.name}（${editing.code}）` : '编辑授权'"
+        :title="editing ? `编辑授权 · ${editing.name}` : '编辑授权'"
         description="勾选目标权限集，预览变更，填写原因后提交。提交后相关账号需要重新登录。"
         size="lg"
         :close-on-backdrop="false"
@@ -248,12 +264,11 @@ onMounted(load);
         <div v-if="editing" class="editor">
           <p class="editor__meta">
             当前 {{ editing.permissions.length }} 项 · 目标 {{ draft.length }} 项
-            <span v-if="preview"> · 当前代次 v{{ preview.currentVersion }}</span>
           </p>
 
           <div class="editor__groups">
             <section v-for="group in groups" :key="group.module" class="editor__group">
-              <h3>{{ group.module }}</h3>
+              <h3>{{ moduleNames[group.module] ?? "其他权限" }}</h3>
               <label v-for="item in group.items" :key="item.code" class="editor__row">
                 <input
                   type="checkbox"
@@ -261,8 +276,7 @@ onMounted(load);
                   :data-perm="item.code"
                   @change="toggle(item.code)"
                 />
-                <span class="mono">{{ item.code }}</span>
-                <em>{{ item.name }}</em>
+                <span>{{ item.name || "未命名权限" }}</span>
               </label>
             </section>
           </div>
@@ -272,11 +286,11 @@ onMounted(load);
             <p v-if="preview.added.length === 0 && preview.removed.length === 0" class="muted">没有变化。</p>
             <p v-if="preview.added.length" class="diff__line">
               <span class="diff__tag diff__tag--add">新增</span>
-              <span v-for="code in preview.added" :key="code" class="chip chip--add">{{ code }}</span>
+              <span v-for="code in preview.added" :key="code" class="chip chip--add">{{ permissionNames.get(code) ?? "未命名权限" }}</span>
             </p>
             <p v-if="preview.removed.length" class="diff__line">
               <span class="diff__tag diff__tag--remove">移除</span>
-              <span v-for="code in preview.removed" :key="code" class="chip chip--remove">{{ code }}</span>
+              <span v-for="code in preview.removed" :key="code" class="chip chip--remove">{{ permissionNames.get(code) ?? "未命名权限" }}</span>
             </p>
             <ul v-if="preview.warnings.length" class="diff__warnings">
               <li v-for="warning in preview.warnings" :key="warning">{{ warning }}</li>
@@ -421,12 +435,6 @@ thead th {
 .matrix__perm {
   width: 320px;
 }
-.matrix__perm em {
-  display: block;
-  color: var(--color-text-tertiary);
-  font-style: normal;
-  font-size: 11px;
-}
 .matrix__group th {
   background: var(--color-surface-muted, #f7f8fa);
   font-size: var(--text-xs);
@@ -479,11 +487,6 @@ td.yes {
   gap: var(--space-2);
   padding: 3px 0;
   font-size: var(--text-sm);
-}
-.editor__row em {
-  font-style: normal;
-  color: var(--color-text-tertiary);
-  font-size: var(--text-xs);
 }
 .diff {
   border: 1px dashed var(--color-border);

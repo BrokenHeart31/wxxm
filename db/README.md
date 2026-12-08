@@ -206,6 +206,7 @@ bash db/scripts/migrate.sh     # 第二次
 |---|---|
 | `db/seed/demo/generate_demo_data.py` | 确定性生成器（含报价/报告快照的规范化哈希） |
 | `db/seed/demo/demo-data.sql` | 生成产物；全部 `INSERT ... WHERE NOT EXISTS`，二跑 0 行写入 |
+| `db/seed/demo/repair-parts.sql` | V23 后由已有权限的数据库维护人员向隔离演示库导入。12 个示例 SKU，库存只补缺，型号依据仅适用于列出的演示型号 |
 | `db/seed/demo/verify-demo.sql` + `verify-expected.tsv` | 29 项验收，逐行 diff |
 | `db/seed/demo/clean-demo.sql` + `verify-clean.sql` | 仅 `DM2026*` 范围清理并回种子基线 |
 | `db/scripts/provision-demo.sh` | 管理员置备 `wxxm_demo@localhost`（逐表授权，无 DDL） |

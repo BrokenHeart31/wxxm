@@ -55,6 +55,20 @@ public class OrderAccessGuard {
         return order;
     }
 
+    public RepairOrder lockExisting(Long orderId) {
+        RepairOrder order = repairOrderMapper.lockById(orderId);
+        if (order == null) {
+            throw new NotFoundException("工单不存在");
+        }
+        return order;
+    }
+
+    public RepairOrder lockForWrite(Long orderId, AuthPrincipal principal) {
+        RepairOrder order = lockExisting(orderId);
+        requireWrite(order, principal);
+        return order;
+    }
+
     /**
      * 读权限校验（含 404 不泄露存在性）。
      *

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # preflight.sh · 开工环境自检（只读，不修改任何文件）
-# 用法： bash scripts/preflight.sh
+# 用法： bash scripts/preflight.sh 或 bash scripts/preflight.sh --repo
 # 对应 docs/governance/START-CHECKLIST.md 第 1~5 项
 set -u
 
@@ -13,6 +13,48 @@ bad(){ printf "  %s[FAIL]%s %s\n" "$RED" "$NC" "$1"; }
 hdr(){ printf "\n%s\n" "===== $1 ====="; }
 
 FAILED=0
+
+check_budget(){
+  if [ ! -f "$1" ]; then bad "$1 不存在"; FAILED=1; return; fi
+  local lines
+  lines=$(awk 'END {print NR}' "$1")
+  if [ "$lines" -le "$2" ]; then ok "$1 = $lines 行（预算 $2）"; else bad "$1 = $lines 行，超出预算 $2"; FAILED=1; fi
+}
+
+repo_gate(){
+  check_budget AGENTS.md 400
+  check_budget STATUS.md 150
+  check_budget TODO.md 250
+  check_budget HANDOFF.md 150
+  check_budget DECISIONS.md 300
+  check_budget .workbuddy-ai/memory/INDEX.md 120
+
+  local artifacts
+  artifacts=$(git ls-files -- _logs backend/target frontend/dist frontend/test-results frontend/e2e-report \
+    frontend/playwright-report frontend/run-artifacts frontend/lighthouse-report frontend/.lighthouseci \
+    ':(glob)**/node_modules/**' ':(glob)frontend/public/assets/repair-models/*.glb' ':(glob)**/*.blend') || {
+    bad "无法读取 Git 跟踪清单"
+    FAILED=1
+    return
+  }
+  if [ -n "$artifacts" ]; then
+    bad "Git 跟踪了本地产物"
+    printf '%s\n' "$artifacts"
+    FAILED=1
+  else
+    ok "Git 未跟踪本地构建与验收产物"
+  fi
+
+  if git diff --check && git diff --cached --check; then ok "差异格式通过"; else FAILED=1; fi
+}
+
+if [ "${1:-}" = "--repo" ]; then
+  ROOT=$(git rev-parse --show-toplevel) || exit 1
+  cd "$ROOT" || exit 1
+  hdr "仓库治理检查"
+  repo_gate
+  exit "$FAILED"
+fi
 
 hdr "1. 仓库与目录"
 if [ -d .git ]; then ok "git 仓库存在"; else bad "当前目录不是 git 仓库"; FAILED=1; fi
@@ -86,20 +128,7 @@ if command -v curl >/dev/null 2>&1; then
 fi
 
 hdr "7. 治理文件与规模预算"
-check_budget(){ # file max
-  if [ -f "$1" ]; then
-    N=$(wc -l < "$1" | tr -d ' ')
-    if [ "$N" -le "$2" ]; then ok "$1 = $N 行（预算 $2）"; else warn "$1 = $N 行，超出预算 $2，需归档"; fi
-  else
-    warn "$1 不存在"
-  fi
-}
-check_budget AGENTS.md 400
-check_budget STATUS.md 150
-check_budget TODO.md 250
-check_budget HANDOFF.md 150
-check_budget DECISIONS.md 300
-check_budget .workbuddy-ai/memory/INDEX.md 120
+repo_gate
 
 hdr "8. 敏感信息快扫（仅提示，不修改）"
 HITS=$(grep -rniE '(password|passwd|secret|api[_-]?key)\s*[:=]\s*[^ <]{6,}' \

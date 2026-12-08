@@ -89,6 +89,18 @@ export function quoteStatusLabel(code: number | null | undefined): string {
   }
 }
 
+export function quoteVersionStatusLabel(status: string): string {
+  switch (status) {
+    case "DRAFT": return quoteStatusLabel(1);
+    case "SENT": return quoteStatusLabel(2);
+    case "CONFIRMED": return quoteStatusLabel(3);
+    case "REJECTED": return quoteStatusLabel(4);
+    case "VOID": return quoteStatusLabel(5);
+    case "SUPERSEDED": return "已取代";
+    default: return "状态待核对";
+  }
+}
+
 export function qcResultLabel(result: number | null | undefined): string {
   switch (result) {
     case 0: return "进行中";
@@ -104,6 +116,15 @@ export function reportStatusLabel(status: number | null | undefined): string {
     case 2: return "已签发";
     case 3: return "已作废";
     default: return "未知";
+  }
+}
+
+export function assistantModeLabel(mode: string): string {
+  switch (mode) {
+    case "LOCAL_ONLY": return "仅本地";
+    case "CLOUD_ONLY": return "仅云端";
+    case "AUTO": return "自动选择";
+    default: return "未知模式";
   }
 }
 

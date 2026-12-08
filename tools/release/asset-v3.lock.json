@@ -1,0 +1,108 @@
+{
+  "assets": [
+    {
+      "attribution": "Tevy Smartphone v1, CC0 1.0 (external shell); wxxm original internal structure.",
+      "bytes": 7917016,
+      "copyright": "Tevy Smartphone v1, CC0 1.0 (external shell); wxxm original internal structure. KiCad library contributors, CC BY-SA 4.0 with electronic design exception.",
+      "fileName": "phone-generic-v3.glb",
+      "kind": "phone",
+      "parts": [
+        "battery",
+        "buttons",
+        "charging-port",
+        "chassis-middle",
+        "display",
+        "front-camera",
+        "haptic",
+        "mainboard",
+        "rear-camera",
+        "speaker",
+        "speaker-module"
+      ],
+      "revision": "phone-generic-v3",
+      "rootName": "phone-generic-v2",
+      "sha256": "03cc3f348b3e60862ae9b33168db63e67c226279333afac4a9a9e9341a9f1742",
+      "sourceSha256": "a28272d29043d6d593dd414a3d7ed186fea44d4164155f3c09d80f2fcf450790"
+    },
+    {
+      "attribution": "Penk Chen / CutiePi enclosure, CC BY-SA 4.0; Zhang Hogan and Raspberry Pi (Trading) Ltd, CutiePi board design, modified BSD.",
+      "bytes": 7107788,
+      "copyright": "Penk Chen / CutiePi enclosure, CC BY-SA 4.0; Zhang Hogan and Raspberry Pi (Trading) Ltd, CutiePi board design, modified BSD. KiCad library contributors, CC BY-SA 4.0 with electronic design exception.",
+      "fileName": "tablet-generic-v3.glb",
+      "kind": "tablet",
+      "parts": [
+        "back-cover",
+        "battery",
+        "charging-port",
+        "chassis-middle",
+        "display",
+        "mainboard",
+        "rear-camera",
+        "tablet-speakers"
+      ],
+      "revision": "tablet-generic-v3",
+      "rootName": "tablet-generic-v2",
+      "sha256": "f7b7a0b7943d6f3d94c7973e1f497e3597f1da3a23b41151a78b9ab7a910cc81",
+      "sourceSha256": "0794cd3b174a729111e33fb298ae047d63e04ffea3100d4860d189722310a657"
+    },
+    {
+      "attribution": "Framework Computer Inc. Laptop 13 and Expansion Bay CAD, CC BY 4.0; wxxm original service component reconstruction.",
+      "bytes": 7010800,
+      "copyright": "Framework Computer Inc. Laptop 13 and Expansion Bay CAD, CC BY 4.0; wxxm original service component reconstruction. KiCad library contributors, CC BY-SA 4.0 with electronic design exception.",
+      "fileName": "laptop-generic-v3.glb",
+      "kind": "laptop",
+      "parts": [
+        "chassis-bottom",
+        "fan-left",
+        "fan-right",
+        "heatsink",
+        "io-ports",
+        "keyboard",
+        "laptop-battery",
+        "laptop-display",
+        "laptop-mainboard",
+        "laptop-speakers",
+        "memory",
+        "power-button",
+        "ssd",
+        "trackpad",
+        "webcam"
+      ],
+      "revision": "laptop-generic-v3",
+      "rootName": "laptop-generic-v2",
+      "sha256": "b0b69e1df126059864d0149d75c0ad63082bd97df2d6bcce7e9cfe9e43690b3d",
+      "sourceSha256": "15ed3be593b30a15c35cb487dfb5d178661012aed4496a3c8bc5cc4236ee84ab"
+    }
+  ],
+  "compatibility": 2,
+  "fileRevision": 3,
+  "notice": {
+    "bytes": 3780,
+    "name": "NOTICE-v3.txt",
+    "sha256": "206118e14eb8fe94bac371a77555d3acf2f1ae241fbd35eafb948989f7f783fd"
+  },
+  "provenance": [
+    {
+      "bytes": 8572,
+      "name": "ASSET-LICENSES.md",
+      "sha256": "45f85959692d554038824f3ab9b0345e95f28877f18e010c7477a94e42400ffc"
+    },
+    {
+      "bytes": 2101,
+      "name": "KiCad-LICENSE.md",
+      "sha256": "45d2bce75e5a4208f5afb01b8fb2c406e700371c4fe2b5f5cd5c443d46db4d8f"
+    },
+    {
+      "bytes": 10197,
+      "name": "source-lock.json",
+      "sha256": "6f3158f10507ece4e7210b68376edadd99990e09d099583073b3526e04cae957"
+    }
+  ],
+  "review": {
+    "distribution": "reviewed-source-provenance",
+    "evidence": "Frozen v3 asset register section 3, KiCad 9.0.0 source lock and NOTICE; v3 GLB source SHA-256 checked against actual production inputs; 2026-12-04 v3 relative visual/browser acceptance (docs/journal/2026-12-04-codex-device-assets-v3.md). Absolute commercial visual target is NOT accepted.",
+    "quality": "relative-only"
+  },
+  "revision": 3,
+  "schema": "wxxm.asset-bundle/v1"
+}

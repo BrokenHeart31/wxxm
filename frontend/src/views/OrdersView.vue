@@ -138,7 +138,7 @@ async function load(): Promise<void> {
     if (ex instanceof ForbiddenError) {
       forbidden.value = true;
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "加载维修工单" });
     }
   } finally {
     loading.value = false;
@@ -197,7 +197,7 @@ watch(
 
 <template>
   <div class="page page-stack">
-    <PageHeader eyebrow="业务" title="维修工单" description="接受理、检测、报价、维修、质检到交付的全流程登记；固定按创建时间倒序。">
+    <PageHeader eyebrow="业务" title="维修工单">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 单</span>
         <template v-if="canCreate">
@@ -259,7 +259,7 @@ watch(
     </FilterBar>
 
     <div v-if="forbidden" class="card">
-      <EmptyState icon="shield" title="无权查看这些工单" description="当前账号不在该网点数据范围内。前端隐藏入口不等于接口授权，越权请求会被后端拒绝（403）。" />
+      <EmptyState icon="shield" title="无权查看这些工单" description="请选择你有权查看的网点。" />
     </div>
 
     <DataTable
@@ -269,7 +269,7 @@ watch(
       :error="error"
       :empty="!loading && !error && records.length === 0"
       :empty-title="hasFilters ? '没有匹配的工单' : '还没有工单'"
-      :empty-description="hasFilters ? '尝试调整状态或时间范围；筛选条件会同步到地址栏。' : '工单由客服在受理入口创建；当前环境尚未导入演示数据时会为空。'"
+      :empty-description="hasFilters ? '试试调整状态或时间范围。' : undefined"
       caption="维修工单列表"
       :skeleton-rows="size"
       @retry="load"

@@ -1,130 +1,85 @@
 # STATUS.md · 当前可验证状态
 
-> **只写"现在有效"的事实**。历史流水进 `docs/journal/`。
-> 最后更新：2026-11-16 · 更新者：主理人 Agent（**Round-4 交付后修复 R127：重新构建导致的旧页面分包 404 自愈**）
-> 本轮正式报告 `docs/maintenance/ROUND-4-REPORT.md`（含未完成项与原因）；上一轮见 `ROUND-3-REPORT.md`。
+2026-12-08 · RC1 候选：v4 / V25 · T-P729、T-P734 · feat/rc1-release
 
----
+## 1. 交付状态
 
-## 1. 阶段与进度
-
-| 项 | 值 |
+| 范围 | 当前状态 |
 |---|---|
-| 当前阶段 | P0 ✅ / P1 ✅ / P2 冻结 / P3 ✅ / P3.5 ✅ / P4 ✅ / P5 ✅ / P6 ✅ / P7 ✅ / **ROUND-2 ✅** |
-| 本轮交付 | R118 双实例并发（90 轮，全绿）、EGO 8 空间/7 角色桌面端业务链 A~G、笔电 238 网格与手机 86 网格结构重建、4 处缺陷修复（建单 500 / 并发双双插入 / 质检通过 400 / 横向溢出 19px）、**R127 分包失效自愈**（`main.ts` 双入口重载 + `vite preview` 静态资源如实 404） |
-| 任务状态 | `T-P701`~`T-P708` ✅；`T-P709` 待办；`T-P710` 阻塞（无 Key）；`T-P711` 待决策 |
-| 技术栈 | Spring Boot 4.1.2 + Java 17（JDK21 编译）+ MyBatis-Plus 3.5.18；Vue 3.5 + Vite 7 + three 0.181 + gsap 3.13 |
-| 后端 | `backend/`；端口 8081 |
-| 数据库 | **40 表 / 11 触发器 / V20**；空库、V15、V18 三条升级路径本轮均实测通过 |
-| 权限码 | 46 个（新增 `sys:ai:read` / `sys:ai:write`，仅 ADMIN） |
+| 工单和保修 | 【已核实】工单可评估、授权裁决、查看历史并继续提交诊断。经理非保流程到交付并回读售后。已取消工单可按角色登记和查看售后。交付弹窗内可准备签收凭证，报价按钮按权限显示。统一动作检查订单范围，干净 V20 管理首页可加载。 |
+| 工单数据范围与并发 | 【已核实】`5854040` 修复跨网点活动单信息暴露、旧请求回放权限、普通与返修并发建单、取消与配件预留竞态。详情见业务审查日记。 |
+| 角色工作区 | 【已核实】七角色按实际权限显示导航、设备结构、报价和库存操作，直接访问受限页面回可用工作区。V24 保修凭证和概览布局已提交。 |
+| 工单附件与质检 | 【已核实】图片弹窗可下载原件，关闭或离开附件区时释放预览资源，迟到响应无法污染重开的弹窗。损坏图片显示反馈。质检不合格退回 S40 后保留原轮次。 |
+| 员工角色与退款 | 【已核实】本机常用入口 7 个角色、9 个账号。同浏览器并行标签页和同账号独立窗口保持各自会话。隔离工单按角色完成业务交接。财务从售后事件登记驳回或通过，管理员结案自动引用审批，客服回读审批状态。跨网点拒绝在七角色浏览器用例中核实。 |
+| 设备识别 | 【已核实】工单和档案优先用已确认类型；旧档案唯一精确匹配时可查看只读结构，未匹配时档案隐藏结构按钮。已登记设备按客户与序列号从档案带入。 |
+| 三维 | 【已核实】v4 三类真实 GLB、Blender 重导入、Khronos 0 错误/警告；11/8/15 稳定部件 ID。新旧隔离环境真实 WebGL、拆解、选择、标记及重载回读通过；绝对商业视觉仍未达标。 |
+| 数据库 | 【已核实】V22 增加可空的设备类型，V23 增加配件分类和适配字段。空库链、V21 存量升级和恢复核对通过。资产入口见 [生命周期清册](docs/design/db-table-lifecycle.md)。 |
+| 配件 | 【已核实】电脑、手机、平板各 4 个演示配件。报价与新预留校验类型及适配，历史报价与已发生库存记录可读。三类真实选件和库存四动作通过。 |
+| 用户错误提示 | 【已核实】共用错误层说明操作及可核对条件。库存不足显示可用量，业务状态用名称，写入结果不明确先核对记录。限于 [已排查入口](docs/maintenance/user-error-review.md)。 |
+| 文件 | 【已核实】重复登录截图与两批本地浏览器历史产物已处理，阶段一基线与当前证据保留，见 [清理台账](docs/maintenance/CLEANUP-MANIFEST.md)。 |
+| 界面文案 | 【已核实】看板拆开命名「诊断与审核」与「调度队列」，工单列表、助手与系统管理使用业务名称，内部标识可在审计技术详情查看。 |
 
-## 2. 环境矩阵【已核实·2026-11-10】
+## 2. 环境与测试基线
 
-| 工具 | 实测 | 判定 |
-|---|---|---|
-| Git / Maven / JDK21 | 2.55.0 / 3.8.8 / Temurin 21.0.12.1 | ✅ |
-| MySQL | 8.0.44 @ 127.0.0.1:3306 | ✅（本轮手工启动 `mysqld --datadir=D:/lims-tools/mysql-data`） |
-| Node / npx | v22.22.2 / 11.x | ✅ |
-| 本地生成模型 | `qwen3:4b-instruct`（Ollama 11434） | ✅ 真实探测 87ms；真实生成 49.7s |
-| DeepSeek 凭据 | **无** | ❌ 真实生成未验证（探测链路已验证：401 → 「API Key 无效」） |
-| ClamAV | 未安装 | ❌ `R69`，单测 1 项失败为基线既有 |
+【已核实】Windows、Edge 157、JDK 21、隔离 MySQL 8.0.44（TCP 13377、Flyway V24）。附件扫描使用开发测试提供者。
 
-### 2.1 隔离环境
-
-| 用途 | schema | 版本 |
-|---|---|---|
-| 本轮迁移验证（全新库） | `wxxm_r2` | **V20** / 39 表 |
-| 全量集成测试 | `wxxm_it_p6r4` | **V20**（本轮手补 GRANT 给 `wxxm_it`） |
-| 浏览器 / 演示 | `wxxm_e2e_p6r4` | V20（本轮未起实例） |
-
-## 3. 测试基线（本轮真实跑过）
-
-| 门禁 | 命令 | 结果 | 证据 |
-|---|---|---|---|
-| 后端单测 | `mvn -o -B test` | **362 项 / 1 失败 / 1 跳过**（失败为 `ClamAvScanProviderTest`，环境项） | `/tmp/unit-final.log` |
-| 全量集成 | `mvn -o -B -Pit test`（`wxxm_it_p6r4`） | ✅ **365 / 0F / 0E / 13S** | `/tmp/it-full2.log` |
-| 双模型真实联调 | `WXXM_LIVE_AI=true` `AiProviderLiveIT` | ✅ **3/3** | Ollama `ok=true` 87ms；DeepSeek `API Key 无效或已过期`；`selectable=false` |
-| 本地真实生成 | `WXXM_ASSISTANT_LIVE=true` `AssistantLiveIT` | ✅ **3/3** | 49.7s，prompt 253 / eval 242 tok |
-| 前端类型 | `vue-tsc --noEmit` | ✅ 0 错 | `/tmp/tsc7.log` |
-| 前端构建 | `vite build` | ✅ 成功 | `/tmp/build2.log` |
-| 前端单测 | `vitest run` | ✅ **82 / 82** | `/tmp/vitest.log` |
-| 迁移 | V1→V20 顺序执行 | ✅ 40 表；V19/V20 断言通过 | 命令输出 |
-
-### 3.4 Round-4 基线（2026-11-16）
-
-| 门禁 | 命令 | 结果 | 证据 |
-|---|---|---|---|
-| 后端单测 | `mvn -o -B test` | 366 项 / **1 失败**（`ClamAvScanProviderTest`，既有 R69 环境项） | `_logs/r4/backend-test.log` |
-| 后端集成 | `mvn -o -B -Pit test`（干净库 `wxxm_it_r4it`） | ✅ **365 / 0F / 0E / 13S** | `_logs/r4/backend-it2.log` |
-| 前端三件套 | `vue-tsc` / `eslint` / `vitest` | ✅ 0 错 / 0 错 / **82 项** | `_logs/r4/fe-*.log` |
-| 双实例并发 | `tools/concurrency/run-all.sh` | ✅ **90 轮 + 锁等待**，`ACTIVE_DUP=0` | `_logs/r4/conc-*.jsonl` |
-| 桌面端 | `tools/qa/round4/*.mjs`（ego 0.6.3.12） | ✅ 流程 A~G、权限 8/9、四档分辨率 0 溢出 | `docs/qa/round-4/` |
-
-### 3.1~3.3 历史 UI 轮次（Round-2/3，细节见 `docs/journal/`）
-
-| 轮次 | 结论（一行） |
+| 验证 | 结果 |
 |---|---|
-| UI 第三轮（`T-P712`） | `StarBorder`/`AnimatedList`/`PromptBar` 接入；登录页换 `MoltenMetal`；门禁 0 错 / vitest 67 |
-| UI 第四轮（`T-P714`） | `bentoEngine` + `v-bento` 全站表面；减动效不注入图层；vitest 71 / axe 0 违规 |
-| 业务闭环（`T-P715`） | 撤销报错（`cancelReasonCode` 字符串）、阶段分区收敛、导入抽屉、平板 SVG 族；vitest 82 |
+| 前端 | ✅ typecheck、build:release（三类源/构建后 SHA 校验）、90/90 Vitest、ESLint 0 错误/40 存量警告。 |
+| 后端 | ✅ 367 unit/slice（1 跳过，0 失败/错误）；46/46 定向 IT；JAR 已打包并核对变更类字节。未执行全量 IT。 |
+| 定向浏览器 | ✅ 新库与 V20→V25 旧库各 3/3 资产、9/9 角色、9/9 设备/配件回归、1/1 完整七角色维修售后链；新库损坏 GLB 保留 2D。 |
+| 三维浏览器 | ✅ 本轮 Edge 157 / AMD Radeon 780M 实测实验台 v2/v3 各三类，真实工单/档案 v3 各三类，6 处加载、拆解、键盘选件、隔离与复位通过；6 处失载降级、6 次结构区 axe 0 违规。最终图见 `_logs/model-v3/lab-final/`、`repair-final/`。 |
+| 三维故障定位 | ✅ 独立 13377 QA 数据库三类样本进入真实 S20；页面标记主板、重进回读、取消均成功（6 次写请求、0 页面错误），平板主板临时显隐复位通过。见 `_logs/model-v3/fault-review-pass/fault-review.json`。 |
+| 多角色与售后 | ✅ `T-P730` 常用入口并行登录 1/1，隔离环境角色与售后回归 6/6。退款结案权限前后图及数据断言见角色验收日记。 |
+| 全量浏览器 | ⏸ 本轮未执行。上轮发布预览 96 通过、1 失败；原失败断言修正后，七角色、严格 axe、键盘和保修定向回归 24/24。 |
+| DB 迁移与种子 | ✅ 隔离新库与 V20→V25 存量库均 26 成功、0 失败，八张关键表行数与校验和不变；migrator 锁定。 |
 
-## 4. 本轮关键实现
+当前演示：127.0.0.1:15407，后端 18207，独立 MySQL 13377 / wxxm_e2e_20261207_900 / V25。使用忽略目录本机演示凭据；附件扫描、嵌入和助手为隔离假服务/Hashing，非生产能力证明。
+【已核实】依赖恢复成功（现有锁定依赖独立复制）；全新 pnpm 安装因全局缓存锁权限未验证。
 
-| # | 内容 | 位置 |
+## 3. 进行中（文件所有权）
+
+| 任务 | Owner | 说明 |
 |---|---|---|
-| 1 | 操作能力计划（状态+权限+前置+主/次+风险） | `service/order/OrderCapabilityPlanner`、`vo/{OrderCapabilityVO,ActionCapabilityVO}` |
-| 2 | 工单工作台（8 分区 / 单主操作 / 更多操作 / AI 侧栏） | `views/OrderDetailView.vue` |
-| 3 | 加密密钥保险箱（AES-256-GCM，AAD 绑定，只写不读） | `common/secret/SecretVault`、`V19 sys_secret` |
-| 4 | AI Provider 在线配置 + 健康探测 + 模型刷新 | `service/ai/AiProviderService`、`controller/AdminAiController`、`V19 ai_provider` |
-| 5 | Provider 可热更新（配置写完即生效，不重启） | `service/model/Reloadable{Cloud,Local}ChatProvider`、`config/AssistantConfig` |
-| 6 | 助手顶部双模型切换（不可用禁用 + 重新检测 + 切本地出口） | `components/domain/ModelSwitch.vue`、`AssistantConversationTab.vue` |
-| 7 | 3D 部件 ↔ 工单关联（幂等落库，诊断权限） | `V20 order_fault_part`、`service/order/OrderFaultPartService` |
-| 8 | 3D 工作台增强（搜索/状态标记/8 工具/四段轴/详情 7 段） | `components/domain/Device3DPanel.vue` |
-| 9 | 系统管理首页三段式（核心/管理事项/健康） | `views/admin/AdminOverviewView.vue`、`/admin/system/home` |
-| 10 | 系统配置重构（AI 服务可编辑 + 运行环境精简） | `views/admin/AdminSystemView.vue` |
-| 11 | 全站文案清理（开发者词汇清零） | 12 个页面/组件，清单见报告 §4 |
+| T-P729 | — | v4 相对提高、格式与实际 Web 通过；商业参考图绝对质量仍未达标。 |
+| T-P734 | codex | 技术定向验收、可复原包及源码提交完成；远端交付与 main 合并须独立确认，不标最终 RC。 |
 
-## 5. 进行中（文件所有权）
-
-| 任务 | Owner | 占用文件 | 说明 |
-|---|---|---|---|
-| — | — | — | 本轮已收尾，`frontend/**` 与 `backend/**` 均释放 |
-
-## 6. 未决与风险
+## 4. 未决与风险
 
 | ID | 风险 | 影响 | 处置 |
 |---|---|---|---|
-| R92 | 授权代次生效 ≤3s，不是瞬时 | 极端窗口内旧权限可用 | 如实登记；瞬时需令牌黑名单 |
-| R95 | 诊断提交依赖 MGR 先裁决保修 | TECH 单独不能推进该步 | 职责分离结果；页面已用阻断原因说明 |
+| R92 | 员工端点实时校验会话与授权代次（V25） | 旧授权令牌拒绝 | 【已核实】46 定向 IT、两环境退出重放及权限矩阵通过；全量双实例尚未复验。 |
 | R103 | **P2-1**：DB 不可用时认证过滤器裸 500 | 故障期错误语义不清 | 未修（建议 503 + `Retry-After`） |
 | R104 | **P2-2**：审计 `actor` 混用 `STAFF:1` 与用户名 | 按人检索可能漏 | 未修 |
 | R105 | **P2-5**：migrator `UNLOCK→migrate→LOCK` 无脚本 | 迁移账号长期可登录 | 未修 |
-| R109 | 演示账号口令与 `_logs/env-local.sh` 不一致 | 七角色真实 e2e 无法复跑 | 未改共享账号；需恢复口令或重建 |
+| R109 | 本机常用入口与隔离验收使用各自的演示口令 | 两套登录配置需区分 | 【已核实】常用入口 9 个账号均成功登录，凭据在本机忽略目录交接 |
 | R110 | 主密钥文件（`data/secret-master.key`）丢失 | 已存 API Key 无法解密，需重填 | 页面已提示；部署文档需写备份要求 |
 | R111 | 3D 无「拆卸/维修/更换」部件状态 | 3D 与库存台账未打通 | `T-P711` 待决策：需 `part.code ↔ componentId` 映射 |
-| R112 | 全路由截图与 axe 未在本轮执行 | 视觉回归缺证据 | `T-P709` 待办 |
 | R113 | DeepSeek 真实生成未验证 | 输出质量无证据 | `T-P710` 阻塞：本机无有效 Key |
-| R114 | **前端 dev server 不可用**：`node_modules` 顶层链接大面积缺失（27 项 vs `.pnpm` 371 包），`esbuild` 无法解析，Vite 依赖预构建阻塞所有请求 | 无法用 HMR 开发，只能用 `vite preview` 跑构建产物 | 2026-11-12 本地启动实测；恢复需 `pnpm install --frozen-lockfile`（本机暂无 pnpm），见 `docs/journal/2026-11-12-main-agent-local-run.md`。**2026-11-12 16:20 复验**：在 5175 上用 `npx vite --port 5175` 起 dev server 正常（登录/列表/详情/抽屉均可交互），此前 5174 失败的直接原因是端口被 `vite preview` 占用，建议用 5175 复现后再判定是否仍需重装依赖 |
-| R115 | 同一设备重复建单 | — | **已关闭（ADR-0090）**：建单事务内 `SELECT device ... FOR UPDATE` 再查活动工单，409 + 4202 + `ACTIVE_ORDER_EXISTS`；生成列+唯一索引作为目标态挂账（历史 2 处冲突需 owner 决策） |
-| R116 | `order_fault_part.device_kind` 历史数据可能已含人工切错的值（3D 面板曾允许手动切换形态） | 故障部件与设备形态对不上 | 本轮只堵住新增（删除切换）；历史值需按 `repair_order.device` 型号重新推断后订正，未做 |
+| R115 | 同一设备重复建单 | — | 【已核实】普通报修与售后返修派生共用设备锁，隔离并发只新增一单。库级唯一性约束与历史冲突处置继续按 ADR-0090 评估。 |
+| R116 | 历史故障部件跨设备类型映射风险 | 旧记录需核实 | 【已核实】V25 业务拒绝历史不匹配与有标记时的形态更正，不静默改写旧数据；相关 IT 在 46 项通过范围内。 |
 | R117 | 后端错误文案仍是技术口径（`payload.xxx 必填`） | 极端路径下用户看到字段名 | 正常 UI 路径不会触发；改文案会牵动 `M-ACT-*` 断言，留作独立任务 |
-| R118 | ~~R115 双实例并发未实测~~ | — | **已关闭（Round-4）**：两个独立 JVM 90 轮实测全绿；过程中修掉两个真实缺陷——`SELECT` 文本块吞空格导致建单 500、RR 隔离级别下"加锁读不刷新快照"导致双双插入（`ADR-0090 §9`） |
-| R119 | 手机/笔记本已重建，但仍是**程序化结构**，非 CAD/GLB（外网 blocked） | 与"真实设备"预期有差距 | 笔电 238 网格 / 手机 86 网格；接入点与授权登记见 `resource/models/`。外网恢复后按 `README §3` 换 GLB |
-| ~~R120~~ | ~~`device.sn` 区分大小写~~ | — | **已撤销（Round-4 核实）**：`uk_device_sn` 排序规则是 `utf8mb4_0900_ai_ci`，大小写不敏感，本身就是一台设备 |
-| R121 | 保修评估/裁决**没有界面**（只有后端接口） | 新单必卡在"提交诊断" | 未修；本轮以 MGR 会话走契约接口推进，需产品补裁决面板 |
-| R122 | "质检通过"缺 `qcCheckId` → 必然 400 | 50→60 界面不可达 | **已修**（`OrderActionDrawer.vue`），复测通过 |
-| R123 | 退出登录不吊销访问令牌 | 30 分钟内旧令牌仍可读 | 未修；建议 bump `auth_version` 或 `jti` 黑名单 |
-| R124 | `ClamAvScanProviderTest` 1 项失败（既有 R69） | 单测非全绿 | 未修，与扫描探针/假服务器有关 |
+| R123 | 员工退出或权限撤销后旧令牌可复用 | — | 【已核实】V25 单会话撤销、refresh CAS、防重放、即时权限代次与九账号 HTTP 401 回归通过；旧 access/refresh 要重新登录。 |
 | R125 | 客户侧无登录入口 | 客户确认只能客服代录 | 能力边界，文案已标注 |
-| R126 | 真实 CAD/GLB 未引入 | 模型仍是示意件 | 见 R119 |
+| R130 | 旧隔离库物理表与 Flyway V18 历史有差异 | 运行结果不能代表该库迁移完整 | 新临时 MySQL 空库已实测迁移 V20，旧库结构与业务数据保持原样 |
+| R112 | 全站对比度和移动键盘验收尚未收口 | 个别区域的 axe 结果仍需人工判定 | 工单图片预览在桌面和窄屏通过定向验证。核心工作区的严格 axe 和键盘已通过。全路由对比度、读屏仍待 T-P709 |
+| R124 | 真实 clamd 尚未接入隔离回归 | 真实签名、引擎可用性尚缺当前证据 | 已修复单测日期夹具，阶段二真实 ClamAV 的 5 项 IT 独立跳过 |
+| R132 | 三套 GLB 标为通用结构，料号适配无机型级来源 | 配件链接只提供目录查询 | 使用厂商资料确认适配，工单记结构件 ID |
+| R133 | 保修裁决证据关联缺失 | — | 【已核实】已关闭。异单拒绝、同单上传、裁决后回读和下载均通过，见 ADR-0096。 |
+| R134 | v4 仍非商业/真机级细部和材质 | 仅通用结构示意 | 保留绝对视觉门禁，不以三角面数和相对通过替代写实目标。 |
+| R135 | `deviceAssets.ts` 当前执行账户 ACL 拒绝写入，沿用 v2 URL 载入 v3 字节 | 外部部署强缓存可能保留 v2 | GLB 内置 revision 与来源哈希；后续可写环境调整 URL，发布时刷新资产缓存，不改权限绕过。 |
 
-## 7. 交付物索引
+## 5. 证据入口
 
-| 类别 | 文件 |
-|---|---|
-| **数据库** | `V19__ai_provider_and_secret_vault.sql`、`V20__order_fault_part.sql` |
-| **后端** | `common/secret/*`、`service/ai/AiProviderService`、`service/model/Reloadable*`、`service/order/{OrderCapabilityPlanner,OrderFaultPartService}`、`controller/{AdminAiController,OrderFaultPartController}` |
-| **前端** | `views/OrderDetailView.vue`、`views/admin/{AdminOverviewView,AdminSystemView}.vue`、`views/LoginView.vue`、`components/domain/{ModelSwitch,Device3DPanel,AssistantConversationTab}.vue`、`api/ai.ts`、`motion/bentoEngine.ts`、`directives/bento.ts`、`styles/bento.css`、`components/domain/{OrderCreateDrawer,OrderImportDrawer}.vue`、`device-graph/catalog.ts`、`assets/device-graph/tablet-*-v1.svg` |
-| **测试** | `unit/{OrderCapabilityPlannerTest,SecretVaultTest}`、`it/{OrderFaultPartIT,AiProviderConfigIT,AiProviderLiveIT}` |
-| **决策** | `ADR-0089`（密钥加密 + 热更新 + 能力模型） |
-| **报告** | `docs/ui-overhaul/ROUND-2-REPORT.md`、`docs/journal/2026-11-10-lead-round2-business-ai-ux.md` |
+- [三类设备 v3 生产、现场 Blender 演示与真实 Web 验收](docs/journal/2026-12-04-codex-device-assets-v3.md)。
+- [存量设备结构预览验收](docs/journal/2026-12-04-codex-legacy-device-structure.md)。
+- [角色工作区与阶段交付](docs/journal/2026-12-04-codex-role-workspaces.md)。
+- [手机三维选型、许可与发布核验](resource/models/phone-release-review.md)。
+- [维修业务链路审查](docs/journal/2026-12-04-codex-workflow-audit.md)。
+- [保修证据、退款交接与概览布局](docs/journal/2026-12-03-codex-warranty-refund-release.md)。
+- [角色会话、业务交接及交付估计](docs/journal/2026-12-03-codex-role-sessions.md)。
+- [三维资产与照明日记](docs/journal/2026-12-03-codex-device-assets-studio.md)。
+- [设备识别、提示与配件日记](docs/journal/2026-12-03-codex-device-parts-errors.md)。
+- [附件预览与质检日记](docs/journal/2026-12-03-codex-order-evidence-preview.md)。
+- [阶段二基础交付证据](docs/journal/2026-11-27-codex-product-stage-2.md)。
+- [阶段一视觉基线与能力报告](docs/maintenance/product-stage-1.md)。

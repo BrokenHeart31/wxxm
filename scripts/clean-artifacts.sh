@@ -19,7 +19,7 @@
 # =============================================================================
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 TARGET="$ROOT/_logs/e2e-run"
 KEEP=1
 APPLY=0
@@ -27,18 +27,40 @@ APPLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --apply) APPLY=1; shift ;;
-    --keep) KEEP="${2:-1}"; shift 2 ;;
+    --keep)
+      if [[ $# -lt 2 ]]; then echo "--keep 需要正整数参数" >&2; exit 2; fi
+      KEEP="$2"
+      shift 2
+      ;;
     *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
 done
+
+if [[ ! "$KEEP" =~ ^[1-9][0-9]{0,5}$ ]]; then
+  echo "--keep 必须为正整数" >&2
+  exit 2
+fi
 
 if [[ ! -d "$TARGET" ]]; then
   echo "目录不存在，无需清理：$TARGET"
   exit 0
 fi
 
-# 只认 artifacts-<时间戳> 形式，按名字排序（时间戳天然可排序）
-mapfile -t ALL < <(cd "$TARGET" && ls -d artifacts-* 2>/dev/null | sort)
+if [[ "$(cd "$TARGET" && pwd -P)" != "$TARGET" ]]; then
+  echo "产物目录的物理位置与预期不符：$TARGET" >&2
+  exit 2
+fi
+
+# 只轮转本工具约定的时间戳目录，跳过文件、符号链接与其他命名。
+mapfile -t ALL < <(
+  cd "$TARGET"
+  for candidate in artifacts-*; do
+    if [[ "$candidate" =~ ^artifacts-([0-9]{8}-)?[0-9]{6}$ && -d "$candidate" && ! -L "$candidate" ]] &&
+       [[ "$(cd -- "$candidate" && pwd -P)" == "$TARGET/$candidate" ]]; then
+      printf '%s\n' "$candidate"
+    fi
+  done | sort
+)
 TOTAL=${#ALL[@]}
 
 if [[ "$TOTAL" -le "$KEEP" ]]; then
@@ -64,7 +86,12 @@ if [[ "$APPLY" -ne 1 ]]; then
 fi
 
 for ((i = 0; i < DELETE_COUNT; i++)); do
-  rm -rf -- "${TARGET:?}/${ALL[$i]}"
+  dir="$TARGET/${ALL[$i]}"
+  if [[ -L "$dir" || "$(cd -- "$dir" && pwd -P)" != "$dir" ]]; then
+    echo "产物路径发生变化，停止清理：$dir" >&2
+    exit 2
+  fi
+  rm -rf -- "$dir"
   echo "已删除 ${ALL[$i]}"
 done
 echo "完成。剩余 $KEEP 轮。"

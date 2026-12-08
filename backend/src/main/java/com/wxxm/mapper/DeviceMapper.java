@@ -1,5 +1,6 @@
 package com.wxxm.mapper;
 
+import com.wxxm.domain.device.DeviceKind;
 import com.wxxm.entity.Device;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -20,7 +21,7 @@ import java.util.List;
 @Mapper
 public interface DeviceMapper {
 
-    String COLUMNS = "id, customer_id, brand, model, sn, purchase_date, purchase_channel, warranty_months, "
+    String COLUMNS = "id, customer_id, brand, model, device_kind, sn, purchase_date, purchase_channel, warranty_months, "
             + "deleted_at, created_by, created_at, updated_by, updated_at";
 
     /**
@@ -63,9 +64,9 @@ public interface DeviceMapper {
      * @return 影响行数
      */
     @Insert("""
-            INSERT INTO device (customer_id, brand, model, sn, purchase_date, purchase_channel, warranty_months,
+            INSERT INTO device (customer_id, brand, model, device_kind, sn, purchase_date, purchase_channel, warranty_months,
                                 deleted_at, created_by, created_at, updated_by, updated_at)
-            VALUES (#{customerId}, #{brand}, #{model}, #{sn}, #{purchaseDate}, #{purchaseChannel},
+            VALUES (#{customerId}, #{brand}, #{model}, #{deviceKind}, #{sn}, #{purchaseDate}, #{purchaseChannel},
                     #{warrantyMonths}, NULL, #{createdBy}, NOW(3), #{createdBy}, NOW(3))
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
@@ -83,7 +84,7 @@ public interface DeviceMapper {
      */
     @Select("""
             <script>
-            SELECT id, customer_id, brand, model, sn, purchase_date, purchase_channel, warranty_months
+            SELECT id, customer_id, brand, model, device_kind, sn, purchase_date, purchase_channel, warranty_months
               FROM device
              WHERE deleted_at IS NULL
             <if test="sn != null and sn != ''"> AND sn = #{sn}</if>
@@ -137,6 +138,7 @@ public interface DeviceMapper {
                SET updated_by = #{actor}, updated_at = NOW(3)
                    <if test="brand != null">, brand = #{brand}</if>
                    <if test="model != null">, model = #{model}</if>
+                   <if test="deviceKind != null">, device_kind = #{deviceKind}</if>
                    <if test="sn != null">, sn = #{sn}</if>
                    <if test="purchaseDate != null">, purchase_date = #{purchaseDate}</if>
                    <if test="purchaseChannel != null">, purchase_channel = #{purchaseChannel}</if>
@@ -148,6 +150,7 @@ public interface DeviceMapper {
                     @Param("brand") String brand,
                     @Param("model") String model,
                     @Param("sn") String sn,
+                    @Param("deviceKind") DeviceKind deviceKind,
                     @Param("purchaseDate") java.time.LocalDate purchaseDate,
                     @Param("purchaseChannel") String purchaseChannel,
                     @Param("warrantyMonths") Integer warrantyMonths,

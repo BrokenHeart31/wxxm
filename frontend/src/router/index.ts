@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { getTokens } from "@/api/session";
 import { useAuthStore } from "@/stores/auth";
-import { routes } from "./routes";
+import { navItems, routes } from "./routes";
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -16,7 +16,7 @@ export const router = createRouter({
  * 1) 登录页：已有有效会话 → 回首页；
  * 2) 无令牌 → 登录页（带 redirect，登录后回到原页面）；
  * 3) 有令牌但未 bootstrap → 调 /auth/me（实时权限）；
- * 4) 路由 meta.perms 任一不满足 → /403（不是 404，也不是空白页）。
+ * 4) 不满足页面权限时，进入当前账号可用的工作区。
  */
 router.beforeEach(async (to) => {
   const auth = useAuthStore();
@@ -50,8 +50,10 @@ router.beforeEach(async (to) => {
   }
 
   const required = to.meta.perms ?? [];
-  if (required.length > 0 && !auth.hasAnyPerm(required)) {
-    return { name: "forbidden" };
+  if ((required.length > 0 && !auth.hasAnyPerm(required)) || to.path === "/403") {
+    const first = navItems.find((item) => auth.hasAnyPerm(item.perms));
+    if (first) return { name: first.name, replace: true };
+    return { name: "workspace-home", replace: true };
   }
 
   const title = to.meta.title;

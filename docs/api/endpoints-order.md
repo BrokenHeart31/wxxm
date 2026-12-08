@@ -13,6 +13,8 @@
 
 ## 1. `POST /api/orders` 建单（S10）
 
+`device.deviceKind` 可选，取 `LAPTOP`、`PHONE` 或 `TABLET`。新档案优先保存明确选择，省略时仅在品牌与型号唯一精确命中目录时自动填入。按序列号复用已登记设备时使用档案原值。厂商型号、档案类型和展示模板各自独立。
+
 | # | 项 | 内容 |
 |---|---|---|
 | ① | 方法与路径 | `POST /api/orders`（`Content-Type: application/json`，`Idempotency-Key` 必填） |
@@ -29,6 +31,8 @@
 | ⑫ | 审计与日志 | `repair_order.created_by/at`（应用赋值）；`order_status_log`：`event_type=1`、`action='ORDER_CREATE'`、`from_status=NULL`、`to_status=10`、`operator=当前用户`、`request_id=requestId`、`reason=NULL`、`field_diff=NULL`。应用日志：`orderNo`、`customerId`、`deviceId`、`requestId`（**不打手机号明文**） |
 | ⑬ | 自动化测试名 | `shouldCreateOrderAtS10`、`shouldReuseDeviceBySn`、`shouldCreateCustomerWhenPhoneAbsent`、`shouldRejectForeignAttachmentOnCreate`、`shouldDeriveOrderFromCancelledOrderWithin24h`、`shouldRejectDeriveWhenSourceNotCancelled`、`shouldReplaySameIdempotencyKeyWithoutSecondOrder`、`shouldRejectSameKeyDifferentBodyWith422` |
 | ⑭ | 字段映射 | `customer.name→customer.name`、`customer.phone→customer.phone`、`customer.type→customer.type`、`device.brand→device.brand`、`device.model→device.model`、`device.sn→device.sn`、`device.purchaseDate→device.purchase_date`、`device.purchaseChannel→device.purchase_channel`、`device.warrantyMonths→device.warranty_months`、`faultDesc→repair_order.fault_desc`、`sourceOrderId→repair_order.related_order_id`、`sourceCaseId→repair_order.source_case_id`、`orderNo→repair_order.order_no`、`statusCode→repair_order.status` |
+
+普通报修和售后返修派生共用设备级互斥。已有活动工单时返回 HTTP `409`、业务码 `4202` 和 `data.reason=ACTIVE_ORDER_EXISTS`。调用者在已有工单的读取范围内时，`data` 附带 `orderId`、`orderNo`、`statusCode` 和 `statusLabel`。其他调用者只收到原因和处理提示。
 
 **`order_no` 形态**：`WX` + `yyyyMMdd` + 6 位**全局**当日序号（`order_seq`，左补零），`VARCHAR(32)` 内（实际 16 字符）。**不解析、不排序、不复用已取消单的号**。序号是全局的而非按网点（`ADR-0084`）：`order_no` 有全局唯一键，按网点发号会让两个网点在同一天撞号。
 
@@ -83,6 +87,8 @@
 
 ---
 
+工单详情的 `currentDiagnosis.symptom` 对有权员工返回已提交的故障现象，用于结构定位与诊断回读。客户和财务专岗视图保留原投影。
+
 ## 4. `GET /api/orders/{id}/timeline` 状态流水
 
 | # | 项 | 内容 |
@@ -106,17 +112,23 @@
 
 ---
 
+时间线支持可选的 `action` 精确过滤，可用 `action=WARRANTY_DECISION` 与 `current/size` 翻页。保修裁决条目对有权员工附加 `warrantyChange{from,to,evidenceAttachmentIds[]}`。历史流水未记录附件时返回空数组。客户及财务专岗仅可查看该裁决事件的公开字段。
+
 ## 5. `PATCH /api/orders/{id}` 改基础信息
+
+有 `device:write` 权限的员工可在已受理或检测中更正 `device.deviceKind`。更正保留版本和数据范围校验。当前工单有报价或配件流水时拒绝修改型号或类型；同一设备任一历史工单仍有已标记故障部件时拒绝更改类型。均报 `4103` 并保留历史记录。详情 `device.deviceKind` 可为 `null`，表示待确认。
+
+有 `device:read` 权限时，详情另返回 `device.structureKind`。它优先使用已确认类型，存量未确认时仅接受目录中品牌与型号的唯一精确匹配。该字段只用于结构示意。故障部件写入、配件适配与档案确认仍以 `deviceKind` 为准。
 
 | # | 项 | 内容 |
 |---|---|---|
 | ① | 方法与路径 | `PATCH /api/orders/{id}`（`expectedVersion` 必填；**无** `Idempotency-Key` 要求） |
 | ② | 职责 | 按状态白名单修改基础信息，逐字段写审计流水 |
 | ③ | 认证与权限 | 员工 `order:update`（**客户不可调**，`403`） |
-| ④ | 请求字段 | `expectedVersion 必填`、`faultDesc?≤1000`、`device{brand?,model?,sn?,purchaseDate?,purchaseChannel?,warrantyMonths?}`、`appendAttachmentIds?[]≤9`、`requestId 必填`。**客户信息字段不存在**（`customerName`/`phone` 一律 `400`）**禁止**：`status`、`quoteStatus`、`warrantyStatus`、`paidAmount`、`inspectionFee`、`branchId`、`customerPhone`（改手机号=换客户身份，需新建客户）、诊断/报价/质检/报告字段 |
-| ⑤ | 服务端业务校验 | **按 `07 §3.5` G1 的三段白名单**（`C-06`）：**`S10`** → `faultDesc`、`appendAttachmentIds`、`device{brand,model,sn,purchaseDate,purchaseChannel,warrantyMonths}`（改 `sn` 需 `device:write`）；**`S20`** → 仅 `faultDesc`、`appendAttachmentIds`、`device{sn,model}`（**必须 `device:write`**）；**`S30+`** → 一律 `4103`；`70`/`80` → `4102`。**客户信息在任何状态都不可改**（改手机号=换客户身份，须新建 `customer`）。空 PATCH → `400`；`sn` 撞 `uk_device_sn` → `4103`；附件只接受 `biz_type=1 AND biz_id=0 AND uploaded_by=本人`（否则 `403`） |
+| ④ | 请求字段 | `expectedVersion 必填`、`faultDesc?≤1000`、`device{brand?,model?,sn?,deviceKind?,purchaseDate?,purchaseChannel?,warrantyMonths?}`、`appendAttachmentIds?[]≤9`、`requestId 必填`。**客户信息字段不存在**（`customerName`/`phone` 一律 `400`）**禁止**：`status`、`quoteStatus`、`warrantyStatus`、`paidAmount`、`inspectionFee`、`branchId`、`customerPhone`（改手机号=换客户身份，需新建客户）、诊断/报价/质检/报告字段 |
+| ⑤ | 服务端业务校验 | **按 `07 §3.5` G1 的三段白名单**（`C-06`）：**`S10`** → `faultDesc`、`appendAttachmentIds`、`device{brand,model,sn,deviceKind,purchaseDate,purchaseChannel,warrantyMonths}`（改 sn 或 deviceKind 需 `device:write`）；**`S20`** → 仅 `faultDesc`、`appendAttachmentIds`、`device{sn,model,deviceKind}`（设备资料修改**必须 `device:write`**）；任一历史工单已有故障部件时禁止更改形态；**`S30+`** → 一律 `4103`；`70`/`80` → `4102`。**客户信息在任何状态都不可改**（改手机号=换客户身份，须新建 `customer`）。空 PATCH → `400`；`sn` 撞 `uk_device_sn` → `4103`；附件只接受 `biz_type=1 AND biz_id=0 AND uploaded_by=本人`（否则 `403`） |
 | ⑥ | 状态与动作前置 | 见 ⑤；`expectedVersion` 不匹配 → `409`+`4106`（`data.currentVersion`） |
-| ⑦ | 涉及表与预期变更 | `repair_order`（`fault_desc`/`updated_*`/`version+1`；有 `device` 变更时不动本表）、`device`（`sn`/`model`/`brand`/`purchase_*`/`warranty_months`）、`customer`（`name`）、`attachment`（`biz_id: 0 → order.id`）、`order_status_log`（**每个变更字段 1 行**，`event_type=6`） |
+| ⑦ | 涉及表与预期变更 | `repair_order`（`fault_desc`/`updated_*`/`version+1`；有 `device` 变更时不动本表）、`device`（`sn`/`model`/`brand`/`device_kind`/`purchase_*`/`warranty_months`）、`customer`（`name`）、`attachment`（`biz_id: 0 → order.id`）、`order_status_log`（**每个变更字段 1 行**，`event_type=6`） |
 | ⑧ | 事务边界 | 单事务；**N 个字段 → N 行流水**（`order_status_log` 无唯一键，不会 `1062`） |
 | ⑨ | 幂等 / 并发 / 重试 | 靠 `expectedVersion`（`UPDATE ... WHERE id=? AND version=?`，0 行 → `4106`）。不要求幂等键；客户端重试必须带新版本号 |
 | ⑩ | 返回结构 | `{orderId,version,changedFields:["faultDesc","device.sn"]}` |
@@ -206,14 +218,14 @@
 | ② | 职责 | 人工改判保修结论并留痕（保留原值、写裁决人/时间/依据/审批） |
 | ③ | 认证与权限 | `order:waiver`（`MGR`/`ADMIN`；技师/客服 `403`） |
 | ④ | 请求字段 | `decision 必填∈{IN_WARRANTY,OUT_OF_WARRANTY,WAIVED}`、`reason 必填 10~500`、`evidenceAttachmentIds?[]`、`approvalId?`（`WAIVED` 必填）、`requestId 必填`。**禁止**：`warrantyOriginalValue`（服务端写）、`decidedBy`、`decidedAt` |
-| ⑤ | 服务端业务校验 | `reason` 长度 ≥10 且 ≤500；`WAIVED` 必须带 `approvalId` 且该 `approval_record` 满足 `biz_type=4 AND biz_id=本单 AND decision=1`（否则 `4107`）；`evidenceAttachmentIds` 绑定规则同 §6 ⑤；`decision` 与当前值相同 → `400`（无意义裁决） |
+| ⑤ | 服务端业务校验 | `reason` 长度 10~500。特批引用本单通过的 `approval_record(biz_type=4)`，可从评估结果取得，否则 `4107`。证据最多 10 个互不重复的正整数 ID，必须是当前员工可读的本单保修附件（`biz_type=6 AND biz_id=本单`），否则 `403`。重复、非法 ID 或与当前值相同的裁决返回 `400`。 |
 | ⑥ | 状态与动作前置 | 允许 `20`/`30`；`10` → `4103`（无诊断即裁决无依据）；`40+` → `4103`；`70`/`80` → `4102` |
-| ⑦ | 涉及表与预期变更 | `repair_order`（`warranty_status=新值`、`warranty_original_value=旧值`（**仅当该列为 NULL 时写入，绝不覆盖**）、`warranty_decided_by`、`warranty_decided_at`、`warranty_basis=reason`、`warranty_rule_code='MANUAL_DECISION'`、`version+1`）、`attachment`（绑定）、`order_status_log`（`event_type=6`，`action='WARRANTY_DECISION'`） |
+| ⑦ | 涉及表与预期变更 | 更新 `repair_order.warranty_*` 与 `version`，首次裁决保存原值。读取 `attachment` 核对归属，文件沿用工单归属。追加 `order_status_log`（`event_type=6`，`action='WARRANTY_DECISION'`）。 |
 | ⑧ | 事务边界 | 单事务；"读旧值 → 写原值 + 新值"必须在同一事务内（否则并发裁决会把"原值"写成另一次裁决的值） |
 | ⑨ | 幂等 / 并发 / 重试 | `scope=warranty:decision`。**必须带 `expectedVersion`**（`UPDATE repair_order` 的 `warranty_*` → `version+1`；0 行 → `409`+`4106`，`C-08`）。并发两次裁决：第二次读到 `warranty_original_value` 已非空 → 保留首次原值（`COALESCE` 语义），业务上以最后一次裁决为准并留两行流水 |
-| ⑩ | 返回结构 | `{warrantyStatus,warrantyOriginalValue,ruleCode,basis,decidedBy,decidedAt,version}` |
+| ⑩ | 返回结构 | `{warrantyStatus,warrantyOriginalValue,ruleCode,basis,decidedBy,decidedAt,version,evidenceAttachmentIds[]}` |
 | ⑪ | HTTP + 业务码 | `200`/`0`；`400`（原因过短/同值）；`403`；`404`；`200`+`4102`/`4103`/`4107`；`422`+`4202`+`IDEMPOTENCY_KEY_REUSED`；`409`+`4202`+`IDEMPOTENCY_IN_PROGRESS`；`409`+`4106` |
-| ⑫ | 审计与日志 | `repair_order.warranty_*` 六列；`order_status_log`：`event_type=6`、`action='WARRANTY_DECISION'`、`from_status=to_status=当前态`、`field_diff={"field":"warrantyStatus","from":0,"to":3}`；日志记 `decidedBy`（合规要求） |
+| ⑫ | 审计与日志 | `order_status_log` 保存事件类型、动作码、操作者、理由及当前工单状态。每次裁决的 `field_diff` 保存 `field/from/to` 与实际引用的附件 ID，文件可被同单多次裁决引用。 |
 | ⑬ | 自动化测试名 | `shouldKeepOriginalWarrantyValue`、`shouldRejectShortReason`、`shouldRequireApprovalForWaiver`、`shouldRejectDecisionAtS40`、`shouldRejectTechnicianDecision` |
 | ⑭ | 字段映射 | `decision→repair_order.warranty_status`（`IN_WARRANTY→1`/`OUT_OF_WARRANTY→2`/`WAIVED→3`）、`reason→warranty_basis`、`decidedBy→warranty_decided_by`、`decidedAt→warranty_decided_at`、`warrantyOriginalValue→warranty_original_value` |
 
@@ -225,9 +237,9 @@
 |---|---|---|
 | ① | 方法与路径 | `POST /api/orders/{id}/actions`（`Idempotency-Key` 必填）。**唯一的状态迁移入口**（`07 §3.2`） |
 | ② | 职责 | 按 `action` 路由到 17 条边之一，执行状态迁移 + 流水 + 副作用（报价/库存/报告），返回新状态与 `allowedActions` |
-| ③ | 认证与权限 | 逐 action 见 `api-spec §7`；**先判终态再判权限**（`07 §3.3 A5`） |
+| ③ | 认证与权限 | 先校验工单的写入范围，再判终态与动作权限。本网点员工受对应动作权限约束，具备该权限的 ADMIN/MGR 可跨网点。权限码见 `api-spec §7`。 |
 | ④ | 请求字段 | `action 必填`（13 码闭集）、`expectedVersion 必填 int`、`payload`（按 action 逐字段，见 `api-spec §7`）、`requestId 必填`。**禁止**：`targetStatus`/`fromStatus`/`toStatus`/`status`/`operator`/`role`（→ `400`），`payload` 内含未声明字段（→ `400`，`FAIL_ON_UNKNOWN`） |
-| ⑤ | 服务端业务校验 | **校验顺序写死（测试按此断言）**，每步后标注**预期 HTTP**（`ADR-0052`）：<br>1) 幂等（重放 → `200` 回放 / `409` + `4202 IDEMPOTENCY_IN_PROGRESS` / `422` + `4202 IDEMPOTENCY_KEY_REUSED`）<br>2) 资源存在（`404`）<br>3) **终态**（`70`/`80` → **`HTTP 400`** + `4102`，**先于权限**）<br>4) 权限（`403`）<br>5) **边合法**（无匹配 → **`HTTP 400`** + `4101` + `allowedActions[]`）<br>6) `expectedVersion`（不符 → `409` + `4106`）<br>7) 业务前置（→ **`HTTP 200`** + `4103`/`4104`/`4105`/`4107`/`4108`/`4201`）<br>**由此推出两条必测推论**：① **终态先于权限**（无权限者打终态单也返回 `400`/`4102`，不是 `403`）；② **边非法先于版本冲突**（`S10` 上 `PASS_QC` + 过期 `expectedVersion` → `400`/`4101`，**不是** `409`/`4106`） |
+| ⑤ | 服务端业务校验 | **校验顺序写死（测试按此断言）**，每步后标注**预期 HTTP**（`ADR-0052`）：<br>1) 幂等（匹配的历史请求仍需通过当前数据范围和动作权限，再返回 `200` 回放 / `409` + `4202 IDEMPOTENCY_IN_PROGRESS` / `422` + `4202 IDEMPOTENCY_KEY_REUSED`）<br>2) 资源存在及当前写入范围（`404`/真实 `403`）<br>3) **终态**（`70`/`80` → **`HTTP 400`** + `4102`，**先于权限**）<br>4) 权限（`403`）<br>5) **边合法**（无匹配 → **`HTTP 400`** + `4101` + `allowedActions[]`）<br>6) `expectedVersion`（不符 → `409` + `4106`）<br>7) 业务前置（→ **`HTTP 200`** + `4103`/`4104`/`4105`/`4107`/`4108`/`4201`）<br>**由此推出两条必测推论**：① **数据范围内终态先于动作权限**（跨范围先返回真 `403`，同范围终态仍为 `400`/`4102`）；② **边非法先于版本冲突**（`S10` 上 `PASS_QC` + 过期 `expectedVersion` → `400`/`4101`，**不是** `409`/`4106`） |
 | ⑥ | 状态与动作前置 | 见 `api-spec §7` 逐 action 表与 §7.1（`ROLLBACK_STEP` 5 条边）、§7.2（`QC_RETURN` vs `B4`）、§7.3（NFF 六条） |
 | ⑦ | 涉及表与预期变更 | 每次必写：`repair_order`（`status`、`version+1`、按动作的指针/标记列）、`order_status_log`（1 行）。按动作追加：`quote_version`（`5`/`6`）、`part_stock` + `part_stock_txn`（`RELEASE`）、`report_version`（`3`）、`repair_order.repair_note`/`receiver_*`/`signature_attachment_id`/`paid_amount`/`delivered_at`/`warranty_months`/`warranty_end_at`/`cancel_reason_code`/`nff`、`attachment`（交付签名绑定） |
 | ⑧ | 事务边界 | **单事务**，含流水与全部副作用。`DELIVER` 必须**一条 UPDATE** 同时写 `status=70` + `delivered_at` + `warranty_end_at` + `receiver_name` + `receiver_phone` + `paid_amount`（`ck_ro_delivered`/`ck_ro_warranty_end` 否则 `ERROR 3819`）；报告草稿 INSERT 同事务 |

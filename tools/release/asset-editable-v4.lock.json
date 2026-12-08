@@ -1,0 +1,44 @@
+{
+  "schema": "wxxm.editable-assets/v1",
+  "revision": 4,
+  "quality": "relative-only",
+  "blender": "4.5.17 LTS",
+  "runtimeLock": "asset-v4.lock.json",
+  "files": [
+    {
+      "name": "ASSET-LICENSES.md",
+      "bytes": 9190,
+      "sha256": "25b6e392aad7611abc195aa78c4ba1827c9a8589625a4419974356278b0cdd5f"
+    },
+    {
+      "name": "KiCad-LICENSE.md",
+      "bytes": 2101,
+      "sha256": "45d2bce75e5a4208f5afb01b8fb2c406e700371c4fe2b5f5cd5c443d46db4d8f"
+    },
+    {
+      "name": "NOTICE-v4.txt",
+      "bytes": 4291,
+      "sha256": "a65a113a5bea78a74ea39f1474d1963acdabea4a2b0a4ee1bef83db3d13495c5"
+    },
+    {
+      "name": "laptop-generic-v4.blend",
+      "bytes": 49653314,
+      "sha256": "2791fd39e30c74d0ec82ad454569cec5b1cba336863f265c65f4445b31d9aaf7"
+    },
+    {
+      "name": "phone-generic-v4.blend",
+      "bytes": 13204394,
+      "sha256": "ecd90fc91cda895c56b62bed71df106afa03d6304a0dcf3e0c8533c896ff069d"
+    },
+    {
+      "name": "source-lock.json",
+      "bytes": 10197,
+      "sha256": "6f3158f10507ece4e7210b68376edadd99990e09d099583073b3526e04cae957"
+    },
+    {
+      "name": "tablet-generic-v4.blend",
+      "bytes": 32315688,
+      "sha256": "29578dd1fe05c83140fe384a9f90b718302181cf77553230705afeac25892b66"
+    }
+  ]
+}

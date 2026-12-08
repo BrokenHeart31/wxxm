@@ -1,5 +1,7 @@
 package com.wxxm.vo;
 
+import java.util.List;
+
 /**
  * 时间线条目（`endpoints-order.md §4 ⑩`）。
  *
@@ -30,5 +32,7 @@ public record TimelineItem(long id,
                            String operatorName,
                            Boolean operatorActive,
                            String operatedAt,
-                           String requestId) {
+                           String requestId,
+                           WarrantyChange warrantyChange) {
+    public record WarrantyChange(int from, int to, List<Long> evidenceAttachmentIds) { }
 }

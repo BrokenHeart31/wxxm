@@ -5,8 +5,9 @@
  * 因此新增手表、耳机只需再加一个 builder，不需要新的 Viewer。
  */
 import type { Object3D } from "three";
+import type { DeviceKind } from "@/utils/deviceKind";
 
-export type DeviceKind = "LAPTOP" | "TABLET" | "PHONE";
+export type { DeviceKind } from "@/utils/deviceKind";
 
 /** 拆解阶段：1 外壳 → 2 模组 → 3 板级 → 4 细节。同一阶段一起展开，避免"同时飞 20 个件"。 */
 export type ExplodeStage = 1 | 2 | 3 | 4;

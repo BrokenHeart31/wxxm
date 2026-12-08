@@ -236,6 +236,24 @@ class PartLedgerIT extends AbstractOrderItSupport {
     }
 
     @Test
+    void reservationReplayRequiresCurrentBranchAccess() throws Exception {
+        long userId = 9_449_032L;
+        createUser(userId, "it_pl_wh_32", BRANCH_MAIN, "WH");
+        String token = login("it_pl_wh_32");
+        long partId = part(32, "899.00");
+        stock(32, partId, "10.00", "0.00");
+        long orderId = orderAt(32, 30);
+        String url = "/orders/" + orderId + "/parts/reservations";
+        String key = newIdemKey();
+        String body = reserveBody(partId, "1.00", "req-pl-000321");
+
+        mvc.perform(postJson(url, token, key, body)).andExpect(jsonPath("$.code").value(0));
+        jdbc.update("UPDATE sys_user SET branch_id = 2, auth_version = auth_version + 1 WHERE id = ?", userId);
+        mvc.perform(postJson(url, login("it_pl_wh_32"), key, body)).andExpect(status().isForbidden());
+        assertThat(txnCount(orderId, 2)).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("预留不足 -> 200 + 4201，且 part_stock_txn 0 行")
     void shouldRejectReserveWhenAvailableInsufficient() throws Exception {
         String wh = token("WH", 3);

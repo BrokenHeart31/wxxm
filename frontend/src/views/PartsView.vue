@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { partApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { PartItem, PartStockView } from "@/api/types";
-import { formatDateTime, formatMoney } from "@/utils/format";
+import { deviceKindLabel, deviceKindLabels, type DeviceKind } from "@/utils/deviceKind";
+import { partFitLabel } from "@/utils/partFit";
+import { formatMoney } from "@/utils/format";
 import { riskLevel, type InventoryRisk } from "@/utils/dashboard";
 import AppButton from "@/components/ui/AppButton.vue";
 import DataTable, { type TableColumn } from "@/components/ui/DataTable.vue";
-import EmptyState from "@/components/ui/EmptyState.vue";
 import FilterBar from "@/components/ui/FilterBar.vue";
 import FormField from "@/components/ui/FormField.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
@@ -23,6 +25,9 @@ interface PartRow {
 const columns: TableColumn[] = [
   { key: "code", label: "编码", width: "150px" },
   { key: "name", label: "名称", width: "160px" },
+  { key: "kind", label: "设备类型", width: "110px" },
+  { key: "category", label: "配件子类", width: "110px" },
+  { key: "compatibility", label: "型号适配", width: "150px" },
   { key: "unit", label: "单位", width: "70px" },
   { key: "price", label: "参考价", width: "100px", align: "right" },
   { key: "onHand", label: "在手", width: "90px", align: "right" },
@@ -32,8 +37,11 @@ const columns: TableColumn[] = [
   { key: "status", label: "主数据", width: "90px" }
 ];
 
-const keyword = ref("");
+const route = useRoute();
+const keyword = ref(typeof route.query.keyword === "string" ? route.query.keyword.slice(0, 64) : "");
 const status = ref<"" | "0" | "1">("");
+const deviceKind = ref<DeviceKind | "">("");
+const category = ref("");
 const page = ref(1);
 const size = ref(20);
 const rows = ref<PartRow[]>([]);
@@ -41,21 +49,22 @@ const total = ref(0);
 const pages = ref(0);
 const loading = ref(true);
 const error = ref<string | null>(null);
-const forbidden = ref(false);
+const router = useRouter();
 const stockError = ref<string | null>(null);
 
-const hasFilters = computed(() => keyword.value.trim() !== "" || status.value !== "");
+const hasFilters = computed(() => keyword.value.trim() !== "" || status.value !== "" || deviceKind.value !== "" || category.value.trim() !== "");
 
 async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
   stockError.value = null;
-  forbidden.value = false;
   try {
     const result = await partApi.list({
       current: page.value,
       size: size.value,
       keyword: keyword.value.trim() || undefined,
+      deviceKind: deviceKind.value || undefined,
+      category: category.value.trim() || undefined,
       status: status.value === "" ? undefined : Number(status.value)
     });
     const stocks = await Promise.all(result.records.map((part) => partApi.stock(part.partId)));
@@ -79,9 +88,9 @@ async function load(): Promise<void> {
     pages.value = result.pages;
   } catch (ex) {
     if (ex instanceof ForbiddenError) {
-      forbidden.value = true;
+      await router.replace({ name: "workspace-home" });
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "查询配件库存" });
     }
   } finally {
     loading.value = false;
@@ -95,6 +104,8 @@ function apply(): void {
 
 function reset(): void {
   keyword.value = "";
+  deviceKind.value = "";
+  category.value = "";
   status.value = "";
   page.value = 1;
   void load();
@@ -125,9 +136,18 @@ onMounted(load);
 
     <FilterBar label="配件筛选" @submit="apply">
       <FormField label="编码 / 名称" for-id="part-keyword">
-        <input id="part-keyword" v-model="keyword" class="control" placeholder="模糊匹配 code 或 name" />
+        <input id="part-keyword" v-model="keyword" class="control" placeholder="配件名称、编码或子类" />
       </FormField>
-      <FormField label="主数据状态" for-id="part-status">
+      <FormField label="设备类型" for-id="part-device-kind">
+        <select id="part-device-kind" v-model="deviceKind" class="control">
+          <option value="">全部类型</option>
+          <option v-for="(label, value) in deviceKindLabels" :key="value" :value="value">{{ label }}</option>
+        </select>
+      </FormField>
+      <FormField label="配件子类" for-id="part-category">
+        <input id="part-category" v-model="category" class="control" maxlength="32" placeholder="如电池、充电接口" />
+      </FormField>
+      <FormField label="配件状态" for-id="part-status">
         <select id="part-status" v-model="status" class="control">
           <option value="">全部</option>
           <option value="1">启用</option>
@@ -140,12 +160,7 @@ onMounted(load);
       </template>
     </FilterBar>
 
-    <div v-if="forbidden" class="card">
-      <EmptyState icon="shield" title="无权查看库存" description="当前账号缺少 part:read，或不在该网点数据范围内。" />
-    </div>
-
     <DataTable
-      v-else
       :columns="columns"
       :loading="loading"
       :error="error ?? stockError"
@@ -158,6 +173,9 @@ onMounted(load);
       <tr v-for="row in rows" :key="row.part.partId">
         <th scope="row" class="mono">{{ row.part.code }}</th>
         <td>{{ row.part.name }}</td>
+        <td>{{ row.part.deviceKind ? deviceKindLabel(row.part.deviceKind) : "待整理" }}</td>
+        <td>{{ row.part.category ?? "待整理" }}</td>
+        <td>{{ partFitLabel(row.part) }}</td>
         <td>{{ row.part.unit }}</td>
         <td class="num mono">{{ formatMoney(row.part.refPrice) }}</td>
         <td class="num mono">{{ row.stock?.qtyOnHand ?? "—" }}</td>
@@ -188,29 +206,6 @@ onMounted(load);
       </template>
     </DataTable>
 
-    <section class="card boundary">
-      <div class="card-header"><h2 class="card-title">能力边界</h2></div>
-      <div class="card-body">
-        <dl class="boundary__defs">
-          <div>
-            <dt>已接入</dt>
-            <dd><code>GET /api/parts</code> 主数据分页、<code>GET /api/parts/{id}/stock</code> 当前网点余额。</dd>
-          </div>
-          <div>
-            <dt>未开放</dt>
-            <dd>库存流水查询（无 <code>GET /parts/{id}/txns</code> 端点）、预留/消耗/退回/释放的写操作入口（API 已实现，页面写操作归后续任务）。</dd>
-          </div>
-          <div>
-            <dt>库存口径</dt>
-            <dd>可用量 = 在库 − 已预留；退回与消耗会实时反映。</dd>
-          </div>
-          <div v-if="rows.length > 0">
-            <dt>最近更新</dt>
-            <dd>{{ rows[0]?.stock?.updatedAt ? formatDateTime(rows[0].stock.updatedAt) : "—" }}</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
   </div>
 </template>
 
@@ -220,8 +215,4 @@ onMounted(load);
 .control { min-width: 180px; }
 .num { text-align: right; }
 .strong { color: var(--color-text); font-weight: var(--weight-medium); }
-.boundary__defs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-5); margin: 0; }
-.boundary__defs dt { color: var(--color-text-tertiary); font-size: var(--text-xs); }
-.boundary__defs dd { margin: var(--space-1) 0 0; color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.7; }
-code { background: var(--color-surface-sunken); padding: 1px 4px; border-radius: var(--radius-xs); font-size: 10px; }
 </style>

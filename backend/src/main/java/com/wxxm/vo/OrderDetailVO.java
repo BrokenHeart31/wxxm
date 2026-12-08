@@ -1,5 +1,6 @@
 package com.wxxm.vo;
 
+import com.wxxm.domain.device.DeviceKind;
 import java.util.List;
 
 /**
@@ -75,6 +76,9 @@ public class OrderDetailVO {
         public long deviceId;
         public String brand;
         public String model;
+        public DeviceKind deviceKind;
+        /** 仅用于设备结构展示，不改变档案中的已确认类型。 */
+        public DeviceKind structureKind;
         public String sn;
         public String purchaseDate;
         public String purchaseChannel;
@@ -83,6 +87,7 @@ public class OrderDetailVO {
 
     /** 当前诊断片段。 */
     public static class DiagnosisView {
+        public String symptom;
         public long revisionId;
         public int revisionNo;
         public String faultType;

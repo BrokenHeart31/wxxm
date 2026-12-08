@@ -31,7 +31,10 @@ public record CaseView(Long caseId,
                        String openedAt,
                        String closedAt,
                        Long newOrderId,
-                       boolean isActive) {
+                       boolean isActive,
+                       Long approvedRefundId,
+                       String refundApprovalDecision,
+                       boolean canDecideRefund) {
 
     /**
      * 金额 → 2 位小数字符串（与 `PartItem.refPrice` 同口径，不用 `double`）。

@@ -1,5 +1,6 @@
 package com.wxxm.entity;
 
+import com.wxxm.domain.device.DeviceKind;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -15,6 +16,7 @@ public class Device {
     public Long customerId;
     public String brand;
     public String model;
+    public DeviceKind deviceKind;
     public String sn;
     public LocalDate purchaseDate;
     public String purchaseChannel;

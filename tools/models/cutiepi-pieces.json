@@ -1,0 +1,29 @@
+{
+  "alignment": { "axes": [1, 2, 3], "origin": [0, -5.7, 0] },
+  "pieces": [
+    { "occurrence": "SK-SUJIAO_ASM/SK-PB", "part": "chassis-middle", "material": "silver", "name": "Ribbed midframe and sidewall", "deflection": 0.18 },
+    { "occurrence": "SK-SUJIAO_ASM/TONGLUOMU-M3-L3-D5", "part": "chassis-middle", "material": "gold", "name": "Brass threaded insert" },
+    { "occurrence": "SK_ASM/CEMIAN-ANJIAN", "part": "chassis-middle", "material": "steel", "name": "Side key" },
+    { "occurrence": "SK_ASM/CMP", "part": "display", "material": "inner", "name": "Display pack" },
+    { "occurrence": "XK_ASM/HG-PB", "part": "back-cover", "material": "silver", "name": "Rear shell and speaker vents", "deflection": 0.18 },
+    { "occurrence": "XK_ASM/3M-SANREQI", "part": "back-cover", "material": "polymer", "name": "Thermal interface strip" },
+    { "occurrence": "SK_ASM/DIANCHI", "part": "battery", "material": "foil", "name": "Pouch cell and seal", "deflection": 0.14 },
+    { "occurrence": "PCB-CUTE-PI_PCB_ASM_ASM/PCB-CUTE-PI_PCB", "part": "mainboard", "material": "pcb", "name": "Carrier PCB" },
+    { "occurrence": "CM4-LITE_ASM_ASM/CM4-LITE_PCB", "part": "mainboard", "material": "mem", "name": "Compute module PCB" },
+    { "occurrence": "BROADCOM_BCM2711_ASM_ASM/SCALE002", "part": "mainboard", "material": "steel", "name": "Processor lid" },
+    { "occurrence": "CM4-LITE_ASM_ASM/RM0_FOOTPRINT_V2", "part": "mainboard", "material": "ceramic", "name": "RF package" },
+    { "occurrence": "CM4-LITE_ASM_ASM/QFN-48_7X7X0P9", "part": "mainboard", "material": "ceramic" },
+    { "occurrence": "CM4-LITE_ASM_ASM/200-BALL_VFBGA-28183", "part": "mainboard", "material": "ceramic" },
+    { "occurrence": "CM4-LITE_ASM_ASM/UFL", "part": "mainboard", "material": "gold", "name": "Coax socket" },
+    { "occurrence": "CM4-LITE_ASM_ASM/CONNDF40C-100DP-04V", "part": "mainboard", "material": "polymer", "name": "Board-to-board connector" },
+    { "occurrence": "PCB-CUTE-PI_PCB_ASM_ASM/DF40C-100DS", "part": "mainboard", "material": "steel", "name": "Board-to-board receptacle" },
+    { "occurrence": "MICROSD_SLOT_ASM_ASM/MICROSD_COVER_ANY", "part": "mainboard", "material": "steel", "name": "Card cage" },
+    { "occurrence": "SH_3P_ASM_ASM/SM03B-SRSS-TB", "part": "mainboard", "material": "label", "name": "Battery socket" },
+    { "occurrence": "SH_2P_ASM_ASM/SM02B-SRSS-TB", "part": "mainboard", "material": "label", "name": "Speaker socket" },
+    { "occurrence": "PCB-CUTE-PI_PCB_ASM_ASM/USB_TYPE-C", "part": "charging-port", "material": "steel", "name": "USB-C receptacle" },
+    { "occurrence": "PCB-CUTE-PI_PCB_ASM_ASM/USB", "part": "mainboard", "material": "steel", "name": "USB-A receptacle" },
+    { "occurrence": "XK_ASM/LABA", "part": "tablet-speakers", "material": "polymer", "name": "Speaker enclosure" },
+    { "occurrence": "XK_ASM/SHEXIANGTOU-PCB", "part": "rear-camera", "material": "pcb", "name": "Rear camera board" },
+    { "occurrence": "JP_ASM/JINPIAN", "part": "rear-camera", "material": "optic", "name": "Lens window" }
+  ]
+}

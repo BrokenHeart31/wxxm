@@ -17,6 +17,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import java.math.RoundingMode;
 import java.util.Objects;
 
@@ -111,7 +112,8 @@ public class PartStockService {
                     : partStockMapper.findByPartAndBranchForUpdate(part.getId(), branchId);
             if (stock == null) {
                 throw new BusinessException(ApiCode.STOCK_INSUFFICIENT,
-                        "配件 " + part.getId() + " 在该网点没有库存余额行，无法预留");
+                        "配件 " + part.getId() + " 在该网点没有库存余额行，无法预留",
+                        Map.of("available", "0.00", "requested", qty.toPlainString()));
             }
             BigDecimal beforeOnHand = nullSafe(stock.getQtyOnHand());
             BigDecimal beforeReserved = nullSafe(stock.getQtyReserved());
@@ -119,7 +121,8 @@ public class PartStockService {
             if (available.compareTo(qty) < 0) {
                 throw new BusinessException(ApiCode.STOCK_INSUFFICIENT,
                         "配件 " + part.getId() + " 可用量不足（可用 " + available.toPlainString()
-                                + "，请求 " + qty.toPlainString() + "）");
+                                + "，请求 " + qty.toPlainString() + "）",
+                        Map.of("available", available.toPlainString(), "requested", qty.toPlainString()));
             }
             int affected = partStockMapper.reserveStock(part.getId(), branchId, qty,
                     versionOf(stock), actor);

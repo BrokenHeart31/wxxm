@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { login } from "./support";
+import { evidencePath, login } from "./support";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -22,7 +22,7 @@ import path from "node:path";
  * </ul>
  */
 const RUNS = Number(process.env.PERF_RUNS ?? 3);
-const OUT_DIR = path.resolve(process.cwd(), "../docs/test/perf");
+const OUT_DIR = evidencePath("perf");
 
 interface PerfSample {
   page: string;

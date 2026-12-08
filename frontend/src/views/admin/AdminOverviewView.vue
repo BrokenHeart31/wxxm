@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { adminApi, type AdminHome } from "@/api/admin";
 import { errorMessage } from "@/api/errors";
+import { useAuthStore } from "@/stores/auth";
 import AppButton from "@/components/ui/AppButton.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import ErrorState from "@/components/ui/ErrorState.vue";
@@ -26,9 +27,18 @@ import type { Tone } from "@/utils/orderStatus";
  * <p><b>每条管理事项都必须可点</b>：只报数字不给入口，等于把问题丢回给用户。
  */
 const router = useRouter();
+const auth = useAuthStore();
 const home = ref<AdminHome | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
+const managementItems = computed(() => (home.value?.manage ?? []).filter((item) =>
+  !item.route || canOpen(item.route)
+));
+
+function canOpen(path: string): boolean {
+  const route = router.resolve(path);
+  return route.name !== "not-found" && auth.hasAnyPerm(route.meta.perms ?? []);
+}
 
 const TONE: Record<string, Tone> = {
   info: "info",
@@ -43,7 +53,7 @@ async function load(): Promise<void> {
   try {
     home.value = await adminApi.home();
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "加载管理总览" });
   } finally {
     loading.value = false;
   }
@@ -95,18 +105,17 @@ onMounted(load);
         <div class="card-header">
           <div>
             <h2 class="card-title">业务管理概况</h2>
-            <p class="card-subtitle">按当前数据生成，每项都能直接进入处理页面。</p>
           </div>
           <AppButton variant="ghost" size="sm" icon="refresh" @click="load">刷新</AppButton>
         </div>
         <EmptyState
-          v-if="home.manage.length === 0"
+          v-if="managementItems.length === 0"
           icon="check"
           title="没有待处理事项"
           description="保修裁决、质检、交付与账号都处于正常状态。"
         />
         <ul v-else class="manage__list">
-          <li v-for="(item, index) in home.manage" :key="`${item.title}-${index}`" class="manage__row">
+          <li v-for="(item, index) in managementItems" :key="`${item.title}-${index}`" class="manage__row">
             <div class="manage__main">
               <StatusBadge :label="item.title" :tone="TONE[item.tone] ?? 'neutral'" />
               <p class="manage__detail">{{ item.detail }}</p>
@@ -126,7 +135,6 @@ onMounted(load);
         <div class="card-header">
           <div>
             <h2 class="card-title">系统健康</h2>
-            <p class="card-subtitle">状态来自真实探测；异常项点进去可处理。</p>
           </div>
           <AppButton variant="ghost" size="sm" icon="sliders" @click="go('/system/config')">系统配置</AppButton>
         </div>
@@ -139,7 +147,7 @@ onMounted(load);
             <span class="health__state">{{ item.statusLabel }}</span>
             <span class="health__detail">{{ item.detail ?? "—" }}</span>
             <button
-              v-if="item.route && item.status !== 'ONLINE'"
+              v-if="item.route && item.status !== 'ONLINE' && canOpen(item.route)"
               type="button"
               class="health__link"
               @click="go(item.route)"

@@ -1,3 +1,5 @@
+import type { DeviceKind } from "@/utils/deviceKind";
+
 /**
  * 与后端契约逐字对应的前端类型（字段名必须与 VO 一致）。
  *
@@ -90,6 +92,8 @@ export interface CustomerView {
 }
 
 export interface DeviceView {
+  deviceKind: DeviceKind | null;
+  structureKind?: DeviceKind | null;
   deviceId: number;
   brand: string;
   model: string;
@@ -100,6 +104,7 @@ export interface DeviceView {
 }
 
 export interface DiagnosisView {
+  symptom?: string | null;
   revisionId: number;
   revisionNo: number;
   faultType: string;
@@ -224,7 +229,7 @@ export interface OrderCapability {
 /** 附件元数据（出网视图不含 storageKey；下载只走 id）。 */
 export interface AttachmentItem {
   attachmentId: number;
-  /** 1 诊断 / 2 质检 / 3 交付签名 / 4 售后 / 5 客户证件。 */
+  /** 1 诊断 / 2 质检 / 3 交付签名 / 4 售后 / 5 客户证件 / 6 保修证据。 */
   bizType: number;
   bizId: number;
   fileName: string;
@@ -280,6 +285,33 @@ export interface TimelineItem {
   operatorActive?: boolean | null;
   operatedAt: string;
   requestId: string | null;
+  warrantyChange?: { from: number; to: number; evidenceAttachmentIds?: number[] } | null;
+}
+
+export type WarrantyDecision = "IN_WARRANTY" | "OUT_OF_WARRANTY" | "WAIVED";
+
+export interface WarrantyEvaluation {
+  suggestedStatus: WarrantyDecision | "PENDING";
+  ruleCode: string;
+  basis: string;
+  missingInputs: string[];
+  computed: {
+    warrantyEndAt: string | null;
+    purchaseDate: string | null;
+    warrantyMonths: number | null;
+    waiverApprovalId?: number;
+  };
+}
+
+export interface WarrantyDecisionResult {
+  warrantyStatus: number;
+  warrantyOriginalValue: number | null;
+  ruleCode: string;
+  basis: string;
+  decidedBy: string;
+  decidedAt: string;
+  version: number;
+  evidenceAttachmentIds?: number[];
 }
 
 export interface QuoteItemView {
@@ -312,6 +344,8 @@ export interface QuoteVersion {
   items: QuoteItemView[];
 }
 
+export type PartCompatibility = "MATCHED" | "INCOMPATIBLE" | "UNCONFIRMED" | "UNCLASSIFIED" | "DISABLED";
+
 export interface PartItem {
   partId: number;
   code: string;
@@ -319,6 +353,12 @@ export interface PartItem {
   unit: string;
   refPrice: string;
   status: number;
+  deviceKind: DeviceKind | null;
+  category: string | null;
+  compatibleBrand: string | null;
+  compatibleModel: string | null;
+  compatibility: PartCompatibility | null;
+  selectable: boolean;
 }
 
 export interface PartStockView {
@@ -341,6 +381,8 @@ export interface CustomerItem {
 }
 
 export interface DeviceItem {
+  deviceKind: DeviceKind | null;
+  structureKind?: DeviceKind | null;
   deviceId: number;
   customerId: number;
   brand: string;

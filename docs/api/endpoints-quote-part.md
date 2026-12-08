@@ -207,6 +207,8 @@ generatedBy, generatedAt
 
 ## 8. `GET /api/parts` 配件主数据列表
 
+支持按 `deviceKind`、`category` 筛选。传入 `orderId` 时服务端校验工单读取范围，按已确认设备类型给出候选，并返回 `compatibility`、`selectable` 及型号依据。`settlement=true` 返回该工单已有库存记录涉及的配件，供消耗、退回和释放使用。报价配件行与新的预留均重新校验适配，库存结算仍按原来的状态、权限和数量限制处理。
+
 | # | 项 | 内容 |
 |---|---|---|
 | ① | 方法与路径 | `GET /api/parts?current&size&keyword&status` |
@@ -269,6 +271,10 @@ generatedBy, generatedAt
 ---
 
 ## 11. `GET /api/devices` 设备查询
+
+列表返回已保存的 `deviceKind`，未确认时为 `null`。`GET /api/devices/model-match?brand=…&model=…` 返回 `{count,deviceKind}`，仅唯一精确匹配时返回类型。该查询允许持 `device:read`、`order:create` 或 `device:write` 的员工读取公开型号目录。
+
+列表的 `structureKind` 为只读展示模板。已确认类型优先，未确认时按品牌与型号的唯一精确目录匹配生成。无匹配或有多个匹配时返回 `null`，档案不显示结构按钮。
 
 | # | 项 | 内容 |
 |---|---|---|

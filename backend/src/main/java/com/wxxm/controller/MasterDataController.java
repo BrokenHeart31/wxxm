@@ -2,6 +2,7 @@ package com.wxxm.controller;
 
 import com.wxxm.common.QueryParams;
 import com.wxxm.common.R;
+import com.wxxm.domain.device.DeviceModelCatalog;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.security.DataScopeResolver;
 import com.wxxm.service.master.CustomerService;
@@ -79,6 +80,12 @@ public class MasterDataController {
      * @param brand     品牌模糊
      * @param principal 已认证主体
      */
+    @GetMapping("/devices/model-match")
+    @PreAuthorize("hasAnyAuthority('device:read', 'order:create', 'device:write')")
+    public R<DeviceModelCatalog.Match> matchDevice(@RequestParam String brand, @RequestParam String model) {
+        return R.ok(DeviceModelCatalog.match(brand, model));
+    }
+
     @GetMapping("/devices")
     @PreAuthorize("hasAuthority('device:read')")
     public R<PageResult<DeviceItem>> listDevices(

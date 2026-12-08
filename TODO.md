@@ -3,14 +3,10 @@
 > **只放活任务与最近完成的任务**。完成任务细节进 `docs/journal/`，超 30 条批量移入 `docs/archive/todo/`。
 > 规则：编号一经分配**不得复用、不得重排**；每个任务必须有 **依赖 / 涉及文件 / 验收标准**，缺一项不得开工。
 > 状态机：`⬜待办` → `🔵进行中(Owner)` → `✅完成(日期 证据)` / `⏸阻塞(原因)` / `🚫取消(原因)` / `❓待决策(问题)`
-> 规模预算 ≤ 250 行。最后更新：2026-11-16（**Round-4：双实例并发 / EGO 桌面端 / 模型重建**；报告 `docs/maintenance/ROUND-4-REPORT.md`）。
-
----
-
+> 规模预算 ≤ 250 行。最后更新 2026-12-04，含 `T-P733` 存量设备结构。
 ## P0 · 项目考古与治理基线（已全部完成，表格归档）
 
 > `T-P001`~`T-P012` 全部 ✅；逐条验收证据见 `docs/archive/todo/p0-completed.md`。
-
 ## P1 · 领域建模与工程骨架（下一轮起点）
 
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
@@ -191,7 +187,6 @@
 | T-P801 | 权限与越权测试矩阵 | T-P107 | docs/test/authz-matrix.md（待创建） | 角色×接口矩阵全覆盖；越权即 403 | ⬜待办 |
 | T-P802 | 性能与容量验证 | T-P208 | docs/test/perf.md（待创建） | 有真实测量与瓶颈结论，不编造数字 | ⬜待办 |
 | T-P803 | 论文材料与演示脚本 | P2~P8 | docs/thesis/（待创建） | 一键起服务 + 一键重建数据 + 演示脚本可复现 | ⬜待办 |
-
 ---
 
 ## P7-精修 · 角色工作台 / 动效偏好 / 3D 可靠性（2026-11-10）
@@ -205,7 +200,6 @@
 
 ---
 
-
 ## ROUND-2 · 业务流程闭环 + 双模型 + 全站 UX（2026-11-10）
 
 | ID | 任务 | 依赖 | 涉及文件 | 验收标准 | 状态 |
@@ -218,26 +212,36 @@
 | T-P706 | 3D 工作台增强（搜索/状态/工具栏/阶段轴/详情） | T-P705 | `Device3DPanel.vue` | 八项工具栏可用；搜索命中故障词；模型性质如实标注 | ✅完成(2026-11-10 构建通过；截图未跑) |
 | T-P707 | 系统管理首页三段式 + 系统配置重构 | — | `AdminOverviewView.vue`、`AdminSystemView.vue`、`/admin/system/home` | 删 5 导航卡与运维文案；三段均可点处理 | ✅完成(2026-11-10) |
 | T-P708 | 全站说明文案清理 | — | 12 个页面/组件 | 开发者词汇清零；保留必要操作提示 | ✅完成(2026-11-10 清单见报告 §4) |
-| T-P709 | 全路由截图 + axe 复跑 | T-P702 | `frontend/scripts/*` | 5 档分辨率、0 横向溢出、0 严重违规 | ⬜待办(需先起完整实例) |
+| T-P709 | 全路由截图 + axe 复跑 | T-P702 | `frontend/scripts/*` | 5 档分辨率、0 横向溢出、0 严重违规 | ⬜待办(阶段一独立 axe 发现 2 项 serious，详见报告) |
 | T-P710 | DeepSeek 真实生成验证 | T-P703 | `AiProviderLiveIT` | 有效 Key 下的端到端问答 | ⏸阻塞(本机无有效 Key) |
 | T-P711 | 部件维护状态（拆卸/维修/更换） | T-P705 | 新映射表 + 新 ADR | 结构部件与库存配件可映射 | ❓待决策(需先定映射口径) |
-| T-P712 | UI 第三轮：按钮轨道光 / 弹性列表 / 助手输入条 | T-P702；T-P704 | 新增 `StarBorder.vue`、`AnimatedList.vue`、`PromptBar.vue`；改造 `AppButton.vue`、`CommandPalette.vue`、`AssistantConversationTab.vue`、`RepairAssistantPanel.vue` | 全站按钮统一带轨道光且静止不跑帧；命令面板/对话列表用弹簧选中框；助手输入条支持模型选择/指令模板/发送-停止形变 | ✅完成(2026-11-12 `vue-tsc`/`eslint`/`vitest 67`/`vite build` + 截图核对) |
-| T-P713 | 登录页背景改为熔融金属（`MoltenMetal`） | T-P712 | 新增 `ui/MoltenMetal.vue`；改造 `views/LoginView.vue`；`three/HeroScene.ts` 退出登录路由 | 背景可见但不压标题/卡片；WebGL2 不可用静默降级；站内"减少动效"与 OS 偏好均冻结；移动端不过曝 | ✅完成(2026-11-12 构建通过 + 桌面/移动/减弱动效四态截图，0 console error) |
-| T-P714 | UI 第四轮：Bento 卡片表面（MagicBento 移植） | T-P712 | 新增 `motion/bentoEngine.ts`、`directives/bento.ts`、`styles/bento.css`、`tests/unit/bento.spec.ts`；改造 `styles/{tokens,base}.css`、`main.ts`、`StatCard.vue`、`DashboardView.vue`、`admin/AdminOverviewView.vue` | 一屏 N 卡共享单 rAF，指针离开即停帧；减少动效零图层；卸载全还原；e2e 依赖的类名与结构不变 | ✅完成(2026-11-12 `vue-tsc`/`eslint` 0 error/`vitest 71`/`vite build` + axe 0 违规 + 三档截图) |
+| T-P712～T-P714 | 已完成 UI 迭代，见 [任务归档](docs/archive/todo/2026-11-26-ui-iterations.md) | — | — | — | ✅归档 |
 | T-P715 | 业务闭环修复：阶段收敛 / 建单与导入 / 撤销报错 / 平板结构 | T-P714 | 改造 `OrdersView`、`OrderDetailView`、`OrderActionDrawer`、`Device3DPanel`、`utils/orderStatus.ts`、`api/endpoints.ts`、`device-graph/*`、`three/catalog3d.ts`；新增 `OrderCreateDrawer.vue`、`OrderImportDrawer.vue`、两张平板结构 SVG | 撤销/拒修可提交；已受理不出现报价与质检分区；3D 形态不可人工切换；建单与 CSV 导入可用；开发者文案清零 | ✅完成(2026-11-12 `vue-tsc`/`eslint` 0 error/`vitest 82`/`vite build` + 真实后端联调截图) |
 | T-P716 | Round-3：资产清理 + R115 行锁 + 平板 3D 重建 | T-P715 | `docs/maintenance/CLEANUP-MANIFEST.md`、`scripts/clean-artifacts.sh`、`db/verify/duplicate-active-orders.sql`、`ADR-0090`、`OrderService#requireNoActiveOrder`、`three/builders.ts`、`views/DeviceModelLab.vue` | 清理可复现且不误删证据；同设备并发建单只成一张；平板装配体可拆可点选 | ✅完成(2026-11-13 清理 −5.8GB/单测 4-4/`vitest 82`/`build` 通过；**双实例并发实测未做**，见 `ROUND-3-REPORT.md §5.1`) |
 | T-P717 | Round-4：隔离库全量迁移 + 双实例并发验收（R118） | T-P716 | `tools/concurrency/*`、`ADR-0090 §9`、`OrderService`、`RepairOrderMapper` | 空库/V15/V18 三条迁移路径通过；两独立 JVM 90 轮同设备建单只成一张，`ACTIVE_DUP=0` | ✅完成(2026-11-16 90 轮全绿 + 锁等待 4670ms；修 2 缺陷) |
 | T-P718 | Round-4：EGO 多空间/多账户桌面端业务链 A~G + 权限对抗 | T-P717 | `tools/qa/round4/*`、`docs/qa/round-4/*`、`OrderActionDrawer.vue`、`base.css` | 7 角色 8 空间真实点击跑通 A~G；权限 9 项有后端判定；四档分辨率 0 溢出 | ✅完成(2026-11-16 录像 11 段 + 截图 110+；修 R122，登记 R121/R123) |
 | T-P719 | Round-4：笔记本/手机结构重建（R119） | T-P718 | `frontend/src/three/builders.ts`、`DeviceScene.ts`、`resource/models/*` | 笔电/手机独立装配（非盒体堆叠），可拆解/选中/聚焦；实验台可切换 | ✅完成(2026-11-16 笔电 238 网格/手机 86 网格；CAD 获取 BLOCKED) |
-
+| T-P720 | 产品迭代阶段一：能力、现状与验收基线 | T-P718、T-P719 | `docs/maintenance/product-stage-1.md`、`AGENTS.md`、`.agents/skills/` | 启动隔离实例，记录核心页面与自动无障碍结果、风险优先级、工具/资产授权、手机方案与分阶段门槛 | ✅完成(2026-11-25 V20 独立启动、真实 Edge 基线、独立 QA 与 glTF 工具验证，未通过项见报告) |
+| T-P721 | 工单状态写入权限与保修裁决闭环 | T-P720 | `OrderActionService`、`OrderAccessGuard`、`OrderDetailView.vue`、`docs/api/endpoints-order.md` | 锁定真实角色和数据范围，浏览器可完成保修评估及有权岗位裁决，隔离库状态/证据/失败语义通过独立 QA | ✅完成(2026-11-27 Edge 管理员在保 S30 回读、经理非保 S70 回读，隔离权限 IT 通过) |
+| T-P722 | 手机 GLB 垂直样板与设备扩展门禁 | T-P720、T-P721 | `resource/models/`、`frontend/src/three/`、`Device3DPanel.vue`、`order_fault_part` 契约 | 来源可追踪，真实浏览器可拆解、聚焦、从工单回读故障部件；验收后复用管线至平板和笔记本 | ✅完成(2026-11-27 三类 GLB 实产、独立 Chromium 视觉、工单与诊断回读) |
+| T-P723 | 全局工作区与证据链迭代 | T-P720、T-P721 | `frontend/src/views/`、`frontend/src/components/domain/AttachmentPanel.vue`、`frontend/src/styles/tokens.css`、`frontend/e2e/`、管理首页查询 | 同条件截图、核心任务成本不增，严格 axe、键盘与减动验证，补齐干净库管理首页与证据预览 | ✅完成(2026-12-03 V24、退款网页交接、证据回读、概览粘性布局；发布预览 96 通过及剩余用例复测通过，详见 STATUS) |
+| T-P724 | 数据库资产字典与结构治理 | T-P720 | `docs/design/09-db-schema.md`、`db/migrations/`、`db/verify/` | 实库全表台账，独立空库/V20 升级、数据与恢复验收 | ✅完成(2026-11-26 41 表资产台账、空库与 V20 增量、数据哈希和恢复实测) |
+| T-P725 | 仓库文件盘点与生命周期治理 | T-P720 | `AGENTS.md`、`.gitignore`、`docs/maintenance/CLEANUP-MANIFEST.md` | 分类台账、引用核验、安全整理及前后对照 | ✅完成(2026-11-26 各项处置见 CLEANUP-MANIFEST，预演与参数拒绝通过) |
+| T-P726 | 设备类型与档案结构 | T-P721、T-P722 | 设备档案、建单、设备结构、V22 | 三类建单与模板一致，未知、冲突、旧记录与加载失败可解释 | ✅完成(2026-12-03 设备 Edge 5/5，档案带入实测，V22 迁移通过) |
+| T-P727 | 用户错误提示治理 | T-P723 | 前端请求错误层、业务页、管理页 | 按模块对照失败原因、权限、库存、表单及不明结果 | ✅完成(2026-12-03 12 条展示层断言和 3 条浏览器验证，其余抽查限制见日记) |
+| T-P728 | 配件分类与型号适配 | T-P726、T-P204、T-P210 | 配件、报价、库存、V23 与演示数据 | 三类闭环、拒绝不适配、库存及历史快照验收 | ✅完成(2026-12-03 隔离库存闭环 3/3、快照复验、两次种子一致) |
+| T-P729 | 三类设备高质量三维资产升级 | T-P722、T-P726 | `tools/models/`、`resource/models/`、两处三维入口 | 三类同角度 Blender/Web 组装、爆炸、细节及独立视觉评审；真实部件、拆解、选中、复位；逐项授权、来源及可复现加工 | ⬜待办（v4 已制作并通过三类 GLB 重导入、格式和相对视觉门禁；绝对视觉及最终 Web 复验仍未验毕，不降标为完成；不再受单一 Librem 5 限制） |
+| T-P730 | 七角色同浏览器并行与业务交接 | T-P718、T-P721、T-P728 | `frontend/e2e/role-sessions.spec.ts`、`AfterSalesPanel.vue`、隔离账号与工单 | 并行登录、刷新和退出互不影响；逐角色业务正例、跨网点和权限拒绝、当前凭据交接 | ✅完成(2026-12-03 常用入口并行测试 1/1、隔离业务与售后回归 6/6、退款结案前后对照) |
+| T-P731 | 业务链路审查与确定性缺陷修复 | T-P717、T-P723、T-P728 | 工单建单、售后派生、幂等入口、隔离集成测试 | 复核数据范围、动作、保修、库存及并发；确认缺陷修复有隔离回归 | ✅完成（2026-12-04 `5854040`，提交快照隔离集成 121/121，工作区业务浏览器 19/19） |
+| T-P732 | 完整项目按角色显示与阶段交付 | T-P729、T-P730、T-P731 | 路由、工单、库存及员工与管理总览、角色回归 | 七个角色按有效权限显示入口，验证直接访问及跨网点拦截，交付阶段分支 | ✅完成（2026-12-04 `7f37ad1`，定向浏览器 32/32） |
+| T-P733 | 存量设备结构与空弹窗 | T-P726、T-P729、T-P732 | 型号目录、工单与档案读模型、结构入口 | 精确命中可预览、未知类型无空弹窗、类型和权限校验可回归 | ✅完成（2026-12-04 两入口同记录截图，终版浏览器 9/9，隔离后端 363 通过） |
+| T-P734 | RC1 权限、历史环境、资产恢复与交付 | T-P729、T-P733 | backend、V25、frontend、tools/release | 新旧环境迁移与角色/撤销回归、构建与独立资产/视觉门禁、清洁功能分支提交 | 🔵进行中(codex)（新旧隔离环境 V25、角色及全业务链，前后端、v4 资产门禁通过；待实际远端完整交付/合并，绝对视觉独立未通过） |
 ## 依赖图（简版）
-
 ```
 T-P016(环境) ─┬─→ T-P101(领域/状态机) ─┬─→ T-P102(DDL) ─→ T-P401…（P4）
               │                        ├─→ T-P103(契约) ─→ T-P104(骨架) ─→ T-P107
               │                        └─→ T-P106(规则引擎) ─→ T-P203
               └─→ T-P105(前端骨架) ─→ T-P301(设计系统) ─→ T-P302 ─→ T-P601(3D)
-
 P2 主干（唯一根 = T-P214）：
 T-P214 → T-P201 → T-P202 → T-P203 → T-P204 → T-P205 → T-P212 → T-P206 → T-P215
 旁支：T-P106(—)→T-P203 ; T-P213(T-P202,T-P203) ; T-P209(T-P203) ; T-P210(T-P204)

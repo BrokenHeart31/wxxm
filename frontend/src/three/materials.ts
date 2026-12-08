@@ -81,6 +81,7 @@ export function createMaterials(): MaterialKit {
 
 /** 记录材质原始自发光，选中高亮后可精确还原（不让"取消选中"漂移）。 */
 const emissiveMemory = new WeakMap<THREE.MeshStandardMaterial, { hex: number; intensity: number }>();
+const highlightTint = new THREE.Color(0xe1ecff);
 
 export function setHighlight(object: THREE.Object3D, on: boolean): void {
   object.traverse((child) => {
@@ -100,8 +101,11 @@ export function setHighlight(object: THREE.Object3D, on: boolean): void {
         continue;
       }
       if (on) {
-        material.emissive.setHex(0x2fd0b2);
-        material.emissiveIntensity = 0.55;
+        // Do not fill over a textured PCB with a large flat emissive colour.
+        // Keep the source emission and add a restrained tint, preserving solder mask and silkscreen.
+        const factor = material.map ? 0.035 : 0.12;
+        material.emissive.setHex(original.hex).lerp(highlightTint, factor);
+        material.emissiveIntensity = Math.max(original.intensity, 0.3);
       } else {
         material.emissive.setHex(original.hex);
         material.emissiveIntensity = original.intensity;
@@ -111,7 +115,11 @@ export function setHighlight(object: THREE.Object3D, on: boolean): void {
   });
 }
 
-const transparencyMemory = new WeakMap<THREE.MeshStandardMaterial, boolean>();
+const transparencyMemory = new WeakMap<THREE.MeshStandardMaterial, {
+  transparent: boolean;
+  opacity: number;
+  depthWrite: boolean;
+}>();
 
 /** 隔离时把非目标部件压暗（保留轮廓，不直接隐藏，避免用户失去空间参照）。 */
 export function setDimmed(object: THREE.Object3D, dimmed: boolean): void {
@@ -124,13 +132,15 @@ export function setDimmed(object: THREE.Object3D, dimmed: boolean): void {
       if (!(material instanceof THREE.MeshStandardMaterial)) {
         continue;
       }
-      if (!transparencyMemory.has(material)) {
-        transparencyMemory.set(material, material.transparent);
-      }
-      const original = transparencyMemory.get(material) ?? false;
-      material.transparent = dimmed ? true : original;
-      material.opacity = dimmed ? 0.16 : 1;
-      material.depthWrite = !dimmed;
+      const original = transparencyMemory.get(material) ?? {
+        transparent: material.transparent,
+        opacity: material.opacity,
+        depthWrite: material.depthWrite
+      };
+      transparencyMemory.set(material, original);
+      material.transparent = dimmed || original.transparent;
+      material.opacity = dimmed ? original.opacity * 0.065 : original.opacity;
+      material.depthWrite = !dimmed && original.depthWrite;
       material.needsUpdate = true;
     }
   });

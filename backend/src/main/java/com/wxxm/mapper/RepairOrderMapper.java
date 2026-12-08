@@ -26,6 +26,12 @@ import java.util.List;
  */
 @Mapper
 public interface RepairOrderMapper {
+    @Select("""
+            SELECT EXISTS(SELECT 1 FROM quote_version WHERE order_id = #{orderId})
+                OR EXISTS(SELECT 1 FROM part_stock_txn WHERE order_id = #{orderId})
+            """)
+    boolean hasQuoteOrPartMovement(@Param("orderId") Long orderId);
+
 
     String COLUMNS = """
             id, order_no, customer_id, device_id, branch_id, status, fault_desc,
@@ -46,6 +52,10 @@ public interface RepairOrderMapper {
      */
     @Select("SELECT " + COLUMNS + " FROM repair_order WHERE id = #{id}")
     RepairOrder findById(@Param("id") Long id);
+
+    /** Serialize diagnosis evidence writes with transitions of the same order. */
+    @Select("SELECT " + COLUMNS + " FROM repair_order WHERE id = #{id} FOR UPDATE")
+    RepairOrder lockById(@Param("id") Long id);
 
     /**
      * 查这台设备当前**未结束**的工单（`ADR-0090` / `R115`）。

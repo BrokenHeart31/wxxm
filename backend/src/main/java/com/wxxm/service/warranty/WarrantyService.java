@@ -8,11 +8,13 @@ import com.wxxm.common.audit.AuditActor;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.BusinessException;
 import com.wxxm.common.exception.ConflictException;
+import com.wxxm.common.exception.ForbiddenException;
 import com.wxxm.domain.order.OrderStatus;
 import com.wxxm.entity.ApprovalRecord;
 import com.wxxm.entity.Device;
 import com.wxxm.entity.RepairOrder;
 import com.wxxm.mapper.ApprovalRecordMapper;
+import com.wxxm.mapper.AttachmentMapper;
 import com.wxxm.mapper.DeviceMapper;
 import com.wxxm.mapper.RepairOrderMapper;
 import com.wxxm.security.AuthPrincipal;
@@ -31,6 +33,8 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -61,6 +65,7 @@ public class WarrantyService {
     private final RepairOrderMapper repairOrderMapper;
     private final DeviceMapper deviceMapper;
     private final ApprovalRecordMapper approvalRecordMapper;
+    private final AttachmentMapper attachmentMapper;
     private final OrderAccessGuard accessGuard;
     private final OrderActionGuard actionGuard;
     private final OrderStatusLogWriter logWriter;
@@ -68,12 +73,14 @@ public class WarrantyService {
     public WarrantyService(RepairOrderMapper repairOrderMapper,
                            DeviceMapper deviceMapper,
                            ApprovalRecordMapper approvalRecordMapper,
+                           AttachmentMapper attachmentMapper,
                            OrderAccessGuard accessGuard,
                            OrderActionGuard actionGuard,
                            OrderStatusLogWriter logWriter) {
         this.repairOrderMapper = repairOrderMapper;
         this.deviceMapper = deviceMapper;
         this.approvalRecordMapper = approvalRecordMapper;
+        this.attachmentMapper = attachmentMapper;
         this.accessGuard = accessGuard;
         this.actionGuard = actionGuard;
         this.logWriter = logWriter;
@@ -126,7 +133,8 @@ public class WarrantyService {
             }
         }
 
-        boolean hasWaiverApproval = approvalRecordMapper.countApproved(4, orderId) > 0;
+        ApprovalRecord waiverApproval = approvalRecordMapper.findLatestApproved(4, orderId);
+        boolean hasWaiverApproval = waiverApproval != null;
         LocalDate today = LocalDate.now();
         WarrantyVerdict verdict = WarrantyEngine.evaluate(
                 new WarrantyInput(purchaseDate, warrantyMonths, purchaseChannel, today, hasWaiverApproval));
@@ -146,6 +154,9 @@ public class WarrantyService {
         computed.put("purchaseChannel", purchaseChannel);
         computed.put("today", TimeFormats.date(today));
         computed.put("hasWaiverApproval", hasWaiverApproval);
+        if (hasWaiverApproval && principal.perms().contains("order:waiver")) {
+            computed.put("waiverApprovalId", waiverApproval.id);
+        }
         vo.computed = computed;
         return vo;
     }
@@ -165,9 +176,6 @@ public class WarrantyService {
     public Object decide(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_WARRANTY_DECISION, idemKey,
                 "POST", "/api/orders/" + orderId + "/warranty-decisions", rawBody, "repair_order");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, DECISION_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
@@ -178,6 +186,9 @@ public class WarrantyService {
 
         RepairOrder order = accessGuard.requireExisting(orderId);
         accessGuard.requireWrite(order, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         OrderStatus status = OrderStatus.of(order.status);
         if (status.isTerminal()) {
             throw new BusinessException(ApiCode.TERMINAL_STATE, "订单已处于终态，不允许保修裁决");
@@ -187,6 +198,10 @@ public class WarrantyService {
         }
         if (status.getCode() > OrderStatus.PENDING_APPROVAL.getCode()) {
             throw new BusinessException(ApiCode.PRECONDITION_FAILED, "保修裁决只允许在 S20 / S30 进行");
+        }
+        int version = order.version == null ? 0 : order.version;
+        if (expectedVersion != version) {
+            throw ConflictException.staleVersion(version);
         }
 
         int decision = parseDecision(JsonBody.str(root, "decision"));
@@ -211,6 +226,12 @@ public class WarrantyService {
         if (decision == current) {
             throw new BadRequestException("decision 与当前保修状态相同，无意义裁决");
         }
+        List<Long> evidenceIds = readEvidenceIds(root);
+        if (!evidenceIds.isEmpty() && (!principal.isStaff()
+                || com.wxxm.service.attachment.AttachmentVisibilityPolicy.isFinanceOnly(principal)
+                || attachmentMapper.countWarrantyEvidence(orderId, evidenceIds) != evidenceIds.size())) {
+            throw new ForbiddenException("只能引用本工单可查阅的保修证据");
+        }
 
         String actor = AuditActor.current();
         int affected = repairOrderMapper.applyWarrantyDecision(orderId, expectedVersion, status.getCode(),
@@ -220,8 +241,7 @@ public class WarrantyService {
             throw ConflictException.staleVersion(now == null || now.version == null ? 0 : now.version);
         }
         // 1 行 event_type=6 流水：from = to = 当前状态
-        logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_WARRANTY_DECISION, status,
-                "warrantyStatus", current, decision, requestId);
+        logWriter.writeWarrantyDecision(orderId, status, current, decision, reason, requestId, evidenceIds);
 
         // 回读一次：decided_at / warranty_original_value / version 都以**库内真实值**为准
         // （不拿应用时钟猜时间，也不猜 COALESCE 的落库结果）
@@ -230,9 +250,23 @@ public class WarrantyService {
                 refreshed == null ? current : refreshed.warrantyOriginalValue,
                 MANUAL_DECISION_RULE, refreshed == null ? reason : refreshed.warrantyBasis, actor,
                 refreshed == null ? null : TimeFormats.iso(refreshed.warrantyDecidedAt),
-                refreshed == null ? expectedVersion + 1 : refreshed.version);
+                refreshed == null ? expectedVersion + 1 : refreshed.version, evidenceIds);
         actionGuard.succeed(ticket, response, "repair_order", orderId);
         return response;
+    }
+
+    private static List<Long> readEvidenceIds(JsonNode root) {
+        List<JsonNode> nodes = JsonBody.arrayOrEmpty(root, "evidenceAttachmentIds");
+        if (nodes.size() > 10) {
+            throw new BadRequestException("保修裁决最多引用 10 份附件");
+        }
+        Set<Long> ids = new LinkedHashSet<>();
+        for (JsonNode node : nodes) {
+            if (!node.isIntegralNumber() || !node.canConvertToLong() || node.asLong() <= 0 || !ids.add(node.asLong())) {
+                throw new BadRequestException("证据附件编号必须为互不重复的正整数");
+            }
+        }
+        return List.copyOf(ids);
     }
 
     private static int parseDecision(String raw) {

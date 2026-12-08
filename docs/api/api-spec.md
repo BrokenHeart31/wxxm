@@ -73,10 +73,10 @@
 
 | 项 | 口径 |
 |---|---|
-| 令牌形态 | **无状态 JWT（HS256）**，`Authorization: Bearer <token>`。**服务端无令牌表**（DDL 无 `refresh_token` 表，`sys_user` 仅 `password_hash`） |
-| access token | 30 分钟；claims：`sub`(userId 或 customerId)、`ptype`(主体类型)、`roles[]`、`perms[]`、`branchId`、`jti`、`exp` |
-| refresh token | 7 天；**轮换**（每次刷新签发新 refresh，旧的逻辑失效）。**无服务端黑名单** |
-| **已知限制（必须写进文档，不得暗示已解决）** | ① 服务端**无法即时吊销单个 access token**（只能等 `exp`）—— 停用账号/改权限的最坏生效延迟 = 30 分钟；② refresh 轮换失效依赖客户端不重放旧 refresh，**服务端不存旧 refresh 摘要**，被窃取的 refresh 在 7 天内可继续换新（首版接受，`V9` 可加 `sys_token` 表）；③ 登出（`POST /api/auth/logout`）只是客户端删令牌，**不是服务端注销** |
+| 令牌形态 | JWT（HS256）；员工会话由 V25 `sys_auth_session` 提供撤销与刷新重放拒绝（ADR-0097），不保存 JWT 或明文口令。 |
+| access token | 30 分钟；claims：`sub`、`ptype`、`roles[]`、`perms[]`、`branchId`、`jti`、`exp`、`typ`；员工必须含 `ver` 与 `sid`。 |
+| refresh token | 7 天；员工刷新原子轮换当前会话的 jti，旧 refresh 重放返回 HTTP 401。 |
+| **边界（ADR-0097）** | 员工已撤销/授权过时代次的令牌从下一受保护请求起无效，不回撤已执行请求；迁移前缺 sid/ver 的员工令牌须重新登录。CUSTOMER 骨架的会话策略不变；登录失败自动计数锁定尚未实施。 |
 | 主体类型 `ptype` | `STAFF`（`sys_user`，走 `sys_role`/`sys_menu` 权限）/ `CUSTOMER`（小程序客户，**不是 RBAC 角色**，见 `C19`） |
 | `CUSTOMER` 的权限表达 | 不落 `sys_role`（`sys_role` 仅 7 码 `ADMIN/MGR/CS/TECH/QC/WH/FIN`，无 `CUSTOMER`）。权限由令牌 scope 表达：`order:read:self`、`order:create:self`。**服务端以令牌主体过滤数据，不信任前端 `customerId`** |
 | 口令 | 种子 `password_hash='CHANGE_ME'` **不是合法 BCrypt** → 登录必然失败（刻意）。开发期口令置备是 `T-P104` 任务（环境变量 / 一次性脚本），**禁止把 BCrypt 密文写进仓库**（`AGENTS §12`） |
@@ -88,7 +88,7 @@
 | POST | `/api/auth/login` | `{username,password}` → `{accessToken,refreshToken,expiresIn,user:{id,username,realName,branchId,roles[],perms[]}}`；失败 `401`（不区分用户不存在/口令错） | 无 |
 | POST | `/api/auth/refresh` | `{refreshToken}` → 新对（轮换）；失效 `401` | 无（凭 refresh） |
 | GET | `/api/auth/me` | 当前主体 + `roles[]` + `perms[]`（前端路由/按钮渲染的唯一来源） | access |
-| POST | `/api/auth/logout` | 客户端删令牌；服务端只记审计日志（**不吊销**，见上表） | access |
+| POST | `/api/auth/logout` | 员工撤销当前 sid；客户端清令牌，其他独立会话不受影响。 | access |
 | POST | `/api/mini/auth/login` | 小程序 `code` → 独立作用域 token（`ptype=CUSTOMER`）；手机号手填，不依赖手机号组件（`ADR-0030`） | 无 |
 
 **失败码**：口令错/账号停用/令牌过期 → `401`；`CUSTOMER` 访问后台端点 → `403`；`perms` 不含所需码 → `403`。
@@ -105,8 +105,8 @@
 | ④ | 请求字段 | `username 必填 1~64`、`password 必填 8~72`。**禁止**：`role`/`perms`/`branchId`/`rememberMe` |
 | ⑤ | 服务端校验 | `sys_user.active_flag=1`（未软删）且 `status=1`；`password_hash='CHANGE_ME'` → 直接 `401`（**不是** 500：该值不是合法 BCrypt 串，`matches` 会抛异常，必须先拦） |
 | ⑥ | 状态与动作前置 | 无 |
-| ⑦ | 涉及表与变更 | 只读 `sys_user`、`sys_user_role`、`sys_role`、`sys_role_menu`、`sys_menu`。**零写入**（无登录日志表，日志只进应用日志） |
-| ⑧ | 事务边界 | 无事务（只读） |
+| ⑦ | 涉及表与变更 | 读 RBAC 五表，成功创建 `sys_auth_session` 一行并记录最后登录痕迹、审计。 |
+| ⑧ | 事务边界 | 会话创建单语句原子写入；登录前后复核授权代次。 |
 | ⑨ | 幂等/并发/重试 | 无幂等键；连续失败不做计数锁定（首版无 `login_attempt` 表，**已知缺口**，`V9` 可加） |
 | ⑩ | 返回结构 | `{accessToken,refreshToken,expiresIn:1800,user:{id,username,realName,branchId,roles:["CS"],perms:[...]}}` |
 | ⑪ | HTTP + 业务码 | `200`/`0`；`400`（字段缺失）；`401`（用户不存在/口令错/停用，**同一文案**，不泄露存在性） |
@@ -122,16 +122,16 @@
 | ② | 职责 | 用 refresh 换新 access+refresh（**轮换**） |
 | ③ | 认证与权限 | 匿名（凭 refresh 自身） |
 | ④ | 请求字段 | `refreshToken 必填`。**禁止**：`username`（身份只从 token 取） |
-| ⑤ | 服务端校验 | 验签 + `exp` + `typ=refresh`；主体仍 `status=1` 且未软删（否则 `401`） |
+| ⑤ | 服务端校验 | 验签、exp、typ；员工账号可用且 ver 一致，sid 属于本人、未撤销未过期、refresh jti 匹配，否则 HTTP 401。 |
 | ⑥ | 状态与动作前置 | 无 |
-| ⑦ | 涉及表与变更 | 只读 `sys_user`/`sys_user_role`（权限可能已被改）。**零写入**（**无令牌表**，旧 refresh 不落库，见 §2 已知限制②） |
+| ⑦ | 涉及表与变更 | 读取账号与角色；条件更新 `sys_auth_session.refresh_jti`、到期及审计字段。 |
 | ⑧ | 事务边界 | 无事务 |
-| ⑨ | 幂等/并发/重试 | 无幂等键；同一 refresh 可被重复使用（**已知限制**） |
+| ⑨ | 幂等/并发/重试 | 无幂等键；同一 refresh 仅一支条件更新成功，重复返回 HTTP 401。 |
 | ⑩ | 返回结构 | `{accessToken,refreshToken,expiresIn:1800}`（`perms[]` **不返回**，由 `GET /me` 取） |
 | ⑪ | HTTP + 业务码 | `200`/`0`；`401`（验签失败/过期/主体停用） |
 | ⑫ | 审计与日志 | 应用日志：`userId`、`jti`（旧/新）、`ip` |
 | ⑬ | 自动化测试名 | `shouldRotateRefreshToken`、`shouldRejectExpiredRefresh`、`shouldRejectRefreshOfDisabledUser` |
-| ⑭ | 字段映射 | 无（纯 token 操作，不落库） |
+| ⑭ | 字段映射 | sid→sys_auth_session.sid；当前 refresh jti→refresh_jti。 |
 
 **`GET /api/auth/me`**
 
@@ -141,7 +141,7 @@
 | ② | 职责 | 当前主体 + `roles[]` + `perms[]`（前端路由/按钮渲染唯一来源） |
 | ③ | 认证与权限 | 已认证（任一主体类型） |
 | ④ | 请求字段 | 无。**禁止**：`userId`（只认 token） |
-| ⑤ | 服务端校验 | `perms` **每次实时查库**（不信任 token 内 `perms`，否则改权限要等 30 分钟） |
+| ⑤ | 服务端校验 | 员工先实时验 ver/sid，再实时加载 perms；客户仍按独立 scope 与数据范围。 |
 | ⑥ | 状态与动作前置 | 无 |
 | ⑦ | 涉及表与变更 | 只读 `sys_user`、`sys_user_role`、`sys_role`、`sys_role_menu`、`sys_menu`（`CUSTOMER` 主体只读 `customer`） |
 | ⑧ | 事务边界 | 无事务 |
@@ -157,18 +157,18 @@
 | # | 项 | 内容 |
 |---|---|---|
 | ① | 方法与路径 | `POST /api/auth/logout`（无幂等键） |
-| ② | 职责 | **仅客户端删令牌**；服务端记审计日志（**不吊销**，`§2` 已知限制①） |
+| ② | 职责 | 员工撤销当前 sid 的 access 与 refresh；客户端删令牌，保持其他会话。 |
 | ③ | 认证与权限 | 已认证 |
-| ④ | 请求字段 | 无。**禁止**：`allDevices`（无服务端会话可清） |
+| ④ | 请求字段 | 无（空对象可用）。禁止 `allDevices`；管理员强制下线使用独立授权接口。 |
 | ⑤ | 服务端校验 | 无 |
 | ⑥ | 状态与动作前置 | 无 |
-| ⑦ | 涉及表与变更 | **零写入、零读取** |
+| ⑦ | 涉及表与变更 | 员工更新当前 `sys_auth_session.revoked_at` 与审计字段；CUSTOMER 不变。 |
 | ⑧ | 事务边界 | 无事务 |
-| ⑨ | 幂等/并发/重试 | 天然幂等 |
+| ⑨ | 幂等/并发/重试 | 撤销条件更新天然幂等，已撤销令牌再次请求返回 HTTP 401。 |
 | ⑩ | 返回结构 | `{}`（`code=0`） |
 | ⑪ | HTTP + 业务码 | `200`/`0`；`401` |
 | ⑫ | 审计与日志 | 应用日志：`userId`、`jti`、`ip`（用于"何时登出"追溯） |
-| ⑬ | 自动化测试名 | `shouldLogoutWithoutServerSideRevocation` |
+| ⑬ | 自动化测试名 | `shouldRevokeOnlyCurrentSessionOnLogout` |
 | ⑭ | 字段映射 | 无 |
 
 > `POST /api/mini/auth/login` 属 `T-P701`，**本文件不展开**（`ptype=CUSTOMER`，`code→openid` 换取独立 scope token）。
@@ -441,6 +441,8 @@ Content-Type: application/json;charset=UTF-8
 | 任一情形且 `expires_at < NOW(3)` | 窗口已过 | 同事务 `DELETE` 旧行 → 重新 `INSERT`（`PROCESSING`）→ 当新请求处理（`C-09`） |
 | `status=3 FAILED` | 业务失败 | **本设计从不写入**（只落 `SUCCEEDED`）；读到按 `IDEMPOTENCY_IN_PROGRESS` 处理（历史脏数据兜底） |
 
+历史成功响应仍受当前主体和数据范围约束。同键同体命中回放时，服务端按当前授权核对目标业务对象及端点所需的额外权限，再返回首次响应。建单回放使用幂等记录的资源指针。已经结束的合法业务可在去重窗口内回放。
+
 ### 5.5 与 `part_stock_txn.biz_key` 的双层关系（`C16`）
 
 - **外层**（整请求）：`idempotency_record(scope, idem_key)` —— 挡住"客户端重发同一请求"。
@@ -680,7 +682,7 @@ SELECT COUNT(*) AS should_be_0 FROM repair_order ro JOIN quote_version qv
 | **V9-3** | `part_usage` 缺 `released_qty`，累计口径无法表达"未结预留" | 首版改由 `part_stock_txn` 台账聚合 | V9 评估加列 `released_qty`（同时回填历史） |
 | **V9-4** | `attachment.biz_id` 允许 NULL（取消 `biz_id=0` 暂存约定） | 需数据迁移把 `biz_id=0` 置 NULL | 首版保持 `biz_id=0` 显式暂存约定 |
 | **V9-5** | `approval_record` 无 `purpose`/`amount` 列，同一 `biz_type` 无法区分"保修特批"与"检测费减免" | `biz_type=4` 若一码两义，一张审批单会同时满足 `warranty-decisions.WAIVED` 与 `REFUSE_REPAIR` 减免两个前置（`C-27`） | **首版不做检测费减免**：`biz_type=4` 唯一语义=保修特批；V9 评估加 `purpose` 枚举 |
-| **V9-6** | 会话与登录治理：`sys_token`（即时吊销 access / refresh 复用检测）+ `login_attempt`（失败计数与锁定） | §2 已知限制 ①②、§2.1 `login` 无锁定 | 首版无状态 JWT（最坏 30 分钟生效延迟）、无锁定，仅记日志 |
+| **V9-6** | 会话与登录治理：员工会话撤销及 refresh 复用检测已由 V25 `sys_auth_session` 实现；`login_attempt`（失败计数与锁定）仍未实现 | §2 ADR-0097 边界；§2.1 `login` 无锁定 | 当前员工下一受保护请求实时校验，失败计数与锁定仍待独立设计 |
 
 ### 11.3 其他未决与阻塞
 

@@ -6,6 +6,7 @@ import com.wxxm.security.JwtService;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -66,6 +67,10 @@ class AuthFlowIT {
     @Autowired
     private JwtService jwtService;
 
+    @BeforeEach
+    void requireIsolatedSchema() {
+        IsolatedSchemaGuard.require(jdbc, getClass().getSimpleName());
+    }
     // ---------------------------------------------------------------- fixtures
 
     private void createUser(long id, String username, String passwordHash, String roleCode, int status) {
@@ -289,6 +294,12 @@ class AuthFlowIT {
 
         assertThat(jwtService.parse(refresh1, JwtService.TYP_REFRESH).jti())
                 .isNotEqualTo(jwtService.parse(refresh2, JwtService.TYP_REFRESH).jti());
+        assertThat(jwtService.parse(refresh1, JwtService.TYP_REFRESH).sid())
+                .isNotNull().isEqualTo(jwtService.parse(refresh2, JwtService.TYP_REFRESH).sid());
+
+        mvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refresh1 + "\"}"))
+                .andExpect(status().isUnauthorized());
 
         mvc.perform(get("/auth/me").header("Authorization", "Bearer " + access2))
                 .andExpect(status().isOk());
@@ -353,14 +364,53 @@ class AuthFlowIT {
     }
 
     @Test
-    @DisplayName("logout 返回 200 且服务端不吊销（同 token 仍可调 /me）")
-    void shouldKeepTokenValidAfterLogout() throws Exception {
+    @DisplayName("logout 拒绝 allDevices，当前会话保持有效")
+    void shouldRejectAllDevicesOnLogout() throws Exception {
+        createBcryptUser(9017L, "it_logout_fields", "CS");
+        String access = login("it_logout_fields", TEST_PASSWORD);
+        mvc.perform(post("/auth/logout").header("Authorization", "Bearer " + access)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"allDevices\":true}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("logout 撤销当前会话的双令牌，其他登录独立可用")
+    void shouldRevokeOnlyCurrentSessionOnLogout() throws Exception {
         createBcryptUser(9011L, "it_cs5", "CS");
-        String access = login("it_cs5", TEST_PASSWORD);
+        MvcResult first = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"it_cs5\",\"password\":\"" + TEST_PASSWORD + "\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String body = first.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String access = JsonPath.read(body, "$.data.accessToken");
+        String refresh = JsonPath.read(body, "$.data.refreshToken");
+        String other = login("it_cs5", TEST_PASSWORD);
+        assertThat(jwtService.parse(access, JwtService.TYP_ACCESS).sid())
+                .isNotEqualTo(jwtService.parse(other, JwtService.TYP_ACCESS).sid());
         mvc.perform(post("/auth/logout").header("Authorization", "Bearer " + access))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
         mvc.perform(get("/auth/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refresh + "\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + other))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("迁移前无 sid/ver 的员工双令牌必须重新登录")
+    void shouldRejectLegacyStaffTokens() throws Exception {
+        createBcryptUser(9016L, "it_legacy_staff", "TECH");
+        AuthPrincipal legacy = new AuthPrincipal(AuthPrincipal.PTYPE_STAFF, 9016L, "it_legacy_staff",
+                "IT", 1L, List.of("TECH"), Set.of("diagnosis:write"), null);
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + jwtService.issueAccess(legacy)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + jwtService.issueRefresh(legacy) + "\"}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + login("it_legacy_staff", TEST_PASSWORD)))
                 .andExpect(status().isOk());
     }
 }

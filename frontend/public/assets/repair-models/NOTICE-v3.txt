@@ -1,0 +1,46 @@
+WXXM · generic device assets · revision v3
+
+These assets illustrate generic structure, not exact device-model repair instructions or SKU compatibility.
+
+Third-party source attribution and changes:
+- Tevy Smartphone v1 LOD0, CC0 1.0: https://tevy.dev/models/smartphone . External shell adapted into an open repair assembly, with original internal reconstruction.
+- Framework Computer Inc., Framework Laptop 13 Classic CAD and Expansion Bay fan CAD, CC BY 4.0: https://github.com/FrameworkComputer/Framework-Laptop-13 and https://github.com/FrameworkComputer/ExpansionBay . Original CAD tessellated and adapted to a generic notebook; board and service parts reconstructed.
+- Penk Chen, CutiePi enclosure, CC BY-SA 4.0: https://github.com/cutiepi-io/cutiepi-enclosure/tree/33b5b9ca5defda585becf66d2e1f2cc026b413a5 . CAD derived geometry and generic additional parts; GLB distributed under CC BY-SA 4.0.
+- CutiePi board design, fixed revision 1c5492733812fe1ae23d3b046f65bc3c73a0dd2f: https://github.com/cutiepi-io/cutiepi-board/tree/1c5492733812fe1ae23d3b046f65bc3c73a0dd2f . Gerber artwork and SMT placements transformed into board color and physical package placement. Modified BSD license below.
+- KiCad library contributors, official packages3D 9.0.0: https://gitlab.com/kicad/libraries/kicad-packages3D/-/tree/9.0.0 . Libraries under CC BY-SA 4.0 with electronic-design exception: https://www.kicad.org/libraries/license/ . STEP/WRL verified and tessellated; original footprint-scale geometry and material adapted for real-time visualization. Separate redistribution of library-derived package geometry must comply with the library license; no change is made to the application software license.
+
+CC licenses: https://creativecommons.org/licenses/by/4.0/ ; https://creativecommons.org/licenses/by-sa/4.0/ ; https://creativecommons.org/publicdomain/zero/1.0/
+Full provenance and source hashes: repository resource/models/ASSET-LICENSES.md and tools/models/v3-components/source-lock.json.
+No purchased commercial model, reference photograph, or unverified PinePhone/Librem geometry is included.
+
+--- CutiePi board source license ---
+Copyright (c) 2019-2020 Zhang "Iron Pillar" Hogan. All rights reserved.
+Copyright (c) 2015-2020 Raspberry Pi (Trading) Ltd. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer in the
+  documentation and/or other materials provided with the distribution.
+
+- Neither the name of the Raspberry Pi Foundation, nor
+  Raspberry Pi (Trading) Ltd, nor Zhang Hogan, nor the names of its
+  contributors may be used to endorse or promote products derived
+  from this product without specific prior written permission.
+
+THIS PRODUCT IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL RASPBERRY PI (TRADING)
+LTD, NOR ZHANG HOGAN, BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
+USE OF THIS PRODUCT, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

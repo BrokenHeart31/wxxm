@@ -16,7 +16,7 @@
  * <p>本项目的主营业务是**平板维修**，所以 `TABLET` 是一等公民，不是"顺便支持"；
  * 手机与笔记本保留，是因为门店会接到零星这类机器，但它们的结构图排在平板之后。
  */
-export type DeviceType = "TABLET" | "PHONE" | "LAPTOP";
+import type { DeviceKind } from "@/utils/deviceKind";
 
 /** 热点形状：一律用多边形表达（矩形是四点多边形），保证缩放时与底图同一坐标系。 */
 export interface Hotspot {
@@ -63,12 +63,10 @@ export interface DeviceView {
 /** 型号族：一类结构相同（或足够相似）的设备共用一套图。 */
 export interface DeviceModelFamily {
   modelFamily: string;
-  deviceType: DeviceType;
+  deviceType: DeviceKind;
   label: string;
   /** 型号匹配片段（小写、包含即命中）。刻意不写正则：运营可读、可审计。 */
-  modelPatterns: string[];
   /** 品牌兜底匹配（型号无法识别时的第二道判断）。 */
-  brandPatterns: string[];
   /** 匹配说明（页面显示"为什么给你看这张图"）。 */
   matchNote: string;
   views: DeviceView[];
@@ -78,7 +76,6 @@ export interface DeviceModelFamily {
 export interface DeviceGraphMatch {
   family: DeviceModelFamily;
   /** 命中的模式（用于解释匹配依据）。 */
-  matchedOn: string;
   /** 默认视图。 */
   defaultViewId: string;
 }

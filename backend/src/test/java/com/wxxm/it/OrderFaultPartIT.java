@@ -32,14 +32,19 @@ class OrderFaultPartIT extends AbstractOrderItSupport {
     private static final long ORDER = 9_880_101L;
 
     private long prepare() throws Exception {
+        return prepare(20);
+    }
+
+    private long prepare(int orderStatus) throws Exception {
         createUser(TECH, "it_fp_tech", BRANCH_MAIN, "TECH");
         createUser(CS, "it_fp_cs", BRANCH_MAIN, "CS");
         long customerId = 9_880_201L;
         createCustomer(customerId, "IT 故障部件客户", "13988000001");
         long deviceId = 9_880_301L;
         createDevice(deviceId, customerId, "IT-FP-SN-0001", null, null, null);
-        // S20：诊断中，技师可以标记故障部件
-        return createOrder(ORDER, customerId, deviceId, BRANCH_MAIN, 20, 0, null, 0);
+        jdbc.update("UPDATE device SET brand = ?, model = ?, device_kind = ? WHERE id = ?",
+                "Apple", "iPhone 15", "PHONE", deviceId);
+        return createOrder(ORDER, customerId, deviceId, BRANCH_MAIN, orderStatus, 0, null, 0);
     }
 
     @Test
@@ -95,6 +100,32 @@ class OrderFaultPartIT extends AbstractOrderItSupport {
     }
 
     @Test
+    @DisplayName("诊断现象随版本落库并仅由员工详情返回")
+    void persistsDiagnosisSymptomForStaff() throws Exception {
+        long orderId = prepare();
+        String techToken = login("it_fp_tech");
+        String symptom = "故障部件：电池。复核电池排线。";
+        mvc.perform(post("/orders/" + orderId + "/diagnoses")
+                        .header("Authorization", "Bearer " + techToken)
+                        .header("Idempotency-Key", "it-fault-parts-diagnosis-v1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"faultType":"电池连接","result":"REPAIRABLE","symptom":"%s",
+                                "suggestedAction":"检查电池连接","qcRequired":true,
+                                "expectedVersion":0,"requestId":"it-fault-parts-diagnosis-v1"}
+                                """.formatted(symptom)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        mvc.perform(get("/orders/" + orderId).header("Authorization", "Bearer " + techToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentDiagnosis.symptom").value(symptom));
+        mvc.perform(get("/orders/" + orderId).header("Authorization", "Bearer " + customerToken(9_880_201L)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currentDiagnosis.symptom").doesNotExist());
+    }
+
+    @Test
     @DisplayName("取消标记后清单为空")
     void unmark() throws Exception {
         long orderId = prepare();
@@ -111,6 +142,86 @@ class OrderFaultPartIT extends AbstractOrderItSupport {
                         .header("Authorization", "Bearer " + techToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("故障部件采用订单设备目录，并保留目录名称")
+    void validatesOrderDeviceAndUsesCanonicalName() throws Exception {
+        long orderId = prepare();
+        String techToken = login("it_fp_tech");
+        String endpoint = "/orders/" + orderId + "/fault-parts";
+        for (String payload : new String[]{
+                "{\"partId\":\"display\",\"partName\":\"屏幕\",\"deviceKind\":\"TABLET\"}",
+                "{\"partId\":\"laptop-display\",\"partName\":\"屏幕\",\"deviceKind\":\"PHONE\"}",
+                "{\"partId\":\"display\",\"partName\":\"屏幕\",\"deviceKind\":\"UNKNOWN\"}"
+        }) {
+            mvc.perform(post(endpoint).header("Authorization", "Bearer " + techToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isBadRequest());
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM order_fault_part WHERE order_id = ?", Integer.class,
+                orderId)).isZero();
+
+        mvc.perform(post(endpoint).header("Authorization", "Bearer " + techToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"partId\":\"display\",\"partName\":\"旧前端显示名称\",\"deviceKind\":\"PHONE\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].partName").value("屏幕总成"));
+    }
+
+    @Test
+    @DisplayName("历史记录部件 ID 冲突但设备形态不同：拒绝伪幂等成功")
+    void shouldRejectWrongKindHistoricalCollision() throws Exception {
+        long orderId = prepare();
+        String token = login("it_fp_tech");
+        jdbc.update("""
+                INSERT INTO order_fault_part(order_id,part_id,part_name,device_kind,created_by)
+                VALUES (?, 'display','旧平板屏幕','TABLET','it')
+                """, orderId);
+        mvc.perform(post("/orders/" + orderId + "/fault-parts").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"partId\":\"display\",\"partName\":\"屏幕\",\"deviceKind\":\"PHONE\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT device_kind FROM order_fault_part WHERE order_id=? AND part_id='display'",
+                String.class, orderId)).isEqualTo("TABLET");
+    }
+
+    @Test
+    @DisplayName("同设备有故障部件历史：更改设备形态被拒绝且订单版本不变")
+    void shouldRejectDeviceKindChangeWithHistoricalFault() throws Exception {
+        long orderId = prepare();
+        String tech = login("it_fp_tech");
+        mvc.perform(post("/orders/" + orderId + "/fault-parts").header("Authorization", "Bearer " + tech)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"partId\":\"display\",\"partName\":\"屏幕\",\"deviceKind\":\"PHONE\"}"))
+                .andExpect(status().isOk());
+        createUser(9_880_003L, "it_fp_admin", BRANCH_MAIN, "ADMIN");
+        String admin = login("it_fp_admin");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/orders/" + orderId)
+                        .header("Authorization", "Bearer " + admin).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expectedVersion\":0,\"requestId\":\"" + java.util.UUID.randomUUID().toString().replace("-", "")
+                                + "\",\"device\":{\"deviceKind\":\"TABLET\"}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(4103));
+        assertThat(jdbc.queryForObject("SELECT device_kind FROM device WHERE id=?", String.class, 9_880_301L))
+                .isEqualTo("PHONE");
+        assertThat(jdbc.queryForObject("SELECT version FROM repair_order WHERE id=?", Integer.class, orderId)).isZero();
+    }
+
+    @Test
+    @DisplayName("受理阶段可查询故障部件，写入和取消均要求进入诊断")
+    void onlyDiagnosisCanChangeRecords() throws Exception {
+        long orderId = prepare(10);
+        String techToken = login("it_fp_tech");
+        String endpoint = "/orders/" + orderId + "/fault-parts";
+        mvc.perform(get(endpoint).header("Authorization", "Bearer " + techToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mvc.perform(post(endpoint).header("Authorization", "Bearer " + techToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"partId\":\"display\",\"partName\":\"屏幕总成\",\"deviceKind\":\"PHONE\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete(endpoint + "/display").header("Authorization", "Bearer " + techToken))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

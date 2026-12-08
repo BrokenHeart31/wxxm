@@ -216,10 +216,11 @@ export const routes: RouteRecordRaw[] = [
         } satisfies RouteMetaShape
       },
       {
-        path: "403",
-        name: "forbidden",
-        component: () => import("@/views/ForbiddenView.vue"),
-        meta: { title: "无权限", hideInNav: true, perms: [] } satisfies RouteMetaShape
+        path: "workspace",
+        alias: "403",
+        name: "workspace-home",
+        component: () => import("@/views/WorkspaceHomeView.vue"),
+        meta: { title: "工作台", hideInNav: true, perms: [] } satisfies RouteMetaShape
       },
       {
         // catch-all 必须最后注册（AGENTS §8.3）

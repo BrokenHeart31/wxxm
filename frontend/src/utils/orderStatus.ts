@@ -34,7 +34,7 @@ export function statusMeta(code: number): StatusMeta {
  * 点进去就是一片空面板加一个建不了报价的按钮——用户会以为流程断了。
  *
  * <p>口径与后端边表一致：10/20 还没有报价，30/40 还没有质检，50/60 还没有交付，
- * 70 已交付只留查看与售后，80 已取消只剩记录。
+ * 70 已交付和 80 已取消均允许查询和处理独立的售后事件。
  */
 export const STAGE_TABS: Record<number, string[]> = {
   10: ["overview", "work", "device", "timeline", "attachments"],
@@ -44,7 +44,7 @@ export const STAGE_TABS: Record<number, string[]> = {
   50: ["overview", "work", "device", "quote", "quality", "timeline", "attachments"],
   60: ["overview", "device", "quote", "quality", "timeline", "attachments"],
   70: ["overview", "device", "quality", "timeline", "attachments", "aftersales"],
-  80: ["overview", "timeline", "attachments"]
+  80: ["overview", "timeline", "attachments", "aftersales"]
 };
 
 /** 某状态下应显示的分区 key；未知状态返回 null（调用方按"全部显示"降级）。 */

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getAssetNoticeName } from "../../three/assetRelease";
 /**
  * 设备 3D 结构面板（笔记本 / 平板 / 手机共用）。
  *
@@ -10,9 +11,10 @@
  *
  * <p>**降级**：WebGL 不可用或上下文丢失时，显示可读的部件清单与提示，不留下空白画布。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { PART_INDEX, partInfo, resolveDeviceKind } from "@/three/catalog3d";
-import type { DeviceKind } from "@/three/types";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { RouterLink } from "vue-router";
+import { deviceAssetCredits, PART_INDEX, partInfo } from "@/three/catalog3d";
+import { deviceKindLabel, type DeviceKind } from "@/utils/deviceKind";
 import type { DeviceScene, ScreenPoint } from "@/three/DeviceScene";
 import { isLowPowerDevice } from "@/motion/gsap";
 import { useAuthStore } from "@/stores/auth";
@@ -24,19 +26,20 @@ const props = withDefaults(
   defineProps<{
     brand?: string;
     model?: string;
-    deviceType?: string | null;
+    deviceKind: DeviceKind;
     orderId?: number | null;
     /** 紧凑模式：用于列表页弹窗，降低视口高度。 */
     compact?: boolean;
-    /** 工单当前状态（只用于"这一步是否该看结构图"的提示，不参与任何判定）。 */
+    catalogPreview?: boolean;
+    /** 工单当前状态由后端提供，录入按钮仅在诊断阶段显示。 */
     orderStatus?: number | null;
-    /** 当前诊断结论原文（用于标注"本单诊断提及"，关键词匹配，不是结论）。 */
+    /** 已提交的故障现象（用于标注"本单诊断提及"，关键词匹配，不是结论）。 */
     diagnosisResult?: string | null;
     /** 本单已标记的故障部件 id（服务端真相，双向同步）。 */
     faultParts?: string[];
   }>(),
   {
-    brand: "", model: "", deviceType: null, orderId: null, compact: false,
+    brand: "", model: "", orderId: null, compact: false, catalogPreview: false,
     orderStatus: null, diagnosisResult: null, faultParts: () => []
   }
 );
@@ -53,26 +56,28 @@ const emit = defineEmits<{
 const ui = useUiStore();
 const auth = useAuthStore();
 const host = ref<HTMLElement | null>(null);
-const scene = ref<DeviceScene | null>(null);
-const kind = ref<DeviceKind>(resolveDeviceKind(props.deviceType, `${props.brand} ${props.model}`));
+const scene = shallowRef<DeviceScene | null>(null);
+const kind = computed(() => props.deviceKind);
 const selectedId = ref<string | null>(null);
 const hoverId = ref<string | null>(null);
 const explode = ref(0);
 const loading = ref(true);
 const failed = ref<string | null>(null);
+const assetLoaded = ref(false);
 const isolated = ref(false);
 const autoRotate = ref(false);
 const ortho = ref(false);
 const projection = ref<Record<string, ScreenPoint>>({});
 const hidden = ref<Set<string>>(new Set());
+const inspectionHidden = new Set<string>();
+const assetNotice = `${import.meta.env.BASE_URL}assets/repair-models/${getAssetNoticeName()}`;
 
-const KINDS: { value: DeviceKind; label: string }[] = [
-  { value: "TABLET", label: "平板" },
-  { value: "LAPTOP", label: "笔记本" },
-  { value: "PHONE", label: "手机" }
-];
-/** 形态由型号自动识别，不再给人工切换：切错会把错误的 device_kind 写进故障部件记录。 */
-const kindLabel = computed(() => KINDS.find((item) => item.value === kind.value)?.label ?? "平板");
+const kindLabel = computed(() => deviceKindLabel(kind.value));
+const canDraft = computed(() => !!props.orderId && auth.hasPerm("diagnosis:write"));
+const canAskAssistant = computed(() => !!props.orderId && auth.hasPerm("assistant:use"));
+const canMarkPart = computed(() =>
+  !!props.orderId && props.orderStatus === 20 && auth.hasPerm("diagnosis:write")
+);
 
 const parts = computed(() => PART_INDEX[kind.value]);
 const selected = computed(() => (selectedId.value ? partInfo(selectedId.value) : null));
@@ -170,40 +175,8 @@ const hotspotIds = computed(() => parts.value.slice(0, 3).map((part) => part.id)
 
 const deviceLabel = computed(() => `${props.brand} ${props.model}`.trim() || "未登记设备");
 
-/**
- * 模型性质（必须如实标注，不能把示意结构说成精确机型）。
- *
- * <p>本项目没有厂商授权的拆机数据，因此这里只有"教学示意模型"一种。
- * 保留三个枚举位是因为将来接入通用设备族或精确机型模型时，页面文案必须跟着变——
- * 现在就把"当前是哪种"写清楚，比事后补一句免责声明更可靠。
- */
-const MODEL_KINDS = {
-  SCHEMATIC: {
-    code: "SCHEMATIC",
-    label: "教学示意模型",
-    detail: "按通用结构搭建的拆解示意，用于讲解部件位置与拆装顺序；不代表任何厂商机型的精确尺寸、螺丝规格或拆机顺序。"
-  },
-  FAMILY: { code: "FAMILY", label: "通用设备族模型", detail: "同类设备共享的结构模型。" },
-  EXACT: { code: "EXACT", label: "精确机型模型", detail: "按该机型实测尺寸建模。" }
-} as const;
-const modelKind = computed(() => MODEL_KINDS.SCHEMATIC);
-
-function hasWebGL(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return !!(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
-
 async function boot(): Promise<void> {
   if (!host.value) {
-    return;
-  }
-  if (!hasWebGL()) {
-    loading.value = false;
-    failed.value = "当前浏览器或显卡不支持 WebGL，已切换为部件清单模式（功能不受影响）。";
     return;
   }
   try {
@@ -213,7 +186,8 @@ async function boot(): Promise<void> {
       return;
     }
     scene.value = new Scene(host.value, kind.value, isLowPowerDevice(), {
-      onReady: () => {
+      onReady: (source) => {
+        assetLoaded.value = source === "asset";
         loading.value = false;
       },
       onError: (message) => {
@@ -225,6 +199,7 @@ async function boot(): Promise<void> {
         }
       },
       onSelect: (partId) => {
+        if (partId !== selectedId.value) restoreInspection();
         selectedId.value = partId;
         if (partId) {
           isolated.value = false;
@@ -235,9 +210,9 @@ async function boot(): Promise<void> {
         projection.value = points;
       }
     });
-  } catch (error) {
+  } catch {
     loading.value = false;
-    failed.value = `3D 初始化失败：${error instanceof Error ? error.message : "未知原因"}`;
+    failed.value = "三维视图暂不可用。可通过部件清单继续查看和记录。";
   }
 }
 
@@ -251,39 +226,65 @@ onBeforeUnmount(() => {
   scene.value = null;
 });
 
-watch(
-  () => [props.deviceType, props.brand, props.model] as const,
-  () => {
-    // 设备档案数据异步到达 / 筛选变化时，3D 形态必须跟随标题，而不是停在旧机型。
-    const resolved = resolveDeviceKind(props.deviceType, `${props.brand} ${props.model}`);
-    if (resolved !== kind.value) {
-      kind.value = resolved;
-    }
-  }
-);
-
 watch(kind, (value) => {
+  inspectionHidden.clear();
   selectedId.value = null;
   explode.value = 0;
   isolated.value = false;
   hidden.value = new Set();
-  scene.value?.setKind(value);
+  projection.value = {};
+  if (scene.value) {
+    loading.value = true;
+    assetLoaded.value = false;
+    scene.value.setKind(value);
+  }
 });
 
+function restoreInspection(): void {
+  if (!inspectionHidden.size) return;
+  const next = new Set(hidden.value);
+  for (const id of inspectionHidden) {
+    next.delete(id);
+    scene.value?.setPartVisible(id, true);
+  }
+  inspectionHidden.clear();
+  hidden.value = next;
+}
+
 function choose(partId: string): void {
+  restoreInspection();
   if (selectedId.value === partId) {
     selectedId.value = null;
     scene.value?.select(null, false);
     return;
   }
   selectedId.value = partId;
+  if (assetLoaded.value && explode.value === 0 && parts.value.find((part) => part.id === partId)?.stage !== 1) {
+    explode.value = 1;
+    scene.value?.setExplode(1, false, false);
+  }
   scene.value?.select(partId, false);
+  if (assetLoaded.value && kind.value === "TABLET" && partId === "mainboard") {
+    const next = new Set(hidden.value);
+    next.delete(partId);
+    scene.value?.setPartVisible(partId, true);
+    for (const part of parts.value) {
+      if (part.id === partId || next.has(part.id)) continue;
+      inspectionHidden.add(part.id);
+      next.add(part.id);
+      scene.value?.setPartVisible(part.id, false);
+    }
+    hidden.value = next;
+    scene.value?.resetView("back");
+    return;
+  }
   scene.value?.focus(partId);
 }
 
-function setExplode(value: number): void {
+function setExplode(value: number, animate = true): void {
+  restoreInspection();
   explode.value = value;
-  scene.value?.setExplode(value, true);
+  scene.value?.setExplode(value, animate);
 }
 
 function toggleExplode(): void {
@@ -291,8 +292,9 @@ function toggleExplode(): void {
 }
 
 function resetView(): void {
+  restoreInspection();
+  scene.value?.setExplode(0, false, false);
   scene.value?.resetView("iso");
-  scene.value?.setExplode(0, true);
   explode.value = 0;
 }
 
@@ -306,8 +308,7 @@ function toggleIsolate(): void {
 }
 
 function toggleRotate(): void {
-  autoRotate.value = !autoRotate.value;
-  scene.value?.setAutoRotate(autoRotate.value);
+  autoRotate.value = scene.value?.setAutoRotate(!autoRotate.value) ?? false;
 }
 
 function toggleProjection(): void {
@@ -315,6 +316,7 @@ function toggleProjection(): void {
 }
 
 function toggleVisibility(partId: string): void {
+  inspectionHidden.delete(partId);
   const next = new Set(hidden.value);
   if (next.has(partId)) {
     next.delete(partId);
@@ -334,6 +336,7 @@ function viewFrom(preset: "front" | "back"): void {
 
 /** 显示全部：一次清掉隐藏与隔离，回到"完整设备"状态。 */
 function showAll(): void {
+  inspectionHidden.clear();
   const ids = new Set(hidden.value);
   hidden.value = new Set();
   for (const partId of ids) {
@@ -379,14 +382,7 @@ const currentStage = computed(() => {
 
 /** 标记 / 取消标记故障部件（父组件调接口后回传 `faultParts`）。 */
 function toggleFault(partId: string): void {
-  if (!props.orderId) {
-    ui.pushToast("info", "未关联工单", "从工单内打开设备结构才能标记故障部件。");
-    return;
-  }
-  if (!auth.hasPerm("diagnosis:write")) {
-    ui.pushToast("info", "没有诊断录入权限", "标记故障部件属于记录故障位置，需要诊断录入权限。");
-    return;
-  }
+  if (!canMarkPart.value) return;
   const info = partInfo(partId);
   emit("toggleFaultPart", {
     partId,
@@ -398,7 +394,7 @@ function toggleFault(partId: string): void {
 /** 把当前部件的要点带进诊断草稿（只预填，不提交）。 */
 function draftFromSelected(): void {
   const info = selected.value;
-  if (!info) {
+  if (!info || !canDraft.value) {
     return;
   }
   const text = [
@@ -413,7 +409,7 @@ function draftFromSelected(): void {
 /** 带着部件上下文去问助手（不自动发送）。 */
 function askAssistant(): void {
   const info = selected.value;
-  if (!info) {
+  if (!info || !canAskAssistant.value) {
     return;
   }
   emit("assist", `设备：${deviceLabel.value}。故障部件：${info.name}。常见表现：${info.faults.join("、")}。请给出排查顺序与拆检注意。`);
@@ -423,7 +419,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 </script>
 
 <template>
-  <section ref="viewerEl" class="viewer" :class="{ 'viewer--compact': compact }" aria-label="设备三维结构">
+  <section ref="viewerEl" class="viewer" :class="{ 'viewer--compact': compact }" aria-label="设备三维结构" :data-device-kind="kind">
     <header class="viewer__head">
       <div class="viewer__title">
         <p class="eyebrow"><span class="viewer__tick" aria-hidden="true" />设备结构 · 3D</p>
@@ -435,8 +431,17 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
         </p>
       </div>
       <div class="viewer__switches">
-        <span class="viewer__kind">按型号识别：{{ kindLabel }}</span>
-        <span class="viewer__badge" :title="modelKind.detail">{{ modelKind.label }}</span>
+        <span class="viewer__kind">{{ kindLabel }}</span>
+        <span class="viewer__badge" :data-asset-source="assetLoaded ? 'glb' : 'parts'">通用结构示意，部件布局以实际设备为准。</span>
+        <span v-if="catalogPreview" class="viewer__kind">档案类型待确认，当前按型号目录预览。</span>
+        <span v-if="assetLoaded" class="viewer__kind">
+          改编自
+          <template v-for="source in deviceAssetCredits[kind].sources" :key="source.url">
+            <a :href="source.url" target="_blank" rel="noopener">{{ source.label }}</a> ·
+          </template>
+          <a :href="deviceAssetCredits[kind].license.url" target="_blank" rel="noopener">{{ deviceAssetCredits[kind].license.label }}</a>
+          · <a :href="assetNotice" target="_blank" rel="noopener">KiCad 元器件与资产许可</a>
+        </span>
       </div>
     </header>
 
@@ -477,7 +482,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
                 'is-fault': faultSet.has(part.id)
               }"
             >
-              <button type="button" class="parts__pick" @click="choose(part.id)">
+              <button type="button" class="parts__pick" :aria-pressed="selectedId === part.id" @click="choose(part.id)">
                 <span class="parts__dot" aria-hidden="true" />
                 <span class="parts__name">{{ part.name }}</span>
                 <span v-for="mark in partMarks(part.id)" :key="mark" class="parts__mark" :data-mark="mark">{{ mark }}</span>
@@ -506,11 +511,10 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 
         <div v-if="loading" class="stage__loading" role="status">
           <span class="stage__spinner" aria-hidden="true" />
-          <p>正在构建结构模型…</p>
+          <p>正在加载结构模型…</p>
           <span class="model-progress" aria-hidden="true">
             <span class="model-progress__bar model-progress__bar--indeterminate" />
           </span>
-          <p class="stage__loading-note">不显示虚构百分比；模型就绪即进入交互。</p>
         </div>
 
         <div v-if="failed" class="stage__fallback" role="alert">
@@ -519,7 +523,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
         </div>
 
         <!-- 热点：由 3D 投影驱动，随相机变化 -->
-        <template v-if="!loading && !failed">
+        <template v-if="!loading && !failed && !isolated">
           <button
             v-for="id in hotspotIds"
             :key="id"
@@ -618,7 +622,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
                 step="1"
                 :value="Math.round(explode * 100)"
                 :aria-valuetext="`${explodeLabel}（第 ${currentStage} 阶段）`"
-                @input="setExplode(Number(($event.target as HTMLInputElement).value) / 100)"
+                @input="setExplode(Number(($event.target as HTMLInputElement).value) / 100, false)"
               />
               <span class="dock__value mono">{{ explodeLabel }}</span>
             </div>
@@ -649,12 +653,12 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             </ul>
           </div>
 
-          <div class="info__block">
+          <div v-if="orderId && diagnosisResult" class="info__block">
             <h4>诊断记录</h4>
             <p v-if="mentionedInDiagnosis(selected.id)" class="info__hit">
-              本单诊断结论里出现了该部件的名称或关键词（仅文字匹配，结论仍以诊断为准）。
+              本单已提交的故障现象提到了该部件或相关关键词。
             </p>
-            <p v-else class="info__muted">本单诊断结论未提及该部件。</p>
+            <p v-else class="info__muted">已提交的故障现象未提及该部件。</p>
           </div>
 
           <div class="info__block info__block--warn">
@@ -665,17 +669,25 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           </div>
 
           <div class="info__block">
-            <h4>相关配件</h4>
-            <p class="info__parts">{{ selected.relatedParts.join(" · ") }}</p>
+            <h4>相关配件类别</h4>
+            <p class="info__parts">
+              <template v-if="auth.hasPerm('part:read')">
+                <RouterLink v-for="name in selected.relatedParts" :key="name"
+                  :to="{ name: 'parts', query: { keyword: name } }">{{ name }}</RouterLink>
+              </template>
+              <template v-else>{{ selected.relatedParts.join(" · ") }}</template>
+            </p>
+            <p class="info__muted">选件前请核对机型与配件规格。</p>
           </div>
 
-          <div class="info__block">
+          <div v-if="orderId" class="info__block">
             <h4>当前工单</h4>
             <p v-if="faultSet.has(selected.id)" class="info__hit">
               已记录为故障位置，诊断、质检与交付会读到这条记录。
             </p>
             <p v-else class="info__muted">尚未记录为本单故障部件。</p>
             <button
+              v-if="canMarkPart"
               type="button"
               class="info__mark"
               :class="{ 'is-on': faultSet.has(selected.id) }"
@@ -683,9 +695,12 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             >
               {{ faultSet.has(selected.id) ? "取消故障标记" : "标记为故障部件" }}
             </button>
+            <p v-else-if="orderId && orderStatus === 20 && auth.hasPerm('diagnosis:write')" class="info__muted">
+              当前型号未匹配部件目录，可先在诊断草稿记录检查结果。
+            </p>
           </div>
 
-          <div class="info__block">
+          <div v-if="orderId" class="info__block">
             <h4>历史维修</h4>
             <p class="info__muted">
               同一设备的历史维修与质保记录在「售后」分区按设备查询，本页不重复展示。
@@ -693,8 +708,8 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           </div>
 
           <div class="info__actions">
-            <button type="button" class="info__link" @click="draftFromSelected">生成诊断草稿</button>
-            <button type="button" class="info__link" @click="askAssistant">问助手</button>
+            <button v-if="canDraft" type="button" class="info__link" @click="draftFromSelected">生成诊断草稿</button>
+            <button v-if="canAskAssistant" type="button" class="info__link" @click="askAssistant">问助手</button>
             <span class="info__tags-line">{{ selected.tags.slice(0, 4).join(" / ") }}</span>
           </div>
         </template>
@@ -709,9 +724,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             <div><dt>当前形态</dt><dd>{{ kindLabel }}</dd></div>
             <div><dt>可拆解部件</dt><dd class="mono">{{ parts.length }}</dd></div>
             <div><dt>已标记故障</dt><dd class="mono">{{ markedParts.length }}</dd></div>
-            <div><dt>模型性质</dt><dd>{{ modelKind.label }}</dd></div>
           </dl>
-          <p class="info__note">{{ modelKind.detail }}</p>
         </template>
       </aside>
     </div>
@@ -727,7 +740,6 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 
 <style scoped>
 .viewer {
-  --stage-bg: #070d0e;
   display: flex;
   flex-direction: column;
   background: var(--color-surface);
@@ -758,7 +770,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   font-family: var(--font-mono);
   font-size: 10px;
 }
-.viewer__switches { display: flex; align-items: center; gap: var(--space-3); }
+.viewer__switches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .viewer__kind { color: var(--color-text-secondary); font-size: var(--text-xs); white-space: nowrap; }
 .viewer__badge {
   padding: 3px 8px;
@@ -774,7 +786,10 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   grid-template-columns: 210px minmax(0, 1fr) 304px;
   min-height: 520px;
 }
-.viewer--compact .viewer__grid { min-height: 420px; }
+.viewer--compact .viewer__grid {
+  grid-template-columns: minmax(132px, 1fr) minmax(0, 3fr) minmax(168px, 1.3fr);
+  min-height: 420px;
+}
 
 /* ---------------- 部件清单 ---------------- */
 .parts {
@@ -949,25 +964,15 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 /* ---------------- 3D 视口 ---------------- */
 .stage {
   position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
   min-height: 480px;
-  background:
-    radial-gradient(120% 90% at 50% 8%, rgba(47, 208, 178, 0.16), transparent 62%),
-    linear-gradient(180deg, #0b1415 0%, var(--stage-bg) 100%);
+  background: var(--device-stage-backdrop);
   overflow: hidden;
   touch-action: none;
 }
-.stage::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(rgba(111, 227, 203, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(111, 227, 203, 0.055) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, transparent 78%);
-  pointer-events: none;
-}
-.stage__canvas { position: absolute; inset: 0; }
-.stage__canvas :deep(canvas) { display: block; width: 100% !important; height: 100% !important; outline: none; }
+.stage__canvas { position: relative; min-height: 0; }
+.stage__canvas :deep(canvas) { position: absolute; inset: 0; display: block; width: 100% !important; height: 100% !important; outline: none; }
 .stage__canvas.is-loading { opacity: 0; }
 
 .stage__loading {
@@ -978,7 +983,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   align-items: center;
   justify-content: center;
   gap: 10px;
-  color: var(--scene-text-muted);
+  color: var(--device-stage-ink);
   font-size: var(--text-xs);
   letter-spacing: 0.04em;
 }
@@ -989,12 +994,6 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   border-radius: 50%;
   animation: wxxm-spin 720ms linear infinite;
 }
-.stage__loading-note {
-  margin-top: 2px;
-  color: #7f9596;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-}
 .stage__fallback {
   position: absolute;
   inset: 0;
@@ -1004,7 +1003,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   justify-content: center;
   gap: 8px;
   padding: var(--space-8);
-  color: #c3d3d2;
+  color: var(--device-stage-ink);
   text-align: center;
   font-size: var(--text-sm);
 }
@@ -1014,12 +1013,14 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   top: 12px;
   right: 12px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100% - var(--space-6));
   gap: 6px;
   padding: 4px;
   border-radius: var(--radius-md);
-  background: rgba(8, 15, 16, 0.55);
+  background: var(--device-stage-controls);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
 }
 .tool {
   display: grid;
@@ -1028,22 +1029,19 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: #a3b6b6;
+  color: var(--device-stage-control-text);
   transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
 }
 .tool:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
 .tool.is-on { background: rgba(47, 208, 178, 0.18); color: var(--jade-300); }
 
 .stage__dock {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
+  grid-row: 2;
+  margin: 0 var(--space-3) var(--space-3);
   padding: 10px 14px 9px;
   border-radius: var(--radius-lg);
-  background: rgba(8, 15, 16, 0.6);
+  background: var(--device-stage-controls);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(12px);
 }
 .dock__row { display: flex; align-items: center; gap: 14px; }
 .dock__btn {
@@ -1087,17 +1085,29 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px 3px 4px;
+  padding: var(--space-1);
   border: 1px solid rgba(111, 227, 203, 0.35);
   border-radius: var(--radius-pill);
-  background: rgba(6, 20, 19, 0.72);
+  background: var(--device-stage-controls);
   color: #d9efec;
   font-size: 10px;
   white-space: nowrap;
-  backdrop-filter: blur(6px);
   transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
   z-index: 2;
 }
+.hotspot__label {
+  display: none;
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--device-stage-control-text);
+  background: var(--device-stage-controls);
+}
+.hotspot:hover .hotspot__label,
+.hotspot:focus-visible .hotspot__label { display: inline; }
 .hotspot:hover, .hotspot.is-hover { background: rgba(10, 139, 118, 0.85); border-color: var(--jade-300); }
 .hotspot.is-active { background: var(--jade-400); border-color: var(--jade-300); color: #04100e; font-weight: var(--weight-semibold); }
 .hotspot__pulse {
@@ -1155,7 +1165,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   color: var(--color-text-secondary);
   font-size: 10px;
 }
-.info__parts { color: var(--color-text-secondary); font-size: var(--text-xs); }
+.info__parts { display: flex; flex-wrap: wrap; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--text-xs); }
 .info__actions {
   display: flex;
   flex-direction: column;
@@ -1209,7 +1219,8 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   .viewer__grid { grid-template-columns: 180px minmax(0, 1fr) 268px; }
 }
 @media (max-width: 1080px) {
-  .viewer__grid { grid-template-columns: 1fr; }
+  .viewer__grid,
+  .viewer--compact .viewer__grid { grid-template-columns: 1fr; }
   .parts {
     order: 2;
     max-height: none;
@@ -1228,8 +1239,13 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
 @media (max-width: 640px) {
   .viewer__head { padding: var(--space-4); }
   .viewer__title h2 { font-size: var(--text-lg); }
-  .stage { min-height: 360px; }
-  .stage__dock { left: 8px; right: 8px; bottom: 8px; padding: 8px 10px; }
+  .stage { display: flex; flex-direction: column; min-height: 360px; }
+  .stage__canvas { position: relative; flex: 1; min-height: 360px; }
+  .stage__dock {
+    position: static;
+    margin: 0 var(--space-2) var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
   .dock__hint { display: none; }
   .stage__toolbar { top: 8px; right: 8px; }
   .hotspot__label { display: none; }

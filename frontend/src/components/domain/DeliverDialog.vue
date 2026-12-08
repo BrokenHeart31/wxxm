@@ -26,6 +26,7 @@ const props = defineProps<{
   open: boolean;
   order: OrderDetail | null;
   signatureAttachments: AttachmentItem[];
+  canUpload: boolean;
 }>();
 
 const emit = defineEmits<{ close: []; submitted: []; refresh: [] }>();
@@ -153,9 +154,9 @@ async function submit(): Promise<void> {
       if (typeof serverReceivable === "string") {
         paidAmount.value = serverReceivable;
       }
-      error.value = `${ex.message}${typeof serverReceivable === "string" ? `（服务端应收：${serverReceivable}）` : ""}`;
+      error.value = typeof serverReceivable === "string" ? `登记交付未完成。应收金额为 ${serverReceivable}，请核对实收金额。` : errorMessage(ex, { operation: "登记交付", write: true });
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "登记交付", write: true, permission: "请联系有交付权限的人员核对签收和收款信息。" });
     }
   } finally {
     submitting.value = false;
@@ -248,12 +249,14 @@ const preconditions = computed(() => {
               {{ item.fileName }}（#{{ item.attachmentId }}）
             </option>
           </select>
-          <p v-else class="deliver__sign-empty">本单还没有签名附件，请先在上方上传一张。</p>
+          <p v-else class="deliver__sign-empty">
+            {{ canUpload ? '请上传客户签收凭证。' : '请联系有上传权限的同事补充客户签收凭证。' }}
+          </p>
           <AttachmentPanel
             :biz-type="3"
             :owner-id="order.orderId"
             :attachments="signatures"
-            :can-upload="true"
+            :can-upload="canUpload"
             embedded
             title="交付签名"
             description="客户签收单/签字照片，单文件 ≤ 10MB，仅 JPG / PNG / WebP / PDF。"

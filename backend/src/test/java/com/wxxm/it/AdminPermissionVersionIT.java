@@ -265,7 +265,13 @@ class AdminPermissionVersionIT extends AbstractOrderItSupport {
         String admin = adminToken(11);
         long userId = BASE_USER + 12;
         createUser(userId, "it_pv_revoke_12", BRANCH_MAIN, "TECH");
-        String token = login("it_pv_revoke_12");
+        MvcResult firstLogin = mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"it_pv_revoke_12\",\"password\":\"" + TEST_PASSWORD + "\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String body = firstLogin.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String token = JsonPath.read(body, "$.data.accessToken");
+        String refresh = JsonPath.read(body, "$.data.refreshToken");
+        String other = login("it_pv_revoke_12");
 
         mvc.perform(post("/admin/users/" + userId + "/revoke-sessions")
                         .header("Authorization", "Bearer " + admin)
@@ -277,10 +283,35 @@ class AdminPermissionVersionIT extends AbstractOrderItSupport {
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().string("X-Auth-Reason", "AUTH_VERSION_CHANGED"));
 
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + other))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refresh + "\"}"))
+                .andExpect(status().isUnauthorized());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_auth_session WHERE user_id=? AND revoked_at IS NOT NULL",
+                Integer.class, userId)).isEqualTo(2);
+
         // 账号仍是启用状态：重新登录即可继续工作
         String fresh = login("it_pv_revoke_12");
         mvc.perform(get("/auth/me").header("Authorization", "Bearer " + fresh))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("多角色账号：低代次角色授权变化不被较高代次遮盖")
+    void shouldInvalidateWhenNonMaximumRoleChanges() throws Exception {
+        long userId = BASE_USER + 25;
+        createUser(userId, "it_pv_multi_25", BRANCH_MAIN, "TECH");
+        jdbc.update("INSERT INTO sys_user_role (user_id, role_id, created_by, updated_by) "
+                + "SELECT ?, id, 'it', 'it' FROM sys_role WHERE code='QC'", userId);
+        jdbc.update("UPDATE sys_role SET auth_version=100 WHERE code='TECH'");
+        jdbc.update("UPDATE sys_role SET auth_version=1 WHERE code='QC'");
+        String token = login("it_pv_multi_25");
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+        jdbc.update("UPDATE sys_role SET auth_version=auth_version+1 WHERE code='QC'");
+        mvc.perform(get("/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("X-Auth-Reason", "AUTH_VERSION_CHANGED"));
     }
 
     // ------------------------------------------------------------------ 辅助

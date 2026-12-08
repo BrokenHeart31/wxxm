@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import { masterDataApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { DeviceItem } from "@/api/types";
 import { formatDate } from "@/utils/format";
+import { deviceKindLabel } from "@/utils/deviceKind";
 import AppButton from "@/components/ui/AppButton.vue";
+import AppModal from "@/components/ui/AppModal.vue";
 import DataTable, { type TableColumn } from "@/components/ui/DataTable.vue";
-import EmptyState from "@/components/ui/EmptyState.vue";
 import FilterBar from "@/components/ui/FilterBar.vue";
 import FormField from "@/components/ui/FormField.vue";
 import PageHeader from "@/components/ui/PageHeader.vue";
@@ -16,11 +18,13 @@ import PaginationBar from "@/components/ui/PaginationBar.vue";
 const columns: TableColumn[] = [
   { key: "brand", label: "品牌", width: "110px" },
   { key: "model", label: "型号", width: "180px" },
+  { key: "kind", label: "设备类型", width: "110px" },
   { key: "sn", label: "序列号", width: "200px" },
   { key: "customer", label: "客户 ID", width: "110px", align: "right" },
   { key: "purchase", label: "购买日期", width: "130px" },
   { key: "channel", label: "购买渠道", width: "150px" },
-  { key: "warranty", label: "出厂质保", width: "100px", align: "right" }
+  { key: "warranty", label: "出厂质保", width: "100px", align: "right" },
+  { key: "structure", label: "结构", width: "100px" }
 ];
 
 const sn = ref("");
@@ -33,20 +37,21 @@ const total = ref(0);
 const pages = ref(0);
 const loading = ref(true);
 const error = ref<string | null>(null);
-const forbidden = ref(false);
+const router = useRouter();
 
-const viewerOpen = ref(false);
+const selectedDeviceId = ref<number | null>(null);
+const selectedDevice = computed(() => records.value.find((item) => item.deviceId === selectedDeviceId.value));
+const selectedStructureKind = computed(() => selectedDevice.value?.deviceKind ?? selectedDevice.value?.structureKind);
 
 const hasFilters = computed(() => sn.value.trim() !== "" || customerId.value.trim() !== "" || brand.value.trim() !== "");
 
 async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
-  forbidden.value = false;
   try {
     const parsedCustomer = customerId.value.trim() === "" ? undefined : Number(customerId.value);
     if (parsedCustomer !== undefined && (!Number.isInteger(parsedCustomer) || parsedCustomer <= 0)) {
-      error.value = "客户 ID 必须是正整数";
+      error.value = "客户编号请填写大于零的整数。";
       records.value = [];
       total.value = 0;
       pages.value = 0;
@@ -64,9 +69,9 @@ async function load(): Promise<void> {
     pages.value = result.pages;
   } catch (ex) {
     if (ex instanceof ForbiddenError) {
-      forbidden.value = true;
+      await router.replace({ name: "workspace-home" });
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "查询设备档案" });
     }
   } finally {
     loading.value = false;
@@ -105,14 +110,15 @@ onMounted(load);
     <PageHeader eyebrow="业务" title="设备档案" description="一机一档：序列号活跃唯一；历史工单通过设备归档可回溯。按 SN 精确查询最常用。">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 台</span>
-        <AppButton variant="secondary" icon="layers" @click="viewerOpen = !viewerOpen">
-          {{ viewerOpen ? "收起结构预览" : "3D 结构预览" }}
-        </AppButton>
         <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>
       </template>
     </PageHeader>
 
-    <Device3DPanel v-if="viewerOpen" compact :brand="records[0]?.brand ?? ''" :model="records[0]?.model ?? ''" />
+    <AppModal :open="!!selectedStructureKind" title="3D 结构" size="lg" @close="selectedDeviceId = null">
+      <Device3DPanel v-if="selectedDevice && selectedStructureKind" :key="selectedDevice.deviceId" compact
+        :brand="selectedDevice.brand" :model="selectedDevice.model" :device-kind="selectedStructureKind"
+        :catalog-preview="!selectedDevice.deviceKind" />
+    </AppModal>
 
     <FilterBar label="设备筛选" @submit="apply">
       <FormField label="序列号" for-id="device-sn">
@@ -130,12 +136,7 @@ onMounted(load);
       </template>
     </FilterBar>
 
-    <div v-if="forbidden" class="card">
-      <EmptyState icon="shield" title="无权查看设备" description="当前账号缺少 device:read。" />
-    </div>
-
     <DataTable
-      v-else
       :columns="columns"
       :loading="loading"
       :error="error"
@@ -148,11 +149,19 @@ onMounted(load);
       <tr v-for="device in records" :key="device.deviceId">
         <th scope="row">{{ device.brand }}</th>
         <td>{{ device.model }}</td>
+        <td>{{ deviceKindLabel(device.deviceKind) }}</td>
         <td class="mono">{{ device.sn }}</td>
         <td class="num mono">{{ device.customerId }}</td>
         <td>{{ formatDate(device.purchaseDate) }}</td>
         <td>{{ device.purchaseChannel ?? "—" }}</td>
         <td class="num">{{ device.warrantyMonths ?? "—" }} 个月</td>
+        <td>
+          <AppButton v-if="device.deviceKind || device.structureKind"
+            variant="link" size="sm" :aria-label="`查看 ${device.model} 的 3D 结构`" @click="selectedDeviceId = device.deviceId">
+            3D 结构
+          </AppButton>
+          <span v-else class="muted">待确认类型</span>
+        </td>
       </tr>
       <template #footer>
         <PaginationBar

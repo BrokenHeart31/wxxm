@@ -35,6 +35,7 @@ public final class AttachmentVisibilityPolicy {
     public static final int TYPE_DELIVERY_SIGN = 3;
     public static final int TYPE_AFTER_SALES = 4;
     public static final int TYPE_CUSTOMER_ID = 5;
+    public static final int TYPE_WARRANTY = 6;
 
     /** 纯财务岗可读的附件类型：交付签收（收款依据）与售后凭证（退款依据）。 */
     private static final Set<Integer> FINANCE_READABLE_TYPES = Set.of(TYPE_DELIVERY_SIGN, TYPE_AFTER_SALES);
@@ -86,6 +87,7 @@ public final class AttachmentVisibilityPolicy {
             case TYPE_DELIVERY_SIGN -> "交付签收";
             case TYPE_AFTER_SALES -> "售后凭证";
             case TYPE_CUSTOMER_ID -> "客户证件";
+            case TYPE_WARRANTY -> "保修证据";
             default -> "未知类型";
         };
     }

@@ -14,6 +14,9 @@ import com.wxxm.security.JwtService;
 import com.wxxm.security.RestAccessDeniedHandler;
 import com.wxxm.security.RestAuthenticationEntryPoint;
 import com.wxxm.security.SecurityConfig;
+import com.wxxm.mapper.AuthSessionMapper;
+import com.wxxm.service.account.AccountStatusChecker;
+import org.junit.jupiter.api.BeforeEach;
 import com.wxxm.support.ErrorProbeController;
 import com.wxxm.support.ErrorProbeService;
 import org.junit.jupiter.api.DisplayName;
@@ -68,9 +71,21 @@ class AuthErrorMappingTest {
     @MockitoBean
     private ErrorProbeService probeService;
 
+    @MockitoBean
+    private AccountStatusChecker statusChecker;
+
+    @MockitoBean
+    private AuthSessionMapper sessions;
+
+    @BeforeEach
+    void activeSessionFixture() {
+        given(statusChecker.freshState(1L)).willReturn(new AccountStatusChecker.State(true, "u0r0"));
+        given(sessions.countActive("slice-session", 1L)).willReturn(1);
+    }
+
     private static AuthPrincipal principal(String... perms) {
         return new AuthPrincipal(AuthPrincipal.PTYPE_STAFF, 1L, "tester", "测试员", 1L,
-                List.of("TECH"), Set.of(perms), null);
+                List.of("TECH"), Set.of(perms), null, "u0r0", "slice-session");
     }
 
     private String bearer(String... perms) {

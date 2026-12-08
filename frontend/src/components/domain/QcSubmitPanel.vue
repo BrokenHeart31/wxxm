@@ -123,9 +123,9 @@ async function submit(): Promise<void> {
   } catch (caught) {
     if (caught instanceof ApiError && caught.code === 4103) {
       const missing = Array.isArray(caught.data?.missingCodes) ? (caught.data?.missingCodes as string[]) : [];
-      error.value = missing.length > 0 ? `必检项未录全，缺少：${missing.join("、")}` : errorMessage(caught);
+      error.value = missing.length > 0 ? `必检项未录全，缺少：${missing.join("、")}` : errorMessage(caught, { operation: "提交质检", write: true });
     } else {
-      error.value = `提交质检失败：${errorMessage(caught)}`;
+      error.value = errorMessage(caught, { operation: "提交质检", write: true, permission: "请联系有质检权限的人员处理。" });
     }
   } finally {
     submitting.value = false;
@@ -169,7 +169,7 @@ async function runJudge(): Promise<void> {
       action === "PASS_QC" ? "工单进入待交付" : "第 " + round.roundNo + " 轮结论保留，返修后再次质检将生成新一轮");
     emit("judged");
   } catch (caught) {
-    error.value = `${action === "PASS_QC" ? "通过质检" : "退回维修"}失败：${errorMessage(caught)}`;
+    error.value = errorMessage(caught, { operation: action === "PASS_QC" ? "通过质检" : "退回维修", write: true });
     if (caught instanceof ApiError && caught.isStaleVersion) {
       emit("refresh");
     }

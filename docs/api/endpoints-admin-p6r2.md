@@ -23,7 +23,7 @@ Content-Type: application/json
 
 - 客户端**不得**对该 401 自动续期；必须清会话并回登录页。
 - 普通过期/无效令牌**不带**该头（保持既有语义）。
-- 生效延迟 ≤3s（服务端缓存窗口），多实例同表收敛。
+- ADR-0097 / V25：员工下一受保护请求实时校验授权代次与有效会话，已执行请求不回撤；撤销 sid 或旧员工 token 缺 sid/ver 同样需重新登录。
 
 ### 0.2 权限码（3 个，仅授予 ADMIN）
 
@@ -59,7 +59,7 @@ Content-Type: application/json
 | 请求 | `{"permCodes":[...],"expectedVersion":7,"reason":"客服需要代客户确认报价"}` |
 | 校验 | `permCodes` 必填（清空传 `[]`）；`reason` 2~200；`expectedVersion` 必填且等于库内值（否则 **409 + 4106**）；五条守卫见 `preview`；未知权限码 → 400 |
 | 响应 | `{roleCode,version,added[],removed[],affectedUsers,message}` |
-| 副作用 | 持有该角色的账号旧令牌在 ≤3s 内失效（401 + `X-Auth-Reason`） |
+| 副作用 | 持有该角色的账号旧令牌在下次受保护请求失效（401 + `X-Auth-Reason`） |
 | 审计 | `sys.role.permissions`（`detail` 含 added/removed/affectedUsers/reason） |
 | 测试 | `AdminPermissionVersionIT#shouldInvalidateTokensOfRoleMembers`（含审计断言）、`#shouldRejectStaleExpectedVersion` |
 
@@ -67,7 +67,7 @@ Content-Type: application/json
 
 | 项 | 内容 |
 |---|---|
-| 职责 | 强制下线：只 `sys_user.auth_version + 1`，**不停用、不改角色** |
+| 职责 | 强制下线：同事务 `sys_user.auth_version + 1` 并撤销该用户全部会话，**不停用、不改角色** |
 | 权限 | `sys:user:write` |
 | 请求 | `{}` |
 | 校验 | 账号存在（404）；不能对自己（400） |

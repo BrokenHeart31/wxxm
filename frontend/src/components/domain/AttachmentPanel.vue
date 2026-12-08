@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { attachmentApi } from "@/api/endpoints";
 import { errorMessage } from "@/api/errors";
 import type { AttachmentItem } from "@/api/types";
@@ -24,13 +24,15 @@ const props = withDefaults(
     emptyText?: string;
     /** 紧凑模式：用于弹窗内嵌，不渲染外层卡片头。 */
     embedded?: boolean;
+    hideHints?: boolean;
   }>(),
   {
     ownerId: undefined,
     title: "故障证据附件",
     description: "支持 JPG / PNG / WebP / PDF，单文件 ≤ 10MB。",
     emptyText: "还没有上传任何证据。",
-    embedded: false
+    embedded: false,
+    hideHints: false
   }
 );
 
@@ -41,17 +43,18 @@ const uploadError = ref<string | null>(null);
 const uploadNote = ref<string | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 const downloadingId = ref<number | null>(null);
+const downloadError = ref<{ attachmentId: number; message: string } | null>(null);
 
-const previewOpen = ref(false);
+const previewItem = ref<AttachmentItem | null>(null);
 const previewUrl = ref<string | null>(null);
-const previewName = ref("");
 const previewLoading = ref(false);
 const previewError = ref<string | null>(null);
+let previewRequest = 0;
 
 const sorted = computed(() => [...props.attachments].sort((a, b) => a.attachmentId - b.attachmentId));
 
-function isImage(item: AttachmentItem): boolean {
-  return item.contentType === "image/jpeg" || item.contentType === "image/png" || item.contentType === "image/webp";
+function isImage(contentType: string): boolean {
+  return contentType === "image/jpeg" || contentType === "image/png" || contentType === "image/webp";
 }
 
 function sizeText(bytes: number): string {
@@ -136,43 +139,59 @@ function triggerSave(blob: Blob, fileName: string): void {
 }
 
 async function download(item: AttachmentItem): Promise<void> {
+  if (downloadingId.value !== null) return;
   downloadingId.value = item.attachmentId;
-  uploadError.value = null;
+  downloadError.value = null;
   try {
     const { blob, fileName } = await attachmentApi.fetch(item.attachmentId);
     triggerSave(blob, fileName || item.fileName);
   } catch (ex) {
-    uploadError.value = `下载失败：${errorMessage(ex)}`;
+    downloadError.value = { attachmentId: item.attachmentId, message: `下载失败：${errorMessage(ex)}` };
   } finally {
     downloadingId.value = null;
   }
 }
 
 async function preview(item: AttachmentItem): Promise<void> {
-  previewName.value = item.fileName;
+  const request = ++previewRequest;
+  clearPreviewUrl();
+  previewItem.value = item;
   previewError.value = null;
   previewLoading.value = true;
-  previewOpen.value = true;
   try {
     const { blob } = await attachmentApi.fetch(item.attachmentId, true);
-    if (previewUrl.value) {
-      URL.revokeObjectURL(previewUrl.value);
+    if (request !== previewRequest) return;
+    if (!isImage(blob.type)) {
+      onPreviewImageError();
+      return;
     }
     previewUrl.value = URL.createObjectURL(blob);
   } catch (ex) {
-    previewError.value = errorMessage(ex);
+    if (request === previewRequest) previewError.value = `预览失败：${errorMessage(ex)}`;
   } finally {
-    previewLoading.value = false;
+    if (request === previewRequest) previewLoading.value = false;
   }
 }
 
-function closePreview(): void {
-  previewOpen.value = false;
+function clearPreviewUrl(): void {
   if (previewUrl.value) {
     URL.revokeObjectURL(previewUrl.value);
     previewUrl.value = null;
   }
 }
+
+function onPreviewImageError(): void {
+  clearPreviewUrl();
+  previewError.value = "无法显示这张图片。你可以下载原件查看。";
+}
+
+function closePreview(): void {
+  previewRequest++;
+  previewItem.value = null;
+  clearPreviewUrl();
+}
+
+onBeforeUnmount(closePreview);
 </script>
 
 <template>
@@ -208,8 +227,8 @@ function closePreview(): void {
       @change="onFileChange"
     />
 
-    <p v-if="!canUpload" class="att__hint">
-      <AppIcon name="info" :size="14" /> 当前账号没有 <code>attachment:upload</code> 权限，只能查看已有附件。
+    <p v-if="!canUpload && !hideHints" class="att__hint">
+      <AppIcon name="info" :size="14" /> 当前账号可以查看附件，无法上传。
     </p>
 
     <!-- 上传状态：aria-live 保证读屏能听到"上传中/成功/失败" -->
@@ -221,10 +240,11 @@ function closePreview(): void {
       <AppIcon name="alert" :size="14" /> {{ uploadError }}
       <button v-if="canUpload" type="button" class="att__retry" @click="pickFile">重新选择文件</button>
     </p>
+    <p v-if="downloadError && !previewItem" class="att__error" role="alert">{{ downloadError.message }}</p>
 
-    <EmptyState v-if="sorted.length === 0" icon="file" :title="emptyText" description="上传后会显示在这里，可预览图片或下载原件。" />
+    <EmptyState v-if="sorted.length === 0 && !hideHints" icon="file" :title="emptyText" description="上传后会显示在这里，可预览图片或下载原件。" />
 
-    <ul v-else class="att__list">
+    <ul v-else-if="sorted.length" class="att__list">
       <li v-for="item in sorted" :key="item.attachmentId" class="att__row">
         <span class="att__badge" aria-hidden="true">{{ typeLabel(item) }}</span>
         <div class="att__main">
@@ -235,12 +255,23 @@ function closePreview(): void {
           </p>
         </div>
         <div class="att__actions">
-          <AppButton v-if="isImage(item)" variant="ghost" size="sm" icon="external" @click="preview(item)">预览</AppButton>
+          <AppButton
+            v-if="isImage(item.contentType)"
+            variant="ghost"
+            size="sm"
+            icon="external"
+            :aria-label="`预览 ${item.fileName}`"
+            @click="preview(item)"
+          >
+            预览
+          </AppButton>
           <AppButton
             variant="ghost"
             size="sm"
             icon="file"
             :loading="downloadingId === item.attachmentId"
+            :aria-label="`下载 ${item.fileName}`"
+            :aria-disabled="downloadingId !== null || undefined"
             @click="download(item)"
           >
             下载
@@ -249,10 +280,32 @@ function closePreview(): void {
       </li>
     </ul>
 
-    <AppModal :open="previewOpen" :title="previewName" description="只读预览；原件请用「下载」保存。" size="lg" @close="closePreview">
+    <AppModal :open="previewItem !== null" :title="previewItem?.fileName ?? ''" size="lg" @close="closePreview">
       <p v-if="previewLoading" role="status" aria-live="polite">正在加载图片…</p>
       <p v-else-if="previewError" class="att__error" role="alert">{{ previewError }}</p>
-      <img v-else-if="previewUrl" class="att__preview" :src="previewUrl" :alt="`附件预览：${previewName}`" />
+      <img
+        v-else-if="previewUrl && previewItem"
+        class="att__preview"
+        :src="previewUrl"
+        :alt="`附件预览：${previewItem.fileName}`"
+        @error="onPreviewImageError"
+      />
+      <p v-if="downloadError && downloadError.attachmentId === previewItem?.attachmentId" class="att__error" role="alert">
+        {{ downloadError.message }}
+      </p>
+      <template #footer>
+        <AppButton
+          v-if="previewItem"
+          variant="secondary"
+          size="sm"
+          icon="file"
+          :aria-disabled="downloadingId !== null || undefined"
+          :aria-busy="downloadingId === previewItem.attachmentId || undefined"
+          @click="download(previewItem)"
+        >
+          {{ downloadingId === previewItem.attachmentId ? "正在下载…" : "下载原件" }}
+        </AppButton>
+      </template>
     </AppModal>
   </section>
 </template>
@@ -262,7 +315,7 @@ function closePreview(): void {
 .att--embedded { gap: var(--space-3); }
 .att__embedded-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
 .att__embedded-title { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text); }
-.att__hint { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-6); color: var(--color-text-tertiary); font-size: var(--text-xs); }
+.att__hint { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-6); color: var(--color-text-secondary); font-size: var(--text-xs); }
 .att__status,
 .att__ok,
 .att__error { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-6); font-size: var(--text-xs); }
@@ -272,14 +325,13 @@ function closePreview(): void {
 .att__retry { border: none; background: none; color: var(--color-primary); font-size: var(--text-xs); text-decoration: underline; }
 .att__list { display: flex; flex-direction: column; }
 .att__row { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-6); border-top: var(--border-default); flex-wrap: wrap; }
-.att__badge { flex: 0 0 auto; min-width: 44px; padding: 2px 6px; border: 1px solid var(--color-border); border-radius: var(--radius-xs); background: var(--color-surface-sunken); color: var(--color-text-tertiary); font-size: 10px; text-align: center; }
+.att__badge { flex: 0 0 auto; padding: var(--space-1) var(--space-2); border: var(--border-default); border-radius: var(--radius-xs); background: var(--color-surface-sunken); color: var(--color-text-secondary); font-size: var(--text-xs); text-align: center; }
 .att__main { min-width: 0; flex: 1; }
 .att__name { font-size: var(--text-sm); color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.att__meta { margin-top: 2px; color: var(--color-text-tertiary); font-size: 10px; }
+.att__meta { margin-top: var(--space-1); color: var(--color-text-secondary); font-size: var(--text-xs); }
 .att__staged { margin-left: var(--space-2); color: var(--color-warning); }
 .att__actions { display: flex; gap: var(--space-1); margin-left: auto; }
 .att__preview { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--radius-sm); background: var(--color-surface-sunken); }
-code { background: var(--color-surface-sunken); padding: 1px 4px; border-radius: var(--radius-xs); }
 @media (max-width: 720px) {
   .att__row { align-items: flex-start; }
   .att__actions { margin-left: 0; width: 100%; justify-content: flex-end; }

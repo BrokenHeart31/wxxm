@@ -2,19 +2,22 @@ package com.wxxm.service.order;
 
 import com.wxxm.common.ApiCode;
 import com.wxxm.common.JsonBody;
+import com.wxxm.common.JsonSupport;
 import com.wxxm.common.PageQuery;
 import com.wxxm.common.PhoneMasker;
 import com.wxxm.common.RequestIds;
 import com.wxxm.common.TimeFormats;
 import com.wxxm.common.audit.AuditActor;
-import com.wxxm.common.exception.ActiveOrderExistsException;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.BusinessException;
 import com.wxxm.common.exception.ConflictException;
+import com.wxxm.common.exception.NotFoundException;
 import com.wxxm.domain.order.OrderStateMachine;
 import com.wxxm.domain.order.OrderStatus;
 import com.wxxm.entity.ApprovalRecord;
 import com.wxxm.entity.Customer;
+import com.wxxm.domain.device.DeviceKind;
+import com.wxxm.domain.device.DeviceModelCatalog;
 import com.wxxm.entity.Device;
 import com.wxxm.entity.DiagnosisRevision;
 import com.wxxm.entity.OrderStatusLog;
@@ -97,7 +100,7 @@ public class OrderService {
             "sourceOrderId", "sourceCaseId", "requestId");
     private static final Set<String> CUSTOMER_ALLOWED = Set.of("name", "phone", "type");
     private static final Set<String> DEVICE_ALLOWED = Set.of(
-            "brand", "model", "sn", "purchaseDate", "purchaseChannel", "warrantyMonths");
+            "brand", "model", "sn", "purchaseDate", "purchaseChannel", "warrantyMonths", "deviceKind");
     /** `PATCH` 允许的字段（客户信息字段不存在 → 传了就是 400）。 */
     private static final Set<String> PATCH_ALLOWED = Set.of(
             "expectedVersion", "faultDesc", "device", "appendAttachmentIds", "requestId");
@@ -108,6 +111,7 @@ public class OrderService {
     private final OrderNoGenerator orderNoGenerator;
     private final OrderActionGuard actionGuard;
     private final OrderAccessGuard accessGuard;
+    private final DeviceOrderGuard deviceOrderGuard;
     private final CustomerService customerService;
     private final DeviceService deviceService;
     private final CustomerMapper customerMapper;
@@ -131,6 +135,7 @@ public class OrderService {
                         OrderNoGenerator orderNoGenerator,
                         OrderActionGuard actionGuard,
                         OrderAccessGuard accessGuard,
+                        DeviceOrderGuard deviceOrderGuard,
                         CustomerService customerService,
                         DeviceService deviceService,
                         CustomerMapper customerMapper,
@@ -153,6 +158,7 @@ public class OrderService {
         this.orderNoGenerator = orderNoGenerator;
         this.actionGuard = actionGuard;
         this.accessGuard = accessGuard;
+        this.deviceOrderGuard = deviceOrderGuard;
         this.customerService = customerService;
         this.deviceService = deviceService;
         this.customerMapper = customerMapper;
@@ -197,6 +203,7 @@ public class OrderService {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_ORDER_CREATE, idemKey,
                 "POST", "/api/orders", rawBody, "repair_order");
         if (ticket.replay()) {
+            accessGuard.requireWrite(accessGuard.requireExisting(ticket.resourceId()), principal);
             return ticket.replayData();
         }
         JsonNode root = JsonBody.object(rawBody);
@@ -233,13 +240,14 @@ public class OrderService {
                 JsonBody.str(deviceNode, "sn"),
                 JsonBody.dateOrNull(deviceNode, "purchaseDate"),
                 JsonBody.str(deviceNode, "purchaseChannel"),
-                JsonBody.intOrNull(deviceNode, "warrantyMonths"));
+                JsonBody.intOrNull(deviceNode, "warrantyMonths"),
+                DeviceKind.parse(JsonBody.str(deviceNode, "deviceKind")));
 
         // 「一机一单」：同一台设备同时只能有一张未结束的工单（ADR-0090 / R115）。
         // 顺序很重要——先锁设备行，再查活动工单。反过来就是典型的 check-then-insert 竞态：
         // 两个请求都查到"没有活动工单"，然后都插入成功。
         // 锁住设备行后，第二个请求会在这一行上等第一个事务提交，再查时就能看到刚插入的单。
-        requireNoActiveOrder(device.id);
+        deviceOrderGuard.requireNoActiveOrder(device.id, principal);
 
         String faultDesc = JsonBody.requiredStr(root, "faultDesc", 1000);
 
@@ -289,37 +297,6 @@ public class OrderService {
                 OrderStateMachine.allowedActionCodes(OrderStatus.RECEIVED));
         actionGuard.succeed(ticket, response, "repair_order", order.id);
         return response;
-    }
-
-    /**
-     * 断言这台设备没有未结束的工单（`ADR-0090` / `R115`）。
-     *
-     * <p><b>并发语义</b>：本方法在 {@code create} 的事务内先对 `device` 行取 `FOR UPDATE`，
-     * 再查 `repair_order`。同一设备的两个并发建单会在设备行上串行化：
-     * 后到者阻塞到先到者提交，随后一定能查到先到者插入的工单并拒绝。
-     *
-     * <p><b>为什么不是"先查后插"</b>：那样两个请求都能查到 0 行，然后双双插入成功——
-     * 这正是 R115 想解决的重复工单。
-     *
-     * <p><b>为什么不加唯一索引</b>：历史数据里已有两张同设备活动工单（审计见
-     * `db/verify/duplicate-active-orders.sql` 的输出），直接加唯一键会让迁移失败；
-     * 唯一的替代是"迁移时自动撤掉其中一张"，那等于用 DDL 改业务事实。见 ADR-0090 §4。
-     *
-     * @param deviceId 设备 id
-     * @throws ActiveOrderExistsException 已有未结束工单（409 + `ACTIVE_ORDER_EXISTS`）
-     */
-    private void requireNoActiveOrder(Long deviceId) {
-        Device locked = deviceMapper.lockActiveById(deviceId);
-        if (locked == null) {
-            // 设备刚被并发软删：当作参数问题，避免把 NPE 抛成 500
-            throw new BadRequestException("设备不存在或已删除");
-        }
-        RepairOrder active = repairOrderMapper.findActiveByDeviceId(deviceId);
-        if (active != null) {
-            OrderStatus status = OrderStatus.of(active.status);
-            throw new ActiveOrderExistsException(active.id, active.orderNo, status.getCode(),
-                    status.getLabel());
-        }
     }
 
     private void validateSourceOrder(Long sourceOrderId, Long customerId) {
@@ -532,6 +509,10 @@ public class OrderService {
         if (device != null) {
             OrderDetailVO.DeviceView view = new OrderDetailVO.DeviceView();
             view.deviceId = device.id;
+            view.deviceKind = device.deviceKind;
+            if (!customerView && principal.perms() != null && principal.perms().contains("device:read")) {
+                view.structureKind = DeviceModelCatalog.structureKind(device.deviceKind, device.brand, device.model);
+            }
             view.brand = device.brand;
             view.model = device.model;
             view.sn = device.sn;
@@ -545,6 +526,7 @@ public class OrderService {
             DiagnosisRevision revision = diagnosisRevisionMapper.findById(order.currentDiagnosisRevisionId);
             if (revision != null) {
                 vo.currentDiagnosis = toDiagnosisView(revision);
+                if (!customerView) vo.currentDiagnosis.symptom = revision.symptom;
             }
         }
         QuoteVersion currentQuote = order.currentQuoteVersionId == null
@@ -818,35 +800,45 @@ public class OrderService {
      * @return 分页结果
      */
     public PageResult<TimelineItem> timeline(Long orderId, long current, long size, List<String> eventTypes,
-                                             AuthPrincipal principal) {
+                                             String action, AuthPrincipal principal) {
         PageQuery page = PageQuery.of(current, size);
         RepairOrder order = accessGuard.requireExisting(orderId);
         accessGuard.requireRead(order, principal);
+        if (action != null && !action.matches("[A-Z][A-Z0-9_]{0,31}")) {
+            throw new BadRequestException("流水动作代码无效");
+        }
         List<Integer> types = parseEventTypes(eventTypes);
-        long total = orderStatusLogMapper.countPage(orderId, types);
+        long total = orderStatusLogMapper.countPage(orderId, types, action);
         if (total == 0) {
             return PageResult.of(List.of(), 0L, current, size);
         }
-        List<OrderStatusLog> rows = orderStatusLogMapper.findPage(orderId, types, page.offset(), (int) size);
+        List<OrderStatusLog> rows = orderStatusLogMapper.findPage(orderId, types, action, page.offset(), (int) size);
         // 一次 IN 查询解析整页的显示名（ADR-0065 / T-P315）：不做逐行查询，也不改写 operator 原值
         Map<Long, StaffDirectory.StaffRef> staff =
                 staffDirectory.resolveByActors(rows.stream().map(r -> r.operator).toList());
+        boolean internalWarranty = principal.isStaff() && !AttachmentVisibilityPolicy.isFinanceOnly(principal);
         List<TimelineItem> records = rows.stream()
-                .map(r -> toTimelineItem(r, staff))
+                .map(r -> toTimelineItem(r, staff, internalWarranty))
                 .toList();
         return PageResult.of(records, total, current, size);
     }
 
-    private static TimelineItem toTimelineItem(OrderStatusLog row, Map<Long, StaffDirectory.StaffRef> staff) {
+    private static TimelineItem toTimelineItem(OrderStatusLog row, Map<Long, StaffDirectory.StaffRef> staff,
+                                                boolean internalWarranty) {
         Long staffId = StaffDirectory.parseStaffId(row.operator);
         StaffDirectory.StaffRef ref = staffId == null ? null : staff.get(staffId);
+        boolean warranty = OrderStatusLogWriter.ACTION_WARRANTY_DECISION.equals(row.action);
+        JsonNode diff = warranty && internalWarranty ? JsonSupport.readTree(row.fieldDiff) : null;
+        TimelineItem.WarrantyChange change = diff != null && diff.path("from").isInt() && diff.path("to").isInt()
+                ? new TimelineItem.WarrantyChange(diff.path("from").asInt(), diff.path("to").asInt(),
+                        JsonBody.arrayOrEmpty(diff, "evidenceAttachmentIds").stream().map(JsonNode::asLong).toList()) : null;
         return new TimelineItem(row.id == null ? 0 : row.id,
                 row.eventType == null ? 0 : row.eventType,
                 eventTypeLabel(row.eventType),
-                row.action, row.fromStatus, row.toStatus, row.reason, row.operator,
+                row.action, row.fromStatus, row.toStatus, warranty && !internalWarranty ? null : row.reason, row.operator,
                 ref == null ? null : ref.displayName(),
                 ref == null ? null : ref.active(),
-                TimeFormats.iso(row.operatedAt), row.requestId);
+                TimeFormats.iso(row.operatedAt), row.requestId, change);
     }
 
     /**
@@ -920,7 +912,9 @@ public class OrderService {
         }
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
 
-        RepairOrder order = accessGuard.requireExisting(orderId);
+        // 与故障部件写入保持 order -> device -> fault_part 的锁顺序。
+        RepairOrder order = repairOrderMapper.lockById(orderId);
+        if (order == null) throw new NotFoundException("工单不存在");
         accessGuard.requireWrite(order, principal);
         OrderStatus current = OrderStatus.of(order.status);
         if (current.isTerminal()) {
@@ -944,6 +938,7 @@ public class OrderService {
         String brand = null;
         String model = null;
         String sn = null;
+        DeviceKind deviceKind = null;
         LocalDate purchaseDate = null;
         String purchaseChannel = null;
         Integer warrantyMonths = null;
@@ -952,6 +947,7 @@ public class OrderService {
             boolean s10 = current == OrderStatus.RECEIVED;
             brand = s10 ? JsonBody.str(deviceNode, "brand") : null;
             model = JsonBody.str(deviceNode, "model");
+            deviceKind = DeviceKind.parse(JsonBody.str(deviceNode, "deviceKind"));
             sn = JsonBody.str(deviceNode, "sn");
             purchaseDate = s10 ? JsonBody.dateOrNull(deviceNode, "purchaseDate") : null;
             purchaseChannel = s10 ? JsonBody.str(deviceNode, "purchaseChannel") : null;
@@ -964,12 +960,36 @@ public class OrderService {
             if (!s10) {
                 // S20 改设备必须持 device:write
                 requirePermission(principal, "device:write");
-            } else if (sn != null) {
+            } else if (sn != null || deviceKind != null) {
                 requirePermission(principal, "device:write");
             }
         }
 
-        // 先把 repair_order 的条件更新做掉（拿版本锁，0 行 → 4106）
+        if (!java.util.Objects.equals(order.version, expectedVersion)) {
+            throw ConflictException.staleVersion(order.version);
+        }
+
+        // 历史设备形态不允许被覆盖。先取得设备锁并检查前置，再做任何写入。
+        Device previous = null;
+        boolean kindChanged = false;
+        if (deviceNode != null) {
+            previous = deviceMapper.lockActiveById(order.deviceId);
+            if (previous == null) throw new NotFoundException("设备不存在");
+            boolean modelChanged = (brand != null || model != null) && !DeviceModelCatalog.sameModel(
+                    previous.brand, previous.model, brand == null ? previous.brand : brand,
+                    model == null ? previous.model : model);
+            kindChanged = deviceKind != null && deviceKind != previous.deviceKind;
+            if (kindChanged && faultPartMapper.findAnyIdByDevice(order.deviceId) != null) {
+                throw new BusinessException(ApiCode.PRECONDITION_FAILED,
+                        "该设备已有故障部件记录，请联系服务经理核对档案并保留历史记录。");
+            }
+            if ((modelChanged || kindChanged) && repairOrderMapper.hasQuoteOrPartMovement(orderId)) {
+                throw new BusinessException(ApiCode.PRECONDITION_FAILED,
+                        "本单已有报价或配件记录。请联系服务经理核对设备资料和现有记录。");
+            }
+        }
+
+        // 条件更新仍校验客户端版本（0 行 → 4106）
         String actor = AuditActor.current();
         List<String> changedFields = new ArrayList<>();
         RepairOrderUpdate update = new RepairOrderUpdate();
@@ -990,11 +1010,17 @@ public class OrderService {
 
         if (deviceNode != null) {
             try {
-                deviceMapper.patchDevice(order.deviceId, brand, model, sn, purchaseDate, purchaseChannel,
+                deviceMapper.patchDevice(order.deviceId, brand, model, sn, deviceKind, purchaseDate, purchaseChannel,
                         warrantyMonths, actor);
             } catch (org.springframework.dao.DataIntegrityViolationException duplicate) {
                 // sn 撞 uk_device_sn → 4103（契约 §5 ⑤）
                 throw new BusinessException(ApiCode.PRECONDITION_FAILED, "设备序列号已被其它设备占用");
+            }
+            if (kindChanged) {
+                changedFields.add("device.deviceKind");
+                logWriter.writeFieldChange(orderId, OrderStatusLogWriter.ACTION_FIELD_UPDATE, current,
+                        "device.deviceKind", previous.deviceKind == null ? null : previous.deviceKind.name(),
+                        deviceKind.name(), requestId);
             }
             if (brand != null) {
                 changedFields.add("device.brand");

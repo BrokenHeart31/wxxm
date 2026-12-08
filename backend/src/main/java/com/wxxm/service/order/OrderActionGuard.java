@@ -92,7 +92,7 @@ public class OrderActionGuard {
      * @param replay     是否回放
      * @param replayData 回放的首次响应 `data`（已从 `response_body` 反序列化）
      */
-    public record Ticket(Long recordId, boolean replay, Object replayData) {
+    public record Ticket(Long recordId, boolean replay, Object replayData, Long resourceId) {
     }
 
     /**
@@ -126,7 +126,7 @@ public class OrderActionGuard {
         IdempotencyRecord fresh = newRecord(scope, idemKey, requestHash, resourceType);
         try {
             idempotencyMapper.insertProcessing(fresh);
-            return new Ticket(fresh.id, false, null);
+            return new Ticket(fresh.id, false, null, null);
         } catch (DataIntegrityViolationException duplicate) {
             // 同键已存在（或窗口已过）：回读后按 §5.4 分支处理，不把 1062 直接抛给用户
             return resolveExisting(scope, idemKey, requestHash, fresh);
@@ -138,13 +138,13 @@ public class OrderActionGuard {
         if (existing == null) {
             // 记录刚被清理任务删掉：重试一次插入
             idempotencyMapper.insertProcessing(fresh);
-            return new Ticket(fresh.id, false, null);
+            return new Ticket(fresh.id, false, null, null);
         }
         if (Boolean.TRUE.equals(existing.expired)) {
             // 去重窗口已过：删旧行后重新插入，视为全新请求（api-spec §5.4 第 4 行）
             idempotencyMapper.deleteById(existing.id);
             idempotencyMapper.insertProcessing(fresh);
-            return new Ticket(fresh.id, false, null);
+            return new Ticket(fresh.id, false, null, null);
         }
         IdempotencyService.Decision decision =
                 idempotencyService.decide(existing.requestHash, existing.status, requestHash);
@@ -157,12 +157,12 @@ public class OrderActionGuard {
             }
         }
         return switch (decision) {
-            case REPLAY -> new Ticket(existing.id, true, JsonSupport.fromJson(existing.responseBody));
+            case REPLAY -> new Ticket(existing.id, true, JsonSupport.fromJson(existing.responseBody), existing.resourceId);
             case IN_PROGRESS -> throw new IdempotencyInProgressException("相同的请求正在处理中，请 1 秒后重试");
             case KEY_REUSED -> throw new KeyReusedException("Idempotency-Key 已用于不同的请求体，请换用新键");
             case NEW -> {
                 idempotencyMapper.insertProcessing(fresh);
-                yield new Ticket(fresh.id, false, null);
+                yield new Ticket(fresh.id, false, null, null);
             }
         };
     }

@@ -94,7 +94,7 @@ async function submit(): Promise<void> {
     emit("submitted");
     emit("close");
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "未发现故障结案", write: true });
   } finally {
     submitting.value = false;
   }

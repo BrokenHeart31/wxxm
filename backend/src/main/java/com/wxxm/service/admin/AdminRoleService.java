@@ -30,7 +30,7 @@ import java.util.TreeSet;
  * <p><b>为什么改授权必须连带"令牌失效"</b>：JWT 里的 `perms` 是签发那一刻的快照，
  * 最长 30 分钟不变。只改 `sys_role_menu` 而不换代次，会出现"页面显示权限已收回，
  * 对方仍能操作"的假象——这是比"不能改"更危险的状态。因此本类每次改写都在**同一事务**里
- * `sys_role.auth_version + 1`，由 `AccountStatusChecker` 在下一次请求比对（≤3s）。
+ * `sys_role.auth_version + 1`，由 `AccountStatusChecker` 在下一次受保护请求实时比对。
  *
  * <p><b>五条守卫</b>（每条都有对应测试）：
  * <ol>

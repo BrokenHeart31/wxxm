@@ -41,7 +41,8 @@ public interface AfterSalesCaseMapper {
     String LIST_COLUMNS = "c.id AS caseId, c.case_no AS caseNo, c.order_id AS orderId, c.type AS type, "
             + "c.status AS status, c.reason AS reason, c.refund_amount AS refundAmount, "
             + "c.opened_at AS openedAt, c.closed_at AS closedAt, c.new_order_id AS newOrderId, "
-            + "c.active_case AS activeFlag";
+            + "c.active_case AS activeFlag, c.created_by AS createdBy, "
+            + "approval.id AS refundApprovalId, approval.decision AS refundApprovalDecision";
 
     /** 列表过滤条件（`page` 与 `countPage` 共用一份字面量，防两处漂移）。 */
     String LIST_WHERE = """
@@ -66,6 +67,9 @@ public interface AfterSalesCaseMapper {
     @Select("SELECT " + COLUMNS + " FROM after_sales_case WHERE id = #{id}")
     AfterSalesCase findEntityById(@Param("id") Long id);
 
+    @Select("SELECT " + COLUMNS + " FROM after_sales_case WHERE id = #{id} FOR UPDATE")
+    AfterSalesCase lockEntityById(@Param("id") Long id);
+
     /**
      * 按主键读取投影行（`ApprovalService` 的退款审批前置、`OrderService` 的 `sourceCaseId` 校验用）。
      *
@@ -74,6 +78,9 @@ public interface AfterSalesCaseMapper {
      */
     @Select("SELECT " + ROW_COLUMNS + " FROM after_sales_case WHERE id = #{id}")
     AfterSalesCaseRow findById(@Param("id") Long id);
+
+    @Select("SELECT " + ROW_COLUMNS + " FROM after_sales_case WHERE id = #{id} FOR UPDATE")
+    AfterSalesCaseRow lockById(@Param("id") Long id);
 
     /**
      * 统计同单同类型的**活跃**事件数（`status IN (1,2,3)`，与 `uk_asc_active` 同一集合）。
@@ -155,6 +162,9 @@ public interface AfterSalesCaseMapper {
      */
     @Select("<script>SELECT " + LIST_COLUMNS
             + " FROM after_sales_case c JOIN repair_order o ON o.id = c.order_id"
+            + " LEFT JOIN approval_record approval ON approval.id = ("
+            + "   SELECT a.id FROM approval_record a WHERE c.type = 2 AND a.biz_type = 3 AND a.biz_id = c.id"
+            + "   ORDER BY (a.id = c.approval_id) DESC, a.decision ASC, a.id DESC LIMIT 1)"
             + LIST_WHERE
             + " ORDER BY c.id DESC LIMIT #{size} OFFSET #{offset}</script>")
     List<CaseListItem> page(@Param("orderId") Long orderId,

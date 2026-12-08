@@ -49,7 +49,10 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public R<Void> logout(@AuthenticationPrincipal AuthPrincipal principal, HttpServletRequest http) {
+    public R<Void> logout(@AuthenticationPrincipal AuthPrincipal principal,
+                          @RequestBody(required = false) String rawBody, HttpServletRequest http) {
+        com.wxxm.common.JsonBody.rejectUnknown(com.wxxm.common.JsonBody.object(rawBody),
+                java.util.Set.of(), "请求体");
         authService.logout(principal, clientIp(http));
         return R.ok();
     }

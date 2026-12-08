@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assistantModeLabel } from "@/utils/format";
 import { computed, ref } from "vue";
 import { RouterLink } from "vue-router";
 import type { AssistantAdoption, AssistantAnalysis, AssistantItem } from "@/api/assistant";
@@ -40,7 +41,7 @@ const ANSWER_TYPE_META: Record<string, { tone: string; icon: string }> = {
 };
 
 const CONFIDENCE_LABEL: Record<string, string> = { low: "低", medium: "中", high: "高" };
-const MODE_LABEL: Record<string, string> = { LOCAL_ONLY: "仅本地", CLOUD_ONLY: "仅云端", AUTO: "自动" };
+
 
 const expandedCitations = ref<Set<string>>(new Set());
 
@@ -242,7 +243,7 @@ const costText = computed(() => {
       <p class="answer__gen">
         模型 {{ analysis.generation.model }}
         <template v-if="analysis.generation.modelRevision">（{{ analysis.generation.modelRevision.slice(0, 19) }}）</template>
-        · {{ MODE_LABEL[analysis.generation.routingMode] ?? analysis.generation.routingMode }}
+        · {{ assistantModeLabel(analysis.generation.routingMode) }}
         <template v-if="analysis.generation.fallbackUsed"> · 已降级（{{ analysis.generation.fallbackReason }}）</template>
         · 上下文 {{ analysis.generation.contextChunks }} 片段
         · 置信度 {{ analysis.confidence ? CONFIDENCE_LABEL[analysis.confidence] ?? analysis.confidence : "—" }}

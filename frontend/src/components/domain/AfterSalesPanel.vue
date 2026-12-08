@@ -47,11 +47,13 @@ const draft = reactive<{ type: CaseType; reason: string; refundAmount: string }>
 });
 
 const acting = ref<AfterSalesCaseView | null>(null);
-const actionKind = ref<"START" | "WAIT" | "RESUME" | "CLOSE" | "REJECT" | null>(null);
+type CaseOperation = "START" | "WAIT" | "RESUME" | "CLOSE" | "REJECT" | "APPROVED" | "REJECTED";
+const actionKind = ref<CaseOperation | null>(null);
 const actionOpen = ref(false);
 const actionReason = ref("");
 const actionNote = ref("");
-const actionApprovalId = ref("");
+const approvalOperation = computed(() => actionKind.value === "APPROVED" || actionKind.value === "REJECTED");
+const modalError = ref<string | null>(null);
 
 const typeOptions: Array<{ value: CaseType; label: string }> = [
   { value: "REWORK", label: "返修（关闭时派生新工单）" },
@@ -61,7 +63,6 @@ const typeOptions: Array<{ value: CaseType; label: string }> = [
 ];
 
 const needsRefundPermission = computed(() => draft.type === "REFUND");
-const activeCases = computed(() => cases.value.filter((item) => item.isActive));
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -69,7 +70,7 @@ async function load(): Promise<void> {
   try {
     cases.value = await afterSalesApi.listByOrder(props.orderId);
   } catch (caught) {
-    loadError.value = errorMessage(caught);
+    loadError.value = errorMessage(caught, { operation: "加载售后记录" });
   } finally {
     loading.value = false;
   }
@@ -124,18 +125,18 @@ async function createCase(): Promise<void> {
     await load();
     emit("refresh");
   } catch (caught) {
-    error.value = `创建售后事件失败：${errorMessage(caught)}`;
+    error.value = errorMessage(caught, { operation: "创建售后事件", write: true });
   } finally {
     submitting.value = false;
   }
 }
 
-function askAction(target: AfterSalesCaseView, kind: "START" | "WAIT" | "RESUME" | "CLOSE" | "REJECT"): void {
+function askAction(target: AfterSalesCaseView, kind: CaseOperation): void {
   acting.value = target;
   actionKind.value = kind;
   actionReason.value = "";
   actionNote.value = "";
-  actionApprovalId.value = "";
+  modalError.value = null;
   error.value = null;
   actionOpen.value = true;
 }
@@ -146,28 +147,35 @@ async function runAction(): Promise<void> {
   if (!target || !kind) {
     return;
   }
-  if (kind === "REJECT" && !actionReason.value.trim()) {
-    error.value = "拒绝必须填写原因";
+  if ((kind === "REJECT" || kind === "REJECTED") && !actionReason.value.trim()) {
+    modalError.value = "请填写拒绝原因";
     return;
   }
   if (kind === "CLOSE" && !actionNote.value.trim()) {
-    error.value = "关闭必须填写结论";
+    modalError.value = "关闭必须填写结论";
     return;
   }
-  if (kind === "CLOSE" && target.type === "REFUND" && !actionApprovalId.value.trim()) {
-    error.value = "关闭退款事件必须填写已通过的审批 id（由财务在审批端点创建）";
+  if (kind === "CLOSE" && target.type === "REFUND" && !target.approvedRefundId) {
+    modalError.value = "退款审批通过后可结案";
     return;
   }
   submitting.value = true;
-  error.value = null;
+  modalError.value = null;
   try {
+    if (kind === "APPROVED" || kind === "REJECTED") {
+      await afterSalesApi.decideRefund(target.caseId, kind, actionReason.value.trim());
+      actionOpen.value = false;
+      ui.pushToast("success", kind === "APPROVED" ? "退款审批已通过" : "退款审批已驳回");
+      await load();
+      return;
+    }
     const result = await afterSalesApi.act(
       target.caseId,
       {
         action: kind,
         reason: kind === "REJECT" ? actionReason.value.trim() : undefined,
         closeNote: kind === "CLOSE" ? actionNote.value.trim() : undefined,
-        approvalId: kind === "CLOSE" && target.type === "REFUND" ? Number(actionApprovalId.value) : undefined,
+        approvalId: kind === "CLOSE" ? target.approvedRefundId ?? undefined : undefined,
         requestId: newRequestId()
       },
       newIdempotencyKey()
@@ -178,7 +186,7 @@ async function runAction(): Promise<void> {
     await load();
     emit("refresh");
   } catch (caught) {
-    error.value = `流转失败：${errorMessage(caught)}`;
+    modalError.value = errorMessage(caught, { operation: approvalOperation.value ? "提交退款审批" : "更新售后进度", write: true });
   } finally {
     submitting.value = false;
   }
@@ -190,9 +198,6 @@ async function runAction(): Promise<void> {
     <div class="card-header">
       <div>
         <h2 class="card-title">售后事件</h2>
-        <p class="card-subtitle">
-          已交付/已取消单的返修、退款、投诉、质保争议。事件独立流转，<strong>不改变原工单状态</strong>。
-        </p>
       </div>
       <AppButton
         v-if="canCreate"
@@ -206,12 +211,9 @@ async function runAction(): Promise<void> {
     </div>
 
     <p v-if="!orderTerminal" class="hint hint--warn">
-      只有已交付或已取消的工单才能开售后事件；当前工单尚未到终态。
+      工单交付或取消后可登记售后事件。
     </p>
-    <p v-else-if="!canCreate" class="hint">当前角色无创建权限（需 `after_sales:create`）。</p>
-    <p v-if="activeCases.length > 0" class="hint">
-      活跃事件 {{ activeCases.length }} 起：同一工单同类型同时只允许一条活跃事件。
-    </p>
+    <p v-else-if="!canCreate" class="hint">如需登记售后，请联系具备登记权限的同事。</p>
 
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
 
@@ -236,7 +238,7 @@ async function runAction(): Promise<void> {
         <textarea id="as-reason" v-model="draft.reason" rows="3" maxlength="500" placeholder="客户反馈更换后屏幕仍有闪烁" />
       </FormField>
       <p v-if="needsRefundPermission && !canRefund" class="hint hint--warn">
-        退款事件还需要 `finance:refund` 权限；当前角色没有，提交会被后端拒绝（403）。
+        请联系有退款权限的同事办理。
       </p>
       <div class="as-form__foot">
         <AppButton variant="secondary" size="sm" :disabled="submitting" @click="formOpen = false">取消</AppButton>
@@ -246,7 +248,7 @@ async function runAction(): Promise<void> {
 
     <LoadingState v-if="loading" label="加载售后事件" />
     <p v-else-if="loadError" class="form-error" role="alert">{{ loadError }}</p>
-    <EmptyState v-else-if="cases.length === 0" title="暂无售后事件" description="该工单交付后没有返修/退款/投诉记录。" />
+    <EmptyState v-else-if="cases.length === 0" title="暂无售后事件" />
     <ul v-else class="as-list">
       <li v-for="item in cases" :key="item.caseId" class="as-item" :class="{ 'as-item--active': item.isActive }">
         <div class="as-item__head">
@@ -258,11 +260,21 @@ async function runAction(): Promise<void> {
         </div>
         <p class="as-reason">{{ item.reason }}</p>
         <p v-if="item.newOrderId" class="as-link">已派生新工单 #{{ item.newOrderId }}</p>
+        <p v-if="item.type === 'REFUND' && (item.isActive || item.refundApprovalDecision)" class="hint">
+          {{ item.refundApprovalDecision === 'APPROVED' ? '退款审批已通过' : item.refundApprovalDecision === 'REJECTED' ? '退款审批已驳回' : '等待财务审批' }}
+        </p>
+        <div v-if="item.canDecideRefund" class="as-actions">
+          <AppButton variant="primary" size="sm" @click="askAction(item, 'APPROVED')">通过退款审批</AppButton>
+          <AppButton variant="secondary" size="sm" @click="askAction(item, 'REJECTED')">驳回退款审批</AppButton>
+        </div>
         <div v-if="item.isActive && canHandle" class="as-actions">
           <AppButton v-if="item.status === 'OPEN'" variant="secondary" size="sm" @click="askAction(item, 'START')">受理</AppButton>
           <AppButton v-if="item.status === 'PROCESSING'" variant="secondary" size="sm" @click="askAction(item, 'WAIT')">转待客户</AppButton>
           <AppButton v-if="item.status === 'WAIT_CUSTOMER'" variant="secondary" size="sm" @click="askAction(item, 'RESUME')">客户已回复</AppButton>
-          <AppButton v-if="item.status === 'PROCESSING' || item.status === 'WAIT_CUSTOMER'" variant="primary" size="sm" @click="askAction(item, 'CLOSE')">关闭</AppButton>
+          <template v-if="item.status === 'PROCESSING' || item.status === 'WAIT_CUSTOMER'">
+            <p v-if="item.type === 'REFUND' && !canRefund" class="hint">请联系管理员完成退款结案。</p>
+            <AppButton v-else-if="item.type !== 'REFUND' || item.approvedRefundId" variant="primary" size="sm" @click="askAction(item, 'CLOSE')">关闭</AppButton>
+          </template>
           <AppButton v-if="item.status === 'OPEN' || item.status === 'PROCESSING'" variant="danger" size="sm" @click="askAction(item, 'REJECT')">拒绝</AppButton>
         </div>
       </li>
@@ -270,7 +282,7 @@ async function runAction(): Promise<void> {
 
     <ConfirmDialog
       :open="actionOpen"
-      :title="actionKind === 'CLOSE' ? '关闭售后事件' : actionKind === 'REJECT' ? '拒绝售后事件' : '流转售后事件'"
+      :title="actionKind === 'APPROVED' ? '通过退款审批' : actionKind === 'REJECTED' ? '驳回退款审批' : actionKind === 'CLOSE' ? '关闭售后事件' : actionKind === 'REJECT' ? '拒绝售后事件' : '流转售后事件'"
       :message="acting ? `事件 ${acting.caseNo}（${acting.typeLabel}）` : ''"
       :confirm-label="actionKind === 'CLOSE' ? '确认关闭' : actionKind === 'REJECT' ? '确认拒绝' : '确认'"
       :tone="actionKind === 'REJECT' ? 'danger' : 'primary'"
@@ -278,21 +290,14 @@ async function runAction(): Promise<void> {
       @confirm="runAction"
       @cancel="actionOpen = false"
     >
-      <FormField v-if="actionKind === 'REJECT'" label="拒绝原因" for-id="as-reject" required>
+      <p v-if="modalError" class="form-error" role="alert">{{ modalError }}</p>
+      <FormField v-if="actionKind === 'REJECT' || approvalOperation" :label="actionKind === 'APPROVED' ? '审批说明' : '拒绝原因'" for-id="as-reject" :required="actionKind !== 'APPROVED'">
         <textarea id="as-reject" v-model="actionReason" rows="2" maxlength="500" />
       </FormField>
       <FormField v-if="actionKind === 'CLOSE'" label="关闭结论" for-id="as-close" required>
         <textarea id="as-close" v-model="actionNote" rows="2" maxlength="500" placeholder="已更换配件并回访，客户确认正常" />
       </FormField>
-      <FormField
-        v-if="actionKind === 'CLOSE' && acting?.type === 'REFUND'"
-        label="退款审批 id"
-        for-id="as-approval"
-        required
-        hint="必须是一条已通过的审批（biz_type=3，biz_id=本事件）"
-      >
-        <input id="as-approval" v-model="actionApprovalId" type="text" inputmode="numeric" />
-      </FormField>
+      <p v-if="actionKind === 'CLOSE' && acting?.type === 'REFUND'" class="hint">本次结案将引用已通过的退款审批。</p>
       <p v-if="actionKind === 'CLOSE' && acting?.type === 'REWORK'" class="hint">
         关闭返修事件会同时创建一张新工单（状态已受理，`related_order_id` 指向本单）。
       </p>

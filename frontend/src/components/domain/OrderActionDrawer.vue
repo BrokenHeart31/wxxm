@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from "vue";
 import { orderApi } from "@/api/endpoints";
-import { ApiError, NetworkError, errorMessage } from "@/api/errors";
+import { ApiError, errorMessage } from "@/api/errors";
 import type { OrderDetail } from "@/api/types";
 import { buildActionPayload, type ActionMeta } from "@/utils/orderStatus";
 import { newIdempotencyKey, newRequestId } from "@/utils/ids";
@@ -178,20 +178,8 @@ async function doSubmit(): Promise<void> {
     emit("submitted");
   } catch (ex) {
     confirming.value = false;
-    if (ex instanceof ApiError) {
-      stale.value = ex.isStaleVersion || ex.code === 4101 || ex.code === 4102;
-      if (ex.isStaleVersion) {
-        error.value = "订单已被其他操作修改。请刷新详情后重新确认版本，再执行一次。";
-      } else if (ex.isIdempotencyInProgress) {
-        error.value = "相同请求正在处理中，请等待 1 秒后重试。";
-      } else {
-        error.value = ex.message;
-      }
-    } else if (ex instanceof NetworkError) {
-      error.value = ex.message;
-    } else {
-      error.value = errorMessage(ex);
-    }
+    stale.value = ex instanceof ApiError && (ex.isStaleVersion || ex.code === 4101 || ex.code === 4102);
+    error.value = errorMessage(ex, { operation: meta.label, write: true });
   } finally {
     submitting.value = false;
   }

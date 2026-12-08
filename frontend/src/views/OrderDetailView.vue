@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import { RouterLink, useRoute } from "vue-router";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { orderApi, reportApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { ActionCapability, OrderDetail, QuoteVersion, ReportRefView, TimelineItem } from "@/api/types";
 import { actionMeta, stageTabs, statusMeta, type ActionMeta } from "@/utils/orderStatus";
-import { formatDate, formatDateTime, formatMoney, qcResultLabel, quoteStatusLabel, reportStatusLabel, warrantyLabel } from "@/utils/format";
-import { newIdempotencyKey } from "@/utils/ids";
+import { formatDate, formatDateTime, formatMoney, qcResultLabel, quoteStatusLabel, quoteVersionStatusLabel, reportStatusLabel, warrantyLabel } from "@/utils/format";
+import { newIdempotencyKey, newRequestId } from "@/utils/ids";
+import { deviceKindLabel, type DeviceKind } from "@/utils/deviceKind";
 import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import AppButton from "@/components/ui/AppButton.vue";
 import AppDrawer from "@/components/ui/AppDrawer.vue";
+import AppModal from "@/components/ui/AppModal.vue";
+import FormField from "@/components/ui/FormField.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
 import ErrorState from "@/components/ui/ErrorState.vue";
 import LoadingState from "@/components/ui/LoadingState.vue";
@@ -28,7 +31,9 @@ import DeliverDialog from "@/components/domain/DeliverDialog.vue";
 import NffCloseDialog from "@/components/domain/NffCloseDialog.vue";
 import ReportSummary from "@/components/domain/ReportSummary.vue";
 import Device3DPanel from "@/components/domain/Device3DPanel.vue";
+import DeviceKindField from "@/components/domain/DeviceKindField.vue";
 import DiagnosisComposer from "@/components/domain/DiagnosisComposer.vue";
+import WarrantyWorkspace from "@/components/domain/WarrantyWorkspace.vue";
 import { assistantApi, type AssistantAdoption } from "@/api/assistant";
 
 /**
@@ -44,13 +49,13 @@ import { assistantApi, type AssistantAdoption } from "@/api/assistant";
  * <p><b>AI 助手是侧栏而不是独立页</b>：任何分区下都能展开，切换分区不会丢掉对话。
  */
 const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
 const ui = useUiStore();
 
 const orderId = computed(() => Number(route.params.id));
 const loading = ref(true);
 const error = ref<string | null>(null);
-const forbidden = ref(false);
 const detail = ref<OrderDetail | null>(null);
 const timeline = ref<TimelineItem[]>([]);
 const quotes = ref<QuoteVersion[]>([]);
@@ -85,6 +90,10 @@ const moreOpen = ref(false);
 const assistantOpen = ref(false);
 
 const capability = computed(() => detail.value?.capability ?? null);
+const canUpload = computed(() => auth.hasPerm("attachment:upload"));
+const signatureAttachments = computed(() =>
+  (detail.value?.attachments ?? []).filter((item) => item.bizType === 3)
+);
 
 /** 主操作（服务端指定；不可执行时为 null）。 */
 const primaryAction = computed<ActionCapability | null>(() => {
@@ -95,9 +104,20 @@ const primaryAction = computed<ActionCapability | null>(() => {
   return plan.actions.find((item) => item.code === plan.primaryAction && item.enabled) ?? null;
 });
 
-/** 其余动作：收进「更多操作」，包含当前不可执行的（附原因）。 */
+const deliveryPreparation = computed(() => {
+  const action = capability.value?.actions.find((item) => item.code === "DELIVER");
+  if (action?.allowed && action.permitted && !action.enabled &&
+      (canUpload.value || signatureAttachments.value.length > 0)) {
+    return action;
+  }
+  return null;
+});
+
+/** 有权限的其余动作收进「更多操作」，保留业务条件提示。 */
 const secondaryActions = computed<ActionCapability[]>(() =>
-  (capability.value?.actions ?? []).filter((item) => item.code !== primaryAction.value?.code)
+  (capability.value?.actions ?? []).filter((item) =>
+    item.permitted && item.code !== (primaryAction.value ?? deliveryPreparation.value)?.code
+  )
 );
 
 const blockedCount = computed(() => secondaryActions.value.filter((item) => !item.enabled).length);
@@ -113,17 +133,34 @@ const quoteEmptyHint = computed(() => {
 const canReadKnowledge = computed(() => auth.hasPerm("kb:read"));
 const canAssist = computed(() => auth.hasPerm("assistant:use"));
 const canDiagnose = computed(() => auth.hasPerm("diagnosis:write"));
-const canQuoteWrite = computed(() => auth.hasPerm("quote:create"));
+const canReadWarranty = computed(() => auth.isStaff && auth.hasPerm("order:read"));
+const canDecideWarranty = computed(() => auth.hasPerm("order:waiver"));
+const warrantyBlocksDiagnosis = computed(() => detail.value?.statusCode === 20 && detail.value.warrantyStatus === 0);
+
+async function openWarranty(): Promise<void> {
+  tab.value = "work";
+  await nextTick();
+  document.getElementById("warranty-work")?.focus();
+}
+const canQuoteCreate = computed(() => auth.hasPerm("quote:create"));
+const canQuoteSend = computed(() => auth.hasPerm("quote:send"));
 const canQuoteConfirm = computed(() => auth.hasPerm("quote:confirm"));
 const canInspect = computed(() => auth.hasPerm("qc:inspect"));
 const canQcReturn = computed(() => auth.hasPerm("qc:return"));
+const canReadDevice = computed(() => auth.hasPerm("device:read"));
+const canReadParts = computed(() => auth.hasPerm("part:read"));
+const canReadReport = computed(() => auth.hasPerm("report:read"));
+const canIssueReport = computed(() => auth.hasPerm("report:issue"));
 const canPartIssue = computed(() => auth.hasPerm("part:issue"));
 const canPartConsume = computed(() => auth.hasPerm("part:consume"));
 const canPartReturn = computed(() => auth.hasPerm("part:return"));
+const canManageParts = computed(() => canReadParts.value && (
+  canPartIssue.value || canPartConsume.value || canPartReturn.value
+));
+const canCaseRead = computed(() => auth.hasPerm("after_sales:read"));
 const canCaseCreate = computed(() => auth.hasPerm("after_sales:create"));
 const canCaseHandle = computed(() => auth.hasPerm("after_sales:handle"));
 const canRefund = computed(() => auth.hasPerm("finance:refund"));
-const canUpload = computed(() => auth.hasPerm("attachment:upload"));
 const isTerminal = computed(() => detail.value?.statusCode === 70 || detail.value?.statusCode === 80);
 
 /** 设备结构 → 诊断草稿 / 助手的交接状态（nonce 保证重复点击也能再次触发）。 */
@@ -166,7 +203,43 @@ function onDiagnosisSubmitted(): void {
 }
 
 /** 本单已标记的故障部件 id（3D 面板据此高亮与打标）。 */
-const faultPartIds = computed(() => (detail.value?.faultParts ?? []).map((item) => item.partId));
+const faultPartIds = computed(() => (detail.value?.faultParts ?? [])
+  .filter((item) => item.deviceKind === detail.value?.device.deviceKind).map((item) => item.partId));
+const structureKind = computed(() => detail.value?.device.deviceKind ?? detail.value?.device.structureKind);
+const canEditDevice = computed(() => !!detail.value && [10, 20].includes(detail.value.statusCode)
+  && auth.hasPerm("order:update") && auth.hasPerm("device:write"));
+const deviceEditOpen = ref(false);
+const editModel = ref("");
+const editKind = ref<DeviceKind | "">("");
+const editVersion = ref(0);
+const editValid = ref(false);
+const editSaving = ref(false);
+const editError = ref<string | null>(null);
+
+function openDeviceEdit(): void {
+  if (!detail.value) return;
+  editModel.value = detail.value.device.model;
+  editKind.value = detail.value.device.deviceKind ?? "";
+  editVersion.value = detail.value.version;
+  editError.value = null;
+  deviceEditOpen.value = true;
+}
+
+async function saveDeviceEdit(): Promise<void> {
+  if (!detail.value || !editKind.value || !editValid.value || !editModel.value.trim() || editSaving.value) return;
+  editSaving.value = true;
+  editError.value = null;
+  try {
+    await orderApi.updateDevice(detail.value.orderId, { expectedVersion: editVersion.value,
+      device: { model: editModel.value.trim(), deviceKind: editKind.value }, requestId: newRequestId() }, newIdempotencyKey());
+    deviceEditOpen.value = false;
+    await refreshDetail();
+  } catch (caught) {
+    editError.value = errorMessage(caught, { operation: "保存设备资料", write: true });
+  } finally {
+    editSaving.value = false;
+  }
+}
 
 /**
  * 标记 / 取消标记故障部件。
@@ -193,16 +266,12 @@ async function onToggleFaultPart(payload: { partId: string; partName: string; de
     }
     await refreshDetail();
   } catch (ex) {
-    ui.pushToast("danger", "操作失败", errorMessage(ex));
+    ui.pushToast("danger", "故障部件", errorMessage(ex, { operation: "更新故障部件", write: true }));
   }
 }
 
 /**
- * 八个分区。
- *
- * <p>全部是"读"视图（写入口按权限在分区内隐藏），因此这里不按权限过滤 tab：
- * 一个统一的工作台不该因为角色少两个权限就只显示半个导航，那会让用户以为系统坏了。
- * 真正需要权限的入口（诊断录入、质检判定等）由各自的 `can-*` 属性控制。
+ * 售后列表有单独的查询权限。各分区内的写操作仍使用各自的权限。
  */
 const tabs = computed(() => {
   const all: { key: TabKey; label: string }[] = [
@@ -217,10 +286,9 @@ const tabs = computed(() => {
   ];
   const code = detail.value?.statusCode;
   const allowed = stageTabs(code);
-  if (!allowed) {
-    return all;
-  }
-  return all.filter((item) => allowed.includes(item.key));
+  return all.filter(({ key }) => (allowed?.includes(key) ?? true)
+    && (key !== "device" || canReadDevice.value)
+    && (key !== "aftersales" || canCaseRead.value));
 });
 
 // 阶段推进后原分区可能已不适用（例如报价确认后"诊断与维修"消失）：自动回到第一个可用分区，
@@ -234,9 +302,6 @@ watch(
   }
 );
 
-const signatureAttachments = computed(() =>
-  (detail.value?.attachments ?? []).filter((item) => item.bizType === 3)
-);
 const evidenceAttachments = computed(() =>
   (detail.value?.attachments ?? []).filter((item) => item.bizType === 1)
 );
@@ -301,30 +366,34 @@ function openAction(item: ActionCapability): void {
 }
 
 async function fetchAll(): Promise<void> {
+  const requestedOrderId = orderId.value;
   const [detailData, timelinePage, quotePage] = await Promise.all([
-    orderApi.detail(orderId.value),
-    orderApi.timeline(orderId.value, { current: 1, size: 100 }),
-    orderApi.quotes(orderId.value, { current: 1, size: 20 })
+    orderApi.detail(requestedOrderId),
+    orderApi.timeline(requestedOrderId, { current: 1, size: 100 }),
+    orderApi.quotes(requestedOrderId, { current: 1, size: 20 })
   ]);
+  if (orderId.value !== requestedOrderId) return;
   detail.value = detailData;
   timeline.value = timelinePage.records;
   quotes.value = quotePage.records;
 }
 
 async function load(): Promise<void> {
+  const requestedOrderId = orderId.value;
   loading.value = true;
   error.value = null;
-  forbidden.value = false;
+  detail.value = null;
   try {
     await fetchAll();
   } catch (ex) {
+    if (orderId.value !== requestedOrderId) return;
     if (ex instanceof ForbiddenError) {
-      forbidden.value = true;
+      await router.replace({ name: "orders" });
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "查看工单详情" });
     }
   } finally {
-    loading.value = false;
+    if (orderId.value === requestedOrderId) loading.value = false;
   }
 }
 
@@ -350,7 +419,7 @@ async function openReport(report: ReportRefView): Promise<void> {
       reportSnapshot.value = detailData.value.snapshot;
     }
   } catch (ex) {
-    reportError.value = errorMessage(ex);
+    reportError.value = errorMessage(ex, { operation: "查看维修报告" });
   } finally {
     reportLoading.value = false;
     reportSummaryLoading.value = false;
@@ -374,7 +443,7 @@ async function confirmIssue(): Promise<void> {
       await openReport(selectedReport.value);
     }
   } catch (ex) {
-    ui.pushToast("danger", "签发失败", errorMessage(ex));
+    ui.pushToast("danger", "维修报告", errorMessage(ex, { operation: "签发维修报告", write: true }));
   } finally {
     issuing.value = false;
   }
@@ -398,10 +467,14 @@ function onDialogSubmitted(): void {
  * 会瞬间消失，表单里填了一半的内容也会丢。刷新失败也不覆盖整页错误态。
  */
 async function refreshDetail(): Promise<void> {
+  const requestedOrderId = orderId.value;
   try {
     await fetchAll();
-  } catch {
-    // 静默失败：不把用户已经看到的页面替换成错误页
+  } catch (ex) {
+    if (ex instanceof ForbiddenError && orderId.value === requestedOrderId) {
+      detail.value = null;
+      await router.replace({ name: "orders" });
+    }
   }
 }
 
@@ -421,25 +494,7 @@ function actionReason(item: ActionCapability): string | null {
   if (item.enabled) {
     return item.riskHint;
   }
-  if (!item.permitted) {
-    return `需要「${roleLabel(item.permission)}」权限`;
-  }
   return item.blockers[0] ?? "当前阶段不可用";
-}
-
-const PERMISSION_LABELS: Record<string, string> = {
-  "diagnosis:write": "诊断录入",
-  "quote:confirm": "报价确认",
-  "repair:write": "维修记录",
-  "qc:inspect": "质检判定",
-  "qc:return": "质检退回",
-  "order:deliver": "交付",
-  "order:rollback": "回退",
-  "order:cancel": "撤单"
-};
-
-function roleLabel(permission: string): string {
-  return PERMISSION_LABELS[permission] ?? permission;
 }
 
 onMounted(async () => {
@@ -457,9 +512,6 @@ watch(orderId, () => void load());
 
     <LoadingState v-if="loading" variant="detail" :rows="8" />
     <ErrorState v-else-if="error" :message="error" @retry="load" />
-    <div v-else-if="forbidden" class="card">
-      <EmptyState icon="shield" title="无权查看该工单" description="工单不在当前账号的网点数据范围内。" />
-    </div>
 
     <template v-else-if="detail">
       <!-- 标题区：只放"我是谁、现在什么状态、下一步做什么" -->
@@ -484,6 +536,9 @@ watch(orderId, () => void load());
             icon="play"
             @click="openAction(primaryAction)"
           >{{ primaryAction.label }}</AppButton>
+          <AppButton v-else-if="deliveryPreparation" variant="primary" icon="play" @click="deliverOpen = true">
+            {{ deliveryPreparation.label }}
+          </AppButton>
           <div v-if="secondaryActions.length" class="more">
             <button
               type="button"
@@ -527,10 +582,14 @@ watch(orderId, () => void load());
       <section class="card stage" aria-label="工单进度">
         <OrderStatusStepper :current="detail.statusCode" />
         <p class="stage__hint">{{ capability?.stageHint ?? statusMeta(detail.statusCode).help }}</p>
-        <p v-if="isTerminal" class="stage__done">
-          <template v-if="detail.statusCode === 70">后续再出问题，请到「售后」发起售后单，不要在这张单上继续操作。</template>
-          <template v-else>客户重新送修时请新建一张工单；这张单只作为记录保留。</template>
+        <p v-if="isTerminal && canCaseRead" class="stage__done">
+          {{ canCaseCreate ? '可在「售后」登记和查看售后事件。' : '可在「售后」查看相关事件。' }}
         </p>
+        <div v-if="warrantyBlocksDiagnosis && canReadWarranty" class="stage__blocked">
+          <AppButton variant="secondary" @click="openWarranty">
+            {{ canDecideWarranty ? "处理待裁决保修" : "查看保修前置" }}
+          </AppButton>
+        </div>
         <p v-if="detail.blockedReason" class="stage__blocked">
           阻塞：{{ detail.blockedReason }}<template v-if="detail.blockedSince">（自 {{ formatDateTime(detail.blockedSince) }}）</template>
         </p>
@@ -556,82 +615,82 @@ watch(orderId, () => void load());
           </nav>
 
           <!-- 概览 -->
-          <section v-if="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="grid">
-            <section class="card">
-              <div class="card-header"><h2 class="card-title">故障与诊断</h2></div>
-              <div class="card-body stack">
-                <div>
-                  <h3 class="field-title">客户描述</h3>
-                  <p class="field-text">{{ detail.faultDesc }}</p>
+          <section v-if="tab === 'overview'" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" class="overview">
+            <div class="overview__column">
+              <section class="card">
+                <div class="card-header"><h2 class="card-title">故障与诊断</h2></div>
+                <div class="card-body stack">
+                  <div>
+                    <h3 class="field-title">客户描述</h3>
+                    <p class="field-text">{{ detail.faultDesc }}</p>
+                  </div>
+                  <div v-if="detail.currentDiagnosis">
+                    <h3 class="field-title">检测结论（第 {{ detail.currentDiagnosis.revisionNo }} 版）</h3>
+                    <dl class="defs">
+                      <div><dt>故障类型</dt><dd>{{ detail.currentDiagnosis.faultType }}</dd></div>
+                      <div><dt>需质检</dt><dd>{{ detail.currentDiagnosis.qcRequired === 1 ? "是" : "否" }}</dd></div>
+                      <div v-if="detail.currentDiagnosis.symptom" class="defs__wide"><dt>故障现象</dt><dd class="prewrap">{{ detail.currentDiagnosis.symptom }}</dd></div>
+                      <div class="defs__wide"><dt>结论</dt><dd>{{ detail.currentDiagnosis.result }}</dd></div>
+                      <div class="defs__wide"><dt>建议处置</dt><dd>{{ detail.currentDiagnosis.suggestedAction }}</dd></div>
+                    </dl>
+                  </div>
+                  <EmptyState
+                    v-else
+                    icon="wrench"
+                    title="尚未提交诊断"
+                    description="技师开始检测并提交后，这里显示检测结论与建议处置。"
+                  />
                 </div>
-                <div v-if="detail.currentDiagnosis">
-                  <h3 class="field-title">检测结论（第 {{ detail.currentDiagnosis.revisionNo }} 版）</h3>
+              </section>
+
+              <section class="card">
+                <div class="card-header"><h2 class="card-title">客户与设备</h2></div>
+                <div class="card-body">
                   <dl class="defs">
-                    <div><dt>故障类型</dt><dd>{{ detail.currentDiagnosis.faultType }}</dd></div>
-                    <div><dt>需质检</dt><dd>{{ detail.currentDiagnosis.qcRequired === 1 ? "是" : "否" }}</dd></div>
-                    <div class="defs__wide"><dt>结论</dt><dd>{{ detail.currentDiagnosis.result }}</dd></div>
-                    <div class="defs__wide"><dt>建议处置</dt><dd>{{ detail.currentDiagnosis.suggestedAction }}</dd></div>
+                    <div><dt>客户</dt><dd>{{ detail.customer.name }}（{{ detail.customer.type === 2 ? "企业" : "个人" }}）</dd></div>
+                    <div><dt>联系电话</dt><dd class="mono">{{ detail.customer.phoneMasked }}</dd></div>
+                    <div><dt>设备</dt><dd>{{ detail.device.brand }} {{ detail.device.model }} · {{ deviceKindLabel(detail.device.deviceKind) }}</dd></div>
+                    <div><dt>序列号</dt><dd class="mono">{{ detail.device.sn }}</dd></div>
+                    <div><dt>购买日期</dt><dd>{{ formatDate(detail.device.purchaseDate) }}</dd></div>
+                    <div><dt>出厂质保</dt><dd>{{ detail.device.warrantyMonths ?? "—" }} 个月</dd></div>
                   </dl>
                 </div>
-                <EmptyState
-                  v-else
-                  icon="wrench"
-                  title="尚未提交诊断"
-                  description="技师开始检测并提交后，这里显示检测结论与建议处置。"
-                />
-              </div>
-            </section>
+              </section>
+            </div>
+            <div class="overview__column">
+              <section class="card">
+                <div class="card-header">
+                  <h2 class="card-title">费用</h2>
+                  <span class="card-subtitle">{{ quoteStatusLabel(detail.quoteStatusCode) }}</span>
+                </div>
+                <div v-if="detail.currentQuoteSummary" class="card-body">
+                  <dl class="defs">
+                    <div><dt>报价版本</dt><dd>V{{ detail.currentQuoteSummary.versionNo }}</dd></div>
+                    <div><dt>应付总额</dt><dd class="mono total">{{ formatMoney(detail.currentQuoteSummary.amountGross) }}</dd></div>
+                    <div><dt>应收</dt><dd class="mono">{{ formatMoney(detail.receivableAmount) }}</dd></div>
+                    <div v-if="detail.paidAmount" ><dt>实收</dt><dd class="mono">{{ formatMoney(detail.paidAmount) }}</dd></div>
+                    <div><dt>确认时间</dt><dd>{{ formatDateTime(detail.currentQuoteSummary.confirmedAt) }}</dd></div>
+                  </dl>
+                </div>
+                <div v-else class="card-body">
+                  <EmptyState icon="file" title="尚未生成报价" :description="quoteEmptyHint" />
+                </div>
+              </section>
 
-            <section class="card">
-              <div class="card-header">
-                <h2 class="card-title">费用</h2>
-                <span class="card-subtitle">{{ quoteStatusLabel(detail.quoteStatusCode) }}</span>
-              </div>
-              <div v-if="detail.currentQuoteSummary" class="card-body">
-                <dl class="defs">
-                  <div><dt>报价版本</dt><dd>V{{ detail.currentQuoteSummary.versionNo }}</dd></div>
-                  <div><dt>应付总额</dt><dd class="mono total">{{ formatMoney(detail.currentQuoteSummary.amountGross) }}</dd></div>
-                  <div><dt>应收</dt><dd class="mono">{{ formatMoney(detail.receivableAmount) }}</dd></div>
-                  <div v-if="detail.paidAmount" ><dt>实收</dt><dd class="mono">{{ formatMoney(detail.paidAmount) }}</dd></div>
-                  <div><dt>确认时间</dt><dd>{{ formatDateTime(detail.currentQuoteSummary.confirmedAt) }}</dd></div>
-                </dl>
-              </div>
-              <div v-else class="card-body">
-                <EmptyState icon="file" title="尚未生成报价" :description="quoteEmptyHint" />
-              </div>
-            </section>
-
-            <section class="card">
-              <div class="card-header"><h2 class="card-title">客户与设备</h2></div>
-              <div class="card-body">
-                <dl class="defs">
-                  <div><dt>客户</dt><dd>{{ detail.customer.name }}（{{ detail.customer.type === 2 ? "企业" : "个人" }}）</dd></div>
-                  <div><dt>联系电话</dt><dd class="mono">{{ detail.customer.phoneMasked }}</dd></div>
-                  <div><dt>设备</dt><dd>{{ detail.device.brand }} {{ detail.device.model }}</dd></div>
-                  <div><dt>序列号</dt><dd class="mono">{{ detail.device.sn }}</dd></div>
-                  <div><dt>购买日期</dt><dd>{{ formatDate(detail.device.purchaseDate) }}</dd></div>
-                  <div><dt>出厂质保</dt><dd>{{ detail.device.warrantyMonths ?? "—" }} 个月</dd></div>
-                </dl>
-              </div>
-            </section>
-
-            <section class="card">
-              <div class="card-header"><h2 class="card-title">保修判定</h2></div>
-              <div class="card-body">
-                <dl class="defs">
-                  <div>
-                    <dt>结论</dt>
-                    <dd><StatusBadge :label="detail.warrantyStatusLabel" :tone="warrantyLabel(detail.warrantyStatus).tone" /></dd>
-                  </div>
-                  <div><dt>维修质保</dt><dd>{{ detail.warrantyMonths ?? "—" }} 个月</dd></div>
-                  <div class="defs__wide"><dt>依据</dt><dd>{{ detail.warrantyBasis ?? "—" }}</dd></div>
-                </dl>
-              </div>
-            </section>
+              <WarrantyWorkspace
+                :key="detail.orderId" :order="detail" :can-read="canReadWarranty" :can-decide="canDecideWarranty" :can-upload="canUpload"
+                section="overview" @refresh="refreshDetail"
+              />
+            </div>
           </section>
 
           <!-- 诊断与维修 -->
           <section v-else-if="tab === 'work'" id="panel-work" role="tabpanel" aria-labelledby="tab-work" class="stack">
+            <WarrantyWorkspace
+              v-if="detail.statusCode === 20 || detail.statusCode === 30"
+              :key="detail.orderId" :order="detail" :can-read="canReadWarranty" :can-decide="canDecideWarranty" :can-upload="canUpload"
+              section="work" @refresh="refreshDetail"
+            />
             <section class="card work-head">
               <div class="work-head__text">
                 <h2 class="card-title">维修任务</h2>
@@ -675,29 +734,55 @@ watch(orderId, () => void load());
           </section>
 
           <!-- 设备结构 -->
-          <section v-else-if="tab === 'device'" id="panel-device" role="tabpanel" aria-labelledby="tab-device" class="stack">
+          <section v-else-if="tab === 'device' && canReadDevice" id="panel-device" role="tabpanel" aria-labelledby="tab-device" class="stack">
+            <div v-if="canEditDevice">
+              <AppButton variant="secondary" size="sm" @click="openDeviceEdit">修改设备型号与类型</AppButton>
+            </div>
+            <AppModal :open="deviceEditOpen" title="修改设备型号与类型" @close="!editSaving && (deviceEditOpen = false)">
+              <form id="device-edit-form" class="stack" @submit.prevent="saveDeviceEdit">
+                <FormField label="型号" for-id="edit-device-model" required>
+                  <input id="edit-device-model" v-model="editModel" class="control" maxlength="64" required />
+                </FormField>
+                <DeviceKindField id="edit-device-kind" v-model="editKind" :brand="detail.device.brand"
+                  :model="editModel" :enabled="deviceEditOpen" @valid="editValid = $event" />
+                <p v-if="editError" class="text-danger" role="alert">{{ editError }}</p>
+              </form>
+              <template #footer>
+                <AppButton variant="primary" type="submit" form="device-edit-form" :loading="editSaving" :disabled="!editValid || !editModel.trim()">保存设备资料</AppButton>
+              </template>
+            </AppModal>
             <Device3DPanel
+              v-if="structureKind"
               :brand="detail.device.brand"
               :model="detail.device.model"
-              :order-id="orderId"
+              :device-kind="structureKind"
+              :catalog-preview="!detail.device.deviceKind"
+              :order-id="detail.device.deviceKind ? orderId : null"
               :order-status="detail.statusCode"
-              :diagnosis-result="detail.currentDiagnosis?.result ?? null"
+              :diagnosis-result="detail.currentDiagnosis?.symptom ?? null"
               :fault-parts="faultPartIds"
               @draft="onDeviceDraft"
               @assist="onDeviceAssist"
               @toggle-fault-part="onToggleFaultPart"
             />
+            <EmptyState v-else title="设备类型待确认" :description="canEditDevice
+              ? '请点击「修改设备型号与类型」，核对并保存后即可查看结构。'
+              : '请联系工单负责人核对设备类型，确认后即可查看结构。'" />
           </section>
 
           <!-- 报价与配件 -->
           <section v-else-if="tab === 'quote'" id="panel-quote" role="tabpanel" aria-labelledby="tab-quote" class="stack">
             <QuoteComposer
+              v-if="canQuoteCreate || canQuoteSend || canQuoteConfirm"
               :order-id="orderId"
               :order-version="detail.version"
               :quote-status-code="detail.quoteStatusCode"
               :allowed-actions="detail.allowedActions"
               :quotes="quotes"
-              :can-write="canQuoteWrite || canQuoteConfirm"
+              :can-draft="canQuoteCreate"
+              :can-read-parts="canReadParts"
+              :can-send="canQuoteSend"
+              :can-confirm-customer="canQuoteConfirm"
               @refresh="refreshDetail"
               @confirmed="refreshDetail"
             />
@@ -705,7 +790,7 @@ watch(orderId, () => void load());
               <div class="card-header">
                 <div>
                   <h2 class="card-title">报价 V{{ quote.versionNo }} <span v-if="quote.isCurrent" class="current-tag">当前</span></h2>
-                  <p class="card-subtitle">{{ quote.status }} · 应付 <strong class="mono">{{ formatMoney(quote.amountGross) }}</strong></p>
+                  <p class="card-subtitle">{{ quoteVersionStatusLabel(quote.status) }} · 应付 <strong class="mono">{{ formatMoney(quote.amountGross) }}</strong></p>
                 </div>
                 <div class="quote-meta">
                   <span>发送 {{ formatDateTime(quote.sentAt) }}</span>
@@ -738,7 +823,9 @@ watch(orderId, () => void load());
               description="检测结论提交后生成报价；未发现故障的工单无需报价。"
             />
             <PartLedgerPanel
+              v-if="canManageParts"
               :order-id="orderId"
+              :order-version="detail.version"
               :can-reserve="canPartIssue"
               :can-consume="canPartConsume"
               :can-return="canPartReturn"
@@ -780,7 +867,7 @@ watch(orderId, () => void load());
                 </table>
               </div>
             </section>
-            <section class="card">
+            <section v-if="canReadReport || canIssueReport" class="card">
               <div class="card-header">
                 <h2 class="card-title">维修报告</h2>
                 <span class="card-subtitle">签发后内容冻结</span>
@@ -795,10 +882,9 @@ watch(orderId, () => void load());
                     <span class="text-xs muted">V{{ report.versionNo }} · {{ reportStatusLabel(report.status) }}</span>
                   </div>
                   <div class="report__actions">
-                    <AppButton variant="secondary" size="sm" icon="file" @click="openReport(report)">查看</AppButton>
+                    <AppButton v-if="canReadReport" variant="secondary" size="sm" icon="file" @click="openReport(report)">查看</AppButton>
                     <AppButton
-                      v-if="report.status === 1"
-                      v-permission="'report:issue'"
+                      v-if="canIssueReport && report.status === 1"
                       variant="primary"
                       size="sm"
                       @click="requestIssue(report)"
@@ -885,6 +971,7 @@ watch(orderId, () => void load());
       :open="deliverOpen"
       :order="detail"
       :signature-attachments="signatureAttachments"
+      :can-upload="canUpload"
       @close="deliverOpen = false"
       @submitted="onDialogSubmitted"
       @refresh="refreshDetail"
@@ -1032,7 +1119,7 @@ watch(orderId, () => void load());
 
 .workspace__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .workspace__body--split { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); }
-.workspace__content { min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+.workspace__content { container: order-content / inline-size; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
 .workspace__assistant {
   position: sticky;
   top: var(--space-4);
@@ -1068,7 +1155,19 @@ watch(orderId, () => void load());
 .tab:hover { color: var(--color-text); }
 .tab--active { color: var(--color-primary); border-bottom-color: var(--color-primary); font-weight: var(--weight-medium); }
 
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+.overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }
+.overview__column {
+  position: sticky;
+  inset-block-start: calc(var(--layout-topbar) + var(--space-4));
+  min-width: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+.overview dd, .overview .field-text { overflow-wrap: anywhere; }
+@container order-content (max-width: 40rem) {
+  .overview { grid-template-columns: minmax(0, 1fr); }
+  .overview__column { position: static; }
+}
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .defs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin: 0; }
 .defs__wide { grid-column: 1 / -1; }
@@ -1117,7 +1216,6 @@ tbody td { padding: var(--space-3) var(--space-5); border-top: var(--border-defa
   .workspace__assistant { position: static; max-height: none; }
 }
 @media (max-width: 900px) {
-  .grid { grid-template-columns: minmax(0, 1fr); }
   .workspace__head { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "status" "actions"; }
   .head__status { justify-content: flex-start; }
 }

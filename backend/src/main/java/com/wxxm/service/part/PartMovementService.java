@@ -6,8 +6,11 @@ import com.wxxm.common.RequestIds;
 import com.wxxm.common.exception.BadRequestException;
 import com.wxxm.common.exception.BusinessException;
 import com.wxxm.common.exception.ConflictException;
+import com.wxxm.domain.device.PartCompatibility;
+import com.wxxm.entity.Device;
 import com.wxxm.entity.Part;
 import com.wxxm.entity.RepairOrder;
+import com.wxxm.mapper.DeviceMapper;
 import com.wxxm.mapper.PartMapper;
 import com.wxxm.security.AuthPrincipal;
 import com.wxxm.service.order.OrderAccessGuard;
@@ -27,6 +30,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -66,17 +70,19 @@ public class PartMovementService {
     private final PartStockService partStockService;
     private final PartLedgerQuery ledgerQuery;
     private final PartMapper partMapper;
+    private final DeviceMapper deviceMapper;
     private final OrderAccessGuard accessGuard;
     private final OrderActionGuard actionGuard;
 
     public PartMovementService(PartStockService partStockService,
                                PartLedgerQuery ledgerQuery,
-                               PartMapper partMapper,
+                               PartMapper partMapper, DeviceMapper deviceMapper,
                                OrderAccessGuard accessGuard,
                                OrderActionGuard actionGuard) {
         this.partStockService = partStockService;
         this.ledgerQuery = ledgerQuery;
         this.partMapper = partMapper;
+        this.deviceMapper = deviceMapper;
         this.accessGuard = accessGuard;
         this.actionGuard = actionGuard;
     }
@@ -100,15 +106,15 @@ public class PartMovementService {
     public Object reserve(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_PART_RESERVE, idemKey,
                 "POST", "/api/orders/" + orderId + "/parts/reservations", rawBody, "part_stock_txn");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, RESERVE_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireStatus(order, RESERVE_STATUS, false, "预留");
+        Device device = deviceMapper.findActiveById(order.deviceId);
         Integer expectedVersion = JsonBody.intOrNull(root, "expectedVersion");
         if (expectedVersion != null && expectedVersion != (order.version == null ? 0 : order.version)) {
             throw ConflictException.staleVersion(order.version == null ? 0 : order.version);
@@ -118,9 +124,7 @@ public class PartMovementService {
         List<Long> partIds = new ArrayList<>(items.size());
         for (Item item : items) {
             Part part = partMapper.findActiveById(item.partId());
-            if (part == null || part.getStatus() == null || part.getStatus() != 1) {
-                throw new BusinessException(ApiCode.PRECONDITION_FAILED, "配件不存在或已停用：" + item.partId());
-            }
+            PartCompatibility.requireSelectable(part, device);
             lines.add(toLine(partStockService.reserve(order, part, item.qty(), requestId)));
             partIds.add(part.getId());
         }
@@ -139,14 +143,13 @@ public class PartMovementService {
     public Object consume(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_PART_CONSUME, idemKey,
                 "POST", "/api/orders/" + orderId + "/parts/consumptions", rawBody, "part_stock_txn");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, CONSUME_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireStatus(order, CONSUME_STATUS, false, "消耗");
         List<Item> items = parseItems(root);
         List<PartMovementLine> lines = new ArrayList<>(items.size());
@@ -169,16 +172,15 @@ public class PartMovementService {
     public Object returnStock(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_PART_RETURN, idemKey,
                 "POST", "/api/orders/" + orderId + "/parts/returns", rawBody, "part_stock_txn");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, RETURN_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
         int reasonCode = requireReason(root, true);
         String reasonNote = requireReasonNote(root, reasonCode);
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireStatus(order, RETURN_STATUS, false, "退回");
         List<Item> items = parseItems(root);
         List<PartMovementLine> lines = new ArrayList<>(items.size());
@@ -204,17 +206,16 @@ public class PartMovementService {
     public Object release(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_PART_RELEASE, idemKey,
                 "POST", "/api/orders/" + orderId + "/parts/releases", rawBody, "part_stock_txn");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, RELEASE_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
         // 省略 → 4（其他）；显式传入必须 1~4
         int reasonCode = requireReason(root, false);
         String reasonNote = requireReasonNote(root, reasonCode);
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireStatus(order, RELEASE_STATUS, true, "释放");
         List<Item> items = parseItems(root);
         List<PartMovementLine> lines = new ArrayList<>(items.size());
@@ -309,11 +310,13 @@ public class PartMovementService {
     private static void requireStatus(RepairOrder order, Set<Integer> allowed, boolean allow80, String action) {
         int status = order.status;
         if (status == 70 || (status == 80 && !allow80)) {
-            throw new BusinessException(ApiCode.TERMINAL_STATE, "订单已处于终态，不能" + action + "配件");
+            throw new BusinessException(ApiCode.TERMINAL_STATE, "订单已处于终态，不能" + action + "配件",
+                    Map.of("reason", "PART_MOVEMENT_STATUS", "statusCode", status));
         }
         if (!allowed.contains(status)) {
             throw new BusinessException(ApiCode.ILLEGAL_TRANSITION,
-                    "订单当前状态（" + status + "）不允许" + action + "配件");
+                    "订单当前状态（" + status + "）不允许" + action + "配件",
+                    Map.of("reason", "PART_MOVEMENT_STATUS", "statusCode", status));
         }
     }
 

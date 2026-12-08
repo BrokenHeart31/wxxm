@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
 import { navItems, type NavGroup } from "@/router/routes";
 import { dashboardViewFor } from "@/utils/dashboardRole";
@@ -13,6 +13,31 @@ const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
 const palette = ref<InstanceType<typeof CommandPalette> | null>(null);
+const sidebar = ref<HTMLElement | null>(null);
+const navToggle = ref<HTMLButtonElement | null>(null);
+
+function focusMobileNav(): void {
+  if (!ui.mobileNavOpen || document.activeElement !== navToggle.value) return;
+  sidebar.value?.querySelector<HTMLElement>(".nav__link")?.focus({ preventScroll: true });
+}
+
+async function openMobileNav(): Promise<void> {
+  if (ui.mobileNavOpen) {
+    await closeMobileNav();
+    return;
+  }
+  ui.setMobileNav(true);
+  await nextTick();
+  requestAnimationFrame(() => requestAnimationFrame(focusMobileNav));
+}
+
+async function closeMobileNav(event?: Event): Promise<void> {
+  if (!ui.mobileNavOpen || event?.defaultPrevented) return;
+  event?.preventDefault();
+  ui.setMobileNav(false);
+  await nextTick();
+  navToggle.value?.focus();
+}
 
 const GROUP_ORDER: NavGroup[] = ["运营", "业务", "知识", "系统"];
 const ROLE_LABELS: Record<string, string> = {
@@ -88,8 +113,8 @@ watch(
 </script>
 
 <template>
-  <div class="shell" :class="{ 'shell--collapsed': ui.sidebarCollapsed }">
-    <aside class="sidebar" :class="{ 'sidebar--open': ui.mobileNavOpen }" aria-label="侧边栏">
+  <div class="shell" :class="{ 'shell--collapsed': ui.sidebarCollapsed }" @keydown.esc="closeMobileNav">
+    <aside id="workspace-sidebar" ref="sidebar" class="sidebar" :class="{ 'sidebar--open': ui.mobileNavOpen }" aria-label="侧边栏" @transitionend.self="focusMobileNav">
       <div class="brand">
         <span class="brand__mark" aria-hidden="true">
           <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
@@ -154,20 +179,21 @@ watch(
             <AppIcon name="logout" :size="15" />
           </button>
         </div>
-        <p class="sidebar__build"><span class="dot" aria-hidden="true" />本地环境 · 审计开启</p>
       </div>
     </aside>
 
-    <div v-if="ui.mobileNavOpen" class="nav-backdrop" aria-hidden="true" @click="ui.setMobileNav(false)" />
+    <div v-if="ui.mobileNavOpen" class="nav-backdrop" aria-hidden="true" @click="closeMobileNav" />
 
     <div class="main">
       <header class="topbar">
         <button
+          ref="navToggle"
           class="topbar__menu"
           type="button"
           aria-label="打开导航"
+          aria-controls="workspace-sidebar"
           :aria-expanded="ui.mobileNavOpen"
-          @click="ui.setMobileNav(true)"
+          @click="openMobileNav"
         >
           <AppIcon name="menu" :size="19" />
         </button>
@@ -200,10 +226,6 @@ watch(
             <span class="kbd cmd-trigger__kbd">{{ shortcutLabel }}</span>
             <span class="visually-hidden">页面并跳转</span>
           </button>
-          <span class="env-chip" title="后端目标库为 wxxm_test；生产部署需切换配置">
-            <span class="dot" aria-hidden="true" />
-            工作台
-          </span>
           <span class="topbar__user">{{ auth.displayName }}</span>
         </div>
       </header>
@@ -397,17 +419,6 @@ watch(
   border-radius: var(--radius-xs);
 }
 .user-card__logout:hover { background: rgba(255, 255, 255, 0.08); color: var(--color-white); }
-.sidebar__build {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  padding-left: 6px;
-  color: var(--sidebar-text-muted);
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
-}
-.sidebar__build .dot { width: 4px; height: 4px; color: var(--jade-400); }
 
 .shell--collapsed .brand { flex-direction: column; justify-content: center; gap: 4px; padding: 0; height: 76px; }
 .shell--collapsed .brand__text,
@@ -416,8 +427,8 @@ watch(
 .shell--collapsed .nav__badge,
 .shell--collapsed .nav__active-dot,
 .shell--collapsed .user-card__text,
-.shell--collapsed .user-card__logout,
-.shell--collapsed .sidebar__build { display: none; }
+.shell--collapsed .user-card__logout { display: none; }
+
 .shell--collapsed .brand__collapse { margin-left: 0; }
 .shell--collapsed .nav { padding: 12px 10px; }
 .shell--collapsed .nav__link { justify-content: center; padding: 0; }
@@ -503,19 +514,6 @@ watch(
 }
 .cmd-trigger:hover { border-color: var(--color-border-strong); box-shadow: var(--shadow-xs); color: var(--color-text-secondary); }
 .cmd-trigger__kbd { margin-left: 2px; }
-.env-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--color-success-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-success-soft);
-  color: var(--color-success);
-  font-size: 10px;
-  letter-spacing: 0.02em;
-}
 .topbar__user { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 
 .content { flex: 1; outline: none; }
@@ -528,8 +526,9 @@ watch(
 }
 
 @media (max-width: 1024px) {
-  .sidebar { transform: translateX(-100%); width: var(--layout-sidebar); }
-  .sidebar--open { transform: translateX(0); box-shadow: var(--shadow-xl); }
+  .sidebar { visibility: hidden; transform: translateX(-100%); width: var(--layout-sidebar); }
+  .sidebar--open { visibility: visible; transform: translateX(0); box-shadow: var(--shadow-xl); }
+  .sidebar--open .nav__link { visibility: visible; }
   .shell--collapsed .sidebar { width: var(--layout-sidebar); }
   .main, .shell--collapsed .main { margin-left: 0; }
   .topbar__menu { display: inline-flex; }
@@ -543,7 +542,6 @@ watch(
   .shell--collapsed .nav__active-dot { display: block; }
   .shell--collapsed .user-card__text { display: flex; }
   .shell--collapsed .user-card__logout { display: inline-flex; }
-  .shell--collapsed .sidebar__build { display: flex; }
   .shell--collapsed .nav__link { justify-content: flex-start; padding: 0 10px; }
 }
 

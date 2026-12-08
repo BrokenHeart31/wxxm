@@ -13,6 +13,7 @@ import com.wxxm.common.exception.ConflictException;
 import com.wxxm.common.exception.ForbiddenException;
 import com.wxxm.common.exception.NotFoundException;
 import com.wxxm.domain.order.OrderStatus;
+import com.wxxm.domain.device.PartCompatibility;
 import com.wxxm.entity.Device;
 import com.wxxm.entity.DiagnosisRevision;
 import com.wxxm.entity.Part;
@@ -134,9 +135,6 @@ public class QuoteService {
     public Object create(Long orderId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_QUOTE_CREATE, idemKey,
                 "POST", "/api/orders/" + orderId + "/quotes", rawBody, "quote_version");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, CREATE_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
@@ -145,8 +143,10 @@ public class QuoteService {
             throw new BadRequestException("expectedVersion 必填");
         }
 
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireState(order, OrderStatus.PENDING_APPROVAL, "只有 S30 才能创建报价");
         if (order.warrantyStatus == null || order.warrantyStatus == 0) {
             throw new BusinessException(ApiCode.PRECONDITION_FAILED, "保修状态未定，不得报价");
@@ -174,7 +174,8 @@ public class QuoteService {
         Long approvalId = JsonBody.longOrNull(root, "approvalId");
 
         // 明细
-        List<AmountCalculator.InputLine> lines = parseLines(root);
+        Device device = deviceMapper.findActiveById(order.deviceId);
+        List<AmountCalculator.InputLine> lines = parseLines(root, device);
 
         AmountCalculator.Totals totals;
         try {
@@ -212,7 +213,6 @@ public class QuoteService {
             versionNo = quoteVersionMapper.nextVersionNo(orderId);
         }
 
-        Device device = deviceMapper.findActiveById(order.deviceId);
         String generatedAt = TimeFormats.iso(LocalDateTime.now());
         Map<String, Object> snapshot = buildSnapshot(order, device, versionNo, taxRate, pct, amount, totals,
                 AuditActor.current(), generatedAt);
@@ -307,7 +307,7 @@ public class QuoteService {
         }
     }
 
-    private List<AmountCalculator.InputLine> parseLines(JsonNode root) {
+    private List<AmountCalculator.InputLine> parseLines(JsonNode root, Device device) {
         List<JsonNode> raw = JsonBody.arrayOrEmpty(root, "items");
         if (raw.isEmpty()) {
             throw new BadRequestException("items 必填，至少 1 行");
@@ -345,9 +345,7 @@ public class QuoteService {
                     throw new BadRequestException("items[].itemType=PART 时 partId 必填");
                 }
                 Part part = partMapper.findActiveById(partId);
-                if (part == null || part.getStatus() == null || part.getStatus() != 1) {
-                    throw new BusinessException(ApiCode.PRECONDITION_FAILED, "配件不存在或已停用：" + partId);
-                }
+                PartCompatibility.requireSelectable(part, device);
                 // 配件行的名称/单位由服务端从主数据覆盖（C3：客户端传值被忽略）
                 name = part.getName();
                 unit = part.getUnit();
@@ -475,9 +473,6 @@ public class QuoteService {
     public Object send(Long orderId, Long versionId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_QUOTE_SEND, idemKey,
                 "POST", "/api/orders/" + orderId + "/quotes/" + versionId + "/send", rawBody, "quote_version");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, SEND_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
@@ -485,8 +480,10 @@ public class QuoteService {
         if (expectedVersion == null) {
             throw new BadRequestException("expectedVersion 必填");
         }
-        RepairOrder order = accessGuard.requireExisting(orderId);
-        accessGuard.requireWrite(order, principal);
+        RepairOrder order = accessGuard.lockForWrite(orderId, principal);
+        if (ticket.replay()) {
+            return ticket.replayData();
+        }
         requireState(order, OrderStatus.PENDING_APPROVAL, "只有 S30 才能发送报价");
         QuoteVersion version = requireVersionOfOrder(orderId, versionId);
         if (version.status == null || version.status != 1) {
@@ -540,9 +537,6 @@ public class QuoteService {
     public Object reject(Long orderId, Long versionId, String rawBody, String idemKey, AuthPrincipal principal) {
         OrderActionGuard.Ticket ticket = actionGuard.begin(OrderActionGuard.SCOPE_QUOTE_REJECT, idemKey,
                 "POST", "/api/orders/" + orderId + "/quotes/" + versionId + "/reject", rawBody, "quote_version");
-        if (ticket.replay()) {
-            return ticket.replayData();
-        }
         JsonNode root = JsonBody.object(rawBody);
         JsonBody.rejectUnknown(root, REJECT_ALLOWED, "请求体");
         String requestId = RequestIds.require(JsonBody.str(root, "requestId"));
@@ -551,7 +545,7 @@ public class QuoteService {
         if (expectedVersion == null) {
             throw new BadRequestException("expectedVersion 必填");
         }
-        RepairOrder order = accessGuard.requireExisting(orderId);
+        RepairOrder order = accessGuard.lockExisting(orderId);
         // 员工持 quote:confirm 代客拒绝；客户本人持 quote:reject:self（令牌 scope）
         if (principal == null) {
             throw new ForbiddenException("未认证");
@@ -563,6 +557,9 @@ public class QuoteService {
             accessGuard.requireWrite(order, principal);
         } else if (!principal.id().equals(order.customerId)) {
             throw new ForbiddenException("客户只能拒绝自己的报价");
+        }
+        if (ticket.replay()) {
+            return ticket.replayData();
         }
         requireState(order, OrderStatus.PENDING_APPROVAL, "只有 S30 才能拒绝报价");
         QuoteVersion version = requireVersionOfOrder(orderId, versionId);

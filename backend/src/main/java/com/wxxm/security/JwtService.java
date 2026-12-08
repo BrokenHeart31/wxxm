@@ -21,9 +21,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 无状态 JWT（HS256）：签发与校验（api-spec 第 2 节）。
+ * JWT（HS256）：签发与校验（api-spec 第 2 节）。
  *
- * <p>claims 口径（ADR-0048）：sub / ptype / roles / perms / branchId / jti / typ / exp。
+ * <p>claims 口径（ADR-0048）：sub / ptype / roles / perms / branchId / jti / typ / exp / ver / sid。
  * 密钥只来自环境变量 WXXM_JWT_SECRET；未设置或长度不足 32 字节 -> 构造即失败（拒绝以不安全默认值启动）。
  */
 @Component
@@ -39,6 +39,7 @@ public class JwtService {
     public static final String CLAIM_TYP = "typ";
     /** 授权代次（`P6` 二轮 / ADR-0081）：`u{userVer}r{roleVer}`，与库内实时值比对。 */
     public static final String CLAIM_VER = "ver";
+    public static final String CLAIM_SID = "sid";
 
     private final SecretKey key;
     private final Duration accessTtl;
@@ -87,6 +88,7 @@ public class JwtService {
                 .claim(CLAIM_BRANCH_ID, principal.branchId())
                 .claim(CLAIM_TYP, typ)
                 .claim(CLAIM_VER, principal.authVersion())
+                .claim(CLAIM_SID, principal.sid())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(ttl)))
                 .signWith(key, Jwts.SIG.HS256)
@@ -122,7 +124,8 @@ public class JwtService {
                 toStringList(claims.get(CLAIM_ROLES)),
                 new LinkedHashSet<>(toStringList(claims.get(CLAIM_PERMS))),
                 claims.getId(),
-                claims.get(CLAIM_VER, String.class));
+                claims.get(CLAIM_VER, String.class),
+                claims.get(CLAIM_SID, String.class));
     }
 
     private static Long toLong(Object raw) {

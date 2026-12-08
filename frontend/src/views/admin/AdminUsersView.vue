@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { adminApi, type AdminBranchView, type AdminRoleView, type AdminUserView } from "@/api/admin";
 import { errorMessage, isApiError } from "@/api/errors";
+import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import AppButton from "@/components/ui/AppButton.vue";
 import ConfirmDialog from "@/components/ui/ConfirmDialog.vue";
@@ -22,16 +23,20 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
  * 3) 重置口令只回"已重置"，页面不显示、不记住新口令。
  */
 const ui = useUiStore();
+const auth = useAuthStore();
+const canWrite = computed(() => auth.hasPerm("sys:user:write"));
+const canReadRoles = computed(() => auth.hasPerm("sys:role:read"));
+const canReadBranches = computed(() => auth.hasPerm("sys:branch:read"));
 
-const columns: TableColumn[] = [
+const columns = computed<TableColumn[]>(() => [
   { key: "username", label: "登录名", width: "150px" },
   { key: "realName", label: "姓名", width: "110px" },
   { key: "roles", label: "角色", width: "150px" },
   { key: "branch", label: "网点", width: "110px" },
   { key: "status", label: "状态", width: "90px" },
   { key: "lastLogin", label: "最后登录", width: "170px" },
-  { key: "actions", label: "操作", align: "right", width: "260px" }
-];
+  ...(canWrite.value ? [{ key: "actions", label: "操作", align: "right" as const, width: "260px" }] : [])
+]);
 
 const rows = ref<AdminUserView[]>([]);
 const total = ref(0);
@@ -73,7 +78,7 @@ async function load() {
     total.value = page.total;
     pages.value = page.pages;
   } catch (ex) {
-    error.value = errorMessage(ex);
+    error.value = errorMessage(ex, { operation: "加载员工账号" });
   } finally {
     loading.value = false;
   }
@@ -81,7 +86,10 @@ async function load() {
 
 async function loadRefs() {
   try {
-    const [roleList, branchList] = await Promise.all([adminApi.roles(), adminApi.branches()]);
+    const [roleList, branchList] = await Promise.all([
+      canReadRoles.value ? adminApi.roles() : [],
+      canReadBranches.value ? adminApi.branches() : []
+    ]);
     roles.value = roleList;
     branches.value = branchList;
   } catch {
@@ -150,7 +158,7 @@ async function submitCreate() {
     ui.pushToast("success", "账号已创建", `登录名 ${createForm.username}`);
     void load();
   } catch (ex) {
-    ui.pushToast("danger", "创建失败", errorMessage(ex));
+    ui.pushToast("danger", "员工账号", errorMessage(ex, { operation: "创建员工账号", write: true }));
   } finally {
     createBusy.value = false;
   }
@@ -192,7 +200,7 @@ async function submitEdit() {
       ui.pushToast("warning", "资料已被他人修改", "已刷新最新数据，请确认后重新编辑");
       void load();
     } else {
-      ui.pushToast("danger", "更新失败", errorMessage(ex));
+      ui.pushToast("danger", "员工账号", errorMessage(ex, { operation: "更新员工资料", write: true }));
     }
   } finally {
     editBusy.value = false;
@@ -236,7 +244,7 @@ async function submitRoles() {
       ui.pushToast("warning", "角色已被他人修改", "已刷新最新数据，请确认后重新提交");
       void load();
     } else {
-      ui.pushToast("danger", "角色更新失败", errorMessage(ex));
+      ui.pushToast("danger", "员工角色", errorMessage(ex, { operation: "更新员工角色", write: true }));
     }
   } finally {
     rolesBusy.value = false;
@@ -265,7 +273,7 @@ async function confirmStatus() {
     ui.pushToast("success", next ? "账号已启用" : "账号已停用", statusTarget.value.username);
     void load();
   } catch (ex) {
-    ui.pushToast("danger", "操作失败", errorMessage(ex));
+    ui.pushToast("danger", "员工账号", errorMessage(ex, { operation: "变更账号状态", write: true }));
   } finally {
     statusBusy.value = false;
   }
@@ -295,7 +303,7 @@ async function submitReset() {
     ui.pushToast("success", "口令已重置", "请通过安全渠道转交，页面不会再次显示");
     void load();
   } catch (ex) {
-    ui.pushToast("danger", "重置失败", errorMessage(ex));
+    ui.pushToast("danger", "员工账号", errorMessage(ex, { operation: "重置员工密码", write: true }));
   } finally {
     pwdBusy.value = false;
   }
@@ -318,7 +326,6 @@ onMounted(async () => {
     <PageHeader
       title="员工账户"
       eyebrow="系统管理"
-      description="创建账号、分配角色与网点、启用/停用、重置口令。所有改动都会留痕，口令不会以任何形式回显。"
     />
 
     <FilterBar label="员工筛选" :busy="loading" @submit="search">
@@ -326,14 +333,14 @@ onMounted(async () => {
         <span class="field__label">关键字</span>
         <input v-model="filters.keyword" type="search" placeholder="登录名 / 姓名 / 手机号" />
       </label>
-      <label class="field">
+      <label v-if="canReadRoles" class="field">
         <span class="field__label">角色</span>
         <select v-model="filters.roleCode">
           <option value="">全部角色</option>
           <option v-for="role in roles" :key="role.code" :value="role.code">{{ role.name }}（{{ role.code }}）</option>
         </select>
       </label>
-      <label class="field">
+      <label v-if="canReadBranches" class="field">
         <span class="field__label">网点</span>
         <select v-model="filters.branchId">
           <option value="">全部网点</option>
@@ -351,7 +358,7 @@ onMounted(async () => {
       <template #actions>
         <AppButton variant="ghost" @click="resetFilters">重置</AppButton>
         <AppButton type="submit" icon="search" :loading="loading">查询</AppButton>
-        <AppButton variant="primary" icon="plus" @click="openCreate">新建账号</AppButton>
+        <AppButton v-if="canWrite && canReadRoles && canReadBranches" variant="primary" icon="plus" @click="openCreate">新建账号</AppButton>
       </template>
     </FilterBar>
 
@@ -362,7 +369,7 @@ onMounted(async () => {
       :error="error"
       :empty="!loading && !error && rows.length === 0"
       empty-title="没有匹配的员工"
-      empty-description="调整筛选条件，或创建一个新账号。"
+      empty-description="调整筛选条件后重新查询。"
       :skeleton-rows="size"
       @retry="load"
     >
@@ -373,7 +380,7 @@ onMounted(async () => {
         </td>
         <td>{{ user.realName || "—" }}</td>
         <td>
-          <span v-for="code in user.roles" :key="code" class="pill" :title="code">{{ roleName(code) }}</span>
+          <span v-for="code in user.roles" :key="code" class="pill">{{ roleName(code) }}</span>
           <span v-if="user.roles.length === 0" class="muted">未分配</span>
         </td>
         <td>{{ user.branchName }}</td>
@@ -381,15 +388,14 @@ onMounted(async () => {
           <StatusBadge :label="user.statusLabel" :tone="user.status === 1 ? 'success' : 'neutral'" />
         </td>
         <td class="muted">{{ user.lastLoginAt ? user.lastLoginAt.replace("T", " ").slice(0, 19) : "从未登录" }}</td>
-        <td class="actions">
+        <td v-if="canWrite" class="actions">
           <AppButton size="sm" variant="ghost" @click="openEdit(user)">资料</AppButton>
-          <AppButton size="sm" variant="ghost" :disabled="user.self" :title="user.self ? '不能修改自己的角色' : ''" @click="openRoles(user)">角色</AppButton>
+          <AppButton v-if="canReadRoles && !user.self" size="sm" variant="ghost" @click="openRoles(user)">角色</AppButton>
           <AppButton size="sm" variant="ghost" @click="openReset(user)">重置口令</AppButton>
           <AppButton
+            v-if="!user.self"
             size="sm"
             :variant="user.status === 1 ? 'danger' : 'primary'"
-            :disabled="user.self"
-            :title="user.self ? '不能停用自己' : ''"
             @click="openStatus(user)"
           >
             {{ user.status === 1 ? "停用" : "启用" }}
@@ -472,12 +478,12 @@ onMounted(async () => {
     </AppModal>
 
     <!-- 角色 -->
-    <AppModal :open="rolesOpen" :title="`分配角色 · ${roleTarget?.username ?? ''}`" description="整体替换该账号的角色集合；角色决定后端权限码，改完立即生效（重新登录后令牌内权限同步）。" @close="rolesOpen = false">
+    <AppModal :open="rolesOpen" :title="`分配角色 · ${roleTarget?.username ?? ''}`" description="保存后，员工需重新登录以使用新权限。" @close="rolesOpen = false">
       <div class="role-list">
         <label v-for="role in roles" :key="role.code" class="role-list__item">
           <input type="checkbox" :checked="roleSelection.includes(role.code)" @change="toggleRole(role.code)" />
           <span class="role-list__name">{{ role.name }}</span>
-          <span class="role-list__meta">{{ role.code }} · {{ role.permCount }} 项权限 · {{ role.staffCount }} 人</span>
+          <span class="role-list__meta">{{ role.permCount }} 项权限 · {{ role.staffCount }} 人</span>
         </label>
       </div>
       <template #footer>
@@ -487,7 +493,7 @@ onMounted(async () => {
     </AppModal>
 
     <!-- 重置口令 -->
-    <AppModal :open="pwdOpen" :title="`重置口令 · ${pwdTarget?.username ?? ''}`" description="设置一个新口令并线下转交。页面与日志都不会显示或保存它。" @close="pwdOpen = false">
+    <AppModal :open="pwdOpen" :title="`重置口令 · ${pwdTarget?.username ?? ''}`" description="设置新口令后，请安全转交给员工。" @close="pwdOpen = false">
       <FormField label="新口令" for-id="rp-pwd" required hint="至少 10 位，含字母与数字，且不能包含登录名">
         <input id="rp-pwd" v-model="pwdValue" type="password" autocomplete="new-password" />
       </FormField>

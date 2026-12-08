@@ -1,0 +1,20 @@
+{
+  "alignment": {"axes": [1, 2, 3], "origin": [0, -5.7, 0]},
+  "pieces": [
+    {"occurrence": "XK_ASM/PM3X6", "part": "back-cover", "material": "steel", "name": "Rear cover screws", "deflection": 0.12},
+    {"occurrence": "XK_ASM/PM3X8", "part": "back-cover", "material": "steel", "name": "Hinge retaining screws", "deflection": 0.12},
+    {"occurrence": "XK_ASM/PB2X4", "part": "rear-camera", "material": "steel", "name": "Camera mounting screws", "deflection": 0.09},
+    {"occurrence": "XK_ASM/EVA", "part": "back-cover", "material": "rubber", "name": "Battery compression pads"},
+    {"occurrence": "PCB-CUTE-PI_PCB_ASM_ASM/467651001", "part": "mainboard", "material": "steel", "name": "Micro HDMI connector", "deflection": 0.05},
+    {"occurrence": "PCB-CUTE-PI_PCB_ASM_ASM/TACTILE-SWITCH_3X6X5", "part": "mainboard", "material": "polymer", "name": "Sleep-wake switch", "deflection": 0.06},
+    {"occurrence": "PCB-CUTE-PI_PCB_ASM_ASM/MITOU", "part": "mainboard", "material": "ceramic", "name": "Microphone", "deflection": 0.06},
+    {"occurrence": "SH_3P_ASM_ASM/SHR-03V-S-B", "part": "mainboard", "material": "label", "name": "Battery lead plug", "deflection": 0.08},
+    {"occurrence": "SH_2P_ASM_ASM/SHR-02V-S-B", "part": "mainboard", "material": "label", "name": "Speaker lead plug", "deflection": 0.08},
+    {"occurrence": "MICROSD_SLOT_ASM_ASM/MICROSD_PIN_11_35_ANY", "part": "mainboard", "material": "gold", "name": "microSD contacts", "deflection": 0.06},
+    {"occurrence": "MICROSD_SLOT_ASM_ASM/MICROSD_PIN_11_15_ANY", "part": "mainboard", "material": "gold", "name": "microSD contacts", "deflection": 0.06},
+    {"occurrence": "MICROSD_SLOT_ASM_ASM/MICROSD_PIN_10_75_ANY", "part": "mainboard", "material": "gold", "name": "microSD contacts", "deflection": 0.06},
+    {"occurrence": "BROADCOM_BCM2711_ASM_ASM/BCM2711NOHEAT", "part": "mainboard", "material": "ceramic", "name": "Processor substrate", "deflection": 0.09},
+    {"occurrence": "CM4-LITE_ASM_ASM/AL5052", "part": "back-cover", "material": "shield", "name": "Thermal spreader removed with cover", "deflection": 0.09},
+    {"occurrence": "PCB-CUTE-PI_PCB_ASM_ASM/DAOREGUIJIAO", "part": "back-cover", "material": "rubber", "name": "Processor interface pad", "deflection": 0.09}
+  ]
+}

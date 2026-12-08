@@ -39,15 +39,14 @@ test.describe("工单智能维修助手", () => {
     await loginAs(page, "tech01");
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "domcontentloaded" });
 
-    // 「维修资料」已升级为「智能助手」；技师有 assistant:use，默认落在「智能分析」
-    await page.getByRole("tab", { name: "智能助手" }).click();
+    await page.getByRole("button", { name: "助手", exact: true }).click();
     const panel = page.getByRole("region", { name: "智能维修助手" });
     await expect(panel).toBeVisible();
     await expect(panel.getByRole("tab", { name: "智能分析" })).toHaveAttribute("aria-selected", "true");
     await expect(panel.getByText(/还没有生成过分析/)).toBeVisible();
 
     // 生成分析
-    await panel.getByRole("button", { name: "生成分析" }).click();
+    await panel.getByRole("button", { name: "发送", exact: true }).click();
     const answer = panel.locator(".answer").first();
     await expect(answer).toBeVisible({ timeout: 30_000 });
 
@@ -84,7 +83,7 @@ test.describe("工单智能维修助手", () => {
 
     // 追问：同一面板继续提问，历史保留两条
     await panel.locator("#assist-question").fill("更换屏幕后需要做哪些检查");
-    await panel.getByRole("button", { name: "生成分析" }).click();
+    await panel.getByRole("button", { name: "发送", exact: true }).click();
     await expect(panel.locator(".answer")).toHaveCount(2, { timeout: 30_000 });
     // 最新一条在最前
     await expect(panel.locator(".answer").first().getByText(/更换屏幕后需要做哪些检查/)).toBeVisible();
@@ -92,6 +91,7 @@ test.describe("工单智能维修助手", () => {
     // 生成过程不阻塞页面：其他分区仍可用
     await page.getByRole("tab", { name: "概览" }).click();
     await expect(page.getByRole("region", { name: "工单进度" })).toBeVisible();
+    await expect(panel.locator(".answer")).toHaveCount(2);
 
     // 清理：停用本用例导入的文档（保留行供审计，但不再参与检索，避免累积挤占其他用例的 Top-K）
     const disabled = await manager.patch(`/api/knowledge/documents/${documentId}`, { data: { enabled: false } });
@@ -106,11 +106,11 @@ test.describe("工单智能维修助手", () => {
 
     await loginAs(page, "tech01");
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("tab", { name: "智能助手" }).click();
+    await page.getByRole("button", { name: "助手", exact: true }).click();
     const panel = page.getByRole("region", { name: "智能维修助手" });
 
     await panel.locator("#assist-question").fill(`完全无关的问题 xyzzyq-${suffix}`);
-    await panel.getByRole("button", { name: "生成分析" }).click();
+    await panel.getByRole("button", { name: "发送", exact: true }).click();
 
     const answer = panel.locator(".answer").first();
     await expect(answer).toBeVisible({ timeout: 30_000 });

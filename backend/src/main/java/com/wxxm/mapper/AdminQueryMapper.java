@@ -353,10 +353,10 @@ public interface AdminQueryMapper {
 
     /** 近期人员变更（只取账户类审计，按时间倒序）。 */
     @Select("""
-            SELECT actor AS actor, action AS action, target AS target, occurred_at AS occurred_at
+            SELECT actor, action, target_id AS target, occurred_at
               FROM sys_audit_log
              WHERE action LIKE 'sys.user.%' OR action LIKE 'sys.role.assign%'
-             ORDER BY occurred_at DESC
+             ORDER BY occurred_at DESC, id DESC
              LIMIT #{limit}
             """)
     List<Map<String, Object>> findRecentStaffChanges(@Param("limit") int limit);
@@ -396,10 +396,9 @@ public interface AdminQueryMapper {
     // ---------------------------------------------------------------- 授权代次（T-P615）
 
     /**
-     * 账号的授权事实：状态 + 用户代次 + 角色最大代次。
+     * 账号的授权事实：状态 + 用户代次 + 所有绑定角色代次之和。
      *
-     * <p>一次查询拿到"是否可用"与"代次"，避免每个请求打两条 SQL。
-     * 停用角色（`r.status <> 1`）不参与 `MAX`：停用角色 = 授权整体失效，代次随之变化。
+     * <p>低代次角色授权变化也必须使令牌失效；角色停用须随角色代次递增。
      */
     @Select("""
             SELECT u.id            AS id,
@@ -407,7 +406,7 @@ public interface AdminQueryMapper {
                    u.status        AS status,
                    u.branch_id     AS branch_id,
                    u.deleted_at    AS deleted_at,
-                   COALESCE(MAX(CASE WHEN r.status = 1 THEN r.auth_version END), 0) AS role_version
+                   COALESCE(SUM(r.auth_version), 0) AS role_version
               FROM sys_user u
               LEFT JOIN sys_user_role ur ON ur.user_id = u.id
               LEFT JOIN sys_role r ON r.id = ur.role_id

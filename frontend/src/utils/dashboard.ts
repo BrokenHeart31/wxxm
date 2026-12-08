@@ -45,7 +45,7 @@ export function averageLeadTimeDays(orders: OrderListItem[]): number | null {
 }
 
 /** 库存风险：可用量 <= 0 为缺货（danger），<= 低库存阈值为告警（warning）。 */
-export function inventoryRisk(part: PartItem, stock: PartStockView): InventoryRisk {
+export function inventoryRisk(part: Pick<PartItem, "partId" | "code" | "name" | "unit">, stock: PartStockView): InventoryRisk {
   const onHand = Number(stock.qtyOnHand);
   const reserved = Number(stock.qtyReserved);
   const available = Number(stock.available);

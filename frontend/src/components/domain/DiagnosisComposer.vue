@@ -244,9 +244,9 @@ async function submit(): Promise<void> {
           ? "工单已被其他人修改（版本冲突），请刷新后重新填写。"
           : ex.code === 4102
             ? "工单已处于终态，不能追加诊断。"
-            : errorMessage(ex);
+            : errorMessage(ex, { operation: "保存诊断", write: true });
     } else {
-      error.value = errorMessage(ex);
+      error.value = errorMessage(ex, { operation: "保存诊断", write: true });
     }
   } finally {
     submitting.value = false;

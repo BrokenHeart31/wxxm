@@ -7,29 +7,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 账号可用性 + **授权代次**判定（`P6` 一轮 4.1；二轮 `T-P615` 扩展）。
- *
- * <p><b>为什么需要它</b>：JWT 是无状态的，令牌里的 perms 最长 30 分钟才过期（`ADR-0048`）。
- * 只依赖令牌会有两个真实问题：
- * <ol>
- *   <li>管理员停用某人后，对方仍能继续操作最多 30 分钟；</li>
- *   <li>管理员改了角色授权（或调了某人的角色/网点）后，对方仍拿着**旧权限**操作——
- *       这是"看着改了其实没生效"的假象，也是提权/降权事故的常见来源。</li>
- * </ol>
- *
- * <p><b>做法</b>：每个请求校验一次账号状态与授权代次，结果缓存 {@value #TTL_MS} 毫秒。
- * 代次 = `u{sys_user.auth_version}r{max(sys_role.auth_version)}`：
- * <ul>
- *   <li>改某角色授权 → 该角色代次 +1 → 只影响持有该角色的人；</li>
- *   <li>调某人角色/网点/口令/状态 → 该用户代次 +1 → 只影响这一个人；</li>
- *   <li>多实例：所有实例都读同一张表，最坏 {@value #TTL_MS} 毫秒后收敛，
- *       **不依赖**进程内广播（本项目无 Redis / 消息队列，`ADR-0035`）。</li>
- * </ul>
- *
- * <p>生效延迟因此是**秒级（≤3s）**，不是瞬时——这一点必须如实写进文档，不能宣称"立即失效"。
- * 本进程内的写操作会主动 {@link #invalidate}，所以本实例是即时的。
- *
- * <p>成本：每个活跃账号每 3 秒最多一次主键 + 角色聚合查询。
+ * 员工授权代次与可用性判定（ADR-0097）。
+ * 认证边界通过 freshState 实时读库，不经过旧缓存窗口；
+ * 已绑定角色代次之和避免 MAX 掩盖低代次角色的变化。
+ * 缓存仅保留给非认证调用方，写操作可主动失效。
  */
 @Component
 public class AccountStatusChecker {
@@ -97,9 +78,13 @@ public class AccountStatusChecker {
         if (userId == null) {
             return null;
         }
-        State loaded = load(userId);
-        cache.put(userId, new Entry(loaded, System.currentTimeMillis() + TTL_MS));
-        return loaded.version();
+        return freshState(userId).version();
+    }
+
+    /** 认证安全边界实时读库，不使用缓存窗口。 */
+    public State freshState(Long userId) {
+        if (userId == null) return State.MISSING;
+        return load(userId);
     }
 
     /**

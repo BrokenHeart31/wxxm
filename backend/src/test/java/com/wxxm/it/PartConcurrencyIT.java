@@ -41,6 +41,7 @@ class PartConcurrencyIT extends AbstractOrderItSupport {
     private static final String USERNAME = "it_pc_wh";
     private static final long TECH_ID = 9_460_002L;
     private static final String TECH_NAME = "it_pc_tech";
+    private static final long CS_ID = 9_460_003L;
     private static final long CUSTOMER_ID = 9_460_101L;
     private static final long DEVICE_ID = 9_460_201L;
     private static final long ORDER_ID = 9_460_301L;
@@ -52,7 +53,7 @@ class PartConcurrencyIT extends AbstractOrderItSupport {
     @AfterEach
     void cleanup() {
         for (String key : idemKeys) {
-            jdbc.update("DELETE FROM idempotency_record WHERE scope LIKE 'part:%' AND idem_key = ?", key);
+            jdbc.update("DELETE FROM idempotency_record WHERE idem_key = ?", key);
         }
         idemKeys.clear();
         jdbc.update("DELETE FROM part_stock_txn WHERE order_id = ?", ORDER_ID);
@@ -63,8 +64,8 @@ class PartConcurrencyIT extends AbstractOrderItSupport {
         jdbc.update("DELETE FROM repair_order WHERE id = ?", ORDER_ID);
         jdbc.update("DELETE FROM device WHERE id = ?", DEVICE_ID);
         jdbc.update("DELETE FROM customer WHERE id = ?", CUSTOMER_ID);
-        jdbc.update("DELETE FROM sys_user_role WHERE user_id IN (?, ?)", USER_ID, TECH_ID);
-        jdbc.update("DELETE FROM sys_user WHERE id IN (?, ?)", USER_ID, TECH_ID);
+        jdbc.update("DELETE FROM sys_user_role WHERE user_id IN (?, ?, ?)", USER_ID, TECH_ID, CS_ID);
+        jdbc.update("DELETE FROM sys_user WHERE id IN (?, ?, ?)", USER_ID, TECH_ID, CS_ID);
     }
 
     private record Outcome(int httpStatus, int code) {
@@ -147,6 +148,42 @@ class PartConcurrencyIT extends AbstractOrderItSupport {
                 "SELECT COUNT(*) FROM part_stock_txn WHERE order_id = ? AND txn_type = ?", Long.class,
                 ORDER_ID, type);
         return value == null ? 0 : value;
+    }
+
+    @Test
+    void cancellingWhileReservingLeavesNoOutstandingReservation() throws Exception {
+        String warehouse = prepare(30, "1.00", "0.00");
+        createUser(CS_ID, "it_pc_cs", BRANCH_MAIN, "CS");
+        String intake = login("it_pc_cs");
+        String reserve = """
+                {"items":[{"partId":%d,"qty":"1.00"}],"requestId":"req-pc-race-reserve"}
+                """.formatted(PART_ID);
+        String cancel = """
+                {"action":"REFUSE_REPAIR","expectedVersion":0,"requestId":"req-pc-race-cancel",
+                 "payload":{"reason":"客户终止维修","cancelReasonCode":1}}
+                """;
+        String reserveKey = newIdemKey();
+        String cancelKey = newIdemKey();
+        idemKeys.addAll(List.of(reserveKey, cancelKey));
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        String orderPath = "/orders/" + ORDER_ID;
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Outcome> reservation = pool.submit(task(warehouse, orderPath + "/parts/reservations",
+                    reserveKey, reserve, ready, go));
+            Future<Outcome> cancellation = pool.submit(task(intake, orderPath + "/actions",
+                    cancelKey, cancel, ready, go));
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+            assertThat(cancellation.get(30, TimeUnit.SECONDS).code()).isZero();
+            assertThat(reservation.get(30, TimeUnit.SECONDS).httpStatus()).isEqualTo(200);
+            assertThat(statusOf(ORDER_ID)).isEqualTo(80);
+            assertThat(stock("qty_reserved")).isEqualByComparingTo("0.00");
+            assertThat(txnCount(2)).isEqualTo(txnCount(3));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

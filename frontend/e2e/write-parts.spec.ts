@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { advanceToRepairing, apiContext, createOrder, login, uniqueSuffix } from "./support";
 
 /**
@@ -43,6 +43,18 @@ async function apiMove(
   expect(body.code, `补偿动作 ${kind} 应成功：${body.msg}`).toBe(0);
 }
 
+async function chooseCandidate(page: Page): Promise<number> {
+  const select = page.locator("#pm-part");
+  const value = await select.locator("option:not([disabled])").nth(1).getAttribute("value");
+  await select.selectOption(String(value));
+  return Number(value);
+}
+
+async function chooseExisting(page: Page, partId: number): Promise<void> {
+  await page.locator("#pm-source").selectOption("ledger");
+  await page.locator("#pm-part").selectOption(String(partId));
+}
+
 test.describe("配件台账写操作", () => {
   test("预留只增预留、释放只减预留，抵消后库存回到原值", async ({ page }) => {
     const suffix = uniqueSuffix();
@@ -52,12 +64,11 @@ test.describe("配件台账写操作", () => {
     await advanceToRepairing(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "配件", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.locator(".parts-form")).toBeVisible();
 
-    // 用页面默认选中的配件（组件挂载时自动选第一个），不强行改下拉
-    const partId = Number(await page.locator("#pm-part").inputValue());
-    expect(partId, "配件下拉应有默认选中项").toBeGreaterThan(0);
+    const partId = await chooseCandidate(page);
+    expect(partId, "目录应有可用配件").toBeGreaterThan(0);
     const before = await stock(api, partId);
     expect(before.reserved, "起点不应有未结预留").toBe(0);
     expect(before.onHand, "起点应有足够在手量").toBeGreaterThanOrEqual(1);
@@ -70,6 +81,7 @@ test.describe("配件台账写操作", () => {
     expect(afterReserve.reserved, "预留后 reserved +1").toBe(before.reserved + 1);
     expect(afterReserve.onHand, "预留不得改变在手").toBe(before.onHand);
 
+    await chooseExisting(page, partId);
     await page.getByRole("button", { name: "释放" }).click();
     await expect(page.locator(".result")).toContainText("已释放", { timeout: 15_000 });
 
@@ -86,9 +98,9 @@ test.describe("配件台账写操作", () => {
     await advanceToRepairing(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "配件", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.locator(".parts-form")).toBeVisible();
-    const partId = Number(await page.locator("#pm-part").inputValue());
+    const partId = await chooseCandidate(page);
     const before = await stock(api, partId);
     await page.locator("#pm-qty").fill("1.00");
 
@@ -119,9 +131,9 @@ test.describe("配件台账写操作", () => {
     await advanceToRepairing(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "配件", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.locator(".parts-form")).toBeVisible();
-    const partId = Number(await page.locator("#pm-part").inputValue());
+    const partId = await chooseCandidate(page);
     const before = await stock(api, partId);
 
     await page.locator("#pm-qty").fill("9999.00");
@@ -144,9 +156,9 @@ test.describe("配件台账写操作", () => {
     await advanceToRepairing(api, order, suffix);
 
     await page.goto(`/orders/${order.orderId}`, { waitUntil: "networkidle" });
-    await page.getByRole("tab", { name: "配件", exact: true }).click();
+    await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
     await expect(page.locator(".parts-form")).toBeVisible();
-    const partId = Number(await page.locator("#pm-part").inputValue());
+    const partId = await chooseCandidate(page);
     const before = await stock(api, partId);
 
     const reserve = await api.post(`/api/orders/${order.orderId}/parts/reservations`, {
@@ -156,6 +168,7 @@ test.describe("配件台账写操作", () => {
     expect(((await reserve.json()) as { code: number }).code, "前置预留应成功").toBe(0);
 
     await page.locator("#pm-qty").fill("1.00");
+    await chooseExisting(page, partId);
     await page.getByRole("button", { name: "消耗" }).click();
     await expect(page.locator(".result")).toContainText("已消耗", { timeout: 15_000 });
 

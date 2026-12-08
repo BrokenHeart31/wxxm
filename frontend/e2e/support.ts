@@ -1,4 +1,5 @@
 import { expect, type Page, type APIRequestContext, request } from "@playwright/test";
+import path from "node:path";
 
 /**
  * E2E 公共设施（`T-P303`）。
@@ -11,6 +12,10 @@ import { expect, type Page, type APIRequestContext, request } from "@playwright/
  *   <li>**不 sleep 等状态**：一律用 `expect.poll` / `waitFor` 等真实条件（网络或 DOM）。</li>
  * </ol>
  */
+
+export function evidencePath(...segments: string[]): string {
+  return path.resolve(process.env.WXXM_E2E_EVIDENCE_DIR ?? "../_logs/e2e-evidence", ...segments);
+}
 
 export const PASSWORD = process.env.WXXM_DEV_PASSWORD;
 export const USERNAME = process.env.WXXM_DEV_USERS?.split(",")[0] ?? "admin";
@@ -274,6 +279,55 @@ export async function advanceToQcPending(
   await advanceToRepairing(api, order, suffix);
   await postAction(api, order.orderId, "COMPLETE_REPAIR",
     { repairNote: "E2E：更换电源键组件，通电测试正常" }, suffix);
+}
+
+/** 通过四项质检，停在 S60（待交付）。 */
+export async function advanceToReady(
+  api: APIRequestContext,
+  order: CreatedOrder,
+  suffix: string
+): Promise<void> {
+  await advanceToQcPending(api, order, suffix);
+  const response = await api.post(`/api/orders/${order.orderId}/qc`, {
+    headers: { "Idempotency-Key": `e2e-qc-${suffix}` },
+    data: {
+      items: [
+        { checkCode: "APPEARANCE", checkName: "外观检查", conclusion: "PASS" },
+        { checkCode: "FUNCTION", checkName: "功能检查", conclusion: "PASS" },
+        { checkCode: "BATTERY", checkName: "电池检查", conclusion: "PASS" },
+        { checkCode: "SCREEN", checkName: "屏幕检查", conclusion: "PASS" }
+      ],
+      remark: "E2E：全项合格",
+      requestId: `req-e2e-qc-${suffix}`
+    }
+  });
+  const body = (await response.json()) as { code: number; msg: string; data: { qcCheckId: number } };
+  expect(body.code, `提交质检失败：${body.msg}`).toBe(0);
+  await postAction(api, order.orderId, "PASS_QC", { qcCheckId: body.data.qcCheckId }, suffix);
+}
+
+/** 在隔离库准备可打开签收弹窗的订单，不实际交付。 */
+export async function createReadyOrderWithSignature(api: APIRequestContext): Promise<CreatedOrder> {
+  const suffix = uniqueSuffix();
+  const order = await createOrder(api, suffix);
+  await advanceToReady(api, order, suffix);
+  const signature = await api.post("/api/attachments", {
+    multipart: {
+      file: {
+        name: `e2e-signature-${suffix}.png`,
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "base64"
+        )
+      },
+      bizType: "3",
+      bizId: String(order.orderId)
+    }
+  });
+  const body = (await signature.json()) as { code: number; msg: string };
+  expect(body.code, `上传交付签收凭证失败：${body.msg}`).toBe(0);
+  return order;
 }
 
 /** 推进到 S80（已取消）—— 售后事件的合法载体之一。 */

@@ -3,7 +3,8 @@ import { computed, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { knowledgeApi, type KnowledgeOrderSuggestion } from "@/api/knowledge";
 import { errorMessage } from "@/api/errors";
-import { describeDeviceGraphGap, matchDeviceFamily } from "@/device-graph/catalog";
+import { matchDeviceFamily } from "@/device-graph/catalog";
+import type { DeviceKind } from "@/utils/deviceKind";
 import type { DeviceComponent } from "@/device-graph/types";
 import AppButton from "@/components/ui/AppButton.vue";
 import EmptyState from "@/components/ui/EmptyState.vue";
@@ -22,7 +23,7 @@ import DeviceDiagram from "@/components/domain/DeviceDiagram.vue";
  */
 const props = defineProps<{
   orderId: number;
-  device: { brand: string; model: string; sn?: string };
+  device: { brand: string; model: string; deviceKind: DeviceKind | null; sn?: string };
   canRead: boolean;
   canAssist: boolean;
   canDiagnose: boolean;
@@ -35,9 +36,7 @@ const emit = defineEmits<{
   assist: [question: string];
 }>();
 
-const match = computed(() => matchDeviceFamily(props.device.brand, props.device.model));
-/** 没有结构图时的**具体原因**（平板/手表/未知分别说明，而不是一句"不支持"）。 */
-const gap = computed(() => describeDeviceGraphGap(props.device.brand, props.device.model));
+const match = computed(() => matchDeviceFamily(props.device.deviceKind));
 const viewId = ref<string>("");
 const selected = ref<string[]>([]);
 
@@ -150,14 +149,13 @@ function askAssistant(): void {
           按 {{ deviceLabel }} 匹配到
           <strong v-if="match">{{ match.family.label }}</strong>
           <strong v-else>未知结构族</strong>
-          <span v-if="match" class="muted">（{{ match.matchedOn }}）</span>
         </p>
       </div>
       <span v-if="match" class="device-panel__badge">{{ match.family.modelFamily }}</span>
     </header>
 
     <div v-if="!match" class="device-panel__unsupported">
-      <EmptyState title="该机型暂无结构图" :description="gap.reason" />
+      <EmptyState title="设备类型待确认" description="请由有权限的人员核对设备资料后查看结构。" />
       <p class="muted">
         已支持：智能手机（iPhone / Mate / Xiaomi / OPPO / vivo 等）、笔记本电脑（MacBook / ThinkPad / XPS 等）。
         平板、手表与未识别设备一律显示"暂无结构图"——<strong>不会</strong>用同品牌的手机图代替，

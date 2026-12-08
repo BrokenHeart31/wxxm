@@ -13,7 +13,7 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
     /** 按登录名取**未软删**的账号（不判断 status，停用判定由调用方显式做）。 */
     @Select("""
             SELECT id, username, password_hash, real_name, phone, branch_id, status, deleted_at,
-                   created_by, created_at, updated_by, updated_at
+                   row_version, created_by, created_at, updated_by, updated_at
               FROM sys_user
              WHERE username = #{username}
                AND deleted_at IS NULL

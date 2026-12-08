@@ -3,8 +3,8 @@
 > 本科毕业设计项目。不是"又一个维修工单系统"：在复用成熟工程机制（状态机 / 规则判定 / RBAC / 审计 / 测试）的基础上，
 > 把领域迁移到**数码设备售后维修、故障诊断、保修判定、维修协同、质检交付、质保追溯**，并叠加知识助手与现代前端。
 
-- **当前阶段**：P1 已过门禁；P2 核心业务闭环已落地（售后事件 `T-P211` 与全链路门禁 `T-P215` 未完成，故 P2 未冻结）；P3 设计系统与首个垂直切片已落地（`T-P302`/`T-P303` 未完成）
-- **上一轮交接**：`HANDOFF.md`（先读这个）
+- [当前功能、测试与已知问题](STATUS.md)
+- [开发交接](HANDOFF.md)
 - **上游参考**：`_reference/lims`（食品检验 LIMS，**只读**，被 `.gitignore` 排除，禁入提交）
 
 ## 快速开始
@@ -35,11 +35,15 @@ cd frontend && pnpm install && pnpm run dev
 
 完整步骤、环境变量与排错见 `docs/design/19-local-runbook.md`。
 
+登录后，在权限范围内的维修工单选择「设备结构」，或从「设备档案」打开「3D 结构」。默认可查看的角色和业务操作见 [角色工作区](docs/journal/2026-12-04-codex-role-workspaces.md)。
+
+按[资产包恢复说明](tools/release/README.md)获取与 `tools/release/asset-active.lock.json` 一致的授权 GLB 包，执行校验与安装后运行 `npm --prefix frontend run build:release`。当前 RC1 候选 v4 仅通过相对提升与格式门禁，绝对商业级视觉不宣告完成。开发环境资源缺失时仍可使用二维部件清单。
+
 ## 运行基线
 
 | 项 | 值 |
 |---|---|
-| 应用库 | `wxxm`（目标，当前 0 表；本地开发/测试使用 `wxxm_test`） |
+| 本地开发库 | `wxxm_test` |
 | 后端 | `127.0.0.1:8081`，context-path `/api` |
 | 前端 | `127.0.0.1:5174`，dev 反代 `/api → 8081` |
 | 迁移账号 | `wxxm_migrator@localhost`（8 项 schema 级权限，无 DDL 扩权） |
@@ -49,12 +53,11 @@ cd frontend && pnpm install && pnpm run dev
 ## 构建与测试
 
 ```bash
-# 后端：纯单测 106 / 真库集成 156（2026-10-29 实测）
+# 后端单元测试
 cd backend
-mvn -o -B clean test
-mvn -o -B -Pit test
+mvn -o -B test
 
-# 前端：typecheck / lint / 33 条单测 / 构建
+# 前端类型、代码规范、单测与构建
 cd frontend
 pnpm run typecheck
 pnpm run lint
@@ -65,7 +68,7 @@ pnpm run build
 WXXM_DEV_PASSWORD=*** pnpm run screenshots
 ```
 
-> 演示数据与 `-Pit` 集成测试**共享** `wxxm_test`，必须互斥执行：先 `reset-demo.sh --clean` 再跑集成；演示前 `--reset`。
+> 真库集成和浏览器写入测试使用独立数据库。运行前核对 [数据库手册](db/README.md) 与 [当前验收记录](STATUS.md) 中的目标库和端口。
 
 ## 文档地图
 
@@ -76,7 +79,8 @@ WXXM_DEV_PASSWORD=*** pnpm run screenshots
 | 任务台账与依赖 | `TODO.md` |
 | 现行架构与安全决策 | `DECISIONS.md` |
 | 领域模型 / 状态机 / 架构 | `docs/design/07-domain-arch.md`、`docs/design/11-p2-core-loop-arch.md` |
-| 数据字典与数据库一致性 | `docs/design/09-db-schema.md`、`docs/design/08-db-consistency-review.md` |
+| 数据库资产与生命周期 | [数据库台账](docs/design/db-table-lifecycle.md) |
+| 三维设备资产与发布 | [模型生产与授权](resource/models/README.md) |
 | 迁移账号最小权限 | `docs/design/13-db-migrator-least-privilege.md` |
 | 演示数据账号与安全边界 | `docs/design/14-demo-data-account.md` |
 | P3 UI 设计系统 | `docs/design/20-ui-design-system.md` |
@@ -84,7 +88,7 @@ WXXM_DEV_PASSWORD=*** pnpm run screenshots
 | 接口契约（唯一权威） | `docs/api/api-spec.md` + 三分册 |
 | **换机器 / 从零配环境** | **`docs/governance/environment-setup.md`** |
 | 本地运行与排错（P3 时期） | `docs/design/19-local-runbook.md`（与上文冲突时以 `environment-setup.md` 与脚本为准） |
-| 最新测试/验收证据 | `docs/test/2026-10-29-t-p204-t-p210-part-ledger.md`、`...-t-p207-demo-data.md`、`2026-10-29-p3-frontend.md` |
+| 最新测试与验收证据 | [STATUS.md](STATUS.md) |
 | 每轮过程与踩坑 | `docs/journal/` |
 | 可复用知识与技能 | `docs/knowledge/`、`.agents/skills/` |
 

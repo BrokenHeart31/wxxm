@@ -189,6 +189,8 @@ generatedBy, generatedAt
 
 ---
 
+返修结案派生前锁定设备，并与普通报修共用活动工单前置。冲突返回 HTTP `409`、业务码 `4202` 和 `data.reason=ACTIVE_ORDER_EXISTS`，事件状态、派生链接、库存与业务流水保持原值。已有工单字段按[建单契约](endpoints-order.md#1-post-apiorders-建单s10)的读取权限裁剪。
+
 ## 8. `GET /api/after-sales-cases` 售后事件列表
 
 | # | 项 | 内容 |
@@ -202,13 +204,15 @@ generatedBy, generatedAt
 | ⑦ | 涉及表与预期变更 | 只读 `after_sales_case`（`idx_asc_order`/`idx_asc_status`）。**零写入** |
 | ⑧ | 事务边界 | 只读 |
 | ⑨ | 幂等 / 并发 / 重试 | 无需幂等键 |
-| ⑩ | 返回结构 | `{records:[{caseId,caseNo,orderId,type,status,reason,refundAmount?,openedAt,closedAt?,newOrderId?,isActive}],total,current,size,pages}` |
+| ⑩ | 返回结构 | `{records:[{caseId,caseNo,orderId,type,status,reason,refundAmount?,openedAt,closedAt?,newOrderId?,isActive,refundApprovalDecision,approvedRefundId,canDecideRefund}],total,current,size,pages}` |
 | ⑪ | HTTP + 业务码 | `200`/`0`；`400`；`403`；`401` |
 | ⑫ | 审计与日志 | 不写业务表 |
 | ⑬ | 自动化测试名 | `shouldListActiveCasesByOrder`、`shouldFilterCasesByTypeAndStatus` |
 | ⑭ | 字段映射 | `caseNo→after_sales_case.case_no`、`type→type`、`status→status`、`refundAmount→refund_amount`、`isActive→active_case`（生成列 `status IN (1,2,3) → 1`） |
 
 ---
+
+工单售后列表使用同一投影。退款优先显示已通过的审批，已结案的记录回读当时使用的审批。获准读取事件的员工可见审批结论，持 `finance:refund` 的员工可取得已通过的引用。活跃退款事件由持权且非申请人的员工审批，服务端锁定事件行并检查是否已有通过记录。
 
 ## 9. `POST /api/attachments` 上传附件（`C7`；2026-11-02 已实现）
 
@@ -242,6 +246,8 @@ generatedBy, generatedAt
 > **技术债（`C7`）**：`attachment.biz_id NOT NULL` 逼出 `biz_id=0` 暂存约定（`0` 不是合法业务 id，靠约定识别）。`V9` 若允许 `biz_id NULL` 可取消该约定，届时需数据迁移把 `biz_id=0` 置 NULL。
 
 ---
+
+保修证据 `bizType=6` 上传至现有工单，要求附件上传权限及工单写权限。附件一直以该工单为归属。可读取工单的授权员工可下载原件，财务专岗沿用财务凭证白名单。
 
 ## 9.1 `GET /api/attachments/{id}` 下载/预览附件（`ADR-0061`）
 
