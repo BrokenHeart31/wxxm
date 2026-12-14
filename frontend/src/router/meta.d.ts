@@ -5,7 +5,6 @@ declare module "vue-router" {
     title?: string;
     perms?: string[];
     hideInNav?: boolean;
-    planned?: boolean;
     breadcrumb?: string;
     navGroup?: string;
     icon?: string;

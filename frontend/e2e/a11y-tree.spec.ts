@@ -27,7 +27,9 @@ test.describe("可访问性树与动态反馈", () => {
     await page.goto("/login", { waitUntil: "networkidle" });
     // 主地标：读屏器的"跳转主内容"依赖它
     await expect(page.locator("main#main-content")).toHaveCount(1);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(/让每一台设备的维修与质保都可追溯/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("登录工作台");
+    await expect(page.locator("#login-username")).toHaveValue("");
+    await expect(page.locator("body")).not.toContainText(/重播动效|减少动效|跳过动画/);
 
     const tree = await dump(page, "01-login");
     expect(tree).toContain("textbox");
@@ -48,6 +50,8 @@ test.describe("可访问性树与动态反馈", () => {
     await loginAs(page, "manager");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("运营总览");
     await expect(page.getByRole("heading", { name: "调度队列" })).toBeVisible();
+    await expect(page.locator(".topbar")).not.toContainText(/动效开启|减少动效/);
+    await expect(page.getByRole("button", { name: /^搜索 .*页面并跳转$/ })).toBeVisible();
     const tree = await dump(page, "03-dashboard");
     expect(tree).toContain("调度队列");
     // 每个调度列都是带标题的 article，读屏器可按"区域/文章"跳转

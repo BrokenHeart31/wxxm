@@ -1,5 +1,4 @@
 # DECISIONS.md · 现行有效决策（ADR）
-
 > **只放现行有效的决策**。被取代的移入 `docs/archive/decisions/`，正文留一行 `ADR-xxxx → superseded by ADR-yyyy`。
 > 每条必须含：`Status / Date / Context / Decision / Consequences / 排除了什么`。规模预算 ≤ 300 行。
 > **Status 语义**：`Accepted`＝现行约束，违反须先改本文件；`Proposed`＝建议，未获用户确认；`Superseded`＝已被取代；`Rejected`＝明确不采用（防反复提出）。
@@ -298,3 +297,4 @@
 ## ADR-0095 · [配件分类、适配与历史库存](docs/decisions/ADR-0095-part-fit.md) · Accepted · T-P728
 ## ADR-0096 · [保修裁决证据归属](docs/decisions/ADR-0096-warranty-evidence.md) · Accepted · T-P723
 ## ADR-0097 · [员工会话撤销与权限版本](docs/decisions/ADR-0097-session-revocation.md) · Accepted · T-P734
+## ADR-0098 · 源码交付范围 · Accepted · 2026-12-14 · T-P735。历史验收材料影响源码阅读，采用 Git export-ignore 分离协作及验收记录，保留测试、授权与运行文档。直接删档会破坏历史证据，另维护副本易失配。若发布依赖被漏排，撤销对应排除项。

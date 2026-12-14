@@ -171,7 +171,7 @@ async function submitDraft(): Promise<void> {
   submitting.value = true;
   error.value = null;
   try {
-    await quoteApi.create(
+    const saved = await quoteApi.create(
       props.orderId,
       {
         items: lines.map((line) => ({
@@ -188,7 +188,7 @@ async function submitDraft(): Promise<void> {
       },
       newIdempotencyKey()
     );
-    ui.pushToast("success", "报价已保存", `总额 ${preview.value.gross}，可继续发送给客户`);
+    ui.pushToast("success", "报价已保存", `总额 ${formatMoney(saved.amountGross)}`);
     draftOpen.value = false;
     emit("refresh");
   } catch (caught) {
@@ -303,9 +303,9 @@ function handleError(caught: unknown, action: string): void {
       <div>
         <h2 class="card-title">报价操作</h2>
         <p class="card-subtitle">
-          <template v-if="sentQuote">当前 V{{ sentQuote.versionNo }} 已发送，等待客户确认或拒绝</template>
-          <template v-else-if="draftQuote">当前 V{{ draftQuote.versionNo }} 是草稿，可修改后发送</template>
-          <template v-else>尚无活跃报价</template>
+          <template v-if="sentQuote">第 {{ sentQuote.versionNo }} 版已发送，待客户确认</template>
+          <template v-else-if="draftQuote">第 {{ draftQuote.versionNo }} 版 · 草稿</template>
+          <template v-else>暂无待处理报价</template>
         </p>
       </div>
       <div class="quote-writer__actions">
@@ -331,7 +331,7 @@ function handleError(caught: unknown, action: string): void {
     </div>
 
     <p v-if="quoteStatusCode === 3" class="hint">
-      报价已确认。如需改价，请联系有权限的同事将工单退回报价确认，再重新报价。
+      报价已确认。改价前须退回报价确认阶段。
     </p>
 
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
@@ -382,7 +382,7 @@ function handleError(caught: unknown, action: string): void {
         <dl class="totals">
           <div><dt>净额</dt><dd class="mono">{{ preview.net }}</dd></div>
           <div><dt>税额</dt><dd class="mono">{{ preview.tax }}</dd></div>
-          <div><dt>总额</dt><dd class="mono totals__gross">{{ preview.gross }}</dd></div>
+          <div><dt>预计总额</dt><dd class="mono totals__gross">{{ preview.gross }}</dd></div>
         </dl>
       </div>
 
@@ -392,7 +392,6 @@ function handleError(caught: unknown, action: string): void {
           {{ draftQuote ? "保存（覆盖草稿）" : "保存草稿" }}
         </AppButton>
       </div>
-      <p class="hint">金额由服务端复算并在服务端生成快照哈希，前端预览仅用于校对，不作为依据。</p>
     </form>
 
     <ConfirmDialog

@@ -197,7 +197,7 @@ watch(
 
 <template>
   <div class="page page-stack">
-    <PageHeader eyebrow="业务" title="维修工单">
+    <PageHeader title="维修工单">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 单</span>
         <template v-if="canCreate">
@@ -240,10 +240,10 @@ watch(
       </div>
 
       <FormField label="工单号" for-id="filter-order-no">
-        <input id="filter-order-no" v-model="filters.orderNo" class="control" placeholder="精确/模糊匹配 orderNo" />
+        <input id="filter-order-no" v-model="filters.orderNo" class="control" placeholder="输入工单号" />
       </FormField>
       <FormField label="设备序列号" for-id="filter-sn">
-        <input id="filter-sn" v-model="filters.deviceSn" class="control" placeholder="设备 SN" />
+        <input id="filter-sn" v-model="filters.deviceSn" class="control" placeholder="设备序列号" />
       </FormField>
       <FormField label="创建时间起" for-id="filter-from">
         <input id="filter-from" v-model="filters.createdFrom" class="control" type="date" />

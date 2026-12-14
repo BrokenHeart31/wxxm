@@ -92,13 +92,10 @@ defineExpose({ load });
 </script>
 
 <template>
-  <section class="card status" aria-labelledby="kb-index-status-title">
+  <section v-if="!status || status.totalDocs > 0 || running || error || run?.error || status.warning" class="card status" aria-labelledby="kb-index-status-title">
     <div class="status__head">
       <div>
         <h2 id="kb-index-status-title" class="status__title">索引状态</h2>
-        <p class="muted small">
-          换 embedding 模型后，未重建的文档不会出现在检索结果里——这里显示的是检索实际能用的知识量。
-        </p>
       </div>
       <div class="status__actions">
         <AppButton variant="ghost" size="sm" :disabled="loading" @click="load">
@@ -111,7 +108,7 @@ defineExpose({ load });
             :disabled="starting || running"
             @click="rebuild('STALE')"
           >
-            续做未完成
+            继续重建
           </AppButton>
           <AppButton variant="primary" size="sm" :disabled="starting || running" @click="rebuild('ALL')">
             全量重建
@@ -140,19 +137,18 @@ defineExpose({ load });
           <span class="metric__hint">{{ status.searchableChunks }} 个片段</span>
         </div>
         <div class="metric" :class="{ 'metric--warn': status.staleDocs > 0 }">
-          <span class="metric__label">旧模型未重建</span>
+          <span class="metric__label">待重建文档</span>
           <strong class="metric__value mono">{{ status.staleDocs }}</strong>
-          <span class="metric__hint">{{ status.staleDocs > 0 ? "这些文档现在搜不到" : "无" }}</span>
+          <span v-if="status.staleDocs" class="metric__hint">暂时无法检索</span>
         </div>
         <div class="metric" :class="{ 'metric--warn': status.failedDocs > 0 }">
           <span class="metric__label">索引失败</span>
           <strong class="metric__value mono">{{ status.failedDocs }}</strong>
-          <span class="metric__hint">{{ status.failedDocs > 0 ? "见列表中的失败原因" : "无" }}</span>
+          <span v-if="status.failedDocs" class="metric__hint">在文档列表查看原因</span>
         </div>
         <div class="metric">
           <span class="metric__label">待索引 / 索引中</span>
           <strong class="metric__value mono">{{ status.pendingDocs }}</strong>
-          <span class="metric__hint">未完成的篇数</span>
         </div>
         <div class="metric">
           <span class="metric__label">一致性</span>
@@ -160,7 +156,6 @@ defineExpose({ load });
             :label="status.consistent ? '全部在当前索引' : '存在缺口'"
             :tone="status.consistent ? 'success' : 'warning'"
           />
-          <span class="metric__hint">排序阈值 {{ status.retrieval.minSimilarity }} / {{ status.retrieval.minCoverage }}</span>
         </div>
       </div>
 
@@ -175,10 +170,12 @@ defineExpose({ load });
             :label="run.statusLabel"
             :tone="run.status === 1 ? 'success' : run.status === 2 ? 'warning' : run.status === 0 ? 'neutral' : 'danger'"
           />
-          <span class="muted small">
+          <span class="muted small">耗时 {{ duration }}</span>
+          <details v-if="props.canManage" class="muted small">
+            <summary>技术详情</summary>
             范围 {{ run.scope }}<template v-if="run.scopeValue">（{{ run.scopeValue }}）</template>
-            · 模型 {{ run.modelId }} · 发起人 {{ run.createdBy }} · 耗时 {{ duration }}
-          </span>
+            · 模型 {{ run.modelId }} · 发起人 {{ run.createdBy }}
+          </details>
         </div>
 
         <div class="run__bar" role="progressbar" aria-label="知识索引处理进度" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100">

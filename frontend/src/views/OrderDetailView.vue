@@ -630,7 +630,7 @@ watch(orderId, () => void load());
                       <div><dt>故障类型</dt><dd>{{ detail.currentDiagnosis.faultType }}</dd></div>
                       <div><dt>需质检</dt><dd>{{ detail.currentDiagnosis.qcRequired === 1 ? "是" : "否" }}</dd></div>
                       <div v-if="detail.currentDiagnosis.symptom" class="defs__wide"><dt>故障现象</dt><dd class="prewrap">{{ detail.currentDiagnosis.symptom }}</dd></div>
-                      <div class="defs__wide"><dt>结论</dt><dd>{{ detail.currentDiagnosis.result }}</dd></div>
+                      <div class="defs__wide"><dt>结论</dt><dd>{{ detail.currentDiagnosis.result === 'NFF' ? '未发现故障' : detail.currentDiagnosis.result === 'REPAIRABLE' ? '可维修' : detail.currentDiagnosis.result }}</dd></div>
                       <div class="defs__wide"><dt>建议处置</dt><dd>{{ detail.currentDiagnosis.suggestedAction }}</dd></div>
                     </dl>
                   </div>
@@ -638,7 +638,6 @@ watch(orderId, () => void load());
                     v-else
                     icon="wrench"
                     title="尚未提交诊断"
-                    description="技师开始检测并提交后，这里显示检测结论与建议处置。"
                   />
                 </div>
               </section>
@@ -694,13 +693,10 @@ watch(orderId, () => void load());
             <section class="card work-head">
               <div class="work-head__text">
                 <h2 class="card-title">维修任务</h2>
-                <p class="card-subtitle">
-                  故障部件可在「设备结构」中定位；维修完成后在此提交，进入质检。
-                </p>
               </div>
               <div class="work-head__facts">
                 <span>检测版本 <strong>{{ detail.currentDiagnosis ? `#${detail.currentDiagnosis.revisionNo}` : "—" }}</strong></span>
-                <span>配件 <strong>{{ quotes.length }}</strong> 个报价版本</span>
+                <span>报价 <strong>{{ quotes.length }}</strong> 版</span>
                 <span>证据 <strong>{{ revisionEvidence.length }}</strong> 张</span>
               </div>
             </section>
@@ -717,11 +713,6 @@ watch(orderId, () => void load());
               @submitted="onDiagnosisSubmitted"
               @refresh="refreshDetail"
             />
-            <!--
-              结构图检索放在「诊断与维修」而不是「设备结构」：
-              它是**诊断工具**（选部件 → 检索资料 → 生成草稿），
-              和 3D 拆解视图放在同一屏会变成两张结构图并列，反而更难用。
-            -->
             <DeviceRepairPanel
               :order-id="orderId"
               :device="detail.device"
@@ -766,7 +757,7 @@ watch(orderId, () => void load());
               @toggle-fault-part="onToggleFaultPart"
             />
             <EmptyState v-else title="设备类型待确认" :description="canEditDevice
-              ? '请点击「修改设备型号与类型」，核对并保存后即可查看结构。'
+              ? '请核对并保存设备型号与类型。'
               : '请联系工单负责人核对设备类型，确认后即可查看结构。'" />
           </section>
 
@@ -912,7 +903,7 @@ watch(orderId, () => void load());
               :attachments="evidenceAttachments"
               :can-upload="canUpload"
               title="故障证据"
-              description="拆机照片、故障现象、检测截图。提交诊断时会自动关联到当前诊断版本。"
+              description="上传拆机照片或检测截图。"
               empty-text="还没有上传故障证据"
               @uploaded="refreshDetail"
             />

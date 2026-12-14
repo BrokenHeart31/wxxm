@@ -73,7 +73,7 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <PageHeader :title="document?.title ?? '知识文档'" description="文档元数据与片段预览（片段是检索的最小单位）">
+    <PageHeader :title="document?.title ?? '知识文档'">
       <template #actions>
         <AppButton variant="ghost" @click="router.push({ name: 'knowledge' })">返回列表</AppButton>
         <template v-if="canManage && document">
@@ -104,7 +104,7 @@ onMounted(load);
 
       <section class="card">
         <h2 class="section-title">片段预览（{{ chunks.length }}）</h2>
-        <EmptyState v-if="chunks.length === 0" title="没有片段" description="该文档尚未成功索引，或解析结果为空。" />
+        <EmptyState v-if="chunks.length === 0" title="没有片段" description="请检查文档内容和索引状态。" />
         <ol v-else class="chunks">
           <li v-for="chunk in chunks" :key="chunk.chunkId" class="chunk">
             <div class="chunk__head">

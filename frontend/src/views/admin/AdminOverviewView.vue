@@ -70,7 +70,7 @@ onMounted(load);
 
 <template>
   <section class="page page-stack admin-home">
-    <PageHeader title="系统管理" eyebrow="系统" description="当前运行状况与待处理事项。" />
+    <PageHeader title="系统管理" />
 
     <ErrorState v-if="error" :message="error" @retry="load" />
     <LoadingState v-else-if="loading" variant="table" :rows="4" />

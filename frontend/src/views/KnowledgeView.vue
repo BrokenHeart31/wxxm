@@ -232,10 +232,7 @@ onMounted(load);
 
 <template>
   <div class="page">
-    <PageHeader
-      title="知识库"
-      description="维修手册、故障案例与 SOP 的可检索知识；结果仅作参考，不构成判定。"
-    >
+    <PageHeader title="知识库">
       <template #actions>
         <AppButton v-if="canManage" variant="primary" @click="openImport">导入文档</AppButton>
       </template>
@@ -245,26 +242,22 @@ onMounted(load);
 
     <section class="card search" aria-labelledby="kb-search-title">
       <div class="search__head">
-        <h2 id="kb-search-title">语义检索</h2>
-        <p class="muted">
-          向量 + BM25 双路召回（RRF 融合）。
-          <template v-if="searchResult">
-            本次结果来自 {{ searchResult.embeddingModel
-            }}<span v-if="!searchResult.semantic">（词法向量，非语义模型）</span>，
-            扫描 {{ searchResult.candidates }} 个片段。
-          </template>
-          <template v-else>索引模型见上方「索引状态」。</template>
-        </p>
+        <h2 id="kb-search-title">查找维修资料</h2>
+        <details v-if="searchResult" class="muted">
+          <summary>检索详情</summary>
+          {{ searchResult.embeddingModel }} · {{ searchResult.semantic ? "语义检索" : "关键词检索" }}
+          · 已扫描 {{ searchResult.candidates }} 个片段
+        </details>
       </div>
       <form class="search__form" @submit.prevent="runSearch">
         <FormField label="问题" for-id="kb-q" required>
           <input id="kb-q" v-model="searchQuery" placeholder="例如：屏幕闪烁怎么排查" maxlength="500" />
         </FormField>
         <FormField label="品牌" for-id="kb-brand">
-          <input id="kb-brand" v-model="searchBrand" placeholder="可空" />
+          <input id="kb-brand" v-model="searchBrand" />
         </FormField>
         <FormField label="型号" for-id="kb-model">
-          <input id="kb-model" v-model="searchModel" placeholder="可空" />
+          <input id="kb-model" v-model="searchModel" />
         </FormField>
         <AppButton type="submit" variant="primary" :disabled="searching">
           {{ searching ? "检索中…" : "检索" }}
@@ -274,13 +267,13 @@ onMounted(load);
       <p v-if="searchError" class="error" role="alert">{{ searchError }}</p>
       <template v-if="searchResult">
         <p v-if="searchResult.truncated" class="warning" role="alert">
-          本次检索触发安全阀（已扫描 {{ searchResult.candidates }} 个片段），结果可能不完整。
+          仅显示部分结果，请补充品牌或型号后重试。
         </p>
         <p v-if="searchResult.scopeMatch === 'GENERIC'" class="notice" role="status">
-          没有找到该机型专属资料，以下为通用资料——请按机型核对后再使用。
+          未找到该机型的专属资料。使用通用资料前请核对机型。
         </p>
         <p v-if="!searchResult.matched" class="empty-hint">
-          没有找到达到相关度阈值的内容（这不是检索失败）。可以换一个说法，或确认文档已索引且未停用。
+          未找到相关资料，请换用故障现象或部件名称检索。
         </p>
         <ol v-else class="hits">
           <li v-for="hit in searchResult.hits" :key="hit.chunkId" class="hit">
@@ -299,10 +292,7 @@ onMounted(load);
             </div>
             <p class="hit__path">{{ hit.sectionPath || hit.heading || "（无章节）" }}</p>
             <p class="hit__content">{{ hit.content }}</p>
-            <p class="hit__meta muted">
-              相似度 {{ hit.similarity.toFixed(3) }} · 词法 {{ hit.lexicalScore.toFixed(3) }} · 融合
-              {{ hit.score.toFixed(4) }} · 来源：{{ hit.source || "未标注" }}
-            </p>
+            <p v-if="hit.source" class="hit__meta muted">来源：{{ hit.source }}</p>
           </li>
         </ol>
         <p class="disclaimer">{{ searchResult.disclaimer }}</p>
@@ -335,7 +325,7 @@ onMounted(load);
       :error="error"
       :empty="!loading && !error && rows.length === 0"
       :empty-title="hasFilters ? '没有匹配的知识文档' : '还没有知识文档'"
-      empty-description="导入维修手册或脱敏案例后，系统会解析并建立索引。"
+      :empty-description="hasFilters ? '请调整筛选条件。' : canManage ? '可导入维修手册或脱敏案例。' : undefined"
       :skeleton-rows="size"
       caption="知识文档列表"
       @retry="load"
@@ -407,7 +397,7 @@ onMounted(load);
             <input id="kb-import-model" v-model="importForm.deviceModel" />
           </FormField>
         </div>
-        <FormField label="来源" for-id="kb-source" required hint="版权/出处；不接受无来源文档">
+        <FormField label="来源" for-id="kb-source" required hint="填写原作者或文档出处">
           <input id="kb-source" v-model="importForm.source" maxlength="255" />
         </FormField>
         <label v-if="importForm.docType === 2" class="check">

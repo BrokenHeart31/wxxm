@@ -90,9 +90,9 @@ const confirmMessage = computed(() => {
     return "确认报价后订单进入维修中，报价内容将被冻结且不可修改。请确认客户已同意当前报价与金额。";
   }
   if (meta.code === "ROLLBACK_STEP") {
-    return "回退会改变工单状态，并可能作废当前报价、释放已预留的配件。请填写回退原因，方便后续追溯。";
+    return "回退可能作废当前报价并释放已预留配件，请核对回退原因。";
   }
-  return `确定要执行「${meta.label}」吗？执行后工单状态会更新，并记入处理记录。`;
+  return `确认${meta.label}？`;
 });
 
 function validate(): boolean {
@@ -192,7 +192,7 @@ function refreshOrder(): void {
 </script>
 
 <template>
-  <AppDrawer :open="open" :title="title" description="确认后立即生效，并记入这张工单的处理记录。" @close="emit('close')">
+  <AppDrawer :open="open" :title="title" @close="emit('close')">
     <div v-if="!action" class="drawer-empty">未选择动作</div>
     <form v-else class="action-form" @submit.prevent="requestSubmit">
       <div v-if="error" class="form-error" role="alert">
@@ -202,7 +202,7 @@ function refreshOrder(): void {
 
       <p v-if="action.hint?.risk" class="risk-note">{{ action.hint.risk }}</p>
 
-      <p v-if="action.fields.length === 0" class="no-fields">这一步不需要填写内容，直接点「执行」即可。</p>
+      <p v-if="action.fields.length === 0 && !action.hint?.risk" class="no-fields">确认{{ action.label }}？</p>
 
       <FormField
         v-for="field in action.fields"
@@ -249,8 +249,6 @@ function refreshOrder(): void {
           :placeholder="field.placeholder"
         />
       </FormField>
-
-      <p v-if="action.hint?.role" class="role-note">通常由{{ action.hint.role }}操作；没有权限时按钮不会出现。</p>
     </form>
 
     <template #footer>
@@ -318,5 +316,4 @@ function refreshOrder(): void {
   font-size: var(--text-sm);
   line-height: 1.55;
 }
-.role-note { margin: 0; color: var(--color-text-tertiary); font-size: var(--text-xs); line-height: 1.5; }
 </style>

@@ -145,22 +145,13 @@ function askAssistant(): void {
     <header class="device-panel__head">
       <div>
         <h2>设备结构诊断</h2>
-        <p>
-          按 {{ deviceLabel }} 匹配到
-          <strong v-if="match">{{ match.family.label }}</strong>
-          <strong v-else>未知结构族</strong>
-        </p>
+        <p v-if="match">{{ deviceLabel }} · {{ match.family.label }}</p>
       </div>
       <span v-if="match" class="device-panel__badge">{{ match.family.modelFamily }}</span>
     </header>
 
     <div v-if="!match" class="device-panel__unsupported">
       <EmptyState title="设备类型待确认" description="请由有权限的人员核对设备资料后查看结构。" />
-      <p class="muted">
-        已支持：智能手机（iPhone / Mate / Xiaomi / OPPO / vivo 等）、笔记本电脑（MacBook / ThinkPad / XPS 等）。
-        平板、手表与未识别设备一律显示"暂无结构图"——<strong>不会</strong>用同品牌的手机图代替，
-        因为那会让技师按错误的部件位置排查。新增结构族需要同时提供可交互 SVG 与部件坐标。
-      </p>
     </div>
 
     <div v-else class="device-panel__grid">
@@ -170,11 +161,7 @@ function askAssistant(): void {
 
       <aside class="device-panel__side" aria-label="部件详情与动作">
         <div v-if="selectedComponents.length === 0" class="device-panel__hint">
-          <p class="device-panel__hint-title">点击图中高亮区域选择部件</p>
-          <p class="muted">
-            可多选。选择后会带入该部件的检索方向（例如"充电接口 → 不充电 / 接触不良"），
-            但这些只是<strong>候选方向</strong>，不代表已经确认故障。
-          </p>
+          <p class="device-panel__hint-title">选择高亮部件，可多选</p>
         </div>
 
         <div v-else class="device-panel__details">
@@ -204,9 +191,6 @@ function askAssistant(): void {
             生成诊断草稿
           </AppButton>
         </div>
-        <p v-if="!canDiagnose" class="muted">
-          当前账号没有诊断写权限：可以查看结构图与资料，但不能生成正式诊断。
-        </p>
 
         <section v-if="knowledge" class="knowledge" aria-label="维修资料检索结果">
           <header class="knowledge__head">
@@ -217,8 +201,7 @@ function askAssistant(): void {
             </span>
           </header>
           <p v-if="!knowledge.search.matched || hits.length === 0" class="knowledge__empty">
-            没有找到与该部件相关的资料。可以换一个部件、补充故障现象后重试；
-            <strong>不会</strong>用通用话术冒充维修依据。
+            暂无相关资料，请更换部件或补充故障现象。
           </p>
           <ol v-else class="knowledge__list">
             <li v-for="hit in hits" :key="hit.chunkId">
@@ -247,8 +230,7 @@ function askAssistant(): void {
     </div>
 
     <p class="device-panel__note">
-      结构图为通用族示意图，不代表具体型号的精确拆机顺序；拆装前请核对实际螺丝与排线位置。
-      部件选择只作为诊断上下文，不参与保修、报价、库存与质检判定。
+      通用结构示意，拆装前请核对螺丝和排线位置。
     </p>
   </section>
 </template>

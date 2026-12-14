@@ -28,7 +28,7 @@ function go(page: number): void {
 </script>
 
 <template>
-  <nav class="pagination" aria-label="分页">
+  <nav v-if="total > 0 || canPrev" class="pagination" aria-label="分页">
     <p class="pagination__summary">
       第 <strong>{{ from }}–{{ to }}</strong> 条 / 共 {{ total }} 条
     </p>

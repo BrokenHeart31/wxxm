@@ -101,7 +101,7 @@ watch(
 async function search(): Promise<void> {
   const text = keyword.value.trim();
   if (text === "") {
-    errors.keyword = "输入手机号后四位或客户姓名再搜索";
+    errors.keyword = "请输入完整手机号或客户姓名";
     return;
   }
   delete errors.keyword;
@@ -279,7 +279,6 @@ function openActiveOrder(): void {
   <AppDrawer
     :open="open"
     title="新建维修单"
-    description="登记客户与设备，建好后自动进入「已受理」，下一步由技师开始检测。"
     @close="emit('close')"
   >
     <form class="create" @submit.prevent="submit">
@@ -330,7 +329,7 @@ function openActiveOrder(): void {
           <FormField label="客户姓名" for-id="create-name" required :error="errors.name ?? null">
             <input id="create-name" v-model="form.name" class="control" maxlength="20" autocomplete="off" />
           </FormField>
-          <FormField label="手机号" for-id="create-phone" required :error="errors.phone ?? null" hint="用于后续联系与查重">
+          <FormField label="手机号" for-id="create-phone" required :error="errors.phone ?? null">
             <input id="create-phone" v-model="form.phone" class="control" inputmode="numeric" maxlength="11" autocomplete="off" />
           </FormField>
         </div>
@@ -352,7 +351,7 @@ function openActiveOrder(): void {
 
         <DeviceKindField id="create-device-kind" v-model="form.deviceKind" :brand="form.brand" :model="form.model"
         :enabled="open" :registered="registered" :error="errors.deviceKind" @valid="deviceValid = $event" />
-      <FormField label="序列号" for-id="create-sn" required :error="errors.sn ?? null" hint="没有序列号无法开始检测">
+      <FormField label="序列号" for-id="create-sn" required :error="errors.sn ?? null">
           <input id="create-sn" v-model="form.sn" class="control mono" maxlength="40" autocomplete="off" />
           <AppButton v-if="mode === 'existing' && selected && auth.hasPerm('device:read')" size="sm"
             :loading="findingDevice" :disabled="!form.sn.trim()" @click="bringInDevice">带入设备档案</AppButton>
@@ -373,7 +372,7 @@ function openActiveOrder(): void {
 
       <section class="block">
         <h3 class="block__title">故障</h3>
-        <FormField label="客户描述的故障现象" for-id="create-fault" required :error="errors.faultDesc ?? null" hint="写客户怎么说，不要写结论；检测结论由技师填">
+        <FormField label="客户描述的故障现象" for-id="create-fault" required :error="errors.faultDesc ?? null">
           <textarea id="create-fault" v-model="form.faultDesc" class="control control--textarea" rows="4" maxlength="1000" />
         </FormField>
       </section>

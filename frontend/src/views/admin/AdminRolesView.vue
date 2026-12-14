@@ -256,7 +256,7 @@ onMounted(load);
       <AppModal
         :open="!!editing"
         :title="editing ? `编辑授权 · ${editing.name}` : '编辑授权'"
-        description="勾选目标权限集，预览变更，填写原因后提交。提交后相关账号需要重新登录。"
+        description="保存后，相关员工需重新登录。"
         size="lg"
         :close-on-backdrop="false"
         @close="closeEdit"

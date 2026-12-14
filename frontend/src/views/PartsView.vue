@@ -127,7 +127,7 @@ onMounted(load);
 
 <template>
   <div class="page page-stack">
-    <PageHeader eyebrow="业务" title="配件库存" description="配件主数据与当前网点库存余额。">
+    <PageHeader title="配件库存" description="当前网点库存">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 种</span>
         <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>
@@ -165,8 +165,8 @@ onMounted(load);
       :loading="loading"
       :error="error ?? stockError"
       :empty="!loading && !error && rows.length === 0"
-      :empty-title="hasFilters ? '没有匹配的配件' : '还没有配件主数据'"
-      empty-description="配件主数据由种子/管理员维护；库存行不存在时显示为 0 且标记未初始化。"
+      :empty-title="hasFilters ? '没有匹配的配件' : '暂无配件'"
+      :empty-description="hasFilters ? '请调整筛选条件。' : '请联系管理员添加配件。'"
       caption="配件库存列表"
       @retry="load"
     >
@@ -213,6 +213,6 @@ onMounted(load);
 .result-count { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .result-count strong { color: var(--color-text); }
 .control { min-width: 180px; }
-.num { text-align: right; }
+.num { text-align: right; white-space: nowrap; }
 .strong { color: var(--color-text); font-weight: var(--weight-medium); }
 </style>

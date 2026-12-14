@@ -6,7 +6,7 @@ import { apiFor, createOrder, evidencePath, loginAs, orderDetail, uniqueSuffix }
 /**
  * `NFF_CLOSE` 浏览器 E2E（`T-P312` / `T-P303` 收口项）。
  *
- * <p>**为什么这条用例最难写**：NFF 是"无法修复"的异常结案，它同时要求
+ * <p>**为什么这条用例最难写**：NFF 是“未发现故障”结案，它同时要求
  * ① 诊断结论=NFF 且不要求质检；② 证据附件**已改绑到当前诊断版本**；③ 报价未生成或已作废；
  * ④ 本单无已耗件、无未结预留；⑤ 存在 `approval_record(biz_type=1, decision=1)` 且**审批人 ≠ 申请人**。
  * 其中 ⑤ 决定了它**不能用一个账号跑完**：申请人（技师）与审批人（主管）必须是两个真实主体。
@@ -86,7 +86,7 @@ async function createNffRevision(
       result: "NFF",
       symptom: "进水后无法开机，主板多处腐蚀",
       rootCause: "主板供电链路烧毁，同型号已停产无备件",
-      suggestedAction: "判定不可修复，按 NFF 异常结案",
+      suggestedAction: "检测未发现故障，申请结案",
       qcRequired: false,
       attachmentIds,
       requestId: `req-nff-diag-${key}`
@@ -214,7 +214,7 @@ test.describe("NFF_CLOSE 异常结案", () => {
     await page.getByRole("button", { name: /^更多操作/ }).click();
     await page.getByRole("menuitem", { name: /^按未发现故障结案/ }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "NFF 异常结案" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "按未发现故障结案" })).toBeVisible();
     // 可访问性：弹窗必须自我声明为模态、名字来自标题，且焦点确实进入框内
     await expect(dialog).toHaveAttribute("aria-modal", "true");
     await expect(dialog).toHaveAccessibleName("NFF 异常结案");
@@ -234,16 +234,19 @@ test.describe("NFF_CLOSE 异常结案", () => {
     const checks = dialog.locator(".nff__check li");
     await expect(checks).toHaveCount(5);
     await expect(dialog.locator(".nff__check li.is-no")).toHaveCount(0);
-    await expect(checks.nth(0)).toContainText("当前诊断结论为 NFF");
-    await expect(checks.nth(4)).toContainText("已存在通过的 NFF 审批");
-    // 审批信息来自服务端（不是页面自造）：展示层把 STAFF:{id} 转成「员工 #id」，原始值仍并列显示
+    await expect(checks.nth(0)).toContainText("未发现故障");
+    await expect(checks.nth(4)).toContainText("主管已批准结案");
+    // 审批人默认显示姓名和编号，内部标识收起。
     const approvalBlock = dialog.locator(".nff__approval");
     // T-P315：有当前姓名时渲染「姓名 (#id)」，查不到姓名才回退「员工 #id」
     await expect(approvalBlock).toContainText(/(员工 #\d+|\S+ \(#\d+\))/);
-    await expect(approvalBlock).toContainText("STAFF:");
+    const rawActor = dialog.getByText(/审批人标识 STAFF:/);
+    await expect(rawActor).toBeHidden();
+    await dialog.getByText("技术详情", { exact: true }).click();
+    await expect(rawActor).toBeVisible();
     await expect(approvalBlock).toContainText("E2E 主管同意 NFF 结案");
 
-    const submit = dialog.getByRole("button", { name: "确认 NFF 结案" });
+    const submit = dialog.getByRole("button", { name: "确认结案" });
     await expect(submit).toBeEnabled();
     await submit.click();
 
@@ -286,7 +289,7 @@ test.describe("NFF_CLOSE 异常结案", () => {
     await expect(closeAction).toBeVisible();
     await expect(closeAction).toBeDisabled();
     await expect(closeAction).toContainText("缺少主管审批");
-    await expect(page.getByRole("dialog", { name: "NFF 异常结案" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "按未发现故障结案" })).toHaveCount(0);
 
     // 绕过 UI 直接打接口：业务拒绝是 200 + 4107（ADR-0044），不是 4xx
     const response = await closeNff(mgr, fixture.orderId, fixture.revisionId, 0, `${suffix}-noappr`);

@@ -277,19 +277,13 @@ function reset(): void {
   <AppDrawer
     :open="open"
     title="导入维修单"
-    description="按模板填好客户与设备，一次最多 50 行；有问题的行会先标出来，不会带着错数据建单。"
+    description="选择 CSV 文件或粘贴表格内容，每次最多 50 行。"
     @close="emit('close')"
   >
     <div class="import">
       <p v-if="!canCreate" class="notice">你的账号没有建单权限，无法导入。</p>
 
       <template v-if="phase === 'input'">
-        <ol class="steps">
-          <li>下载模板，按列填写：客户姓名、手机号、品牌、型号、序列号、购买日期、故障描述。</li>
-          <li>把内容粘贴到下面，或选择 CSV 文件。</li>
-          <li>核对预览，确认没有标红的行后开始导入。</li>
-        </ol>
-
         <div class="bar">
           <AppButton variant="secondary" size="sm" icon="download" @click="downloadTemplate">下载模板</AppButton>
           <label class="file">
@@ -380,7 +374,6 @@ function reset(): void {
 
 <style scoped>
 .import { display: flex; flex-direction: column; gap: var(--space-4); }
-.steps { margin: 0; padding-left: var(--space-5); color: var(--color-text-secondary); font-size: var(--text-xs); line-height: 1.9; }
 .bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .file {
   display: inline-flex;

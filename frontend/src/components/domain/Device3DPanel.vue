@@ -344,7 +344,7 @@ function showAll(): void {
   }
   isolated.value = false;
   scene.value?.isolate(null);
-  ui.pushToast("info", "已显示全部部件", "隐藏与隔离开关已复位。");
+  ui.pushToast("info", "已显示全部部件");
 }
 
 const viewerEl = ref<HTMLElement | null>(null);
@@ -627,7 +627,6 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
               <span class="dock__value mono">{{ explodeLabel }}</span>
             </div>
           </div>
-          <p class="dock__hint">按"外壳 → 模组 → 板级 → 细节"四段展开，点阶段可直接跳到该层。</p>
         </div>
       </div>
 
@@ -656,9 +655,9 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           <div v-if="orderId && diagnosisResult" class="info__block">
             <h4>诊断记录</h4>
             <p v-if="mentionedInDiagnosis(selected.id)" class="info__hit">
-              本单已提交的故障现象提到了该部件或相关关键词。
+              故障描述中有相关关键词。
             </p>
-            <p v-else class="info__muted">已提交的故障现象未提及该部件。</p>
+            <p v-else class="info__muted">故障描述中未提及。</p>
           </div>
 
           <div class="info__block info__block--warn">
@@ -680,14 +679,8 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             <p class="info__muted">选件前请核对机型与配件规格。</p>
           </div>
 
-          <div v-if="orderId" class="info__block">
-            <h4>当前工单</h4>
-            <p v-if="faultSet.has(selected.id)" class="info__hit">
-              已记录为故障位置，诊断、质检与交付会读到这条记录。
-            </p>
-            <p v-else class="info__muted">尚未记录为本单故障部件。</p>
+          <div v-if="canMarkPart" class="info__block">
             <button
-              v-if="canMarkPart"
               type="button"
               class="info__mark"
               :class="{ 'is-on': faultSet.has(selected.id) }"
@@ -695,16 +688,6 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             >
               {{ faultSet.has(selected.id) ? "取消故障标记" : "标记为故障部件" }}
             </button>
-            <p v-else-if="orderId && orderStatus === 20 && auth.hasPerm('diagnosis:write')" class="info__muted">
-              当前型号未匹配部件目录，可先在诊断草稿记录检查结果。
-            </p>
-          </div>
-
-          <div v-if="orderId" class="info__block">
-            <h4>历史维修</h4>
-            <p class="info__muted">
-              同一设备的历史维修与质保记录在「售后」分区按设备查询，本页不重复展示。
-            </p>
           </div>
 
           <div class="info__actions">
@@ -718,7 +701,7 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
           <div class="info__empty">
             <span class="info__empty-icon" aria-hidden="true"><AppIcon name="layers" :size="18" /></span>
             <h3>选择部件查看维修要点</h3>
-            <p>在模型上点击，或从左侧清单选择。部件说明包含结构作用、常见故障与拆检注意，不构成故障判定。</p>
+            <p>在模型或部件清单中选择。</p>
           </div>
           <dl class="info__facts">
             <div><dt>当前形态</dt><dd>{{ kindLabel }}</dd></div>
@@ -1077,7 +1060,6 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
   cursor: grab;
 }
 .dock__value { color: #d7e7e5; font-size: 10px; min-width: 34px; text-align: right; }
-.dock__hint { margin-top: 6px; color: #7f9596; font-size: 10px; }
 
 .hotspot {
   position: absolute;
@@ -1246,7 +1228,6 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
     margin: 0 var(--space-2) var(--space-2);
     padding: var(--space-2) var(--space-3);
   }
-  .dock__hint { display: none; }
   .stage__toolbar { top: 8px; right: 8px; }
   .hotspot__label { display: none; }
   .hotspot { padding: 4px; }

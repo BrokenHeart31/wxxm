@@ -1,8 +1,8 @@
-# HANDOFF · RC1 候选交接
+# 交接 · 维修台界面与源码导出
 
-2026-12-08 · T-P729、T-P734。原 D:\wxxm 工作区及旧 .git 未覆盖；本轮候选在 D:\wxxm\_logs\rc1\release-checkout（feat/rc1-release）。
+2026-12-14 · T-P735 · feat/workspace-polish
 
-- 【已核实】当前 v4 三类可编辑与运行时资产完成、包与锁已校验。参考图绝对视觉仍未达标，不宣称商业级照片模型；源码/许可/锁为 Git 交付，二进制单独发布。
-- 【已核实】前端类型/发布构建/90 单测/0 lint 错误；后端 367 单测（1 skip）及 46 定向 IT；新旧 V25 隔离环境各 3/3 资产、9/9 角色、9/9 配件/设备回归、1/1 全业务链。参见 [本轮日记](docs/journal/2026-12-08-codex-rc1-candidate.md)。
-- 演示环境 127.0.0.1:15407，API 18207 / MySQL 13377 新库 wxxm_e2e_20261207_900，使用本机忽略文件 _logs/product-stage2/preview-login.env 演示凭据。模型样例工单 8200022/23/24，全业务 8200025；假扫描/假助手/Hashing 仅隔离演示。
-- [资产恢复](tools/release/README.md)；包保存在 _logs/rc1/release。待确认远端实际合并与资产上传，完成后以远端 commit/PR 与包 SHA 为证据；不强推。全量 IT/真实 ClamAV/全路由浏览器未执行。
+- 【已核实】基于 main 72a4b9c，修改集中在页面、测试与交付规则。[验证及范围](docs/journal/2026-12-14-codex-workspace-polish.md)。未修改数据库、后端、模型文件或权限契约。
+- 【已核实】本地 RC1 与远端基准目录树一致。旧主工作区另有未提交模型，不能整目录覆盖。历史资产恢复见 [发布说明](tools/release/README.md)。
+- 【已核实】前端发布构建、类型、lint 和 90 项单测通过，仍有 37 条警告。未运行全量写入 E2E，保留对比度人工复核项。
+- 下一项 T-P736 从 `frontend/src/views/PartsView.vue` 的 `load()` 开始。先确认现有库存契约能否批量查询，逐网点核对未建账、零库存和查询失败三种情况。
