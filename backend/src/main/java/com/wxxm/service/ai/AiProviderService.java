@@ -486,9 +486,18 @@ public class AiProviderService {
                 return cached.probe();
             }
         }
-        Probe result = probeCloud(baseUrl, key);
+        Probe result = probeCloud(baseUrl, key, dbEnabled ? row.getModel() : limits.getModel());
         probeCache.put(row.getProviderCode(), new CachedProbe(result, System.currentTimeMillis()));
         return result;
+    }
+
+    private static Probe modelProbe(List<String> models, String requested, boolean local, int cost) {
+        boolean available = models.contains(requested) || (local && !isBlank(requested)
+                && !requested.contains(":") && models.contains(requested + ":latest"));
+        if (!available) {
+            return new Probe(OFFLINE, models.isEmpty() ? "服务未返回可用模型" : "当前模型不可用，请重新选择", models, cost);
+        }
+        return new Probe(ONLINE, "已连接，模型可用", models, cost);
     }
 
     private Probe probeLocal(AiProvider row) {
@@ -503,8 +512,7 @@ public class AiProviderService {
                 return new Probe(OFFLINE, "本地服务返回 " + response.statusCode(), List.of(), cost);
             }
             List<String> models = parseOllamaModels(response.body());
-            return new Probe(ONLINE, models.isEmpty() ? "已连通，但没有已安装模型" : "已连通",
-                    models, cost);
+            return modelProbe(models, row.getModel(), true, cost);
         } catch (HttpTimeoutException ex) {
             return new Probe(OFFLINE, "连接超时，请确认本地模型服务已启动", List.of(), null);
         } catch (IOException | InterruptedException ex) {
@@ -517,7 +525,7 @@ public class AiProviderService {
         }
     }
 
-    private Probe probeCloud(String baseUrl, String key) {
+    private Probe probeCloud(String baseUrl, String key, String model) {
         String url = stripTrailingSlash(baseUrl) + "/models";
         long start = System.currentTimeMillis();
         try {
@@ -531,7 +539,7 @@ public class AiProviderService {
             int status = response.statusCode();
             if (status == 200) {
                 List<String> models = parseOpenAiModels(response.body());
-                return new Probe(ONLINE, "连接正常", models, cost);
+                return modelProbe(models, model, false, cost);
             }
             return new Probe(OFFLINE, httpMessage(status), List.of(), cost);
         } catch (HttpTimeoutException ex) {

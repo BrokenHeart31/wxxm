@@ -327,3 +327,10 @@ generatedBy, generatedAt
 | `reason_code` | `RETURN` 由客户端选 `1~4`；`RELEASE` 由动作码确定性映射（1 报价作废 / 2 订单取消）（`C5`） |
 | `biz_key` | `"{orderId}:{partId}:{txnType}:{requestId}"`，服务端生成（`C16`） |
 | 是否有 DDL 不存在的表/列 | **无**（本册仅用 `part`、`part_stock`、`part_stock_txn`、`part_usage`、`quote_version`、`quote_item`、`customer`、`device`、`repair_order`、`order_status_log`、`attachment`、`approval_record`、`idempotency_record`） |
+
+### 配件页库存
+
+`GET /api/parts/stocks?ids=1,2` 要求 `part:read`。一次接受 1 至 100 个正整数，网点来自当前员工。按 partId 关联单项库存同形结果，不保证顺序，已删除或不存在的配件不返回。未建账时 stockInitialized 为 false，已建账的零库存为 true。
+## 到货入库
+
+POST /api/parts/receipts 需要 Idempotency-Key、part:read、part:issue 和 WH 或 ADMIN 角色。网点从登录态取。receiptNo 为到货单号，code 为配件编码，qty 为正数，最多两位小数。新编码同时提供 name、unit、deviceKind、category、refPrice，可成对提供 compatibleBrand 和 compatibleModel。已有编码仅传前三项，不修改目录。成功返回 partId、qtyOnHand、receiptNo。重复单据的同一配件行返回 409，原键原请求重试回放成功，流水类型 1 不关联工单。

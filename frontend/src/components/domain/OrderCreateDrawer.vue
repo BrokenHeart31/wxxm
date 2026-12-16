@@ -354,7 +354,9 @@ function openActiveOrder(): void {
       <FormField label="序列号" for-id="create-sn" required :error="errors.sn ?? null">
           <input id="create-sn" v-model="form.sn" class="control mono" maxlength="40" autocomplete="off" />
           <AppButton v-if="mode === 'existing' && selected && auth.hasPerm('device:read')" size="sm"
-            :loading="findingDevice" :disabled="!form.sn.trim()" @click="bringInDevice">带入设备档案</AppButton>
+            :loading="findingDevice" :disabled="!form.sn.trim()" @click="bringInDevice">
+带入设备档案
+</AppButton>
         </FormField>
 
         <div class="grid3">

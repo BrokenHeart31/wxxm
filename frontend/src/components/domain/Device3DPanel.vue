@@ -73,7 +73,7 @@ const inspectionHidden = new Set<string>();
 const assetNotice = `${import.meta.env.BASE_URL}assets/repair-models/${getAssetNoticeName()}`;
 
 const kindLabel = computed(() => deviceKindLabel(kind.value));
-const canDraft = computed(() => !!props.orderId && auth.hasPerm("diagnosis:write"));
+const canDraft = computed(() => !!props.orderId && [10, 20, 30, 40].includes(props.orderStatus ?? 0) && auth.hasPerm("diagnosis:write"));
 const canAskAssistant = computed(() => !!props.orderId && auth.hasPerm("assistant:use"));
 const canMarkPart = computed(() =>
   !!props.orderId && props.orderStatus === 20 && auth.hasPerm("diagnosis:write")
@@ -467,7 +467,9 @@ const explodeLabel = computed(() => `${Math.round(explode.value * 100)}%`);
             type="button"
             class="parts__fault-chip"
             @click="choose(part.id)"
-          >{{ part.name }}</button>
+          >
+{{ part.name }}
+</button>
         </p>
         <div v-for="stage in [1, 2, 3, 4]" :key="stage" class="parts__group">
           <p class="parts__stage"><span>{{ stage }}</span>{{ stageLabels[stage] }}</p>

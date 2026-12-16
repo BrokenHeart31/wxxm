@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -83,6 +84,15 @@ public class PartController {
      * @param requestedBranchId 请求的网点 id（缺省 = 本人网点；跨网点且非 MGR/ADMIN → 403）
      * @param principal         已认证主体（来自令牌）
      */
+    @GetMapping("/stocks")
+    @PreAuthorize("hasAuthority('part:read')")
+    public R<List<PartStockView>> stocks(@RequestParam("ids") List<Long> ids,
+                                         @RequestParam Map<String, String> params,
+                                         @AuthenticationPrincipal AuthPrincipal principal) {
+        QueryParams.rejectUnknown(params, Set.of("ids"), "GET /parts/stocks");
+        return R.ok(partQueryService.stocks(ids, dataScopeResolver.from(principal)));
+    }
+
     @GetMapping("/{id}/stock")
     @PreAuthorize("hasAuthority('part:read')")
     public R<PartStockView> stock(@PathVariable("id") long id,

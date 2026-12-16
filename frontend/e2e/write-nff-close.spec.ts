@@ -199,25 +199,29 @@ test.describe("NFF_CLOSE 异常结案", () => {
     const admin = await apiFor("admin");
     const tech = await apiFor("tech01");
     const mgr = await apiFor("manager");
-    const fixture = await prepareNff(admin, tech, mgr, suffix);
+    const fixture = await prepareNff(admin, tech, mgr, suffix, { approval: "none" });
 
     const before = await stateOf(mgr, fixture.orderId, fixture.revisionId);
     expect(before.status, "结案前应停在 S30（待客户确认）").toBe(30);
     expect(before.evidenceOnRevision, "证据必须已改绑到当前诊断版本").toBe(1);
-    expect(before.approvals, "应已存在通过的 NFF 审批").toBe(1);
+    expect(before.approvals).toBe(0);
 
     // 浏览器：真实登录主管账号
     await loginAs(page, "manager");
     await page.goto(`/orders/${fixture.orderId}`, { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
+    await page.getByLabel("审批意见").fill("E2E 主管同意 NFF 结案");
+    await page.getByRole("button", { name: "同意结案" }).click();
+    await expect(page.getByText("主管已批准，可按未发现故障结案。")).toBeVisible();
+    await expect(page.getByLabel("审批意见")).toHaveCount(0);
     await page.getByRole("button", { name: /^更多操作/ }).click();
     await page.getByRole("menuitem", { name: /^按未发现故障结案/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "按未发现故障结案" })).toBeVisible();
     // 可访问性：弹窗必须自我声明为模态、名字来自标题，且焦点确实进入框内
     await expect(dialog).toHaveAttribute("aria-modal", "true");
-    await expect(dialog).toHaveAccessibleName("NFF 异常结案");
+    await expect(dialog).toHaveAccessibleName("按未发现故障结案");
     await expect
       .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')))
       .toBe(true);

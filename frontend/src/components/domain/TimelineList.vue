@@ -18,7 +18,7 @@ const ACTION_LABELS: Record<string, string> = {
   QC_RETURN: "质检退回",
   REQUEST_MORE_DIAGNOSIS: "要求补充诊断",
   ROLLBACK_STEP: "回退一步",
-  NFF_CLOSE: "NFF 异常结案",
+  NFF_CLOSE: "按未发现故障结案",
   REFUSE_REPAIR: "客户拒修",
   CANCEL_EARLY: "撤单",
   CANCEL_DIAGNOSING: "诊断阶段撤单",
@@ -67,11 +67,11 @@ function actionLabel(action: string): string {
           操作人
           <span
             class="mono"
-            :title="item.operatorName ? '当前名称（读取时关联，非操作时快照）' : item.operator"
+            :title="item.operatorName ?? undefined"
             data-testid="actor"
           >{{ actorLabel(item.operator, item.operatorName, item.operatorActive) }}</span>
-          <template v-if="item.requestId"> · 请求 <span class="mono" :title="item.requestId">{{ item.requestId }}</span></template>
         </p>
+        <details v-if="item.requestId" class="muted"><summary>技术详情</summary>请求编号 {{ item.requestId }}</details>
       </div>
     </li>
   </ol>

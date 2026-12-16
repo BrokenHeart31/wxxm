@@ -132,7 +132,30 @@ const quoteEmptyHint = computed(() => {
 
 const canReadKnowledge = computed(() => auth.hasPerm("kb:read"));
 const canAssist = computed(() => auth.hasPerm("assistant:use"));
-const canDiagnose = computed(() => auth.hasPerm("diagnosis:write"));
+const canDiagnose = computed(() => auth.hasPerm("diagnosis:write")
+  && [10, 20, 30, 40].includes(detail.value?.statusCode ?? 0));
+const reviewComment = ref("");
+const reviewing = ref(false);
+const reviewNotice = ref("");
+const mayReview = computed(() => detail.value?.canReviewNoFault && auth.hasPerm("order:exception_close"));
+watch(orderId, () => { reviewComment.value = ""; reviewNotice.value = ""; diagnosisSeed.value = null; });
+
+async function reviewNoFault(decision: "APPROVED" | "REJECTED") {
+  if (!mayReview.value || reviewing.value || !reviewComment.value.trim()) return;
+  const id = orderId.value;
+  reviewing.value = true;
+  try {
+    await orderApi.reviewNoFault(id, decision, reviewComment.value.trim());
+    if (id !== orderId.value) return;
+    reviewComment.value = "";
+    reviewNotice.value = decision === "APPROVED" ? "主管已批准，可按未发现故障结案。" : "已驳回，请通知技师复查。";
+    await refreshDetail();
+  } catch (ex) {
+    ui.pushToast("danger", "结案审批", errorMessage(ex, { operation: "提交审批意见", write: true }));
+  } finally {
+    reviewing.value = false;
+  }
+}
 const canReadWarranty = computed(() => auth.isStaff && auth.hasPerm("order:read"));
 const canDecideWarranty = computed(() => auth.hasPerm("order:waiver"));
 const warrantyBlocksDiagnosis = computed(() => detail.value?.statusCode === 20 && detail.value.warrantyStatus === 0);
@@ -186,6 +209,7 @@ async function loadAdoptions(): Promise<void> {
 }
 
 function onDeviceDraft(payload: { source: string; text: string; componentIds: string[] }): void {
+  if (!canDiagnose.value) return;
   diagnosisSeed.value = { text: payload.text, nonce: Date.now() };
   tab.value = "work";
   void loadAdoptions();
@@ -535,7 +559,9 @@ watch(orderId, () => void load());
             :variant="primaryAction.prominence === 'EXCEPTION' ? 'danger' : 'primary'"
             icon="play"
             @click="openAction(primaryAction)"
-          >{{ primaryAction.label }}</AppButton>
+          >
+{{ primaryAction.label }}
+</AppButton>
           <AppButton v-else-if="deliveryPreparation" variant="primary" icon="play" @click="deliverOpen = true">
             {{ deliveryPreparation.label }}
           </AppButton>
@@ -574,7 +600,9 @@ watch(orderId, () => void load());
             :variant="assistantOpen ? 'primary' : 'secondary'"
             icon="sparkles"
             @click="assistantOpen = !assistantOpen"
-          >助手</AppButton>
+          >
+助手
+</AppButton>
         </div>
       </header>
 
@@ -611,7 +639,9 @@ watch(orderId, () => void load());
               :tabindex="tab === item.key ? 0 : -1"
               @click="tab = item.key"
               @keydown="onTabKeydown($event, index)"
-            >{{ item.label }}</button>
+            >
+{{ item.label }}
+</button>
           </nav>
 
           <!-- 概览 -->
@@ -667,7 +697,7 @@ watch(orderId, () => void load());
                     <div><dt>报价版本</dt><dd>V{{ detail.currentQuoteSummary.versionNo }}</dd></div>
                     <div><dt>应付总额</dt><dd class="mono total">{{ formatMoney(detail.currentQuoteSummary.amountGross) }}</dd></div>
                     <div><dt>应收</dt><dd class="mono">{{ formatMoney(detail.receivableAmount) }}</dd></div>
-                    <div v-if="detail.paidAmount" ><dt>实收</dt><dd class="mono">{{ formatMoney(detail.paidAmount) }}</dd></div>
+                    <div v-if="detail.paidAmount"><dt>实收</dt><dd class="mono">{{ formatMoney(detail.paidAmount) }}</dd></div>
                     <div><dt>确认时间</dt><dd>{{ formatDateTime(detail.currentQuoteSummary.confirmedAt) }}</dd></div>
                   </dl>
                 </div>
@@ -676,6 +706,18 @@ watch(orderId, () => void load());
                 </div>
               </section>
 
+              <section v-if="mayReview" class="card">
+                <div class="card-header"><h2 class="card-title">未发现故障 · 结案审批</h2></div>
+                <div class="card-body stack">
+                  <label for="review-comment">审批意见</label>
+                  <textarea id="review-comment" v-model="reviewComment" class="input" maxlength="200" :disabled="reviewing" />
+                  <div class="actions">
+                    <AppButton variant="primary" :disabled="reviewing || !reviewComment.trim()" @click="reviewNoFault('APPROVED')">同意结案</AppButton>
+                    <AppButton variant="secondary" :disabled="reviewing || !reviewComment.trim()" @click="reviewNoFault('REJECTED')">驳回申请</AppButton>
+                  </div>
+                </div>
+              </section>
+              <p v-if="reviewNotice" role="status">{{ reviewNotice }}</p>
               <WarrantyWorkspace
                 :key="detail.orderId" :order="detail" :can-read="canReadWarranty" :can-decide="canDecideWarranty" :can-upload="canUpload"
                 section="overview" @refresh="refreshDetail"
@@ -700,12 +742,12 @@ watch(orderId, () => void load());
                 <span>证据 <strong>{{ revisionEvidence.length }}</strong> 张</span>
               </div>
             </section>
-            <DiagnosisComposer
+            <DiagnosisComposer v-if="canDiagnose" :key="orderId"
               :order-id="orderId"
               :version="detail.version"
               :status-code="detail.statusCode"
               :current="detail.currentDiagnosis"
-              :attachments="detail.attachments"
+              :attachments="evidenceAttachments.filter((item) => item.bizId === orderId && (item.uploadedBy === auth.user?.username || item.uploadedBy === `STAFF:${auth.user?.id}`))"
               :adoptions="adoptions"
               :adoptions-loading="adoptionsLoading"
               :can-write="canDiagnose"
@@ -713,7 +755,7 @@ watch(orderId, () => void load());
               @submitted="onDiagnosisSubmitted"
               @refresh="refreshDetail"
             />
-            <DeviceRepairPanel
+            <DeviceRepairPanel v-if="canReadDevice"
               :order-id="orderId"
               :device="detail.device"
               :can-read="canReadKnowledge"
@@ -879,7 +921,9 @@ watch(orderId, () => void load());
                       variant="primary"
                       size="sm"
                       @click="requestIssue(report)"
-                    >签发</AppButton>
+                    >
+签发
+</AppButton>
                   </div>
                 </li>
               </ul>

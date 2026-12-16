@@ -24,6 +24,7 @@ const props = defineProps<{ canManage: boolean }>();
 const emit = defineEmits<{ (event: "changed"): void }>();
 
 const status = ref<KnowledgeIndexStatus | null>(null);
+const expanded = ref(false);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const starting = ref(false);
@@ -95,17 +96,24 @@ defineExpose({ load });
   <section v-if="!status || status.totalDocs > 0 || running || error || run?.error || status.warning" class="card status" aria-labelledby="kb-index-status-title">
     <div class="status__head">
       <div>
-        <h2 id="kb-index-status-title" class="status__title">索引状态</h2>
+        <h2 id="kb-index-status-title" class="status__title">
+          <template v-if="status && status.consistent">{{ status.indexedDocs }} 篇资料可检索</template>
+          <template v-else>索引状态</template>
+        </h2>
       </div>
       <div class="status__actions">
-        <AppButton variant="ghost" size="sm" :disabled="loading" @click="load">
+        <AppButton v-if="status?.consistent" variant="ghost" size="sm" :aria-expanded="expanded" @click="expanded = !expanded">
+          {{ expanded ? "收起" : "索引详情" }}
+        </AppButton>
+        <AppButton v-if="expanded || !status?.consistent" variant="ghost" size="sm" :disabled="loading" @click="load">
           {{ loading ? "刷新中…" : "刷新" }}
         </AppButton>
-        <template v-if="props.canManage">
+        <template v-if="props.canManage && (expanded || !status?.consistent)">
           <AppButton
             variant="secondary"
             size="sm"
             :disabled="starting || running"
+            v-if="status && status.staleDocs > 0"
             @click="rebuild('STALE')"
           >
             继续重建
@@ -120,7 +128,7 @@ defineExpose({ load });
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
     <template v-if="status">
-      <div class="status__grid">
+      <div v-if="expanded || !status.consistent" class="status__grid">
         <div class="metric">
           <span class="metric__label">当前模型</span>
           <strong class="metric__value mono">{{ status.modelId }}</strong>
@@ -200,7 +208,7 @@ defineExpose({ load });
 <style scoped>
 .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); }
 .status { display: flex; flex-direction: column; gap: var(--space-3); }
-.status__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); flex-wrap: wrap; }
+.status__head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
 .status__title { margin: 0 0 var(--space-1); font-size: var(--text-md); }
 .status__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .status__grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); }

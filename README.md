@@ -14,6 +14,14 @@
 
 知识助手提供带出处的参考资料和待确认的建议。保修资格、金额、库存和质检结论由业务规则及授权人员处理。
 
+## 独立交付
+
+交付库迁移时在仓库根目录使用 `mvn -f db/pom.xml -Pproduction -Ddb.name=<库名> -Ddb.port=<端口> -Ddb.user=<迁移账号> flyway:migrate`，通过环境变量 DB_PASSWORD 提供口令。此配置只执行版本迁移。禁止对业务库执行演示种子、测试准备和库存重置脚本。
+
+已有 Windows 交付实例从交付目录运行 `start-local.cmd`。启动器针对本机已配置的 MySQL、JDK、Node 和独立数据目录，要求 server、web、db、logs、private 已就绪。迁移到其他机器时需同步附件、密钥和[三维资产](tools/release/README.md)，并按目标机器调整工具路径。数据库备份应与附件及密钥分别保管。
+
+首次登录后在系统管理建立实际网点员工账号。仓管在配件库存按入库单登记新品，已有品种选择补货。同一网点一张单据上的同一配件合并数量后登记。系统配置中的助手模型支持保存服务地址、模型名与云端密钥，保存后测试连接。知识资料来源见 [knowledge.json](tools/release/knowledge.json)。
+
 ## 本地运行
 
 前端采用 Vue 3、TypeScript 和 Vite，后端采用 Spring Boot 和 MyBatis-Plus，数据存储使用 MySQL 8。首次部署请按[环境配置](docs/governance/environment-setup.md)准备 JDK、数据库账号和环境变量。迁移和演示数据操作见[数据库手册](db/README.md)。

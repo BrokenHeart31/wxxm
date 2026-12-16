@@ -62,8 +62,14 @@ const testing = ref<string | null>(null);
 const refreshing = ref<string | null>(null);
 const testResults = ref<Record<string, AiTestResult | null>>({});
 
+function isEdited(row: AiProvider): boolean {
+  const draft = forms.value[row.code];
+  return !!draft && (draft.apiKey !== "" || draft.baseUrl !== row.baseUrl || draft.model !== row.model
+    || draft.enabled !== row.enabled || draft.structuredOutput !== row.structuredOutput);
+}
+
 function syncForms(rows: AiProvider[]): void {
-  const next: Record<string, ProviderForm> = {};
+  const next = { ...forms.value };
   for (const row of rows) {
     next[row.code] = {
       baseUrl: row.baseUrl,
@@ -107,8 +113,9 @@ async function saveProvider(row: AiProvider): Promise<void> {
       expectedVersion: form.version
     });
     providers.value = providers.value.map((item) => (item.code === updated.code ? updated : item));
-    syncForms(providers.value);
-    ui.pushToast("success", `${updated.displayName} 已保存`, "新的配置立即生效，不需要重启服务。");
+    syncForms([updated]);
+    testResults.value[row.code] = null;
+    ui.pushToast("success", `${updated.displayName} 已保存`);
   } catch (ex) {
     ui.pushToast("danger", "模型配置", errorMessage(ex, { operation: "保存模型配置", write: true }));
   } finally {
@@ -144,7 +151,8 @@ async function refreshModels(row: AiProvider): Promise<void> {
   try {
     const updated = await aiAdminApi.refreshModels(row.code);
     providers.value = providers.value.map((item) => (item.code === updated.code ? updated : item));
-    syncForms(providers.value);
+    syncForms([updated]);
+    testResults.value[row.code] = null;
     ui.pushToast("success", "模型列表已刷新", `${updated.displayName} 当前可用 ${updated.models.length} 个模型。`);
   } catch (ex) {
     ui.pushToast("danger", "模型状态", errorMessage(ex, { operation: "刷新模型状态" }));
@@ -166,11 +174,12 @@ async function clearKey(row: AiProvider): Promise<void> {
       models: form.models.split(",").map((item) => item.trim()).filter(Boolean),
       structuredOutput: form.structuredOutput,
       apiKey: CLEAR_KEY,
-      enabled: form.enabled,
+      enabled: false,
       expectedVersion: form.version
     });
     providers.value = providers.value.map((item) => (item.code === updated.code ? updated : item));
-    syncForms(providers.value);
+    syncForms([updated]);
+    testResults.value[row.code] = null;
     ui.pushToast("info", "密钥已清除", "云端模型将显示为「未配置」，用户端会回落到本地模型。");
   } catch (ex) {
     ui.pushToast("danger", "模型配置", errorMessage(ex, { operation: "清除模型凭据", write: true }));
@@ -182,8 +191,9 @@ async function clearKey(row: AiProvider): Promise<void> {
 async function reloadProviders(): Promise<void> {
   try {
     const rows = await aiAdminApi.list();
+    const changed = new Set(providers.value.filter(isEdited).map((row) => row.code));
     providers.value = rows;
-    syncForms(rows);
+    syncForms(rows.filter((row) => !changed.has(row.code)));
   } catch {
     // 状态刷新失败不影响其它配置区
   }
@@ -350,12 +360,12 @@ onMounted(load);
             <div v-if="forms[row.code]" class="provider__fields">
               <label class="field">
                 <span>服务地址</span>
-                <input v-model="forms[row.code].baseUrl" type="text" :disabled="!canWriteAi" autocomplete="off" />
+                <input v-model="forms[row.code].baseUrl" type="text" :disabled="!canWriteAi || saving === row.code || refreshing === row.code" autocomplete="off" />
               </label>
               <label class="field">
                 <span>默认模型</span>
                 <input v-model="forms[row.code].model" type="text" :list="`models-${row.code}`"
-                       :disabled="!canWriteAi" autocomplete="off" />
+                       :disabled="!canWriteAi || saving === row.code || refreshing === row.code" autocomplete="off" />
                 <datalist :id="`models-${row.code}`">
                   <option v-for="model in row.models" :key="model" :value="model" />
                 </datalist>
@@ -371,27 +381,28 @@ onMounted(load);
                   v-model="forms[row.code].apiKey"
                   type="password"
                   autocomplete="new-password"
-                  :disabled="!canWriteAi"
-                  placeholder="留空表示不修改；填写后覆盖旧密钥"
+                  :disabled="!canWriteAi || saving === row.code || refreshing === row.code"
+                  placeholder="留空保留原密钥"
                 />
               </label>
 
               <label v-if="row.kind === 'CLOUD'" class="field">
                 <span>结构化输出</span>
-                <select v-model="forms[row.code].structuredOutput" :disabled="!canWriteAi">
-                  <option value="json_object">json_object（兼容面最广）</option>
-                  <option value="json_schema">json_schema（严格模式）</option>
+                <select v-model="forms[row.code].structuredOutput" :disabled="!canWriteAi || saving === row.code || refreshing === row.code">
+                  <option value="json_object">JSON 对象</option>
+                  <option value="json_schema">严格格式</option>
                   <option value="none">不约束</option>
                 </select>
               </label>
 
               <label class="field field--switch">
-                <input v-model="forms[row.code].enabled" type="checkbox" :disabled="!canWriteAi" />
+                <input v-model="forms[row.code].enabled" type="checkbox" :disabled="!canWriteAi || saving === row.code || refreshing === row.code" />
                 <span>对用户开放切换</span>
               </label>
             </div>
 
-            <p v-if="testResults[row.code]" class="provider__test" :class="{ 'is-ok': testResults[row.code]?.ok }">
+            <p v-if="isEdited(row)" class="provider__detail">保存后可测试连接并刷新模型。</p>
+            <p v-else-if="testResults[row.code]" class="provider__test" :class="{ 'is-ok': testResults[row.code]?.ok }">
               {{ testResults[row.code]?.message }}
               <span v-if="testResults[row.code]?.latencyMs !== null"> · {{ testResults[row.code]?.latencyMs }}ms</span>
             </p>
@@ -401,28 +412,40 @@ onMounted(load);
                 v-if="canWriteAi"
                 size="sm"
                 :loading="saving === row.code"
+                :disabled="!!saving || !!testing || !!refreshing"
                 @click="saveProvider(row)"
-              >保存</AppButton>
+              >
+保存
+</AppButton>
               <AppButton
                 v-if="canWriteAi"
                 size="sm"
                 variant="secondary"
                 :loading="testing === row.code"
+                :disabled="isEdited(row) || !!saving || !!testing || !!refreshing"
                 @click="testProvider(row)"
-              >连接测试</AppButton>
+              >
+连接测试
+</AppButton>
               <AppButton
                 v-if="canWriteAi"
                 size="sm"
                 variant="secondary"
                 :loading="refreshing === row.code"
+                :disabled="isEdited(row) || !!saving || !!testing || !!refreshing"
                 @click="refreshModels(row)"
-              >刷新模型</AppButton>
+              >
+刷新模型
+</AppButton>
               <AppButton
                 v-if="canWriteAi && row.kind === 'CLOUD' && row.keyHint"
                 size="sm"
                 variant="ghost"
+                :disabled="isEdited(row) || !!saving || !!testing || !!refreshing"
                 @click="clearKey(row)"
-              >清除密钥</AppButton>
+              >
+清除密钥
+</AppButton>
             </footer>
           </article>
         </div>
@@ -537,7 +560,9 @@ onMounted(load);
                 size="sm"
                 :loading="rollbackBusy"
                 @click="rollback(item)"
-              >回滚</AppButton>
+              >
+回滚
+</AppButton>
             </td>
           </tr>
         </tbody>

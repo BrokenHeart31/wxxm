@@ -526,7 +526,15 @@ public class OrderService {
             DiagnosisRevision revision = diagnosisRevisionMapper.findById(order.currentDiagnosisRevisionId);
             if (revision != null) {
                 vo.currentDiagnosis = toDiagnosisView(revision);
-                if (!customerView) vo.currentDiagnosis.symptom = revision.symptom;
+                if (!customerView) {
+                    vo.currentDiagnosis.symptom = revision.symptom;
+                    String submitter = revision.createdBy == null ? order.createdBy : revision.createdBy;
+                    vo.canReviewNoFault = status == OrderStatus.PENDING_APPROVAL
+                            && "NFF".equals(vo.currentDiagnosis.result)
+                            && principal.perms() != null && principal.perms().contains("order:exception_close")
+                            && !AuditActor.current().equals(submitter)
+                            && !(principal.ptype() + ":" + principal.id()).equals(submitter);
+                }
             }
         }
         QuoteVersion currentQuote = order.currentQuoteVersionId == null
@@ -610,6 +618,7 @@ public class OrderService {
             // `repair_order.nff` 只在 NFF_CLOSE 落库时置 1，因此不能用它判断"本单是否 NFF 流程"；
             // `biz_type=1` 的通过审批本身即信号：`ApprovalService` 只允许在"最新诊断=NFF 且 S30"时创建。
             vo.nffApproval = toNffApproval(approvalRecordMapper.findLatestApproved(1, order.id));
+            vo.canReviewNoFault &= vo.nffApproval == null;
             vo.capability = capabilityOf(order, status, vo, principal);
             vo.faultParts = faultPartMapper.findByOrder(order.id).stream()
                     .map(row -> new FaultPartVO(row.getPartId(), row.getPartName(), row.getDeviceKind(),

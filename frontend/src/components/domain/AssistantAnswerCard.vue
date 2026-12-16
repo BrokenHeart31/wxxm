@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { assistantModeLabel } from "@/utils/format";
-import { computed, ref } from "vue";
+import { computed, ref as stateRef } from "vue";
 import { RouterLink } from "vue-router";
 import type { AssistantAdoption, AssistantAnalysis, AssistantItem } from "@/api/assistant";
 import AppIcon from "@/components/ui/AppIcon.vue";
@@ -43,7 +43,7 @@ const ANSWER_TYPE_META: Record<string, { tone: string; icon: string }> = {
 const CONFIDENCE_LABEL: Record<string, string> = { low: "低", medium: "中", high: "高" };
 
 
-const expandedCitations = ref<Set<string>>(new Set());
+const expandedCitations = stateRef<Set<string>>(new Set());
 
 function citationKey(label: string): string {
   return `${props.analysis.generation.requestId}:${label}`;
@@ -207,7 +207,7 @@ const costText = computed(() => {
     <p v-if="analysis.notes" class="answer__notes">补充说明：{{ analysis.notes }}</p>
 
     <div v-if="analysis.citations.length" class="answer__citations" aria-label="知识来源">
-      <h3>知识来源（{{ analysis.citations.length }} 条，由系统从真实检索结果生成）</h3>
+      <h3>知识来源（{{ analysis.citations.length }} 条）</h3>
       <div
         v-for="citation in analysis.citations"
         :key="citation.label"

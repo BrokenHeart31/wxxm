@@ -33,12 +33,11 @@ const STATUS_TONES: Record<number, "success" | "warning" | "danger" | "neutral">
 const columns: TableColumn[] = [
   { key: "title", label: "文档", width: "280px" },
   { key: "type", label: "类型", width: "110px" },
-  { key: "scope", label: "品牌 / 型号", width: "170px" },
-  { key: "version", label: "版本", width: "80px" },
-  { key: "chunks", label: "片段", width: "80px", align: "right" },
+  { key: "scope", label: "品牌 / 型号", width: "150px" },
+  { key: "version", label: "版本", width: "120px" },
   { key: "status", label: "状态", width: "110px" },
   { key: "updated", label: "更新时间", width: "170px" },
-  { key: "actions", label: "操作", width: "170px" }
+  { key: "actions", label: "操作", width: "200px" }
 ];
 
 const auth = useAuthStore();
@@ -68,7 +67,8 @@ const importOpen = ref(false);
 const importing = ref(false);
 const importError = ref<string | null>(null);
 const importNotice = ref<string | null>(null);
-const importForm = reactive({
+const indexPanel = ref<InstanceType<typeof KnowledgeIndexStatusPanel> | null>(null);
+const emptyImport = () => ({
   title: "",
   docType: 1,
   source: "",
@@ -78,6 +78,8 @@ const importForm = reactive({
   desensitized: false,
   file: null as File | null
 });
+
+const importForm = reactive(emptyImport());
 
 const hasFilters = computed(
   () => keyword.value.trim() !== "" || statusFilter.value !== "" || typeFilter.value !== ""
@@ -134,6 +136,15 @@ function applyFilters(): void {
   void load();
 }
 
+function officialLink(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && ["support.apple.com", "support.microsoft.com"].includes(parsed.host);
+  } catch {
+    return false;
+  }
+}
+
 function resetFilters(): void {
   keyword.value = "";
   statusFilter.value = "";
@@ -143,6 +154,8 @@ function resetFilters(): void {
 }
 
 function openImport(): void {
+  if (importing.value) return;
+  Object.assign(importForm, emptyImport());
   importError.value = null;
   importNotice.value = null;
   importOpen.value = true;
@@ -150,6 +163,8 @@ function openImport(): void {
 
 function onFile(event: Event): void {
   const input = event.target as HTMLInputElement;
+  if (importForm.file) Object.assign(importForm, emptyImport());
+  importForm.desensitized = false;
   importForm.file = input.files && input.files.length > 0 ? input.files[0] : null;
   if (importForm.file && !importForm.title.trim()) {
     importForm.title = importForm.file.name.replace(/\.[^.]+$/, "");
@@ -184,13 +199,13 @@ async function submitImport(): Promise<void> {
       desensitized: importForm.desensitized
     });
     if (document.status === 3) {
-      importNotice.value = `已接收但索引失败：${document.parseError ?? "未知原因"}`;
+      importNotice.value = "文档已保存，索引失败。请在列表中重建索引。";
     } else {
-      importNotice.value = `导入成功：${document.chunkCount} 个片段已索引`;
+      importNotice.value = "文档已导入，可检索。";
     }
     importOpen.value = false;
     current.value = 1;
-    await load();
+    await Promise.all([load(), indexPanel.value?.load()]);
   } catch (e) {
     importError.value = errorMessage(e);
   } finally {
@@ -201,7 +216,7 @@ async function submitImport(): Promise<void> {
 async function toggle(row: KnowledgeDocument): Promise<void> {
   try {
     await knowledgeApi.setEnabled(row.documentId, !row.enabled);
-    await load();
+    await Promise.all([load(), indexPanel.value?.load()]);
   } catch (e) {
     error.value = errorMessage(e);
   }
@@ -210,10 +225,10 @@ async function toggle(row: KnowledgeDocument): Promise<void> {
 async function reindex(row: KnowledgeDocument): Promise<void> {
   try {
     const updated = await knowledgeApi.reindex(row.documentId);
+    await Promise.all([load(), indexPanel.value?.load()]);
     if (updated.status === 3) {
-      error.value = `重建失败：${updated.parseError ?? "未知原因"}`;
+      error.value = "重建索引失败，请检查文档内容和检索服务。";
     }
-    await load();
   } catch (e) {
     error.value = errorMessage(e);
   }
@@ -238,7 +253,7 @@ onMounted(load);
       </template>
     </PageHeader>
 
-    <KnowledgeIndexStatusPanel :can-manage="canManage" @changed="load" />
+    <KnowledgeIndexStatusPanel ref="indexPanel" :can-manage="canManage" @changed="load" />
 
     <section class="card search" aria-labelledby="kb-search-title">
       <div class="search__head">
@@ -251,13 +266,13 @@ onMounted(load);
       </div>
       <form class="search__form" @submit.prevent="runSearch">
         <FormField label="问题" for-id="kb-q" required>
-          <input id="kb-q" v-model="searchQuery" placeholder="例如：屏幕闪烁怎么排查" maxlength="500" />
+          <input class="input" id="kb-q" v-model="searchQuery" placeholder="例如：屏幕闪烁怎么排查" maxlength="500" />
         </FormField>
         <FormField label="品牌" for-id="kb-brand">
-          <input id="kb-brand" v-model="searchBrand" />
+          <input class="input" id="kb-brand" v-model="searchBrand" />
         </FormField>
         <FormField label="型号" for-id="kb-model">
-          <input id="kb-model" v-model="searchModel" />
+          <input class="input" id="kb-model" v-model="searchModel" />
         </FormField>
         <AppButton type="submit" variant="primary" :disabled="searching">
           {{ searching ? "检索中…" : "检索" }}
@@ -290,12 +305,15 @@ onMounted(load);
               />
               <StatusBadge v-if="hit.instructionRisk" label="含指令性文本" tone="warning" />
             </div>
-            <p class="hit__path">{{ hit.sectionPath || hit.heading || "（无章节）" }}</p>
+            <p v-if="hit.sectionPath && hit.sectionPath !== hit.title" class="hit__path">{{ hit.sectionPath }}</p>
             <p class="hit__content">{{ hit.content }}</p>
-            <p v-if="hit.source" class="hit__meta muted">来源：{{ hit.source }}</p>
+            <p v-if="hit.source" class="hit__meta muted">
+              <a v-if="officialLink(hit.source)" :href="hit.source" rel="noopener noreferrer" target="_blank">查看官方原文 ↗</a>
+              <template v-else>{{ hit.source }}</template>
+            </p>
           </li>
         </ol>
-        <p class="disclaimer">{{ searchResult.disclaimer }}</p>
+        <p class="disclaimer">维修资料仅供参考，保修和报价以工单为准。</p>
       </template>
     </section>
 
@@ -333,15 +351,13 @@ onMounted(load);
       <tr v-for="row in rows" :key="row.documentId">
         <th scope="row">
           <button class="link" type="button" @click="openDetail(row)">{{ row.title }}</button>
-          <p class="muted mono small">{{ row.fileName }}</p>
         </th>
         <td>{{ row.docTypeLabel }}</td>
         <td>
           <span>{{ row.brand || "通用" }}</span>
-          <span class="muted"> / {{ row.deviceModel || "通用" }}</span>
+          <span v-if="row.deviceModel" class="muted"> / {{ row.deviceModel }}</span>
         </td>
         <td class="mono">{{ row.docVersion }}</td>
-        <td class="num mono">{{ row.chunkCount }}</td>
         <td>
           <StatusBadge :label="row.statusLabel" :tone="STATUS_TONES[row.status] ?? 'neutral'" />
           <p v-if="row.status === 3 && row.parseError" class="muted small" :title="row.parseError">
@@ -366,6 +382,7 @@ onMounted(load);
           :size="size"
           :total="total"
           :pages="pages"
+          @update:size="(limit) => { size = limit; current = 1; load(); }"
           @update:page="(page) => { current = page; load(); }"
         />
       </template>
@@ -373,32 +390,32 @@ onMounted(load);
 
     <AppModal :open="importOpen" title="导入知识文档" size="lg" @close="importOpen = false">
       <form class="import" @submit.prevent="submitImport">
-        <FormField label="文件" for-id="kb-file" required hint="PDF / DOCX / TXT / Markdown，≤10MB；会先经过病毒扫描">
+        <FormField label="文件" for-id="kb-file" required hint="PDF、DOCX、TXT 或 Markdown，最大 10 MB">
           <input id="kb-file" type="file" accept=".pdf,.docx,.txt,.md,.markdown" @change="onFile" />
         </FormField>
         <FormField label="标题" for-id="kb-title" required>
-          <input id="kb-title" v-model="importForm.title" maxlength="255" />
+          <input class="input" id="kb-title" v-model="importForm.title" maxlength="255" />
         </FormField>
         <div class="import__row">
           <FormField label="类型" for-id="kb-type" required>
-            <select id="kb-type" v-model.number="importForm.docType">
+            <select class="select" id="kb-type" v-model.number="importForm.docType">
               <option v-for="type in DOC_TYPES" :key="type.value" :value="type.value">{{ type.label }}</option>
             </select>
           </FormField>
           <FormField label="版本" for-id="kb-version">
-            <input id="kb-version" v-model="importForm.docVersion" maxlength="32" />
+            <input class="input" id="kb-version" v-model="importForm.docVersion" maxlength="32" />
           </FormField>
         </div>
         <div class="import__row">
           <FormField label="品牌" for-id="kb-import-brand" hint="留空表示通用">
-            <input id="kb-import-brand" v-model="importForm.brand" />
+            <input class="input" id="kb-import-brand" v-model="importForm.brand" />
           </FormField>
           <FormField label="适用型号" for-id="kb-import-model" hint="留空表示通用">
-            <input id="kb-import-model" v-model="importForm.deviceModel" />
+            <input class="input" id="kb-import-model" v-model="importForm.deviceModel" />
           </FormField>
         </div>
         <FormField label="来源" for-id="kb-source" required hint="填写原作者或文档出处">
-          <input id="kb-source" v-model="importForm.source" maxlength="255" />
+          <input class="input" id="kb-source" v-model="importForm.source" maxlength="255" />
         </FormField>
         <label v-if="importForm.docType === 2" class="check">
           <input v-model="importForm.desensitized" type="checkbox" />

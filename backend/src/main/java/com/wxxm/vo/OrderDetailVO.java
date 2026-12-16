@@ -189,4 +189,7 @@ public class OrderDetailVO {
 
     /** NFF 通过审批；无则 `null`（`CUSTOMER` 视图不返回）。 */
     public ApprovalView nffApproval;
+
+    /** 由最新诊断的提交人及当前员工权限计算。 */
+    public boolean canReviewNoFault;
 }

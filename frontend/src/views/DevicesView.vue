@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useAuthStore } from "@/stores/auth";
+import { useRoute, useRouter } from "vue-router";
 import { masterDataApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { DeviceItem } from "@/api/types";
@@ -20,7 +21,7 @@ const columns: TableColumn[] = [
   { key: "model", label: "型号", width: "180px" },
   { key: "kind", label: "设备类型", width: "110px" },
   { key: "sn", label: "序列号", width: "200px" },
-  { key: "customer", label: "客户 ID", width: "110px", align: "right" },
+  { key: "customer", label: "客户编号", width: "110px", align: "right" },
   { key: "purchase", label: "购买日期", width: "130px" },
   { key: "channel", label: "购买渠道", width: "150px" },
   { key: "warranty", label: "出厂质保", width: "100px", align: "right" },
@@ -28,7 +29,9 @@ const columns: TableColumn[] = [
 ];
 
 const sn = ref("");
-const customerId = ref("");
+const route = useRoute();
+const auth = useAuthStore();
+const customerId = ref(typeof route.query.customerId === "string" ? route.query.customerId : "");
 const brand = ref("");
 const page = ref(1);
 const size = ref(20);
@@ -161,6 +164,10 @@ onMounted(load);
             3D 结构
           </AppButton>
           <span v-else class="muted">待确认类型</span>
+          <AppButton v-if="auth.hasPerm('order:read')" variant="link" size="sm"
+            @click="router.push({ path: '/orders', query: { deviceSn: device.sn } })">
+维修记录
+</AppButton>
         </td>
       </tr>
       <template #footer>

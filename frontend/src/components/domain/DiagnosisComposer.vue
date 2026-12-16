@@ -4,6 +4,7 @@ import type { AttachmentItem, DiagnosisView } from "@/api/types";
 import type { AssistantAdoption } from "@/api/assistant";
 import { diagnosisApi, type DiagnosisCreated } from "@/api/write";
 import { errorMessage, ApiError } from "@/api/errors";
+import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import { newIdempotencyKey, newRequestId } from "@/utils/ids";
 import AppButton from "@/components/ui/AppButton.vue";
@@ -33,7 +34,8 @@ const emit = defineEmits<{
 
 const ui = useUiStore();
 
-const draftKey = computed(() => `wxxm.diagnosis.draft.${props.orderId}`);
+const auth = useAuthStore();
+const draftKey = computed(() => `wxxm.diagnosis.draft.${auth.user?.id}.${props.orderId}`);
 
 const faultType = ref("");
 const result = ref<"REPAIRABLE" | "NFF">("REPAIRABLE");
@@ -55,8 +57,8 @@ const stageBlocked = computed(() => {
   if (props.statusCode === 70 || props.statusCode === 80) {
     return "工单已结束（已交付/已取消），不能再追加诊断。";
   }
-  if (props.statusCode >= 60) {
-    return "如需补充诊断，请先将工单退回「待客户确认」。";
+  if (props.statusCode >= 50) {
+    return "质检开始后不能追加诊断。";
   }
   return null;
 });
@@ -139,8 +141,8 @@ function saveDraft(): void {
     savedAt: new Date().toISOString()
   };
   try {
-    localStorage.setItem(draftKey.value, JSON.stringify(payload));
-    ui.pushToast("success", "草稿已保存", "仅保存在当前浏览器");
+    sessionStorage.setItem(draftKey.value, JSON.stringify(payload));
+    ui.pushToast("success", "草稿已保存", "仅保留到退出登录或关闭标签页");
   } catch {
     ui.pushToast("danger", "保存失败", "浏览器存储不可用");
   }
@@ -148,7 +150,7 @@ function saveDraft(): void {
 
 function loadDraft(): void {
   try {
-    const raw = localStorage.getItem(draftKey.value);
+    const raw = sessionStorage.getItem(draftKey.value);
     if (!raw) {
       ui.pushToast("info", "没有本地草稿", "先填写并保存一次");
       return;
@@ -217,7 +219,7 @@ async function submit(): Promise<void> {
       created.quoteVoided ? "原报价已作废，请重新报价" : undefined
     );
     try {
-      localStorage.removeItem(draftKey.value);
+      sessionStorage.removeItem(draftKey.value);
     } catch {
       // 浏览器存储不可用不影响提交结果
     }
@@ -252,8 +254,9 @@ async function submit(): Promise<void> {
 
     <p v-if="stageBlocked" class="composer__blocked" role="status">{{ stageBlocked }}</p>
 
-    <div v-else class="composer__body" :class="{ 'composer__body--readonly': !canWrite }">
+    <div v-else-if="canWrite" class="composer__body">
       <div class="composer__main">
+        <p v-if="statusCode === 40" role="status">维修中仅可更正诊断说明，不可变更故障结论。</p>
         <div class="row">
           <FormField label="故障类型" for-id="dx-fault" required>
             <input id="dx-fault" v-model="faultType" class="input" maxlength="32" placeholder="充电异常" />

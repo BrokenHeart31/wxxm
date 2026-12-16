@@ -187,6 +187,7 @@ export interface OrderDetail {
   attachments: AttachmentItem[];
   /** NFF 通过审批；无则 null（客户视图恒为 null）。 */
   nffApproval: NffApprovalView | null;
+  canReviewNoFault?: boolean;
   /** 本单已标记的故障部件（`ROUND-2` / 2.1）；客户视图与财务视图为空数组。 */
   faultParts: FaultPartView[];
 }

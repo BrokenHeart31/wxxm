@@ -125,7 +125,9 @@ onMounted(load);
               variant="secondary"
               size="sm"
               @click="go(item.route)"
-            >{{ item.actionLabel ?? "查看" }}</AppButton>
+            >
+{{ item.actionLabel ?? "查看" }}
+</AppButton>
           </li>
         </ul>
       </section>
@@ -151,7 +153,9 @@ onMounted(load);
               type="button"
               class="health__link"
               @click="go(item.route)"
-            >去处理</button>
+            >
+去处理
+</button>
           </li>
         </ul>
       </section>

@@ -245,7 +245,9 @@ watch(() => props.order.orderId, () => {
         <AppButton
           variant="primary" type="submit"
           :disabled="formLocked || !decision || reasonLength < 10 || sameDecision || (decision === 'WAIVED' && !approvalId)"
-        >{{ pending === "save" ? "正在保存" : "保存保修裁决" }}</AppButton>
+        >
+{{ pending === "save" ? "正在保存" : "保存保修裁决" }}
+</AppButton>
       </form>
       <p v-if="failure" role="alert" class="warranty__failure">{{ failure }}</p>
       <p v-if="notice" role="status">{{ notice }}</p>

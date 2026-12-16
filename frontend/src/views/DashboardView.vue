@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { orderApi, partApi } from "@/api/endpoints";
 import { errorMessage } from "@/api/errors";
-import type { OrderListItem, PartItem, PartStockView } from "@/api/types";
+import type { OrderListItem, PartItem } from "@/api/types";
 import {
   averageLeadTimeDays,
   countOf,
@@ -41,7 +41,6 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
 const STATUS_CODES = [10, 20, 30, 40, 50, 60, 70, 80];
 const QUEUE_SIZE = 3;
 const STOCK_SCAN_LIMIT = 60;
-const STOCK_CONCURRENCY = 6;
 
 type StatTone = "neutral" | "primary" | "warning" | "danger" | "success" | "info";
 interface StatMetric {
@@ -184,7 +183,7 @@ const kpis = computed<StatMetric[]>(() => {
   }
   if (activeRole.value === "WH") {
     const warehouse: StatMetric[] = canReadParts.value ? [
-      { ...common, label: "已扫描配件", value: scannedParts.value, hint: totalParts.value > scannedParts.value ? `共 ${totalParts.value} 个配件` : "全部配件", tone: "neutral", icon: "box" },
+      { ...common, label: "已核对库存", value: scannedParts.value, hint: totalParts.value > scannedParts.value ? `共 ${totalParts.value} 个配件` : "全部配件", tone: "neutral", icon: "box" },
       ...inventory,
       { ...common, label: "未初始化库存", value: uninitializedStock.value, tone: uninitializedStock.value > 0 ? "warning" : "neutral", icon: "info" }
     ] : [];
@@ -246,23 +245,6 @@ const chartData = computed(() =>
   })
 );
 
-/** 有界并发的 map：避免一次性打出 N 个请求（`R39`/`R46` 的收敛动作之一）。 */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let cursor = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    for (;;) {
-      const index = cursor++;
-      if (index >= items.length) {
-        return;
-      }
-      results[index] = await fn(items[index]);
-    }
-  });
-  await Promise.all(workers);
-  return results;
-}
-
 async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
@@ -297,11 +279,12 @@ async function load(): Promise<void> {
         parts.value = partPage.records;
         totalParts.value = partPage.total;
         const scanned = partPage.records.slice(0, STOCK_SCAN_LIMIT);
-        scannedParts.value = scanned.length;
-        const stocks = await mapLimit(scanned, STOCK_CONCURRENCY, (part: PartItem): Promise<PartStockView> =>
-          partApi.stock(part.partId)
-        );
-        risks.value = scanned.map((part, index) => inventoryRisk(part, stocks[index]!));
+        const stocks = await partApi.stocks(scanned.map((part) => part.partId));
+        scannedParts.value = stocks.size;
+        risks.value = scanned.flatMap((part) => {
+          const stock = stocks.get(part.partId);
+          return stock ? [inventoryRisk(part, stock)] : [];
+        });
       } catch (ex) {
         stockError.value = errorMessage(ex);
       }
@@ -473,7 +456,8 @@ onMounted(load);
             </div>
             <RouterLink to="/orders" class="text-link">全部工单 <AppIcon name="arrowRight" :size="12" /></RouterLink>
           </div>
-          <div class="table-wrap">
+          <div v-if="recent.length === 0" class="empty-cell">暂无工单</div>
+          <div v-else class="table-wrap" tabindex="0" role="region" aria-labelledby="recent-title">
             <table class="recent-table">
               <caption class="visually-hidden">最近创建的 6 张工单</caption>
               <thead>
@@ -498,9 +482,6 @@ onMounted(load);
                     </span>
                   </td>
                   <td class="num muted-cell" :title="formatDateTime(order.createdAt)">{{ relativeTime(order.createdAt) }}</td>
-                </tr>
-                <tr v-if="recent.length === 0">
-                  <td colspan="6" class="empty-cell">还没有工单。</td>
                 </tr>
               </tbody>
             </table>

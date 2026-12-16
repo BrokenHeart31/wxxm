@@ -282,7 +282,6 @@ watch(
           </span>
           <span v-if="filters.orderNo" class="active-filter">单号：{{ filters.orderNo }}</span>
           <span v-if="filters.deviceSn" class="active-filter">SN：{{ filters.deviceSn }}</span>
-          <span v-if="!hasFilters" class="muted">未设置筛选条件</span>
         </div>
       </template>
 

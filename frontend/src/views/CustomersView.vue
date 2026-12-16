@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useAuthStore } from "@/stores/auth";
 import { useRouter } from "vue-router";
 import { masterDataApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
@@ -30,6 +31,7 @@ const pages = ref(0);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const router = useRouter();
+const auth = useAuthStore();
 
 const hasFilters = computed(() => keyword.value.trim() !== "" || phone.value.trim() !== "");
 
@@ -116,7 +118,10 @@ onMounted(load);
       @retry="load"
     >
       <tr v-for="customer in records" :key="customer.customerId">
-        <th scope="row">{{ customer.name }}</th>
+        <th scope="row">
+          <RouterLink v-if="auth.hasPerm('device:read')" :to="{ path: '/devices', query: { customerId: customer.customerId } }">{{ customer.name }}</RouterLink>
+          <template v-else>{{ customer.name }}</template>
+        </th>
         <td class="mono">{{ customer.phoneMasked }}</td>
         <td><StatusBadge :label="customer.type === 2 ? '企业' : '个人'" tone="neutral" :dot="false" /></td>
         <td class="mono">{{ formatDateTime(customer.createdAt) }}</td>

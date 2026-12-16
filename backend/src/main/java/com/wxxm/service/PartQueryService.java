@@ -107,6 +107,19 @@ public class PartQueryService {
      * @throws ForbiddenException 跨网点且无跨网点权限；或主体无所属网点
      * @throws NotFoundException  配件不存在或已软删
      */
+    /** 一页一次读取，未建账和数量为零沿用单项查询语义。 */
+    public List<PartStockView> stocks(List<Long> ids, DataScope scope) {
+        if (ids == null || ids.isEmpty() || ids.size() > 100 ||
+                ids.stream().anyMatch(id -> id == null || id < 1)) {
+            throw new BadRequestException("请选择 1 至 100 个配件");
+        }
+        Long branch = scope.resolveBranch(null);
+        if (branch == null) throw new ForbiddenException("当前账号未分配网点");
+        return partStockMapper.findForBranch(ids, branch).stream()
+                .map(row -> balance(row.getPartId(), branch, row.getId() == null ? null : row))
+                .toList();
+    }
+
     public PartStockView stockOf(long partId, Long requestedBranchId, DataScope scope) {
         // 先做授权（网点收敛）再探存在性：越权方不应通过 404/200 的差异探测其它网点是否有某配件
         Long branchId = scope.resolveBranch(requestedBranchId);
@@ -118,13 +131,17 @@ public class PartQueryService {
             throw new NotFoundException("配件不存在");
         }
         PartStock stock = partStockMapper.findByPartAndBranch(partId, branchId);
+        return balance(part.getId(), branchId, stock);
+    }
+
+    private static PartStockView balance(Long id, Long branchId, PartStock stock) {
         if (stock == null) {
-            return new PartStockView(part.getId(), branchId, ZERO, ZERO, ZERO, 0, false, null);
+            return new PartStockView(id, branchId, ZERO, ZERO, ZERO, 0, false, null);
         }
         BigDecimal onHand = nullSafe(stock.getQtyOnHand());
         BigDecimal reserved = nullSafe(stock.getQtyReserved());
         BigDecimal available = onHand.subtract(reserved);
-        return new PartStockView(part.getId(), branchId, money(onHand), money(reserved), money(available),
+        return new PartStockView(id, branchId, money(onHand), money(reserved), money(available),
                 stock.getVersion() == null ? 0 : stock.getVersion(), true, stock.getUpdatedAt());
     }
 

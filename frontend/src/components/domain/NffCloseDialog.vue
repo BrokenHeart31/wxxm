@@ -111,7 +111,7 @@ function close(): void {
 <template>
   <AppModal
     :open="open"
-    title="NFF 异常结案"
+    title="按未发现故障结案"
     description="未发现故障，结案后免收费、免质检，工单转为待交付。"
     size="md"
     :close-on-backdrop="false"
