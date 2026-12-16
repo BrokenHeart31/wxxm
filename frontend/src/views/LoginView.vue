@@ -56,7 +56,11 @@ async function submit(): Promise<void> {
     const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "/";
     await router.replace(redirect.startsWith("/") ? redirect : "/");
   } catch (ex) {
-    error.value = errorMessage(ex, { operation: "登录" });
+    const message = errorMessage(ex, { operation: "登录" });
+    const local = ["127.0.0.1", "localhost"].includes(location.hostname);
+    error.value = local && location.port === "15416"
+      ? message + "这里是独立交付环境，请使用交付账号。"
+      : message;
     password.value = "";
   } finally {
     submitting.value = false;

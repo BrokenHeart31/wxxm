@@ -96,3 +96,39 @@ test("未匹配类型的档案没有空结构弹窗，工单提示核对类型",
     await api.dispose();
   }
 });
+
+test("建单响应丢失后原表重试，回到同一张维修单", async ({ page }) => {
+  await loginAs(page, "admin");
+  const drawer = await openCreate(page, "Apple 苹果", "iPhone 13", uniqueSuffix());
+  await expect(drawer.getByRole("combobox", { name: /^设备类型/ })).toHaveValue("PHONE");
+
+  let savedId = 0;
+  let attempts = 0;
+  let key: string | undefined;
+  let body: string | null = null;
+  await page.route("**/api/orders", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.continue();
+    attempts++;
+    if (attempts === 1) {
+      key = request.headers()["idempotency-key"];
+      body = request.postData();
+      const response = await route.fetch();
+      savedId = (await response.json()).data.orderId;
+      return route.abort("failed");
+    }
+    expect(request.headers()["idempotency-key"]).toBe(key);
+    expect(request.postData()).toBe(body);
+    return route.continue();
+  });
+  const submit = drawer.getByRole("button", { name: "建单", exact: true });
+  await submit.click();
+  await expect(drawer.getByText(/没有收到建单确认/)).toBeVisible();
+  expect(savedId).toBeGreaterThan(0);
+  expect(key).toBeTruthy();
+  await submit.click();
+  await page.waitForURL("**/orders/" + savedId);
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "设备结构", exact: true })).toBeVisible();
+  expect(attempts).toBe(2);
+});

@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { masterDataApi, orderApi, type CreateOrderPayload } from "@/api/endpoints";
-import { ApiError, errorMessage } from "@/api/errors";
+import { ApiError, NetworkError, errorMessage } from "@/api/errors";
 import type { DeviceKind } from "@/utils/deviceKind";
 import DeviceKindField from "@/components/domain/DeviceKindField.vue";
 import type { CustomerItem, DeviceItem } from "@/api/types";
@@ -61,6 +61,8 @@ const form = reactive({
 const errors = reactive<Record<string, string>>({});
 const submitError = ref<string | null>(null);
 const submitting = ref(false);
+// 仅在当前抽屉内保留同一份表单的请求标识，丢失响应后可安全重放。
+let attempt: { signature: string; key: string; requestId: string } | null = null;
 
 /**
  * 「同一设备已有未结束工单」的冲突（后端 `data.reason=ACTIVE_ORDER_EXISTS`，ADR-0090）。
@@ -86,6 +88,7 @@ function clearErrors(): void {
 watch(
   () => props.open,
   (open) => {
+    attempt = null;
     if (!open) return;
     mode.value = "existing";
     keyword.value = "";
@@ -241,12 +244,19 @@ function buildPayload(): CreateOrderPayload {
 }
 
 async function submit(): Promise<void> {
-  if (!validate()) return;
+  if (submitting.value || !props.canCreate || !validate()) return;
   submitting.value = true;
   submitError.value = null;
   activeOrderConflict.value = null;
   try {
-    const created = await orderApi.create(buildPayload(), newIdempotencyKey());
+    const payload = buildPayload();
+    const signature = JSON.stringify({ ...payload, requestId: undefined });
+    if (attempt?.signature !== signature) {
+      attempt = { signature, key: newIdempotencyKey(), requestId: payload.requestId ?? newRequestId() };
+    }
+    payload.requestId = attempt.requestId;
+    const created = await orderApi.create(payload, attempt.key);
+    attempt = null;
     ui.pushToast("success", "维修单已创建", `${created.orderNo} 已进入「${created.statusLabel}」，可以开始检测了。`);
     emit("created", created.orderId);
     emit("close");
@@ -259,6 +269,10 @@ async function submit(): Promise<void> {
         orderNo: String(data.orderNo ?? ""),
         statusLabel: String(data.statusLabel ?? "")
       };
+      return;
+    }
+    if (ex instanceof NetworkError || (ex instanceof ApiError && ex.httpStatus >= 500)) {
+      submitError.value = "没有收到建单确认。请保留本页，服务恢复后直接点“建单”重试。若已关闭页面，请先按序列号查单。";
       return;
     }
     submitError.value = errorMessage(ex, { operation: "建立维修单", write: true });

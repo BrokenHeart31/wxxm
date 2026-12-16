@@ -240,3 +240,4 @@
 | T-P736 | 配件列表请求整合 | T-P728 | PartsView.vue、配件查询接口 | 保持网点权限与未初始化语义，按页读取库存并校验单项失败 | ✅完成（2026-12-16 [批量及单项余额一致，异网点未建账](docs/journal/2026-12-16-codex-delivery.md)） |
 | T-P737 | 独立交付与权限验收 | T-P735 | frontend、backend、db、tools/release | 干净迁移、角色/设备/知识回归、配置可用、无样本入库 | ✅完成（2026-12-16 [V26 无种子、49 项浏览器回归及独立部署](docs/journal/2026-12-16-codex-delivery.md)） |
 | T-P738 | 配件到货入库 | T-P736 | V26、PartReceiptService、PartsView | 首次建账、补货、幂等、权限及网点隔离 | ✅完成（2026-12-16 [入库、补货、重放、跨网点及财务拒绝通过](docs/journal/2026-12-16-codex-delivery.md)） |
+| T-P739 | 交付可用性 | T-P738 | tools/release、交付配置 | 两入口登录、独立副本首单、服务恢复 | ✅完成（2026-12-16 双环境登录、首单及断线重放通过） |

@@ -62,6 +62,14 @@ try {
             [Environment]::SetEnvironmentVariable($pair[0],$pair[1],'Process')
         }
     }
+    # Check the application's own schema and grants before opening the browser.
+    $client = Join-Path (Split-Path $mysql) 'mysql.exe'
+    $previousPassword = $env:MYSQL_PWD
+    try {
+        $env:MYSQL_PWD = $env:WXXM_DB_PASSWORD
+        $ready = & $client --no-defaults -h 127.0.0.1 -P 13386 -u delivery_app --connect-timeout=5 -N -B wxxm_service -e "SELECT EXISTS(SELECT 1 FROM sys_user WHERE status=1 AND deleted_at IS NULL) AND EXISTS(SELECT 1 FROM flyway_schema_history WHERE version='26' AND success=1)"
+        if ($LASTEXITCODE -ne 0 -or $ready -ne '1') { throw 'Database not ready. Check delivery logs.' }
+    } finally { $env:MYSQL_PWD = $previousPassword }
     Start-Component 'app' $java @('-Xmx700m','-jar','wxxm.jar','--server.address=127.0.0.1','--server.port=18216','--spring.profiles.active=prod','--wxxm.dev.provision.enabled=false','--wxxm.db.allowed-schemas=wxxm_service','--wxxm.knowledge.embedding.ollama.timeout-seconds=120') 18216
 } finally {
     $env:WXXM_SECRET_MASTER_KEY=$null
@@ -69,4 +77,15 @@ try {
     $env:WXXM_JWT_SECRET=$null
 }
 Start-Component 'web' $node @('web.mjs','../web') 15416
+$http = [Net.WebClient]::new()
+$http.Proxy = $null
+try {
+    $null = $http.DownloadString('http://127.0.0.1:15416/login')
+    try {
+        $null = $http.DownloadString('http://127.0.0.1:15416/api/auth/me')
+        throw 'Unexpected anonymous response'
+    } catch [Net.WebException] {
+        if ([int]$_.Exception.Response.StatusCode -ne 401) { throw }
+    }
+} finally { $http.Dispose() }
 Write-Output 'http://127.0.0.1:15416/login'
