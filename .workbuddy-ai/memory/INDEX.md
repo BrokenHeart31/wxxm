@@ -11,7 +11,7 @@
 |---|---|---|
 | 1 | `STATUS.md` §1~§3 | 现在什么状态？测试基线？有哪些阻塞？ |
 | 2 | `HANDOFF.md` | 上一轮停在哪？下一轮第一件事？ |
-| 3 | `docs/journal/2026-12-16-codex-delivery.md` | 独立交付验收 |
+| 3 | `docs/journal/2026-12-16-codex-login-recovery.md` | 登录与建单恢复 |
 | 4 | `DECISIONS.md`（只看 `Status: Accepted`） | 有哪些不能违反的约束？ |
 | 5 | `TODO.md`（只找本轮任务 ID） | 依赖满足吗？改哪些文件？验收标准？ |
 | 6 | `AGENTS.md` §7 / §10 / §14 | 状态机、模型边界、测试门禁、命名规范 |

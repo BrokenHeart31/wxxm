@@ -181,7 +181,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 
   let envelope: Envelope<T> | null = null;
-  const text = await response.text();
+  const text = await response.text().catch(() => { throw new NetworkError(); });
   if (text) {
     try {
       envelope = JSON.parse(text) as Envelope<T>;
