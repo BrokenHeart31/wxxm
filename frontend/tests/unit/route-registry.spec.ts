@@ -28,13 +28,12 @@ describe("explicit route registry", () => {
     }
   });
 
-  it("已交付模块不得再标 planned", () => {
-    // P4 知识库、P5 助手统计、P6 系统管理均已交付；planned 只用于真正未开放的模块。
-    const knowledge = navItems.find((item) => item.name === "knowledge");
-    const system = navItems.find((item) => item.name === "system");
-    const assistantStats = navItems.find((item) => item.name === "assistant-stats");
-    expect(knowledge?.planned).toBeFalsy();
-    expect(assistantStats?.planned).toBeFalsy();
-    expect(system?.planned).toBeFalsy();
+  it("已交付模块具有可用的页面入口", () => {
+    for (const name of ["knowledge", "assistant-stats", "admin-overview"]) {
+      const entry = navItems.find((item) => item.name === name);
+      expect(entry).toBeDefined();
+      expect(entry).not.toHaveProperty("planned");
+      expect(children.find((route) => route.name === name)?.component).toBeTypeOf("function");
+    }
   });
 });

@@ -5,6 +5,7 @@ import com.wxxm.service.attachment.scan.ClamAvScanProvider;
 import com.wxxm.service.attachment.scan.ClamAvSettings;
 import com.wxxm.service.attachment.scan.FakeScanProvider;
 import com.wxxm.service.attachment.scan.ScanProvider;
+import com.wxxm.service.attachment.scan.WindowsScanProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -52,18 +53,19 @@ public class AttachmentScanConfig {
         String provider = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
         boolean production = environment.acceptsProfiles(Profiles.of("prod", "production"));
         return switch (provider) {
+            case "windows" -> new WindowsScanProvider(environment.getRequiredProperty("wxxm.scan.executable"));
             case ClamAvScanProvider.PROVIDER -> new ClamAvScanProvider(clamAvSettings(scan.getClamav()));
             case FakeScanProvider.PROVIDER -> {
                 if (production) {
                     throw new IllegalStateException(
                             "附件扫描 provider=fake 不能用于生产（profile=prod）。"
-                                    + "生产必须接入真实 clamd；如确实无法接入，上传会以 503 失败关闭，"
+                                    + "生产必须接入真实扫描服务；如确实无法接入，上传会以 503 失败关闭，"
                                     + "这是设计，不是可以用假实现绕过的障碍（ADR-0069）");
                 }
                 yield new FakeScanProvider(fakeMode(scan.getFake()));
             }
             default -> throw new IllegalStateException(
-                    "未知的附件扫描 provider：" + raw + "。只支持 clamav（真实扫描）/ fake（仅开发测试）");
+                    "未知的附件扫描 provider：" + raw + "。只支持 clamav、windows（真实扫描）/ fake（仅开发测试）");
         };
     }
 

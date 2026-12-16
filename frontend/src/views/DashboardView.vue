@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { orderApi, partApi } from "@/api/endpoints";
 import { errorMessage } from "@/api/errors";
-import type { OrderListItem, PartItem, PartStockView } from "@/api/types";
+import type { OrderListItem, PartItem } from "@/api/types";
 import {
   averageLeadTimeDays,
   countOf,
@@ -41,7 +41,6 @@ import StatusBadge from "@/components/ui/StatusBadge.vue";
 const STATUS_CODES = [10, 20, 30, 40, 50, 60, 70, 80];
 const QUEUE_SIZE = 3;
 const STOCK_SCAN_LIMIT = 60;
-const STOCK_CONCURRENCY = 6;
 
 type StatTone = "neutral" | "primary" | "warning" | "danger" | "success" | "info";
 interface StatMetric {
@@ -61,7 +60,7 @@ const roleSpec = computed<RoleViewSpec>(() => dashboardViewFor(auth.roles));
 const quickActions = computed(() => {
   const actions: Array<{ to: string; label: string; perms: string[] }> = [
     { to: "/orders", label: "维修工单", perms: ["order:read"] },
-    { to: "/parts", label: "配件台账", perms: ["part:read"] },
+    { to: "/parts", label: "配件库存", perms: ["part:read"] },
     { to: "/customers", label: "客户档案", perms: ["customer:read"] },
     { to: "/devices", label: "设备档案", perms: ["device:read"] },
     { to: "/knowledge", label: "知识库", perms: ["kb:read"] },
@@ -116,6 +115,12 @@ const focusOrder = computed<OrderListItem | null>(() => {
   });
 });
 
+function deviceName(order: OrderListItem): string {
+  const brand = order.deviceBrand.trim();
+  const model = order.deviceModel.trim();
+  return model.toLowerCase().startsWith(brand.toLowerCase()) ? model : [brand, model].filter(Boolean).join(" ");
+}
+
 const focusWait = computed(() => (focusOrder.value ? relativeTime(focusOrder.value.createdAt) : "—"));
 
 const pipeline = computed(() =>
@@ -140,8 +145,8 @@ const kpis = computed<StatMetric[]>(() => {
     return [
       { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
       { ...common, label: "诊断与审核", value: pending.value, hint: "诊断中、待客户确认、待质检", tone: "warning", icon: "clock" },
-      { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
-      { ...common, label: "待交付", value: ready.value, hint: "质检已通过，等客户取机", tone: "success", icon: "package" },
+      { ...common, label: "维修中", value: repairing.value, tone: "primary", icon: "wrench" },
+      { ...common, label: "待交付", value: ready.value, hint: "可通知客户取机", tone: "success", icon: "package" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
       ...inventory
     ];
@@ -150,7 +155,7 @@ const kpis = computed<StatMetric[]>(() => {
     return [
       { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
       { ...common, label: "待受理", value: received.value, hint: "刚报修，尚未分派", tone: "primary", icon: "plus" },
-      { ...common, label: "待客户确认", value: waitingQuote.value, hint: "报价等待客户回复", tone: "warning", icon: "clock" },
+      { ...common, label: "待客户确认", value: waitingQuote.value, tone: "warning", icon: "clock" },
       { ...common, label: "待交付", value: ready.value, hint: "可通知客户取机", tone: "success", icon: "package" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
       ...inventory
@@ -159,9 +164,9 @@ const kpis = computed<StatMetric[]>(() => {
   if (activeRole.value === "TECH") {
     return [
       { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
-      { ...common, label: "诊断中", value: diagnosing.value, hint: "等待诊断结论", tone: "info", icon: "search" },
-      { ...common, label: "维修中", value: repairing.value, hint: "报价已确认，正在维修", tone: "primary", icon: "wrench" },
-      { ...common, label: "待质检", value: waitingQc.value, hint: "维修完成后等待质检", tone: "warning", icon: "check" },
+      { ...common, label: "诊断中", value: diagnosing.value, tone: "info", icon: "search" },
+      { ...common, label: "维修中", value: repairing.value, tone: "primary", icon: "wrench" },
+      { ...common, label: "待质检", value: waitingQc.value, tone: "warning", icon: "check" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
       ...inventory
     ];
@@ -169,18 +174,18 @@ const kpis = computed<StatMetric[]>(() => {
   if (activeRole.value === "QC") {
     return [
       { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
-      { ...common, label: "待质检", value: waitingQc.value, hint: "等待质检结论", tone: "primary", icon: "check" },
-      { ...common, label: "待交付", value: ready.value, hint: "质检通过后可交付", tone: "info", icon: "package" },
-      { ...common, label: "已交付", value: deliveredCount.value, hint: "已交付，状态不能再变", tone: "success", icon: "shield" },
+      { ...common, label: "待质检", value: waitingQc.value, tone: "primary", icon: "check" },
+      { ...common, label: "待交付", value: ready.value, tone: "info", icon: "package" },
+      { ...common, label: "已交付", value: deliveredCount.value, tone: "success", icon: "shield" },
       { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
       ...inventory
     ];
   }
   if (activeRole.value === "WH") {
     const warehouse: StatMetric[] = canReadParts.value ? [
-      { ...common, label: "已扫描配件", value: scannedParts.value, hint: totalParts.value > scannedParts.value ? `共 ${totalParts.value} 个配件` : "全部配件", tone: "neutral", icon: "box" },
+      { ...common, label: "已核对库存", value: scannedParts.value, hint: totalParts.value > scannedParts.value ? `共 ${totalParts.value} 个配件` : "全部配件", tone: "neutral", icon: "box" },
       ...inventory,
-      { ...common, label: "未初始化库存", value: uninitializedStock.value, hint: "还没建库存台账", tone: uninitializedStock.value > 0 ? "warning" : "neutral", icon: "info" }
+      { ...common, label: "未初始化库存", value: uninitializedStock.value, tone: uninitializedStock.value > 0 ? "warning" : "neutral", icon: "info" }
     ] : [];
     return [
       ...warehouse,
@@ -191,11 +196,11 @@ const kpis = computed<StatMetric[]>(() => {
   }
   return [
     { ...common, label: "全部工单", value: total.value, tone: "neutral", icon: "orders" },
-    { ...common, label: "待客户确认", value: waitingQuote.value, hint: "报价等待客户回复", tone: "warning", icon: "clock" },
+    { ...common, label: "待客户确认", value: waitingQuote.value, tone: "warning", icon: "clock" },
     { ...common, label: "待交付", value: ready.value, hint: "交付前应收核对", tone: "info", icon: "package" },
-    { ...common, label: "已交付", value: deliveredCount.value, hint: "金额明细在工单详情", tone: "success", icon: "shield" },
+    { ...common, label: "已交付", value: deliveredCount.value, tone: "success", icon: "shield" },
     { ...common, label: "平均交付时效", value: leadTime.value === null ? "—" : leadTime.value, unit: leadTime.value === null ? "" : "天", hint: leadHint.value, tone: "info", icon: "activity" },
-    { ...common, label: "最近工单", value: recent.value.length, hint: "本页展示最近 6 条", tone: "neutral", icon: "list" }
+    { ...common, label: "最近工单", value: recent.value.length, hint: "最多 6 条", tone: "neutral", icon: "list" }
   ];
 });
 
@@ -240,23 +245,6 @@ const chartData = computed(() =>
   })
 );
 
-/** 有界并发的 map：避免一次性打出 N 个请求（`R39`/`R46` 的收敛动作之一）。 */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let cursor = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    for (;;) {
-      const index = cursor++;
-      if (index >= items.length) {
-        return;
-      }
-      results[index] = await fn(items[index]);
-    }
-  });
-  await Promise.all(workers);
-  return results;
-}
-
 async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
@@ -291,11 +279,12 @@ async function load(): Promise<void> {
         parts.value = partPage.records;
         totalParts.value = partPage.total;
         const scanned = partPage.records.slice(0, STOCK_SCAN_LIMIT);
-        scannedParts.value = scanned.length;
-        const stocks = await mapLimit(scanned, STOCK_CONCURRENCY, (part: PartItem): Promise<PartStockView> =>
-          partApi.stock(part.partId)
-        );
-        risks.value = scanned.map((part, index) => inventoryRisk(part, stocks[index]!));
+        const stocks = await partApi.stocks(scanned.map((part) => part.partId));
+        scannedParts.value = stocks.size;
+        risks.value = scanned.flatMap((part) => {
+          const stock = stocks.get(part.partId);
+          return stock ? [inventoryRisk(part, stock)] : [];
+        });
       } catch (ex) {
         stockError.value = errorMessage(ex);
       }
@@ -324,9 +313,7 @@ onMounted(load);
       <div class="hero__inner">
         <div class="hero__main">
           <PageHeader
-            :eyebrow="roleSpec.eyebrow"
             :title="roleSpec.title"
-            :description="roleSpec.description"
           >
             <template #actions>
               <span class="refresh-time">{{ refreshedAt ? `更新于 ${refreshedAt.toLocaleTimeString("zh-CN", { hour12: false })}` : "" }}</span>
@@ -360,8 +347,8 @@ onMounted(load);
           <template v-if="focusOrder">
             <RouterLink :to="`/orders/${focusOrder.orderId}`" class="focus__body">
               <span class="focus__no mono">{{ focusOrder.orderNo }}</span>
-              <span class="focus__device">{{ focusOrder.deviceBrand }} {{ focusOrder.deviceModel }}</span>
-              <span class="focus__meta">{{ focusOrder.customerName }} · 等待 {{ focusWait }}</span>
+              <span class="focus__device">{{ deviceName(focusOrder) }}</span>
+              <span class="focus__meta">{{ focusOrder.customerName }} · {{ focusWait }} 建单</span>
             </RouterLink>
             <div class="focus__foot">
               <StatusBadge :label="statusMeta(focusOrder.statusCode).label" :tone="statusMeta(focusOrder.statusCode).tone" />
@@ -469,7 +456,8 @@ onMounted(load);
             </div>
             <RouterLink to="/orders" class="text-link">全部工单 <AppIcon name="arrowRight" :size="12" /></RouterLink>
           </div>
-          <div class="table-wrap">
+          <div v-if="recent.length === 0" class="empty-cell">暂无工单</div>
+          <div v-else class="table-wrap" tabindex="0" role="region" aria-labelledby="recent-title">
             <table class="recent-table">
               <caption class="visually-hidden">最近创建的 6 张工单</caption>
               <thead>
@@ -486,7 +474,7 @@ onMounted(load);
                 <tr v-for="order in recent" :key="order.orderId">
                   <td><RouterLink :to="`/orders/${order.orderId}`" class="mono order-link">{{ order.orderNo }}</RouterLink></td>
                   <td>{{ order.customerName }}</td>
-                  <td class="muted-cell">{{ order.deviceBrand }} {{ order.deviceModel }}</td>
+                  <td class="muted-cell">{{ deviceName(order) }}</td>
                   <td><StatusBadge :label="statusMeta(order.statusCode).label" :tone="statusMeta(order.statusCode).tone" /></td>
                   <td>
                     <span class="warranty" :class="`warranty--${warrantyLabel(order.warrantyStatus).tone}`">
@@ -494,9 +482,6 @@ onMounted(load);
                     </span>
                   </td>
                   <td class="num muted-cell" :title="formatDateTime(order.createdAt)">{{ relativeTime(order.createdAt) }}</td>
-                </tr>
-                <tr v-if="recent.length === 0">
-                  <td colspan="6" class="empty-cell">还没有工单。</td>
                 </tr>
               </tbody>
             </table>
@@ -523,7 +508,7 @@ onMounted(load);
           <div class="risk-band__title">
             <h2 id="risk-title" class="card-title">库存风险</h2>
             <p class="card-subtitle">
-              可用量 ≤ 3 记为低库存；已扫描 {{ scannedParts }}<template v-if="totalParts > scannedParts"> / {{ totalParts }}</template> 个配件。
+              可用量 ≤ 3 件 · 已核对 {{ scannedParts }}<template v-if="totalParts > scannedParts"> / {{ totalParts }}</template> 种配件
             </p>
           </div>
           <span class="risk-band__state" :class="risky.length === 0 ? 'is-ok' : 'is-alert'">
@@ -539,12 +524,12 @@ onMounted(load);
         </p>
         <p v-else-if="uninitializedStock > 0" class="risk-note" role="status">
           <AppIcon name="info" :size="12" />
-          <span>{{ uninitializedStock }} 个配件未初始化库存台账，未计入缺货告警。</span>
+          <span>{{ uninitializedStock }} 种配件尚无库存记录，未计入告警。</span>
         </p>
 
         <p v-if="risky.length === 0" class="risk-empty">
           <span class="risk-empty__icon" aria-hidden="true"><AppIcon name="check" :size="12" /></span>
-          <span>已扫描范围内所有配件可用量均高于 3，无需补货。</span>
+          <span>已核对的配件中暂无低库存。</span>
         </p>
         <ul v-else class="risk-list">
           <li v-for="risk in risky" :key="risk.partId" class="risk">

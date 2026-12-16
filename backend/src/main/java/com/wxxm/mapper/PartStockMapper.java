@@ -8,6 +8,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * part_stock 余额行读写（`V5`；`GET /api/parts/{id}/stock` + 配件台账四条端点）。
@@ -23,6 +24,17 @@ import java.math.BigDecimal;
  */
 @Mapper
 public interface PartStockMapper extends BaseMapper<PartStock> {
+    @Select("""
+            <script>
+            SELECT s.id, p.id AS part_id, s.qty_on_hand, s.qty_reserved, s.version, s.updated_at
+              FROM part p
+              LEFT JOIN part_stock s ON s.part_id = p.id AND s.branch_id = #{branchId}
+             WHERE p.deleted_at IS NULL AND p.id IN
+             <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    List<PartStock> findForBranch(@Param("ids") List<Long> ids, @Param("branchId") Long branchId);
+
 
     /** 按 `uk_part_stock(part_id, branch_id)` 取唯一余额行；无行返回 null。 */
     @Select("""

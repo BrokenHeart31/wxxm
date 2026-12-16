@@ -4,25 +4,13 @@ import type { AttachmentItem, DiagnosisView } from "@/api/types";
 import type { AssistantAdoption } from "@/api/assistant";
 import { diagnosisApi, type DiagnosisCreated } from "@/api/write";
 import { errorMessage, ApiError } from "@/api/errors";
+import { useAuthStore } from "@/stores/auth";
 import { useUiStore } from "@/stores/ui";
 import { newIdempotencyKey, newRequestId } from "@/utils/ids";
 import AppButton from "@/components/ui/AppButton.vue";
 import FormField from "@/components/ui/FormField.vue";
 
-/**
- * 正式诊断编制与提交（`P6` 二轮补齐）。
- *
- * <p><b>为什么要有这个组件</b>：在此之前前端没有创建诊断的入口，
- * 技师"接单 → 诊断 → 提交"的最后一步只能靠接口工具完成——七角色业务闭环在这里是断的。
- *
- * <p><b>草稿是什么</b>：草稿是**浏览器本地**的可编辑文本（`localStorage`，按工单隔离）。
- * 它不落业务表、不影响工单状态，也不构成诊断记录；只有点"正式提交"才写入
- * `diagnosis_revision` 并推进后续报价/维修流程。这样既满足"可编辑草稿 → 人工审阅 → 提交"，
- * 又不引入一张"半成品诊断"表（那会让"诊断"出现两种语义）。
- *
- * <p><b>边界</b>：本组件不判定故障、不判保修、不改报价、不扣库存；
- * 它只是把技师的判断按契约字段提交给既有的确定性流程。
- */
+// 本地草稿按工单隔离，正式提交后才生成诊断版本。
 const props = defineProps<{
   orderId: number;
   /** 工单当前乐观锁版本（提交时带上，防止覆盖别人的修改）。 */
@@ -46,7 +34,8 @@ const emit = defineEmits<{
 
 const ui = useUiStore();
 
-const draftKey = computed(() => `wxxm.diagnosis.draft.${props.orderId}`);
+const auth = useAuthStore();
+const draftKey = computed(() => `wxxm.diagnosis.draft.${auth.user?.id}.${props.orderId}`);
 
 const faultType = ref("");
 const result = ref<"REPAIRABLE" | "NFF">("REPAIRABLE");
@@ -68,8 +57,8 @@ const stageBlocked = computed(() => {
   if (props.statusCode === 70 || props.statusCode === 80) {
     return "工单已结束（已交付/已取消），不能再追加诊断。";
   }
-  if (props.statusCode >= 60) {
-    return "工单已进入质检及之后阶段，不能再追加诊断；如需补充，请先走回退到 S30。";
+  if (props.statusCode >= 50) {
+    return "质检开始后不能追加诊断。";
   }
   return null;
 });
@@ -152,8 +141,8 @@ function saveDraft(): void {
     savedAt: new Date().toISOString()
   };
   try {
-    localStorage.setItem(draftKey.value, JSON.stringify(payload));
-    ui.pushToast("success", "草稿已保存", "仅保存在本浏览器，不会写入业务数据");
+    sessionStorage.setItem(draftKey.value, JSON.stringify(payload));
+    ui.pushToast("success", "草稿已保存", "仅保留到退出登录或关闭标签页");
   } catch {
     ui.pushToast("danger", "保存失败", "浏览器存储不可用");
   }
@@ -161,7 +150,7 @@ function saveDraft(): void {
 
 function loadDraft(): void {
   try {
-    const raw = localStorage.getItem(draftKey.value);
+    const raw = sessionStorage.getItem(draftKey.value);
     if (!raw) {
       ui.pushToast("info", "没有本地草稿", "先填写并保存一次");
       return;
@@ -227,10 +216,10 @@ async function submit(): Promise<void> {
     ui.pushToast(
       "success",
       `诊断已提交（第 ${created.revisionNo} 版）`,
-      created.quoteVoided ? "实质性变更：当前报价已作废，需重新报价" : "如需开工，请继续后续流程"
+      created.quoteVoided ? "原报价已作废，请重新报价" : undefined
     );
     try {
-      localStorage.removeItem(draftKey.value);
+      sessionStorage.removeItem(draftKey.value);
     } catch {
       // 浏览器存储不可用不影响提交结果
     }
@@ -241,9 +230,9 @@ async function submit(): Promise<void> {
       errorCode.value = ex.code;
       error.value =
         ex.code === 4106
-          ? "工单已被其他人修改（版本冲突），请刷新后重新填写。"
+          ? "工单已更新，请刷新后重试。"
           : ex.code === 4102
-            ? "工单已处于终态，不能追加诊断。"
+            ? "工单已结束，无法追加诊断。"
             : errorMessage(ex, { operation: "保存诊断", write: true });
     } else {
       error.value = errorMessage(ex, { operation: "保存诊断", write: true });
@@ -258,57 +247,53 @@ async function submit(): Promise<void> {
   <section class="composer" aria-label="诊断编制">
     <header class="composer__head">
       <div>
-        <h2>诊断编制与正式提交</h2>
-        <p>
-          草稿只在本浏览器保存；点"正式提交"才写入诊断版本并进入后续流程。
-          <template v-if="current">当前生效：第 {{ current.revisionNo }} 版（{{ current.faultType }} · {{ current.result }}）。</template>
-          <template v-else>本工单还没有诊断版本。</template>
-        </p>
+        <h2>维修诊断</h2>
+        <p v-if="current">第 {{ current.revisionNo }} 版 · {{ current.faultType }}</p>
       </div>
-      <span class="composer__badge">S{{ statusCode }} · v{{ version }}</span>
     </header>
 
     <p v-if="stageBlocked" class="composer__blocked" role="status">{{ stageBlocked }}</p>
 
-    <div v-else class="composer__body">
+    <div v-else-if="canWrite" class="composer__body">
       <div class="composer__main">
+        <p v-if="statusCode === 40" role="status">维修中仅可更正诊断说明，不可变更故障结论。</p>
         <div class="row">
-          <FormField label="故障类型" for-id="dx-fault" required hint="短标签，例如 充电异常 / 屏幕显示 / 不开机">
+          <FormField label="故障类型" for-id="dx-fault" required>
             <input id="dx-fault" v-model="faultType" class="input" maxlength="32" placeholder="充电异常" />
           </FormField>
-          <FormField label="诊断结论" for-id="dx-result" required hint="NFF = 未发现故障，需要证据附件且免质检">
+          <FormField label="诊断结论" for-id="dx-result" required>
             <select id="dx-result" v-model="result" class="input">
-              <option value="REPAIRABLE">REPAIRABLE（可维修）</option>
-              <option value="NFF">NFF（未发现故障）</option>
+              <option value="REPAIRABLE">可维修</option>
+              <option value="NFF">未发现故障</option>
             </select>
           </FormField>
         </div>
 
-        <FormField label="故障现象（可带入结构图候选方向）" for-id="dx-symptom" hint="最多 1000 字；这是技师记录，不是判定">
+        <FormField label="故障现象" for-id="dx-symptom" hint="最多 1000 字">
           <textarea id="dx-symptom" v-model="symptom" class="input textarea" rows="4" maxlength="1000" />
         </FormField>
         <p v-if="seeded" class="composer__seed" role="status">
-          已从设备结构图带入候选方向，请按实际检查结果修改——带入内容不构成故障结论。
+          已带入部件信息，请按实测结果核对。
         </p>
 
-        <FormField label="根本原因" for-id="dx-root" hint="可选；写清测量/观察依据">
+        <FormField label="根本原因" for-id="dx-root" hint="可填写测量或观察结果">
           <textarea id="dx-root" v-model="rootCause" class="input textarea" rows="3" maxlength="1000" />
         </FormField>
 
-        <FormField label="建议处理" for-id="dx-action" required hint="最多 500 字；这是给后续维修执行的指令">
+        <FormField label="建议处理" for-id="dx-action" required hint="最多 500 字">
           <textarea id="dx-action" v-model="suggestedAction" class="input textarea" rows="3" maxlength="500" />
         </FormField>
 
-        <FormField v-if="current" label="变更说明" for-id="dx-change" hint="修订时必填更清楚：与上一版的差异">
+        <FormField v-if="current" label="变更说明" for-id="dx-change" hint="说明与上一版的差异">
           <input id="dx-change" v-model="changeSummary" class="input" maxlength="500" />
         </FormField>
 
         <div class="row">
           <label class="check">
             <input v-model="qcRequired" type="checkbox" :disabled="nff" />
-            <span>需要质检（NFF 自动免检）</span>
+            <span>{{ nff ? "未发现故障，免质检" : "需要质检" }}</span>
           </label>
-          <FormField v-if="adoptions.length" label="关联 AI 采纳草稿（可选）" for-id="dx-adoption">
+          <FormField v-if="adoptions.length" label="关联助手草稿（可选）" for-id="dx-adoption">
             <div class="adoption">
               <select id="dx-adoption" v-model.number="adoptionId" class="input">
                 <option :value="null">不关联</option>
@@ -323,9 +308,9 @@ async function submit(): Promise<void> {
         </div>
 
         <fieldset v-if="nff" class="evidence">
-          <legend>NFF 证据附件（至少 1 个）</legend>
+          <legend>故障证据（至少 1 个）</legend>
           <p v-if="attachments.length === 0" class="composer__warn">
-            本工单还没有附件。NFF 结案必须先上传故障证据（在「附件」分区上传）。
+            请先在「附件」上传故障证据。
           </p>
           <label v-for="item in attachments" :key="item.attachmentId" class="evidence__row">
             <input
@@ -340,36 +325,33 @@ async function submit(): Promise<void> {
 
         <div v-if="error" class="composer__error" role="alert">
           {{ error }}
-          <span v-if="errorCode" class="mono">（code {{ errorCode }}）</span>
+          <details v-if="errorCode"><summary>技术详情</summary>错误码 {{ errorCode }}</details>
         </div>
 
         <div class="composer__actions">
-          <AppButton variant="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">
+          <AppButton v-if="canWrite" variant="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">
             正式提交诊断
           </AppButton>
           <AppButton variant="secondary" :disabled="submitting" @click="saveDraft">保存本地草稿</AppButton>
           <AppButton variant="ghost" :disabled="submitting" @click="loadDraft">载入草稿</AppButton>
           <AppButton variant="ghost" :disabled="submitting" @click="clearForm">清空</AppButton>
         </div>
-        <p v-if="!canWrite" class="muted">当前账号没有 diagnosis:write，不能提交正式诊断。</p>
       </div>
 
-      <aside class="composer__aside">
+      <aside v-if="canWrite" class="composer__aside">
         <h3>提交前检查</h3>
         <ul>
           <li :class="{ ok: faultType.trim() }">故障类型已填写</li>
           <li :class="{ ok: suggestedAction.trim() }">建议处理已填写</li>
-          <li :class="{ ok: evidenceReady }">NFF 证据附件{{ nff ? "（需要）" : "（不适用）" }}</li>
-          <li :class="{ ok: !stageBlocked }">工单阶段允许追加诊断（当前 S{{ statusCode }}）</li>
+          <li v-if="nff" :class="{ ok: evidenceReady }">已选择故障证据</li>
         </ul>
         <p class="muted">
-          提交后会生成新的诊断版本，历史版本保留；实质性变更会作废当前报价；
-          本操作不会自动判定保修、不会改库存、不会推进质检。
+          提交后保留历史版本。若诊断有实质性变更，原报价将作废。
         </p>
         <div v-if="lastResult" class="composer__result" role="status">
-          <p>已提交第 {{ lastResult.revisionNo }} 版（id {{ lastResult.revisionId }}）。</p>
-          <p v-if="lastResult.materialChange">实质性变更：报价已作废。</p>
-          <p v-else>非实质性更正：原有报价保持有效。</p>
+          <p>已提交第 {{ lastResult.revisionNo }} 版。</p>
+          <p v-if="lastResult.quoteVoided">原报价已作废，请重新报价。</p>
+          <p v-else-if="!lastResult.materialChange">本次更正不影响原报价。</p>
         </div>
       </aside>
     </div>
@@ -392,20 +374,12 @@ async function submit(): Promise<void> {
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
 }
+.composer__body.composer__body--readonly { grid-template-columns: 1fr; }
 .composer__head p {
   margin-top: var(--space-1);
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: 1.6;
-}
-.composer__badge {
-  white-space: nowrap;
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-muted, #f3f4f6);
-  color: var(--color-text-tertiary);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
 }
 .composer__blocked {
   padding: var(--space-3) var(--space-4);

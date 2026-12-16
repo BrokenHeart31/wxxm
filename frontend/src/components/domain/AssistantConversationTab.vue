@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useAssistSeed } from "@/composables/useAssistSeed";
 import {
   assistantApi,
@@ -133,7 +133,7 @@ function onConversationFocus(index: number): void {
 
 function openConversationAt(index: number): void {
   const conversation = conversations.value[index];
-  if (!conversation || conversation.id === active.value?.id) {
+  if (sending.value || !conversation || conversation.id === active.value?.id) {
     return;
   }
   void selectConversation(conversation);
@@ -195,6 +195,7 @@ async function loadConversations(autoSelect = true) {
 }
 
 async function selectConversation(conversation: AssistantConversation) {
+  if (sending.value) return;
   active.value = conversation;
   messages.value = [];
   total.value = 0;
@@ -206,13 +207,17 @@ async function selectConversation(conversation: AssistantConversation) {
   await loadAdoptions();
 }
 
+let revision = 0;
 async function loadMessages() {
   if (!active.value) {
     return;
   }
+  const requestId = ++revision;
+  const conversationId = active.value.id;
   loadingDetail.value = true;
   try {
     const detail = await assistantApi.getConversation(active.value.id, page.value, 50);
+    if (requestId !== revision || active.value?.id !== conversationId) return;
     if (page.value === 1) {
       messages.value = detail.messages;
     } else {
@@ -221,14 +226,15 @@ async function loadMessages() {
     total.value = detail.total;
     active.value = detail.conversation;
   } catch (ex) {
+    if (requestId !== revision) return;
     if (ex instanceof ApiError && ex.httpStatus === 403) {
       errorKind.value = "forbidden";
-      error.value = "无权查看该对话（对话依附工单，需具备工单读权限）";
+      error.value = "该对话已无法访问";
     } else {
       error.value = errorMessage(ex);
     }
   } finally {
-    loadingDetail.value = false;
+    if (requestId === revision) loadingDetail.value = false;
   }
 }
 
@@ -250,7 +256,7 @@ async function loadAdoptions() {
 }
 
 async function createConversation() {
-  if (!props.canAssist) {
+  if (sending.value || !props.canAssist) {
     return;
   }
   error.value = null;
@@ -264,12 +270,12 @@ async function createConversation() {
 }
 
 async function closeConversation() {
-  if (!active.value) {
+  if (sending.value || !active.value) {
     return;
   }
   try {
     const closed = await assistantApi.closeConversation(active.value.id);
-    active.value = closed;
+    if (active.value?.id === closed.id) active.value = closed;
     conversations.value = conversations.value.map((item) => (item.id === closed.id ? closed : item));
   } catch (ex) {
     error.value = errorMessage(ex);
@@ -494,6 +500,10 @@ onMounted(async () => {
     await createConversation();
   }
 });
+onBeforeUnmount(() => {
+  revision++;
+  cancel();
+});
 </script>
 
 <template>
@@ -506,7 +516,7 @@ onMounted(async () => {
       <aside class="chat__side" aria-label="对话列表">
         <div class="chat__side-head">
           <span>对话</span>
-          <button type="button" class="chat__new" :disabled="!canAssist" @click="createConversation">
+          <button type="button" class="chat__new" :disabled="!canAssist || sending" @click="createConversation">
             <AppIcon name="plus" :size="12" />新建
           </button>
         </div>
@@ -556,12 +566,14 @@ onMounted(async () => {
               variant="ghost"
               size="sm"
               icon="x"
-              @click="closeConversation"
-            >关闭对话</AppButton>
+              :disabled="sending" @click="closeConversation"
+            >
+关闭对话
+</AppButton>
           </header>
 
           <div v-if="messages.length < total" class="chat__more">
-            <button type="button" class="chat__more-btn" @click="loadMore">加载更早的消息（{{ total - messages.length }} 条）</button>
+            <button type="button" class="chat__more-btn" :disabled="loadingDetail || sending" @click="loadMore">加载更早的消息（{{ total - messages.length }} 条）</button>
           </div>
 
           <div v-if="loadingDetail && messages.length === 0" class="chat__hint">加载对话…</div>

@@ -43,7 +43,7 @@ test.describe("工单智能维修助手", () => {
     const panel = page.getByRole("region", { name: "智能维修助手" });
     await expect(panel).toBeVisible();
     await expect(panel.getByRole("tab", { name: "智能分析" })).toHaveAttribute("aria-selected", "true");
-    await expect(panel.getByText(/还没有生成过分析/)).toBeVisible();
+    await expect(panel.getByText(/暂无分析结果/)).toBeVisible();
 
     // 生成分析
     await panel.getByRole("button", { name: "发送", exact: true }).click();

@@ -52,10 +52,10 @@ const degradedNote = computed(() => {
   const index = indexInfo.value;
   if (!index) return null;
   if (!index.semantic) {
-    return "当前索引使用离线词法向量（非语义模型），同义表述的召回有限；结果仅按字面与结构相关性排序。";
+    return "当前使用离线词法向量，请尽量使用手册原词。";
   }
   if (index.staleDocs > 0) {
-    return `${index.staleDocs} 篇知识文档尚未按当前模型重建索引，暂时不会出现在结果中。`;
+    return `${index.staleDocs} 篇文档待重建索引，暂时无法检索。`;
   }
   return null;
 });
@@ -111,9 +111,6 @@ onMounted(() => {
     <div class="kb__head">
       <div>
         <h2 id="kb-assistant-title" class="card-title">维修资料检索</h2>
-        <p class="kb__sub">
-          依据当前工单的设备与故障自动检索知识库；结果是指南/案例原文片段，<strong>不是诊断结论</strong>。
-        </p>
       </div>
       <RouterLink class="kb__link" to="/knowledge">知识库管理</RouterLink>
     </div>
@@ -163,11 +160,10 @@ onMounted(() => {
       <AppIcon name="info" :size="13" />{{ degradedNote }}
     </p>
     <p v-if="data?.search.truncated" class="kb__notice" role="alert">
-      <AppIcon name="info" :size="13" />本次检索触发安全阀（已扫描
-      {{ data.search.candidates }} 个片段），结果可能不完整。
+      <AppIcon name="info" :size="13" />仅显示部分结果，请细化检索词。
     </p>
     <p v-if="data?.search.scopeMatch === 'GENERIC'" class="kb__notice" role="status">
-      <AppIcon name="info" :size="13" />该机型没有检索到专属手册，以下为通用资料，请按机型核对后使用。
+      <AppIcon name="info" :size="13" />以下为通用资料，使用前请核对机型。
     </p>
 
     <LoadingState v-if="loading && !data" variant="cards" :rows="2" />
@@ -178,7 +174,7 @@ onMounted(() => {
         v-if="hits.length === 0"
         icon="search"
         title="没有检索到相关资料"
-        description="可以换个说法再试（例如用故障现象而不是型号），或确认该机型的维修手册是否已导入知识库。"
+        description="请换用故障现象或部件名称检索。"
       >
         <AppButton variant="secondary" @click="resetToSuggested">用建议词重试</AppButton>
       </EmptyState>
@@ -217,14 +213,7 @@ onMounted(() => {
         </li>
       </ol>
 
-      <p class="kb__disclaimer">
-        {{
-          data.search.disclaimer
-        }}（当前索引模型 {{ data.search.embeddingModel }}
-        <template v-if="data.search.embeddingRevision">
-          / {{ data.search.embeddingRevision.slice(0, 19) }}</template
-        >）
-      </p>
+      <p class="kb__disclaimer">资料摘录不是诊断结论。{{ data.search.disclaimer }}</p>
     </template>
   </section>
 </template>
@@ -232,7 +221,6 @@ onMounted(() => {
 <style scoped>
 .kb { padding: var(--space-5) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
 .kb__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
-.kb__sub { margin-top: var(--space-1); color: var(--color-text-tertiary); font-size: var(--text-xs); line-height: 1.6; max-width: 64ch; }
 .kb__link { color: var(--color-primary); font-size: var(--text-xs); white-space: nowrap; }
 .kb__context { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px var(--space-2); border: var(--border-default); border-radius: var(--radius-xs); background: var(--color-surface-sunken); color: var(--color-text-secondary); font-size: var(--text-xs); }

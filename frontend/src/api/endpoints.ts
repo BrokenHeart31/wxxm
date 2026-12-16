@@ -110,6 +110,9 @@ export const orderApi = {
   ): Promise<WarrantyDecisionResult> {
     return request<WarrantyDecisionResult>(`/orders/${orderId}/warranty-decisions`, { method: "POST", body, idempotencyKey });
   },
+  reviewNoFault(orderId: number, decision: "APPROVED" | "REJECTED", comment: string): Promise<{ approvalId: number }> {
+    return request("/approvals", { method: "POST", body: { bizType: 1, bizId: orderId, decision, comment } });
+  },
   approveWarrantyWaiver(orderId: number, comment: string): Promise<{ approvalId: number }> {
     return request<{ approvalId: number }>("/approvals", {
       method: "POST", body: { bizType: 4, bizId: orderId, decision: "APPROVED", comment }
@@ -171,8 +174,16 @@ export interface PartQuery extends Query {
 
 /** 配件与库存。 */
 export const partApi = {
+  receive(body: Record<string, string>, idempotencyKey: string): Promise<{ partId: number; qtyOnHand: string; receiptNo: string }> {
+    return request("/parts/receipts", { method: "POST", body, idempotencyKey });
+  },
   list(query: PartQuery): Promise<PageResult<PartItem>> {
     return request<PageResult<PartItem>>("/parts", { query });
+  },
+  async stocks(ids: number[]): Promise<Map<number, PartStockView>> {
+    if (!ids.length) return new Map();
+    const rows = await request<PartStockView[]>("/parts/stocks", { query: { ids: ids.join(",") } });
+    return new Map(rows.map((row) => [row.partId, row]));
   },
   stock(partId: number): Promise<PartStockView> {
     return request<PartStockView>(`/parts/${partId}/stock`);

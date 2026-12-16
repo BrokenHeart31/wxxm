@@ -1,2 +1,22 @@
 # 统一换行：脚本必须 LF，否则在 Linux/macOS 上会报 bad interpreter
 *.sh text eol=lf
+
+# 源码交付包保留运行、测试、设计资料与授权文件。
+/.agents export-ignore
+/.workbuddy-ai export-ignore
+/AGENTS.md export-ignore
+/STATUS.md export-ignore
+/HANDOFF.md export-ignore
+/TODO.md export-ignore
+/docs/journal export-ignore
+/docs/qa export-ignore
+/docs/archive/handoff export-ignore
+/docs/archive/todo export-ignore
+/docs/maintenance export-ignore
+/docs/test/screenshots export-ignore
+/docs/test/cleanup export-ignore
+/docs/test/perf export-ignore
+/docs/test/e2e export-ignore
+/docs/test/a11y export-ignore
+/docs/ui-overhaul/screenshots export-ignore
+/docs/design/ui-revamp/screenshots export-ignore

@@ -12,8 +12,6 @@ export interface RouteMetaShape {
   icon?: string;
   /** 不在侧边栏展示（详情页/错误页）。 */
   hideInNav?: boolean;
-  /** 计划中模块：页面显式显示"未开放"而不是伪造数据。 */
-  planned?: boolean;
   /** 免登录（仅开发期实验页使用；生产构建不注册）。 */
   public?: boolean;
   breadcrumb?: string;
@@ -240,7 +238,6 @@ export interface NavItem {
   icon: string;
   group: NavGroup;
   perms: string[];
-  planned: boolean;
 }
 
 /** 侧边栏数据**从路由表派生**，保证"菜单可见 = 路由存在"。 */
@@ -258,7 +255,6 @@ export const navItems: NavItem[] = routes
       title: meta.title,
       icon: meta.icon ?? "dot",
       group: meta.navGroup as NavGroup,
-      perms: meta.perms ?? [],
-      planned: !!meta.planned
+      perms: meta.perms ?? []
     };
   });

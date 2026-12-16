@@ -48,4 +48,8 @@ export function clearTokens(): void {
   }
   store.removeItem(ACCESS_KEY);
   store.removeItem(REFRESH_KEY);
+  for (let i = store.length - 1; i >= 0; i--) {
+    const key = store.key(i);
+    if (key?.startsWith("wxxm.diagnosis.draft.")) store.removeItem(key);
+  }
 }

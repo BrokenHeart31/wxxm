@@ -70,7 +70,7 @@ onMounted(load);
 
 <template>
   <section class="page page-stack admin-home">
-    <PageHeader title="系统管理" eyebrow="系统" description="当前运行状况与待处理事项。" />
+    <PageHeader title="系统管理" />
 
     <ErrorState v-if="error" :message="error" @retry="load" />
     <LoadingState v-else-if="loading" variant="table" :rows="4" />
@@ -125,7 +125,9 @@ onMounted(load);
               variant="secondary"
               size="sm"
               @click="go(item.route)"
-            >{{ item.actionLabel ?? "查看" }}</AppButton>
+            >
+{{ item.actionLabel ?? "查看" }}
+</AppButton>
           </li>
         </ul>
       </section>
@@ -151,7 +153,9 @@ onMounted(load);
               type="button"
               class="health__link"
               @click="go(item.route)"
-            >去处理</button>
+            >
+去处理
+</button>
           </li>
         </ul>
       </section>

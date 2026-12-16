@@ -166,7 +166,9 @@ onBeforeUnmount(() => {
               :class="{ 'is-active': kind === item.value }"
               :aria-pressed="kind === item.value"
               @click="switchKind(item.value)"
-            >{{ item.label }}</button>
+            >
+{{ item.label }}
+</button>
           </div>
           <label class="lab__slider">
             拆解

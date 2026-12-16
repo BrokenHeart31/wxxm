@@ -62,7 +62,7 @@ test.describe("报价写操作", () => {
     // 页面刷新后仍显示草稿（不是本地状态假象）
     await page.reload({ waitUntil: "networkidle" });
     await page.getByRole("tab", { name: "报价与配件", exact: true }).click();
-    await expect(page.getByText("当前 V1 是草稿")).toBeVisible();
+    await expect(page.getByText("第 1 版 · 草稿")).toBeVisible();
   });
 
   test("必填校验：缺名称时不发请求，且给出字段级提示", async ({ page }) => {

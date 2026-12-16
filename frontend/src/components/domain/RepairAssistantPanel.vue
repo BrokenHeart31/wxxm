@@ -97,6 +97,18 @@ async function analyze(text?: string) {
     loading.value = false;
   }
 }
+function moveTab(event: KeyboardEvent): void {
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const current = tabs.findIndex((tab) => tab === event.target);
+  if (current < 0) return;
+  const next = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: tabs.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  const tab = tabs[(next + tabs.length) % tabs.length];
+  tab.click();
+  tab.focus();
+}
 </script>
 
 <template>
@@ -104,14 +116,10 @@ async function analyze(text?: string) {
     <div class="assist__head">
       <div>
         <h2 class="card-title">智能维修助手</h2>
-        <p class="assist__sub">
-          结合当前工单的设备与故障背景、检索知识库生成结构化维修分析；建议仅供参考，需技师审阅确认。
-          需要持续追问或采纳建议时，请使用「对话」子页（会保存并与工单绑定）。
-        </p>
       </div>
     </div>
 
-    <div class="assist__tabs" role="tablist" aria-label="助手模式">
+    <div class="assist__tabs" role="tablist" aria-label="助手模式" @keydown="moveTab">
       <button
         v-if="canAssist"
         id="assist-tab-analyze"
@@ -139,6 +147,7 @@ async function analyze(text?: string) {
         <AppIcon name="chart" :size="13" />对话
       </button>
       <button
+        v-if="canRead"
         id="assist-tab-search"
         type="button"
         role="tab"
@@ -152,7 +161,7 @@ async function analyze(text?: string) {
       </button>
     </div>
 
-    <div v-if="subTab === 'search'" role="tabpanel" aria-labelledby="assist-tab-search" class="assist__nested">
+    <div v-if="canRead && subTab === 'search'" role="tabpanel" aria-labelledby="assist-tab-search" class="assist__nested">
       <KnowledgeAssistantPanel :order-id="orderId" :can-read="canRead" />
     </div>
 
@@ -174,21 +183,20 @@ async function analyze(text?: string) {
           :max-rows="5"
           input-id="assist-question"
           aria-label="要分析的问题"
-          hint="本地模型单次分析可能需要 30~90 秒；一次性分析不保存历史，也不能采纳为草稿。"
           @send="analyze"
         />
       </div>
 
       <p v-if="loading" class="assist__status assist__status--busy" role="status">
-        <AppIcon name="clock" :size="13" />正在生成……系统正在检索知识并组织分析，请勿重复提交。
+        <AppIcon name="clock" :size="13" />正在分析故障…
       </p>
       <ErrorState v-else-if="error" :message="error" @retry="analyze" />
 
       <EmptyState
         v-else-if="history.length === 0"
         icon="wrench"
-        title="还没有生成过分析"
-        description="点击「生成分析」，系统会自动带入当前工单的设备型号与故障现象，并结合知识库给出结构化的可能原因、检查步骤与维修建议。"
+        title="暂无分析结果"
+        description="发送后将结合本单故障和维修资料生成建议。"
       />
 
       <template v-else>

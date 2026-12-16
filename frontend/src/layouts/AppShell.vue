@@ -159,7 +159,6 @@ watch(
           >
             <span class="nav__icon"><AppIcon :name="item.icon" :size="17" /></span>
             <span class="nav__label">{{ item.name === "dashboard" ? dashboardLabel : item.title }}</span>
-            <span v-if="item.planned" class="nav__badge">规划</span>
             <span class="nav__active-dot" aria-hidden="true" />
           </RouterLink>
         </div>
@@ -209,24 +208,12 @@ watch(
         </nav>
 
         <div class="topbar__right">
-          <button
-            type="button"
-            class="motion-toggle"
-            :class="{ 'is-on': ui.reducedMotion }"
-            :aria-pressed="ui.reducedMotion"
-            :title="ui.reducedMotion ? '已减少动态效果（系统偏好仍会生效）' : '减少动态效果'"
-            @click="ui.setReducedMotion(!ui.reducedMotion)"
-          >
-            <AppIcon name="activity" :size="15" />
-            <span class="motion-toggle__text">{{ ui.reducedMotion ? "减少动效" : "动效开启" }}</span>
-          </button>
-          <button type="button" class="cmd-trigger" @click="palette?.open()">
+          <button type="button" class="cmd-trigger" :aria-label="`搜索 ${shortcutLabel} 页面并跳转`" @click="palette?.open()">
             <AppIcon name="search" :size="15" />
             <span class="cmd-trigger__text">搜索</span>
             <span class="kbd cmd-trigger__kbd">{{ shortcutLabel }}</span>
-            <span class="visually-hidden">页面并跳转</span>
           </button>
-          <span class="topbar__user">{{ auth.displayName }}</span>
+          <span v-if="ui.sidebarCollapsed" class="topbar__user">{{ auth.displayName }}</span>
         </div>
       </header>
 
@@ -335,14 +322,6 @@ watch(
 .nav__icon { display: inline-flex; color: var(--sidebar-text-muted); transition: color var(--duration-fast) var(--ease-standard); }
 .nav__link:hover .nav__icon { color: var(--sidebar-accent); }
 .nav__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nav__badge {
-  margin-left: auto;
-  padding: 1px 5px;
-  border: 1px solid var(--sidebar-border);
-  border-radius: var(--radius-pill);
-  color: var(--sidebar-text-muted);
-  font-size: 9px;
-}
 .nav__active-dot {
   position: absolute;
   right: 9px;
@@ -424,7 +403,6 @@ watch(
 .shell--collapsed .brand__text,
 .shell--collapsed .nav__group-title,
 .shell--collapsed .nav__label,
-.shell--collapsed .nav__badge,
 .shell--collapsed .nav__active-dot,
 .shell--collapsed .user-card__text,
 .shell--collapsed .user-card__logout { display: none; }
@@ -480,25 +458,6 @@ watch(
 }
 
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.motion-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 10px;
-  border: var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text-tertiary);
-  font-size: var(--text-xs);
-  transition: border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
-}
-.motion-toggle:hover { border-color: var(--color-border-strong); color: var(--color-text-secondary); }
-.motion-toggle.is-on {
-  border-color: var(--color-primary-soft-border);
-  background: var(--color-primary-soft);
-  color: var(--color-primary);
-}
 .cmd-trigger {
   display: inline-flex;
   align-items: center;
@@ -538,7 +497,6 @@ watch(
   .shell--collapsed .brand__collapse { display: inline-flex; margin-left: auto; }
   .shell--collapsed .nav__group-title { display: block; }
   .shell--collapsed .nav__label { display: inline; }
-  .shell--collapsed .nav__badge { display: inline-flex; }
   .shell--collapsed .nav__active-dot { display: block; }
   .shell--collapsed .user-card__text { display: flex; }
   .shell--collapsed .user-card__logout { display: inline-flex; }
@@ -546,8 +504,7 @@ watch(
 }
 
 @media (max-width: 720px) {
-  .topbar__user, .cmd-trigger__text, .cmd-trigger__kbd, .motion-toggle__text { display: none; }
+  .topbar__user, .cmd-trigger__text, .cmd-trigger__kbd { display: none; }
   .cmd-trigger { width: 32px; padding: 0; justify-content: center; }
-  .motion-toggle { width: 32px; padding: 0; justify-content: center; }
 }
 </style>

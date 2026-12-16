@@ -1,0 +1,48 @@
+import { expect, test } from "@playwright/test";
+import { apiFor, loginAs, uniqueSuffix } from "./support";
+
+test("仓管为新品建账及补货，单号防重，其他网点保持未建账", async ({ page }) => {
+  const suffix = uniqueSuffix();
+  const code = "RCV-" + suffix;
+  await loginAs(page, "wh01");
+  await page.goto("/parts");
+  await page.getByRole("button", { name: "新品入库" }).click();
+  await page.fill("#receipt-code", code);
+  await page.fill("#receipt-name", "入库验收");
+  await page.fill("#receipt-no", "IN-" + suffix);
+  await page.fill("#receipt-qty", "2.25");
+  await page.fill("#receipt-category", "排线");
+  await page.fill("#receipt-price", "25.50");
+  await page.selectOption("#receipt-kind", "PHONE");
+  await page.getByRole("button", { name: "确认入库" }).click();
+  await expect(page.getByText(/已入库.*在手 2.25/)).toBeVisible();
+  await page.getByRole("row").filter({ hasText: code }).getByRole("button", { name: "补货" }).click();
+  await page.fill("#receipt-no", "RESTOCK-" + suffix);
+  await page.fill("#receipt-qty", "3");
+  await page.getByRole("button", { name: "确认入库" }).click();
+  await expect(page.getByText(/已入库.*在手 5.25/)).toBeVisible();
+
+  const warehouse = await apiFor("wh01");
+  const other = await apiFor("mgr02");
+  const finance = await apiFor("fin01");
+  const url = "/api/parts/receipts";
+  const data = { code, receiptNo: "RESTOCK-" + suffix, qty: "3" };
+  const headers = { "Idempotency-Key": "test-receipt-" + suffix };
+  expect((await warehouse.post(url, { data, headers })).status()).toBe(409);
+  expect((await finance.post(url, { data, headers })).status()).toBe(403);
+  expect((await warehouse.post(url, { data: { ...data, branchId: 2 }, headers })).status()).toBe(400);
+  const payload = { data: { ...data, receiptNo: "LAST-" + suffix }, headers };
+  const first = await warehouse.post(url, payload);
+  expect(first.status()).toBe(200);
+  const received = (await first.json()).data;
+  expect(received.qtyOnHand).toBe("8.25");
+  expect((await (await warehouse.post(url, payload)).json()).data).toEqual(received);
+  const batch = "/api/parts/stocks?ids=" + received.partId + ",999999999";
+  const single = "/api/parts/" + received.partId + "/stock";
+  const balances = (await (await warehouse.get(batch)).json()).data;
+  expect(balances).toEqual([(await (await warehouse.get(single)).json()).data]);
+  expect(balances[0].qtyOnHand).toBe("8.25");
+  expect((await (await other.get(batch)).json()).data[0].stockInitialized).toBe(false);
+  expect((await finance.get(batch)).status()).toBe(403);
+  await Promise.all([warehouse.dispose(), other.dispose(), finance.dispose()]);
+});

@@ -126,7 +126,7 @@ onMounted(load);
 
       <section class="panel" aria-label="按日汇总">
         <h2 class="panel__title">按日汇总</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0">
           <table class="table">
             <thead>
               <tr><th>日期</th><th>调用</th><th>云端</th><th>失败</th><th>平均延迟</th><th>估算成本</th></tr>
@@ -148,7 +148,7 @@ onMounted(load);
 
       <section class="panel" aria-label="按模型汇总">
         <h2 class="panel__title">按模型汇总</h2>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0">
           <table class="table">
             <thead>
               <tr><th>来源</th><th>模型</th><th>调用</th><th>失败</th><th>平均延迟</th><th>输入/输出 token</th><th>估算成本</th></tr>

@@ -46,6 +46,7 @@ export async function loginAs(page: Page, username: string): Promise<void> {
   await page.locator("#login-password").fill(PASSWORD!);
   await page.locator("button[type=submit]").click();
   // 七角色工作台的标题不同（客服/技师/质检…），不能再用固定“运营总览”当登录成功判据。
+  await expect(page.locator(".topbar")).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#main-content h1").first()).toBeVisible({ timeout: 20_000 });
 }
 

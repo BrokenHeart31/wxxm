@@ -2,12 +2,12 @@ import { test, expect } from "@playwright/test";
 import { advanceToQcPending, apiContext, createOrder, login, orderDetail, uniqueSuffix } from "./support";
 
 /**
- * 质检写操作 E2E（`T-P302`）。
+ * 质检记录与操作 E2E（`T-P302`）。
  *
  * <p>要点：① 必检 4 项由**服务端派生结论**，页面不提供"整单合格"开关；② `FAIL` 必须写原因；
  * ③ 退回只在"最新轮次不合格"时出现 —— 没有轮次却能退回，等于跳过质检。
  */
-test.describe("质检写操作", () => {
+test.describe("质检记录与操作", () => {
   test("提交全项合格：轮次 1 通过，页面显示轮次与结论", async ({ page }) => {
     const suffix = uniqueSuffix();
     await login(page);
@@ -78,7 +78,7 @@ test.describe("质检写操作", () => {
     expect(rounds).toHaveLength(1);
     expect(rounds[0].result).toBe(2);
 
-    const qcActions = page.getByRole("region", { name: "质检写操作", exact: true });
+    const qcActions = page.getByRole("region", { name: "质检记录与操作", exact: true });
     const returnButton = qcActions.getByRole("button", { name: "退回维修", exact: true });
     await expect(returnButton).toBeVisible();
     await returnButton.click();

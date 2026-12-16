@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useAuthStore } from "@/stores/auth";
 import { useRouter } from "vue-router";
 import { masterDataApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
@@ -30,6 +31,7 @@ const pages = ref(0);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const router = useRouter();
+const auth = useAuthStore();
 
 const hasFilters = computed(() => keyword.value.trim() !== "" || phone.value.trim() !== "");
 
@@ -85,7 +87,7 @@ onMounted(load);
 
 <template>
   <div class="page page-stack">
-    <PageHeader eyebrow="业务" title="客户档案" description="按姓名模糊或手机号精确检索。手机号出网一律脱敏（服务端处理），页面不存明文。">
+    <PageHeader title="客户档案">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 位</span>
         <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>
@@ -94,10 +96,10 @@ onMounted(load);
 
     <FilterBar label="客户筛选" @submit="apply">
       <FormField label="客户姓名" for-id="customer-keyword">
-        <input id="customer-keyword" v-model="keyword" class="control" placeholder="模糊匹配 name" />
+        <input id="customer-keyword" v-model="keyword" class="control" placeholder="姓名或部分姓名" />
       </FormField>
       <FormField label="手机号" for-id="customer-phone">
-        <input id="customer-phone" v-model="phone" class="control" inputmode="tel" placeholder="精确匹配，11 位" />
+        <input id="customer-phone" v-model="phone" class="control" inputmode="tel" placeholder="11 位手机号" />
       </FormField>
       <template #actions>
         <AppButton variant="ghost" @click="reset">重置</AppButton>
@@ -111,12 +113,15 @@ onMounted(load);
       :error="error"
       :empty="!loading && !error && records.length === 0"
       :empty-title="hasFilters ? '没有匹配的客户' : '还没有客户档案'"
-      empty-description="客户在建单时按手机号复用，不重复建档。"
+      :empty-description="hasFilters ? '请核对姓名或完整手机号。' : '新建维修单时可添加客户。'"
       caption="客户档案列表"
       @retry="load"
     >
       <tr v-for="customer in records" :key="customer.customerId">
-        <th scope="row">{{ customer.name }}</th>
+        <th scope="row">
+          <RouterLink v-if="auth.hasPerm('device:read')" :to="{ path: '/devices', query: { customerId: customer.customerId } }">{{ customer.name }}</RouterLink>
+          <template v-else>{{ customer.name }}</template>
+        </th>
         <td class="mono">{{ customer.phoneMasked }}</td>
         <td><StatusBadge :label="customer.type === 2 ? '企业' : '个人'" tone="neutral" :dot="false" /></td>
         <td class="mono">{{ formatDateTime(customer.createdAt) }}</td>

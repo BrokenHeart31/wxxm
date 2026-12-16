@@ -115,8 +115,7 @@ public class ApprovalService {
         switch (bizType) {
             case BIZ_NFF -> {
                 // NFF 场景优先取最近诊断的创建人（`§11 ⑤`）
-                RepairOrder order = accessGuard.requireExisting(bizId);
-                accessGuard.requireWrite(order, principal);
+                RepairOrder order = accessGuard.lockForWrite(bizId, principal);
                 DiagnosisRevision latest = diagnosisRevisionMapper.findLatest(order.id);
                 requestedBy = latest != null && latest.createdBy != null
                         ? latest.createdBy : order.createdBy;
@@ -168,7 +167,8 @@ public class ApprovalService {
         }
 
         String approver = AuditActor.current();
-        if (requestedBy != null && requestedBy.equals(approver)) {
+        if (requestedBy != null && (requestedBy.equals(approver)
+                || requestedBy.equals(principal.ptype() + ":" + principal.id()))) {
             // 自审：申请人不得批准自己的申请
             throw new BusinessException(ApiCode.APPROVAL_REQUIRED, "审批人不得与申请人相同（禁止自审）");
         }

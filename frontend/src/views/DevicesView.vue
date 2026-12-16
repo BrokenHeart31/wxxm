@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useAuthStore } from "@/stores/auth";
+import { useRoute, useRouter } from "vue-router";
 import { masterDataApi } from "@/api/endpoints";
 import { ForbiddenError, errorMessage } from "@/api/errors";
 import type { DeviceItem } from "@/api/types";
@@ -20,7 +21,7 @@ const columns: TableColumn[] = [
   { key: "model", label: "型号", width: "180px" },
   { key: "kind", label: "设备类型", width: "110px" },
   { key: "sn", label: "序列号", width: "200px" },
-  { key: "customer", label: "客户 ID", width: "110px", align: "right" },
+  { key: "customer", label: "客户编号", width: "110px", align: "right" },
   { key: "purchase", label: "购买日期", width: "130px" },
   { key: "channel", label: "购买渠道", width: "150px" },
   { key: "warranty", label: "出厂质保", width: "100px", align: "right" },
@@ -28,7 +29,9 @@ const columns: TableColumn[] = [
 ];
 
 const sn = ref("");
-const customerId = ref("");
+const route = useRoute();
+const auth = useAuthStore();
+const customerId = ref(typeof route.query.customerId === "string" ? route.query.customerId : "");
 const brand = ref("");
 const page = ref(1);
 const size = ref(20);
@@ -107,7 +110,7 @@ onMounted(load);
 
 <template>
   <div class="page page-stack">
-    <PageHeader eyebrow="业务" title="设备档案" description="一机一档：序列号活跃唯一；历史工单通过设备归档可回溯。按 SN 精确查询最常用。">
+    <PageHeader title="设备档案">
       <template #actions>
         <span class="result-count">共 <strong class="mono">{{ total }}</strong> 台</span>
         <AppButton variant="secondary" icon="refresh" :loading="loading" @click="load">刷新</AppButton>
@@ -122,13 +125,13 @@ onMounted(load);
 
     <FilterBar label="设备筛选" @submit="apply">
       <FormField label="序列号" for-id="device-sn">
-        <input id="device-sn" v-model="sn" class="input" placeholder="精确匹配 SN" />
+        <input id="device-sn" v-model="sn" class="input" placeholder="完整序列号" />
       </FormField>
-      <FormField label="客户 ID" for-id="device-customer">
-        <input id="device-customer" v-model="customerId" class="input" inputmode="numeric" placeholder="正整数" />
+      <FormField label="客户编号" for-id="device-customer">
+        <input id="device-customer" v-model="customerId" class="input" inputmode="numeric" />
       </FormField>
       <FormField label="品牌" for-id="device-brand">
-        <input id="device-brand" v-model="brand" class="input" placeholder="模糊匹配品牌" />
+        <input id="device-brand" v-model="brand" class="input" placeholder="品牌名称" />
       </FormField>
       <template #actions>
         <AppButton variant="ghost" @click="reset">重置</AppButton>
@@ -142,7 +145,7 @@ onMounted(load);
       :error="error"
       :empty="!loading && !error && records.length === 0"
       :empty-title="hasFilters ? '没有匹配的设备' : '还没有设备档案'"
-      empty-description="设备在建单时按 SN 复用；同一设备可关联多张历史工单。"
+      :empty-description="hasFilters ? '请核对序列号或调整筛选条件。' : '新建维修单时可登记设备。'"
       caption="设备档案列表"
       @retry="load"
     >
@@ -154,13 +157,17 @@ onMounted(load);
         <td class="num mono">{{ device.customerId }}</td>
         <td>{{ formatDate(device.purchaseDate) }}</td>
         <td>{{ device.purchaseChannel ?? "—" }}</td>
-        <td class="num">{{ device.warrantyMonths ?? "—" }} 个月</td>
+        <td class="num">{{ device.warrantyMonths == null ? "—" : `${device.warrantyMonths} 个月` }}</td>
         <td>
           <AppButton v-if="device.deviceKind || device.structureKind"
             variant="link" size="sm" :aria-label="`查看 ${device.model} 的 3D 结构`" @click="selectedDeviceId = device.deviceId">
             3D 结构
           </AppButton>
           <span v-else class="muted">待确认类型</span>
+          <AppButton v-if="auth.hasPerm('order:read')" variant="link" size="sm"
+            @click="router.push({ path: '/orders', query: { deviceSn: device.sn } })">
+维修记录
+</AppButton>
         </td>
       </tr>
       <template #footer>

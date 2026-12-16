@@ -180,7 +180,7 @@ async function runJudge(): Promise<void> {
 </script>
 
 <template>
-  <section class="card qc-panel" aria-label="质检写操作">
+  <section class="card qc-panel" aria-label="质检记录与操作">
     <div class="card-header">
       <div>
         <h2 class="card-title">质检</h2>
@@ -205,9 +205,8 @@ async function runJudge(): Promise<void> {
       </div>
     </div>
 
-    <p v-if="!canInspect" class="hint">当前角色无 `qc:inspect` 权限，只能查看质检结论。</p>
     <p v-if="latestRound && latestRound.result === 2 && !canReturn" class="hint hint--warn">
-      最新轮次不合格，但当前不可退回（状态或权限不满足）。请查看工单当前状态与可执行动作。
+      本轮质检未通过，当前无法退回维修。
     </p>
     <p v-if="error" class="form-error" role="alert">{{ error }}</p>
 
@@ -224,7 +223,7 @@ async function runJudge(): Promise<void> {
         </thead>
         <tbody>
           <tr v-for="check in CHECKS" :key="check.code">
-            <th scope="row">{{ check.name }}<span class="mono qc-code">{{ check.code }}</span></th>
+            <th scope="row">{{ check.name }}</th>
             <td><input v-model="items[check.code].actual" type="text" maxlength="255" :aria-label="`${check.name}实测值`" /></td>
             <td>
               <select v-model="items[check.code].conclusion" :aria-label="`${check.name}结论`">
@@ -249,7 +248,7 @@ async function runJudge(): Promise<void> {
       <FormField label="本轮备注" for-id="qc-remark" hint="可选，最多 500 字">
         <input id="qc-remark" v-model="remark" type="text" maxlength="500" />
       </FormField>
-      <p class="hint">整单结论由服务端按明细派生（任一不合格 → 不合格；有未判定 → 进行中），此处不可直接指定。</p>
+      <p class="hint">任一项不合格，本轮即不合格。未判定的项目请继续检查。</p>
       <div class="qc-form__foot">
         <AppButton variant="secondary" size="sm" :disabled="submitting" @click="formOpen = false">取消</AppButton>
         <AppButton type="submit" variant="primary" size="sm" :loading="submitting">提交本轮质检</AppButton>
@@ -260,8 +259,8 @@ async function runJudge(): Promise<void> {
       :open="judging"
       :title="judgeTarget === 'PASS_QC' ? '质检通过并放行' : '退回维修'"
       :message="judgeTarget === 'PASS_QC'
-        ? '通过后工单进入待交付。已提交的质检轮次不可修改，结论作为事实留存。'
-        : '退回后工单回到维修中，本轮质检结论不会被改写；再次质检将生成新一轮。'"
+        ? '通过后工单进入待交付，本轮记录不可修改。'
+        : '退回后继续维修，保留本轮结论，复检时另开一轮。'"
       :confirm-label="judgeTarget === 'PASS_QC' ? '确认通过' : '确认退回'"
       :tone="judgeTarget === 'PASS_QC' ? 'primary' : 'danger'"
       :loading="submitting"
@@ -284,7 +283,6 @@ async function runJudge(): Promise<void> {
 .qc-form { display: flex; flex-direction: column; gap: var(--space-3); border-top: var(--border-width) solid var(--color-border); padding-top: var(--space-4); }
 .qc-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .qc-table th, .qc-table td { padding: var(--space-2); text-align: left; border-bottom: var(--border-width) solid var(--color-border); vertical-align: middle; }
-.qc-code { display: block; font-size: var(--text-xs); color: var(--color-text-tertiary); }
 .qc-table input, .qc-table select { width: 100%; }
 .qc-form__foot { display: flex; justify-content: flex-end; gap: var(--space-2); }
 @media (max-width: 900px) {

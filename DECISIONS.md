@@ -1,12 +1,9 @@
 # DECISIONS.md · 现行有效决策（ADR）
-
 > **只放现行有效的决策**。被取代的移入 `docs/archive/decisions/`，正文留一行 `ADR-xxxx → superseded by ADR-yyyy`。
 > 每条必须含：`Status / Date / Context / Decision / Consequences / 排除了什么`。规模预算 ≤ 300 行。
 > **Status 语义**：`Accepted`＝现行约束，违反须先改本文件；`Proposed`＝建议，未获用户确认；`Superseded`＝已被取代；`Rejected`＝明确不采用（防反复提出）。
 ---
-
 ## 已归档索引（`superseded` / 失效，原文在 `docs/archive/decisions/`）
-
 > `0001→0020`（后端栈）· `0005`（不建 overview）· `0009→0028`（前端不并存双 UI 栈）· `0013`（临时 Git 身份）· `0014→0029`（3D）· `0015→0030`（小程序）· `0027→0032+0036`（报告快照）· `0002`/`0012`/`0026`/`0029`/`0030`（后置阶段，`T-P104` 归档）。**正文不再重复**；需要细节查归档文件。
 > `0010`（前端端口）/`0016`（凭据）/`0018`（后端端口）/`0019`（禁 `ai` 命名）/`0028`（UI 分阶段）/`0033`（表计数）：**已落地为事实或被长期规则覆盖**，2026-10-28 P2 前归档 → `docs/archive/decisions/deferred-0010-0016-0018-0019-0028-0033.md`。**状态仍为 Accepted**，仅移出正文省预算。
 ## ADR-0003 · 状态机：继承机制，重设值域（**已落地，正文归档** `docs/archive/decisions/implemented-0003-0004.md`）
@@ -298,3 +295,6 @@
 ## ADR-0095 · [配件分类、适配与历史库存](docs/decisions/ADR-0095-part-fit.md) · Accepted · T-P728
 ## ADR-0096 · [保修裁决证据归属](docs/decisions/ADR-0096-warranty-evidence.md) · Accepted · T-P723
 ## ADR-0097 · [员工会话撤销与权限版本](docs/decisions/ADR-0097-session-revocation.md) · Accepted · T-P734
+## ADR-0098 · 源码交付范围 · Accepted · 2026-12-14 · T-P735。历史验收材料影响源码阅读，采用 Git export-ignore 分离协作及验收记录，保留测试、授权与运行文档。直接删档会破坏历史证据，另维护副本易失配。若发布依赖被漏排，撤销对应排除项。
+## ADR-0099 · 独立交付 · Accepted · 2026-12-16 · T-P737。Flyway production 只读迁移目录。Windows 可显式接入本机 AMSI，使用系统原生接口和独立受限输入，不引入依赖。保留默认 ClamAV，无法完成扫描时拒收文件。需核验本机防病毒提供方，停用此配置可切回 ClamAV。
+## ADR-0100 · 到货入库 · Accepted · T-P738。入库凭证属于网点，不挂虚构工单。V26 仅允许入库流水免工单号，复用库存与流水、幂等记录。同一网点同单号同配件仅计一次。停用入口后保留既有流水，禁止回改旧迁移。

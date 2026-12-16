@@ -1,0 +1,58 @@
+[
+  [
+    "iPhone 与 iPad 送修时的账户保护",
+    "Apple",
+    3,
+    "https://support.apple.com/zh-cn/109519",
+    "接机时请客户先确认有可用备份。需要登录、解锁或更改账户设置时，由客户本人操作。工单只记操作是否完成，不记录账户密码、设备密码、验证码或恢复密钥。客户无法到场时，先与接收维修的服务点核对要求。"
+  ],
+  [
+    "iPhone 充电慢或无法充电",
+    "Apple",
+    1,
+    "https://support.apple.com/zh-cn/108805",
+    "先区分完全没有充电提示、充电速度慢与特定电量暂停。询问是使用电脑接口、适配器还是无线充电。分别核对供电来源、线缆和接口外观。更换一项确认可用的配件后复测，保留原配件的对照结果。如出现配件不受支持提示，记录原文和出现条件。充电暂停时还应查看优化充电设置。"
+  ],
+  [
+    "iPhone 与 iPad 触摸屏间歇失灵",
+    "Apple",
+    1,
+    "https://support.apple.com/zh-cn/102567",
+    "记录失灵区域、发生频率和是否只在充电时出现。重启后确认屏幕表面干燥、洁净，断开外接配件，取下可能压迫屏幕的保护壳或贴膜后复测。若断开充电器后恢复，分别验证电源插座、充电线和适配器。仍能复现时记录触摸位置和手势。"
+  ],
+  [
+    "Mac 送修前的数据备份与随机器材",
+    "Apple",
+    3,
+    "https://support.apple.com/zh-cn/116942",
+    "检修中可能需要抹掉或更换启动磁盘。接机时核实备份日期和是否可以恢复，无法开机时明确记录备份情况未知。到店检修请携带电源线，问题涉及外设时带上对应外设。将接收的主机与配件逐项登记，交付时逐项核对。"
+  ],
+  [
+    "Mac 硬件异常与 Apple 诊断结果记录",
+    "Apple",
+    1,
+    "https://support.apple.com/zh-cn/102550",
+    "运行 Apple 诊断前先确认 Mac 的芯片类型。Apple 芯片机型从启动选项进入诊断，Intel 机型使用对应的启动按键。记录诊断程序给出的参考代码、测试对象和当时连接的外设。间歇故障应补充原始复现条件，单次未检出问题不足以说明故障已经排除。"
+  ],
+  [
+    "Surface 送修备份与配件核对",
+    "Microsoft",
+    3,
+    "https://support.microsoft.com/zh-cn/surface/service-repair/how-to-prepare-your-surface-for-service",
+    "寄往微软服务中心前，提醒客户维修过程中设备数据会被清除。能够开机时，先将重要文件备份到其他设备、外部存储或云端，确认可以读取。无法开机时核查是否已有同步副本。按服务单要求移除无关配件，登记随附物品。"
+  ],
+  [
+    "Surface 局部触控失灵与重影触摸",
+    "Microsoft",
+    1,
+    "https://support.microsoft.com/zh-cn/surface/screen/how-to-fix-touch-issues-on-your-surface-touchscreen",
+    "区分局部无响应、多点手势失败、笔输入异常和无接触时自行触发。对照 Windows 与 UEFI 环境中的触控表现。若只在系统内出现，检查设备更新与触控驱动；两个环境都异常时，保留测试记录并进一步检修。不要只凭单个应用的表现判断屏幕损坏。"
+  ],
+  [
+    "Surface 主机与附件序列号核对",
+    "Microsoft",
+    3,
+    "https://support.microsoft.com/zh-cn/surface/service-repair/find-the-serial-number-for-your-surface-device-and-accessories-or-microsoft-accessories",
+    "送修前先区分主机与附件。对照 Surface 应用、设备标识或包装上的主机序列号。触控笔、键盘盖和扩展坞可能有各自的序列号。建立设备档案时使用主机编号，附件编号单独记录，不能用附件编号覆盖主机维修历史。"
+  ]
+]
